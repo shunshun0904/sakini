@@ -8,16 +8,24 @@ LLM を呼ぶ処理（会話エンジン、ペルソナ生成）と日次バッ�
 | 内部API | `uvicorn sakini_worker.api:app` | Next.js のサーバーから共有シークレット付きで呼ぶ |
 | 日次バッチ | `python -m sakini_worker.batch` | Cloud Scheduler が毎晩 Cloud Run Jobs として起動 |
 
-## いまの実装（M1）
+## 会話エンジンとペルソナ生成
 
-- 会話エンジンの境界（`engine/base.py`）：設計書のとおり「ペルソナ2つ → 会話ログと双方の判定」
-- 仮の会話エンジン `mock`（LLM を使わない。同じ入力からは同じ結果）
-- テンプレートによるペルソナ生成（`persona/template.py`）
-- 譲れない条件の突き合わせ（`compatibility.py`）、連絡先の検出（`safety.py`）
-- 日次バッチは対象者の数を数えるだけ（候補選定・会話・判定・提案は M3）
+| 設定 | 値 | 内容 |
+| --- | --- | --- |
+| `CONVERSATION_ENGINE` | `simple` | 設計書の簡易版 v0.1。LangGraph で agent_a と agent_b を交互に呼び、judge_a と judge_b が構造化出力で判定する。Claude は公式 SDK（anthropic）で呼ぶ |
+| | `mock` | LLM を使わない仮のエンジン（テストとローカル開発用、同じ入力からは同じ結果） |
+| `PERSONA_GENERATOR` | `claude` | 質問票から人物像の文章を Claude で書く。譲れない条件と話し方はコードで決める |
+| | `template` | テンプレートで人物像の文章を作る（LLM を使わない） |
+| `CONVERSATION_MODEL` / `JUDGE_MODEL` / `PERSONA_MODEL` | `claude-haiku-5-5` | 使うモデル。設定だけで切り替えられる |
+| `ANTHROPIC_API_KEY` | | Claude の API キー（`.env` に書くか、環境変数で渡す） |
 
-LLM 事業者が決まったら、`engine/` に新しいエンジンを追加して `engine/registry.py` に登録し、
-環境変数 `CONVERSATION_ENGINE` で切り替えます。API とバッチは変更しません。
+- 会話の各発言は思考なし（`thinking: disabled`）で、プロンプトキャッシュを使う
+- 判定は、指示に減点基準（譲れない条件の不一致は即NG、話題が広がらない、価値観の衝突）を明記し、
+  譲れない条件の衝突はコードでも必ず NG にする。score が閾値未満なら NG
+- 会話ログは保存前に連絡先（電話・メール・SNS・URL）を検査し、見つかればセッションを破棄する
+- 全セッションに engine_name、engine_version、トークン数を記録する
+- 実物の Claude を呼ぶテストは、費用がかかるため明示したときだけ動く：
+  `RUN_LIVE_LLM_TESTS=1 ANTHROPIC_API_KEY=... uv run pytest tests/test_live_claude.py -s`
 
 ## 開発
 

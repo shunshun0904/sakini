@@ -6,7 +6,7 @@ from typing import Any
 
 from sakini_worker.engine import ConversationEngine, EngineConfig, PersonaInput, SessionResult
 from sakini_worker.persona.base import PersonaGenerator, ProfileFacts
-from sakini_worker.persona.questions import missing_required
+from sakini_worker.persona.questions import missing_required, option_labels
 from sakini_worker.prefectures import prefecture_label
 from sakini_worker.repository import Repository
 from sakini_worker.safety import find_contact_info_in_messages
@@ -86,6 +86,18 @@ class SampleCounterpart:
 _TEST_NAMES = {"female": "ハルカ", "male": "ミナト", "other": "ソラ"}
 
 
+def _test_persona_text(name: str, age: int, prefecture: str, interests: list[str]) -> str:
+    labels = "、".join(option_labels("interests", list(dict.fromkeys(interests))))
+    return (
+        f"{name}さんは、サンプル会話のためにサキニが用意した架空の人物です。"
+        f"{prefecture_label(prefecture)}に住む{age}歳の会社員で、休日は{labels}を楽しんでいます。"
+        "穏やかで聞き上手な性格で、相手の話に興味を持って質問するのが好きです。"
+        "たばこは吸わず、お酒はときどき飲む程度です。"
+        "結婚や子どもについては、いい人がいれば相手と相談しながら考えたいと思っています。"
+        "家族や趣味の時間を大切にしていて、連絡は2〜3日に1回くらいのペースが心地よいと感じています。"
+    )
+
+
 def build_test_counterpart(me: PersonaInput) -> SampleCounterpart:
     """サンプル会話用の架空の相手。本人の希望条件に合う人物にする（保存しない）。"""
     hard = me.hard_constraints
@@ -98,7 +110,9 @@ def build_test_counterpart(me: PersonaInput) -> SampleCounterpart:
     interests = [*list(style.get("interests") or [])[:2], "movies", "gourmet"]
     persona = PersonaInput(
         user_id="test-counterpart",
-        persona_text="サンプル会話のために用意した架空の相手です。",
+        persona_text=_test_persona_text(
+            _TEST_NAMES.get(gender, "ソラ"), age, prefecture, interests
+        ),
         hard_constraints={
             "gender": gender,
             "seeking_gender": hard.get("gender"),

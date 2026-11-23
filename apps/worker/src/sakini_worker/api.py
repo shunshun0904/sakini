@@ -16,7 +16,8 @@ from pydantic import BaseModel, Field
 from sakini_worker import __version__
 from sakini_worker.config import Settings, get_settings
 from sakini_worker.engine import ConversationEngine, get_engine
-from sakini_worker.persona import PersonaGenerator, TemplatePersonaGenerator
+from sakini_worker.engine.registry import get_persona_generator
+from sakini_worker.persona import PersonaGenerator
 from sakini_worker.repository import Repository, RepositoryError, SupabaseRepository
 from sakini_worker.services import (
     NotFoundError,
@@ -63,11 +64,13 @@ def get_repository(settings: Annotated[Settings, Depends(get_settings)]) -> Iter
 def get_conversation_engine(
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ConversationEngine:
-    return get_engine(settings.conversation_engine)
+    return get_engine(settings.conversation_engine, settings)
 
 
-def get_persona_generator() -> PersonaGenerator:
-    return TemplatePersonaGenerator()
+def get_persona_generator_dep(
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> PersonaGenerator:
+    return get_persona_generator(settings.persona_generator, settings)
 
 
 @app.get("/healthz")
@@ -79,7 +82,7 @@ def healthz(settings: Annotated[Settings, Depends(get_settings)]) -> dict[str, s
 def persona_generate(
     body: UserRequest,
     repo: Annotated[Repository, Depends(get_repository)],
-    generator: Annotated[PersonaGenerator, Depends(get_persona_generator)],
+    generator: Annotated[PersonaGenerator, Depends(get_persona_generator_dep)],
 ) -> dict:
     try:
         return {"persona": generate_persona(repo, generator, body.user_id)}

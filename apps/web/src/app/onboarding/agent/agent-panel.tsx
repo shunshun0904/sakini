@@ -141,7 +141,7 @@ export function AgentPanel({ initialPersona }: { initialPersona: Persona | null 
             </div>
             <p className="text-xs text-muted">
               会話エンジン：{preview.engine.name} {preview.engine.version}
-              （いまは仮の会話エンジンで、LLMは使っていません）
+              {preview.engine.name === "mock" ? "（仮の会話エンジンで、LLMは使っていません）" : ""}
             </p>
           </Card>
         ) : (

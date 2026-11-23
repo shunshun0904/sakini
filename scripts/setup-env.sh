@@ -45,7 +45,14 @@ else
 SUPABASE_URL=$API_URL
 SUPABASE_SECRET_KEY=$SECRET_KEY
 WORKER_SHARED_SECRET=$web_secret
+# Claude を使うときは simple / claude にし、ANTHROPIC_API_KEY を入れる
 CONVERSATION_ENGINE=mock
+PERSONA_GENERATOR=template
+ANTHROPIC_API_KEY=
+MAIL_TRANSPORT=smtp
+MAIL_SMTP_URL=smtp://127.0.0.1:54325
+MAIL_FROM=サキニ <no-reply@sakini.local>
+SITE_URL=http://localhost:3000
 ENV
   echo "apps/worker/.env を作成しました"
 fi

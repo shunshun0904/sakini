@@ -1,0 +1,280 @@
+"""会話エンジン 簡易版（v0.1）：Claude と LangGraph（設計書「会話エンジン（簡易版）」）。
+
+* LangGraph の StateGraph で、ノード agent_a と agent_b を交互に呼ぶ。上限ターン数
+  （cfg.max_turns）に達するか、一方が終了を宣言したら判定へ進む
+* 判定ノード judge_a と judge_b は、それぞれ自分の本人のペルソナと会話ログを受け取り、
+  構造化出力（decision, score, reasons）を返す
+* 同調しすぎを抑えるため、判定の指示に減点基準を明記し、譲れない条件の衝突は
+  コードでも必ず NG にする
+* Claude は公式 SDK（anthropic）で呼ぶ。会話は思考なし・プロンプトキャッシュあり
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any, Literal, TypedDict
+
+import anthropic
+from langgraph.graph import END, START, StateGraph
+from pydantic import BaseModel, Field
+
+from sakini_worker.compatibility import one_way_conflicts
+from sakini_worker.engine.base import EngineConfig, Judgment, PersonaInput, SessionResult, Turn
+from sakini_worker.engine.prompts import (
+    END_MARKER,
+    agent_system_prompt,
+    first_reply_prefix,
+    judge_system_prompt,
+    judge_user_message,
+    opening_user_message,
+)
+
+DEFAULT_MODEL = "claude-haiku-5-5"
+
+
+class EngineError(RuntimeError):
+    """会話を続けられなかった（応答の拒否など）。セッションは failed として記録する。"""
+
+
+class JudgmentOutput(BaseModel):
+    """判定ノードの構造化出力。"""
+
+    decision: Literal["ok", "ng"]
+    score: float = Field(description="相性の高さ。0から1の数値")
+    reasons: list[str]
+
+
+@dataclass
+class _Usage:
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_creation_input_tokens: int = 0
+    cache_read_input_tokens: int = 0
+    llm_calls: int = 0
+    models: dict[str, int] = field(default_factory=dict)
+
+    def add(self, model: str, usage: Any) -> None:
+        self.input_tokens += int(getattr(usage, "input_tokens", 0) or 0)
+        self.output_tokens += int(getattr(usage, "output_tokens", 0) or 0)
+        self.cache_creation_input_tokens += int(
+            getattr(usage, "cache_creation_input_tokens", 0) or 0
+        )
+        self.cache_read_input_tokens += int(getattr(usage, "cache_read_input_tokens", 0) or 0)
+        self.llm_calls += 1
+        self.models[model] = self.models.get(model, 0) + 1
+
+    def as_dict(self) -> dict[str, Any]:
+        return {
+            "input_tokens": self.input_tokens,
+            "output_tokens": self.output_tokens,
+            "cache_creation_input_tokens": self.cache_creation_input_tokens,
+            "cache_read_input_tokens": self.cache_read_input_tokens,
+            "total_tokens": self.input_tokens
+            + self.output_tokens
+            + self.cache_creation_input_tokens
+            + self.cache_read_input_tokens,
+            "llm_calls": self.llm_calls,
+            "models": dict(self.models),
+        }
+
+
+class _State(TypedDict):
+    messages: list[Turn]
+    finished: bool
+    judgment_a: Judgment | None
+    judgment_b: Judgment | None
+
+
+_END_PATTERN = re.compile(r"\s*\[?会話終了\]?\s*$")
+
+
+def _strip_end_marker(text: str) -> tuple[str, bool]:
+    if END_MARKER in text or _END_PATTERN.search(text):
+        cleaned = text.replace(END_MARKER, "")
+        cleaned = _END_PATTERN.sub("", cleaned).strip()
+        return cleaned, True
+    return text.strip(), False
+
+
+def _text_of(response: Any) -> str:
+    return "".join(block.text for block in response.content if getattr(block, "type", "") == "text")
+
+
+class SimpleClaudeEngine:
+    """設計書の簡易版（v0.1）。engine_name="simple"。"""
+
+    name = "simple"
+    version = "0.1.0"
+
+    def __init__(
+        self,
+        client: Any | None = None,
+        conversation_model: str = DEFAULT_MODEL,
+        judge_model: str = DEFAULT_MODEL,
+        max_tokens_per_turn: int = 400,
+        judge_max_tokens: int = 4000,
+    ) -> None:
+        self._client = client if client is not None else anthropic.Anthropic()
+        self.conversation_model = conversation_model
+        self.judge_model = judge_model
+        self.max_tokens_per_turn = max_tokens_per_turn
+        self.judge_max_tokens = judge_max_tokens
+
+    # ------------------------------------------------------------------ 実行
+
+    def run(self, a: PersonaInput, b: PersonaInput, cfg: EngineConfig) -> SessionResult:
+        usage = _Usage()
+        graph = self._build_graph(a, b, cfg, usage)
+        initial: _State = {
+            "messages": [],
+            "finished": False,
+            "judgment_a": None,
+            "judgment_b": None,
+        }
+        final = graph.invoke(initial, {"recursion_limit": cfg.max_turns + 10})
+        judgment_a, judgment_b = final["judgment_a"], final["judgment_b"]
+        if judgment_a is None or judgment_b is None:
+            raise EngineError("judgment missing")
+        return SessionResult(
+            messages=list(final["messages"]),
+            judgment_a=judgment_a,
+            judgment_b=judgment_b,
+            token_usage=usage.as_dict(),
+        )
+
+    def _build_graph(self, a: PersonaInput, b: PersonaInput, cfg: EngineConfig, usage: _Usage):
+        def agent(side: Literal["a", "b"]):
+            def node(state: _State) -> dict[str, Any]:
+                me, other = (a, b) if side == "a" else (b, a)
+                content, ended = self._speak(me, other, side, state["messages"], usage)
+                turn = Turn(turn=len(state["messages"]), speaker=side, content=content)
+                messages = [*state["messages"], turn]
+                return {"messages": messages, "finished": ended or len(messages) >= cfg.max_turns}
+
+            return node
+
+        def judge(side: Literal["a", "b"]):
+            def node(state: _State) -> dict[str, Any]:
+                me, other = (a, b) if side == "a" else (b, a)
+                judgment = self._judge(me, other, side, state["messages"], cfg, usage)
+                return {f"judgment_{side}": judgment}
+
+            return node
+
+        def after(next_agent: str):
+            def route(state: _State) -> str:
+                return "judge_a" if state["finished"] else next_agent
+
+            return route
+
+        graph = StateGraph(_State)
+        graph.add_node("agent_a", agent("a"))
+        graph.add_node("agent_b", agent("b"))
+        graph.add_node("judge_a", judge("a"))
+        graph.add_node("judge_b", judge("b"))
+        graph.add_edge(START, "agent_a")
+        graph.add_conditional_edges("agent_a", after("agent_b"), ["agent_b", "judge_a"])
+        graph.add_conditional_edges("agent_b", after("agent_a"), ["agent_a", "judge_a"])
+        graph.add_edge("judge_a", "judge_b")
+        graph.add_edge("judge_b", END)
+        return graph.compile()
+
+    # ------------------------------------------------------------------ 会話
+
+    def _history_for(self, side: str, other_name: str, history: list[Turn]) -> list[dict[str, Any]]:
+        """side の視点での messages。自分の発言は assistant、相手の発言は user。"""
+        messages: list[dict[str, Any]] = []
+        if side == "a":
+            messages.append({"role": "user", "content": opening_user_message(other_name)})
+        for index, turn in enumerate(history):
+            role = "assistant" if turn.speaker == side else "user"
+            content = turn.content
+            if side == "b" and index == 0:
+                content = first_reply_prefix(other_name) + content
+            messages.append({"role": role, "content": content})
+        return messages
+
+    def _speak(
+        self, me: PersonaInput, other: PersonaInput, side: str, history: list[Turn], usage: _Usage
+    ) -> tuple[str, bool]:
+        other_name = other.display_name or "相手"
+        response = self._client.messages.create(
+            model=self.conversation_model,
+            max_tokens=self.max_tokens_per_turn,
+            system=agent_system_prompt(me, other_name),
+            messages=self._history_for(side, other_name, history),
+            thinking={"type": "disabled"},
+            cache_control={"type": "ephemeral"},
+        )
+        usage.add(self.conversation_model, response.usage)
+        if response.stop_reason == "refusal":
+            raise EngineError("conversation turn was refused")
+        text, ended = _strip_end_marker(_text_of(response))
+        if not text:
+            raise EngineError("empty conversation turn")
+        return text, ended
+
+    # ------------------------------------------------------------------ 判定
+
+    @staticmethod
+    def _transcript(side: str, my_name: str, other_name: str, history: list[Turn]) -> str:
+        lines = []
+        for turn in history:
+            who = (
+                f"あなた側（{my_name}さんのエージェント）"
+                if turn.speaker == side
+                else (f"相手（{other_name}さんのエージェント）")
+            )
+            lines.append(f"{who}：{turn.content}")
+        return "\n".join(lines)
+
+    def _judge(
+        self,
+        me: PersonaInput,
+        other: PersonaInput,
+        side: str,
+        history: list[Turn],
+        cfg: EngineConfig,
+        usage: _Usage,
+    ) -> Judgment:
+        my_name, other_name = me.display_name or "本人", other.display_name or "相手"
+        response = self._client.messages.parse(
+            model=self.judge_model,
+            max_tokens=self.judge_max_tokens,
+            system=judge_system_prompt(me, other_name, cfg.score_threshold),
+            messages=[
+                {
+                    "role": "user",
+                    "content": judge_user_message(
+                        self._transcript(side, my_name, other_name, history), my_name, other_name
+                    ),
+                }
+            ],
+            output_format=JudgmentOutput,
+        )
+        usage.add(self.judge_model, response.usage)
+        if response.stop_reason == "refusal" or response.parsed_output is None:
+            raise EngineError("judgment was refused or unparsable")
+        return finalize_judgment(response.parsed_output, me, other, cfg.score_threshold)
+
+
+def finalize_judgment(
+    output: JudgmentOutput, me: PersonaInput, other: PersonaInput, threshold: float
+) -> Judgment:
+    """LLM の判定に、コードで決まる規則を重ねる。
+
+    * 譲れない条件の衝突は必ず NG（理由を先頭に入れる）
+    * score が閾値未満なら NG。decision と score が食い違うときは NG に倒す
+    """
+    reasons = [r.strip() for r in output.reasons if r.strip()][:4]
+    score = round(min(max(float(output.score), 0.0), 1.0), 3)
+    conflicts = one_way_conflicts(me.hard_constraints, other.hard_constraints)
+    if conflicts:
+        return Judgment(
+            decision="ng",
+            score=min(score, 0.2),
+            reasons=[f"譲れない条件：{c}" for c in conflicts] + reasons[:2],
+        )
+    decision: Literal["ok", "ng"] = "ok" if output.decision == "ok" and score >= threshold else "ng"
+    return Judgment(decision=decision, score=score, reasons=reasons)

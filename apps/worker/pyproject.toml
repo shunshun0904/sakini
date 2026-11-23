@@ -10,6 +10,8 @@ dependencies = [
     "pydantic>=2.14,<3",
     "pydantic-settings>=2.16,<3",
     "httpx>=0.28,<0.29",
+    "anthropic==2.12.0",
+    "langgraph==1.2.24",
 ]
 
 [dependency-groups]
@@ -37,3 +39,7 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 ignore = ["RUF001", "RUF002", "RUF003"]  # 日本語の全角記号を許す
+
+[tool.ruff.lint.per-file-ignores]
+# プロンプトの日本語の文は、読みやすさを優先して1行に書く
+"src/sakini_worker/engine/prompts.py" = ["E501"]

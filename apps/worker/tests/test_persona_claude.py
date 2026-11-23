@@ -1,0 +1,58 @@
+from sakini_worker.config import Settings
+from sakini_worker.engine.registry import get_persona_generator
+from sakini_worker.persona import ProfileFacts
+from sakini_worker.persona.claude import ClaudePersonaGenerator
+
+from .fake_anthropic import FakeAnthropic, FakeMessages, text_response
+from .fakes import complete_answers
+
+PROFILE = ProfileFacts(
+    user_id="11111111-1111-1111-1111-111111111111",
+    display_name="さくら",
+    gender="female",
+    seeking_gender="male",
+    birth_date="1995-04-01",
+    prefecture="13",
+)
+
+
+def test_uses_the_written_text_and_keeps_structured_fields() -> None:
+    text = (
+        "さくらさんは、都内でデザインの仕事をしている会社員です。休日はカフェ巡りを楽しんでいます。"
+    )
+    messages = FakeMessages(reply=lambda n, _k: text_response(text))
+    persona = ClaudePersonaGenerator(client=FakeAnthropic(messages)).generate(
+        PROFILE, complete_answers()
+    )
+
+    assert persona.persona_text == text
+    assert persona.hard_constraints["partner_smoking"] == "non_smoker_only"
+    assert persona.style["tone"] == "polite"
+    call = messages.create_calls[0]
+    assert call["model"] == "claude-haiku-5-5"
+    assert call["thinking"] == {"type": "disabled"}
+    assert "回答にある事実だけを使う" in call["system"]
+    assert "旅行、グルメ・カフェ" in call["messages"][0]["content"]
+
+
+def test_falls_back_to_the_template_on_refusal() -> None:
+    messages = FakeMessages(reply=lambda n, _k: text_response("", stop_reason="refusal"))
+    persona = ClaudePersonaGenerator(client=FakeAnthropic(messages)).generate(
+        PROFILE, complete_answers()
+    )
+    assert persona.persona_text.startswith("さくらさんの代わりに話すエージェントです。")
+
+
+def test_falls_back_when_contact_information_appears() -> None:
+    leaked = "さくらさんの連絡先は sakura@example.com です。"
+    messages = FakeMessages(reply=lambda n, _k: text_response(leaked))
+    persona = ClaudePersonaGenerator(client=FakeAnthropic(messages)).generate(
+        PROFILE, complete_answers()
+    )
+    assert "example.com" not in persona.persona_text
+
+
+def test_registry_selects_the_generator() -> None:
+    assert get_persona_generator("template").name == "template"
+    generator = get_persona_generator("claude", Settings(anthropic_api_key="test-key"))
+    assert isinstance(generator, ClaudePersonaGenerator)
