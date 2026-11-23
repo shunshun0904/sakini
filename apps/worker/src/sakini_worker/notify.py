@@ -63,7 +63,8 @@ class SmtpNotifier:
                 smtp.send_message(message)
             return True
         except Exception:
-            logger.exception("failed to send mail to %s", to)
+            # 宛先（メールアドレス）はログに残さない（Sentry にも送られるため）
+            logger.exception("failed to send mail (subject: %s)", subject)
             return False
 
 

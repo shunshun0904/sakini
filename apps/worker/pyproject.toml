@@ -12,6 +12,7 @@ dependencies = [
     "httpx>=0.28,<0.29",
     "anthropic==2.12.0",
     "langgraph==1.2.24",
+    "sentry-sdk[fastapi]==2.74.0",
 ]
 
 [dependency-groups]

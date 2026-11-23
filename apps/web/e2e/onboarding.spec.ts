@@ -4,9 +4,12 @@ import { PREFECTURE_CODES, selfiePoseOf } from "@sakini/shared";
 import {
   adminClient,
   choose,
+  completeOperatorMfa,
   ensureOperator,
   findUserId,
+  loginAsOperator,
   loginWithEmail,
+  resetOperator,
   uniqueEmail,
   waitForMail,
 } from "./helpers";
@@ -204,7 +207,7 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     // 運営者が管理画面で、書類と自撮り（指定のポーズ）を見比べて承認する
     const operatorContext = await browser.newContext();
     const operator = await operatorContext.newPage();
-    await loginWithEmail(operator, OPERATOR_EMAIL);
+    await loginAsOperator(operator);
     await operator.goto("/admin/age-verifications");
     const card = operator.locator("section", { hasText: userId });
     await expect(card.getByText("1995-04-01")).toBeVisible();
@@ -285,7 +288,7 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
       // 運営が大阪府を加える（全国に戻る）と、待機リストの人にメールで知らせる
       const operatorContext = await browser.newContext();
       const operator = await operatorContext.newPage();
-      await loginWithEmail(operator, OPERATOR_EMAIL);
+      await loginAsOperator(operator);
       await operator.goto("/admin/areas");
       await operator.getByLabel("大阪府", { exact: true }).check();
       await operator.getByRole("button", { name: "提供エリアを保存する" }).click();
@@ -435,5 +438,29 @@ test.describe("API の保護", () => {
     });
     expect(invalid.status()).toBe(400);
     expect((await invalid.json()).error.code).toBe("validation_error");
+  });
+});
+
+test.describe("運営者の二要素認証", () => {
+  test("二要素認証をしていない運営者は、管理APIを使えず、管理画面では二要素認証へ送られる", async ({
+    page,
+  }) => {
+    await resetOperator(OPERATOR_EMAIL);
+    await loginWithEmail(page, OPERATOR_EMAIL);
+
+    // 切り替えても害のない操作（E2E はいつも正式公開で流す）でも、二要素認証の前は拒否する
+    const denied = await page.request.put("/api/admin/phase", {
+      data: { phase: "live", notify: false },
+    });
+    expect(denied.status()).toBe(403);
+    expect((await denied.json()).error.message).toContain("二要素認証");
+
+    await page.goto("/admin");
+    await expect(page).toHaveURL(/\/operator\/mfa$/);
+    await expect(page.getByRole("heading", { level: 1, name: "二要素認証" })).toBeVisible();
+
+    // 認証アプリを登録して二要素認証を済ませると、管理画面に入れる
+    await completeOperatorMfa(page);
+    await expect(page.getByRole("heading", { level: 1, name: "概要" })).toBeVisible();
   });
 });

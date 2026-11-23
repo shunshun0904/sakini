@@ -159,6 +159,7 @@ class FakeBatchRepository(FakeRepository):
         self.expired = 0
         self.fail_complete: set[str] = set()
         self.ai_bonus: set[str] = set()
+        self.stale_personas: list[str] = []
         self._clock = 0
 
     # ---- テストの準備
@@ -215,6 +216,9 @@ class FakeBatchRepository(FakeRepository):
 
     def list_ai_bonus_users(self, now: Any) -> set[str]:
         return set(self.ai_bonus)
+
+    def list_stale_personas(self, limit: int) -> list[str]:
+        return self.stale_personas[:limit]
 
     def list_session_load(self, run_date: Any) -> list[dict[str, Any]]:
         day = run_date.isoformat()

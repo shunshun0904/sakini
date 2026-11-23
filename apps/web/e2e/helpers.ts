@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
@@ -89,6 +90,74 @@ export async function ensureOperator(email: string): Promise<void> {
   }
 }
 
+/** E2E の運営者 */
+export const OPERATOR_EMAIL = "ops-e2e@example.com";
+
+/** Base32（RFC 4648）を復号する（認証アプリのキーの形式） */
+function base32Decode(input: string): Buffer {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  const clean = input.toUpperCase().replace(/=+$/, "").replace(/\s/g, "");
+  let bits = 0;
+  let value = 0;
+  const bytes: number[] = [];
+  for (const char of clean) {
+    const index = alphabet.indexOf(char);
+    if (index < 0) throw new Error(`invalid base32 character: ${char}`);
+    value = (value << 5) | index;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(bytes);
+}
+
+/** 認証アプリと同じ6桁のコード（TOTP、RFC 6238：SHA-1、30秒） */
+export function totpCode(secret: string, now: number = Date.now()): string {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(now / 1000 / 30)));
+  const hmac = createHmac("sha1", base32Decode(secret)).update(counter).digest();
+  const offset = (hmac[hmac.length - 1] ?? 0) & 0x0f;
+  const binary = hmac.readUInt32BE(offset) & 0x7fffffff;
+  return String(binary % 1_000_000).padStart(6, "0");
+}
+
+/**
+ * 運営者を用意し、登録済みの認証アプリを消す（前の実行で登録したキーは残っていないため、毎回登録からやり直す）。
+ */
+export async function resetOperator(email: string = OPERATOR_EMAIL): Promise<void> {
+  await ensureOperator(email);
+  const admin = adminClient();
+  const userId = await findUserId(email);
+  const { data: factors, error } = await admin.auth.admin.mfa.listFactors({ userId });
+  if (error) throw error;
+  for (const factor of factors?.factors ?? []) {
+    await admin.auth.admin.mfa.deleteFactor({ id: factor.id, userId });
+  }
+}
+
+/** 運営者としてログインし、二要素認証まで済ませる */
+export async function loginAsOperator(page: Page, email: string = OPERATOR_EMAIL): Promise<void> {
+  await resetOperator(email);
+  await loginWithEmail(page, email);
+  await completeOperatorMfa(page);
+}
+
+/** ログイン済みの運営者が、認証アプリを登録して二要素認証を済ませる */
+export async function completeOperatorMfa(page: Page): Promise<void> {
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/operator\/mfa$/);
+  const secret = (await page.getByTestId("totp-secret").textContent())?.trim() ?? "";
+  expect(secret).not.toBe("");
+  // 30秒の切り替わりの直前なら、次のコードになるまで待つ
+  const remaining = 30_000 - (Date.now() % 30_000);
+  if (remaining < 3_000) await page.waitForTimeout(remaining + 500);
+  await page.getByLabel(/^確認コード/).fill(totpCode(secret));
+  await page.getByRole("button", { name: "確認する" }).click();
+  await expect(page).toHaveURL(/\/admin$/);
+}
+
 /** fieldset（legend）の中の選択肢を選ぶ */
 export async function choose(page: Page, legend: RegExp, label: string): Promise<void> {
   await page.getByRole("group", { name: legend }).getByLabel(label, { exact: true }).check();
@@ -152,3 +221,34 @@ export async function completeMember(
   });
   if (personaError) throw personaError;
 }
+
+/** 質問票の回答の例（すべての必須の設問に答えたもの。画面の操作は onboarding.spec.ts で確かめている） */
+export const SAMPLE_ANSWERS = {
+  display_name: "ひより",
+  gender: "female",
+  seeking_gender: "male",
+  occupation: "employee",
+  marital_history: "never",
+  has_children: "none",
+  smoking: "never",
+  drinking: "sometimes",
+  holidays: "weekends",
+  interests: ["travel", "gourmet", "art"],
+  self_intro: "都内でデザインの仕事をしています。休日はカフェ巡りや美術館に行くことが多いです。",
+  partner_age_range: { min: 28, max: 40 },
+  partner_prefectures: ["13", "14"],
+  partner_smoking: "prefer_non_smoker",
+  wants_children: "yes",
+  children_dealbreaker: false,
+  marriage_intent: "within_3_years",
+  life_priorities: ["family", "work"],
+  money_style: "balanced",
+  weekend_style: "both",
+  contact_frequency: "few_days",
+  housework: "discuss",
+  relationship_pace: "normal",
+  tone: "polite",
+  message_length: "medium",
+  emoji: "sometimes",
+  humor: "medium",
+};

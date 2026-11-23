@@ -7,6 +7,7 @@ import {
   adminClient,
   choose,
   ensureOperator,
+  loginAsOperator,
   loginWithEmail,
   uniqueEmail,
   waitForMail,
@@ -325,7 +326,7 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     // 11. 運営：通報に付いた本マッチングのメッセージを確かめ、かなたを利用停止にする
     const operatorContext = await browser.newContext();
     const operator = await operatorContext.newPage();
-    await loginWithEmail(operator, OPERATOR_EMAIL);
+    await loginAsOperator(operator);
     await operator.goto("/admin/reports");
     await operator
       .getByRole("link", { name: /かなたさんへの通報/ })

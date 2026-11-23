@@ -6,6 +6,7 @@ import {
   ageVerificationResponseSchema,
   agentGenerateResponseSchema,
   agentPreviewResponseSchema,
+  agentRefreshResponseSchema,
   areaResponseSchema,
   consentResponseSchema,
   isApiErrorBody,
@@ -25,6 +26,7 @@ import {
   type AgeVerificationResponse,
   type AgentGenerateResponse,
   type AgentPreviewResponse,
+  type AgentRefreshResponse,
   type ApiErrorCode,
   type BlockRequest,
   type AreaRequest,
@@ -162,6 +164,10 @@ export function createApiClient(options: ApiClientOptions = {}) {
     /** 質問票からペルソナを生成し、新バージョンとして保存 */
     generateAgent: (): Promise<AgentGenerateResponse> =>
       request("POST", "/api/agent/generate", agentGenerateResponseSchema, {}),
+
+    /** 質問票を直したあとに、あなたのAIを作り直す（質問票が変わっていなければ何もしない） */
+    refreshAgent: (): Promise<AgentRefreshResponse> =>
+      request("POST", "/api/agent/refresh", agentRefreshResponseSchema, {}),
 
     /** テスト相手とのサンプル会話を生成（保存しない） */
     previewAgent: (): Promise<AgentPreviewResponse> =>

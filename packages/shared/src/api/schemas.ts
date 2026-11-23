@@ -126,6 +126,13 @@ export const agentGenerateResponseSchema = z.object({
 });
 export type AgentGenerateResponse = z.infer<typeof agentGenerateResponseSchema>;
 
+// POST /api/agent/refresh：質問票があなたのAIより新しければ作り直す
+export const agentRefreshResponseSchema = z.object({
+  /** 作り直したか（質問票が変わっていなければ false） */
+  refreshed: z.boolean(),
+});
+export type AgentRefreshResponse = z.infer<typeof agentRefreshResponseSchema>;
+
 export const conversationTurnSchema = z.object({
   turn: z.number().int(),
   speaker: z.enum(["a", "b"]),

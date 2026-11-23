@@ -264,8 +264,15 @@ select throws_ok(
 reset role;
 
 set local role authenticated;
-set local request.jwt.claims to '{"sub":"99999999-9999-9999-9999-999999999999","role":"authenticated","app_metadata":{"role":"operator"}}';
+set local request.jwt.claims to '{"sub":"99999999-9999-9999-9999-999999999999","role":"authenticated","aal":"aal2","app_metadata":{"role":"operator"}}';
 select is((select count(*) from public.service_settings), 6::bigint, '運営者は service_settings を読める');
+reset role;
+
+-- 二要素認証をしていない（aal1 の）運営者は、運営者として扱わない
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"99999999-9999-9999-9999-999999999999","role":"authenticated","aal":"aal1","app_metadata":{"role":"operator"}}';
+select is(public.is_operator(), false, '二要素認証をしていない運営者は、運営者として扱わない');
+select is((select count(*) from public.service_settings), 0::bigint, '二要素認証をしていない運営者は service_settings を読めない');
 reset role;
 
 -- -----------------------------------------------------------------------------
@@ -394,7 +401,7 @@ reset role;
 
 -- 運営者もメッセージの中身は読めない（通信の秘密。通報時の確認はサーバー側で範囲を限って行う）
 set local role authenticated;
-set local request.jwt.claims to '{"sub":"99999999-9999-9999-9999-999999999999","role":"authenticated","app_metadata":{"role":"operator"}}';
+set local request.jwt.claims to '{"sub":"99999999-9999-9999-9999-999999999999","role":"authenticated","aal":"aal2","app_metadata":{"role":"operator"}}';
 select is((select count(*) from public.messages), 0::bigint, '運営者のロールでも RLS ではメッセージを読めない');
 reset role;
 
@@ -436,7 +443,7 @@ select is((select count(*) from public.blocks), 0::bigint, 'A はブロック一
 reset role;
 
 set local role authenticated;
-set local request.jwt.claims to '{"sub":"99999999-9999-9999-9999-999999999999","role":"authenticated","app_metadata":{"role":"operator"}}';
+set local request.jwt.claims to '{"sub":"99999999-9999-9999-9999-999999999999","role":"authenticated","aal":"aal2","app_metadata":{"role":"operator"}}';
 -- ローカルで E2E のデータが残っていても結果が変わらないよう、このテストの利用者の行だけを数える
 select is(
   (select count(*) from public.reports where reporter_id = '11111111-1111-1111-1111-111111111111'),

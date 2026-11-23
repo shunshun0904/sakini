@@ -31,8 +31,15 @@ from sakini_worker.config import Settings, get_settings
 from sakini_worker.engine import ConversationEngine, EngineConfig, PersonaInput, SessionResult
 from sakini_worker.matching import Candidate, pair_key, select_pairs
 from sakini_worker.notify import Notifier
+from sakini_worker.persona import PersonaGenerator
 from sakini_worker.repository import Repository
-from sakini_worker.services import UnsafeConversationError, persona_input, run_session_safely
+from sakini_worker.services import (
+    PreconditionError,
+    UnsafeConversationError,
+    generate_persona,
+    persona_input,
+    run_session_safely,
+)
 
 logger = logging.getLogger("sakini_worker.batch")
 
@@ -47,6 +54,7 @@ class BatchReport:
     run_date: str
     engine: str
     phase: str = "live"  # サービスの段階（prelaunch のあいだは会話を作らない）
+    refreshed_personas: int = 0  # 質問票を直した人の、あなたのAIを作り直した数
     expired_proposals: int = 0
     stale_sessions: int = 0
     candidates: int = 0
@@ -94,12 +102,14 @@ class DailyMatchingBatch:
         notifier: Notifier,
         settings: Settings,
         now: Callable[[], datetime] | None = None,
+        persona_generator: PersonaGenerator | None = None,
     ) -> None:
         self._repo = repo
         self._engine = engine
         self._notifier = notifier
         self._settings = settings
         self._now = now or (lambda: datetime.now(JST))
+        self._persona_generator = persona_generator
 
     # ------------------------------------------------------------------ 全体
 
@@ -122,6 +132,9 @@ class DailyMatchingBatch:
             self._settings.batch_max_attempts,
         )
         report.expired_proposals = repo.expire_proposals()
+
+        # 質問票を直したのに、あなたのAIが古いままの人は、会話の前に作り直す
+        report.refreshed_personas = self._refresh_stale_personas()
 
         candidates = [Candidate.from_row(row) for row in repo.list_matching_candidates()]
         by_id = {c.user_id: c for c in candidates}
@@ -181,6 +194,27 @@ class DailyMatchingBatch:
         return report
 
     # ------------------------------------------------------------------ 会話の実行
+
+    def _refresh_stale_personas(self) -> int:
+        """古いあなたのAIを作り直す。1人ずつ試し、失敗した人は古いままで会話する（翌晩にまた試す）。"""
+        if self._persona_generator is None:
+            return 0
+        try:
+            user_ids = self._repo.list_stale_personas(self._settings.batch_persona_refresh_limit)
+        except Exception:
+            logger.exception("failed to list stale personas")
+            return 0
+        refreshed = 0
+        for user_id in user_ids:
+            try:
+                generate_persona(self._repo, self._persona_generator, user_id)
+                refreshed += 1
+            except PreconditionError:
+                # 必須の設問が欠けている人は作り直せない（質問票を答え直したときに作り直す）
+                logger.info("persona of %s not refreshed: questionnaire incomplete", user_id)
+            except Exception:
+                logger.exception("failed to refresh the persona of %s", user_id)
+        return refreshed
 
     def _service_phase(self) -> str:
         """サービスの段階。読めない・知らない値のときは、ふだんどおり動かす（live）。"""
@@ -397,7 +431,7 @@ class DailyMatchingBatch:
 
 
 def run_daily_matching(settings: Settings | None = None) -> BatchReport:
-    from sakini_worker.engine.registry import get_engine
+    from sakini_worker.engine.registry import get_engine, get_persona_generator
     from sakini_worker.notify import build_notifier
     from sakini_worker.repository import SupabaseRepository
 
@@ -407,21 +441,45 @@ def run_daily_matching(settings: Settings | None = None) -> BatchReport:
     )
     try:
         engine = get_engine(settings.conversation_engine, settings)
-        batch = DailyMatchingBatch(repo, engine, build_notifier(settings), settings)
+        generator = get_persona_generator(settings.persona_generator, settings)
+        batch = DailyMatchingBatch(
+            repo, engine, build_notifier(settings), settings, persona_generator=generator
+        )
         return batch.run()
     finally:
         repo.close()
 
 
 def main() -> None:
+    import sentry_sdk
+
+    from sakini_worker.observability import BATCH_MONITOR_SLUG, batch_monitor_config, init_sentry
+
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    settings = get_settings()
+    monitored = init_sentry(settings, "daily-batch")
     try:
-        report = run_daily_matching()
+        if monitored:
+            # 予定どおり始まったか・最後まで終わったかを Sentry Crons に知らせる
+            with sentry_sdk.monitor(
+                monitor_slug=BATCH_MONITOR_SLUG,
+                monitor_config=batch_monitor_config(settings),  # type: ignore[arg-type]
+            ):
+                report = run_daily_matching(settings)
+        else:
+            report = run_daily_matching(settings)
     except Exception:
         logger.exception("run_daily_matching failed")
+        sentry_sdk.flush()
         sys.exit(1)
+    if report.errors:
+        # 一部の会話でエラーがあった（バッチ自体は最後まで終わった）
+        sentry_sdk.capture_message(
+            f"daily batch finished with {len(report.errors)} errors", level="warning"
+        )
     logger.info("run_daily_matching finished: %s", json.dumps(asdict(report), ensure_ascii=False))
     print(json.dumps(asdict(report), ensure_ascii=False))
+    sentry_sdk.flush()
     sys.exit(0)
 
 

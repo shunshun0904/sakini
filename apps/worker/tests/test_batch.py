@@ -8,6 +8,7 @@ from sakini_worker.batch import JST, DailyMatchingBatch
 from sakini_worker.config import Settings
 from sakini_worker.engine import EngineConfig, Judgment, PersonaInput, SessionResult, Turn
 from sakini_worker.notify import ConsoleNotifier
+from sakini_worker.persona import PersonaGenerator, TemplatePersonaGenerator
 
 from .fakes import FakeBatchRepository
 
@@ -62,7 +63,10 @@ def repo() -> FakeBatchRepository:
 
 
 def make_batch(
-    repo: FakeBatchRepository, engine: ScriptedEngine | None = None, **settings
+    repo: FakeBatchRepository,
+    engine: ScriptedEngine | None = None,
+    persona_generator: PersonaGenerator | None = None,
+    **settings,
 ) -> tuple[DailyMatchingBatch, ScriptedEngine, ConsoleNotifier]:
     engine = engine or ScriptedEngine()
     notifier = ConsoleNotifier()
@@ -74,7 +78,10 @@ def make_batch(
         "site_url": "https://sakini.example",
     }
     cfg = Settings(_env_file=None, **{**defaults, **settings})
-    return DailyMatchingBatch(repo, engine, notifier, cfg, now=lambda: NOW), engine, notifier
+    batch = DailyMatchingBatch(
+        repo, engine, notifier, cfg, now=lambda: NOW, persona_generator=persona_generator
+    )
+    return batch, engine, notifier
 
 
 def add_man(repo: FakeBatchRepository, user_id: str, **overrides) -> None:
@@ -152,6 +159,44 @@ def test_daily_quota_counts_sessions_already_made_today(repo: FakeBatchRepositor
 
     assert report.created_sessions == 2  # K=3 から、今日すでに1件
     assert sum(1 for s in repo.sessions if "b" in (s["user_a"], s["user_b"])) == 3
+
+
+def test_stale_personas_are_refreshed_before_matching(repo: FakeBatchRepository) -> None:
+    # 質問票を直したのに、あなたのAIが古いままの人（a）と、回答がそろっていない人（x）
+    repo.add_user("a")
+    repo.add_user("x", answers={})
+    repo.stale_personas = ["a", "x"]
+    add_man(repo, "b")
+    repo.add_candidate("a")
+    batch, _, _ = make_batch(repo, persona_generator=TemplatePersonaGenerator())
+
+    report = batch.run()
+
+    # 作り直せた人だけを数え、作り直せなかった人がいても会話は続ける
+    assert report.refreshed_personas == 1
+    assert [p["user_id"] for p in repo.personas] == ["a"]
+    assert report.created_sessions == 1
+
+
+def test_persona_refresh_respects_the_limit(repo: FakeBatchRepository) -> None:
+    for user_id in ("a", "c", "d"):
+        repo.add_user(user_id)
+    repo.stale_personas = ["a", "c", "d"]
+    batch, _, _ = make_batch(
+        repo, persona_generator=TemplatePersonaGenerator(), batch_persona_refresh_limit=2
+    )
+
+    assert batch.run().refreshed_personas == 2
+
+
+def test_no_persona_refresh_during_prelaunch(repo: FakeBatchRepository) -> None:
+    repo.add_user("a")
+    repo.stale_personas = ["a"]
+    repo.settings["service_phase"] = "prelaunch"
+    batch, _, _ = make_batch(repo, persona_generator=TemplatePersonaGenerator())
+
+    assert batch.run().refreshed_personas == 0
+    assert repo.personas == []
 
 
 def test_no_ai_matching_during_prelaunch(repo: FakeBatchRepository) -> None:

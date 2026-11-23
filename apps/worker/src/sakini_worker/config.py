@@ -31,12 +31,19 @@ class Settings(BaseSettings):
     batch_session_token_estimate: int = Field(default=32000)
     # この時間を過ぎても running のままの会話は、前回のバッチが途中で止まったものとして戻す
     batch_stale_minutes: int = Field(default=60)
+    # 質問票を直したのに、あなたのAIがまだ古い人を、会話の前に作り直す人数の上限（1晩）
+    batch_persona_refresh_limit: int = Field(default=200)
 
     # 通知メール（Next.js と同じ設定。console はログに出すだけ）
     mail_transport: str = Field(default="console")
     mail_smtp_url: str = Field(default="smtp://127.0.0.1:54325")
     mail_from: str = Field(default="サキニ <no-reply@sakini.local>")
     mail_operator_to: str = Field(default="")  # 運営への警告（トークン上限など）の宛先
+    # エラー監視（Sentry）。DSN がなければ送らない
+    sentry_dsn: str = Field(default="")
+    sentry_environment: str = Field(default="development")
+    # 日次バッチの予定（Cloud Scheduler と同じ時刻。Sentry Crons で、起動しない・失敗を見張る）
+    batch_cron: str = Field(default="0 21 * * *")
     site_url: str = Field(default="http://localhost:3000")
 
 
