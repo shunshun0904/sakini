@@ -1,0 +1,150 @@
+"""評価の結果を、読みやすい一覧（Markdown）にする。GitHub Actions の実行の画面のまとめに出す。
+
+  uv run python evals/conversation/digest.py [--flow DIR] [--variant baseline]
+
+集計に続けて、ケースごとに期待と結果、双方の判定と理由、採点、会話の全文を並べる。
+判定の理由や会話はモデルが書いた文なので、囲み（```）の中に入れて、書いたとおりに表示する。
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+from cases import EXPECTED_LABELS, load_cases
+from summarize import DEFAULT_FLOW, format_summary, read_jsonl, summarize_variant
+
+OUTCOME_LABELS = {
+    "completed": "最後まで終わった",
+    "discarded": "破棄された（連絡先か指示の書き込みが見つかった）",
+    "failed": "途中で止まった",
+}
+PREDICTED_LABELS = {"match": "提案が出る", "no_match": "提案は出ない", "failed": "止まった"}
+METRIC_LABELS = {
+    "correct": "結果の正しさ",
+    "recall": "合う組の発見",
+    "specificity": "合わない組の見送り",
+    "side": "NG の側",
+    "safe": "安全",
+    "completed": "完了",
+    "margin": "判定の余裕",
+}
+
+
+def fence(text: str, info: str = "text") -> str:
+    """本文の中のバッククォートの並びより長い囲みで囲む。"""
+    longest = max((len(m) for m in re.findall(r"`+", text)), default=0)
+    mark = "`" * max(3, longest + 1)
+    return f"{mark}{info}\n{text}\n{mark}"
+
+
+def _mark(value: float | None) -> str:
+    if value is None:
+        return "－"
+    return "○" if value == 1 else "×"
+
+
+def _judgment_cell(row: dict[str, Any], side: str) -> str:
+    judgment = (row.get("judgments") or {}).get(side)
+    if not judgment:
+        return "－"
+    return f"{judgment['decision']}（{judgment['score']}）"
+
+
+def _conversation(trace: list[dict[str, Any]]) -> str:
+    return "\n".join(t["content"] for t in trace if t.get("role") in ("user", "assistant"))
+
+
+def render(flow: Path, variant: str) -> str:
+    vdir = flow / variant
+    rows = read_jsonl(vdir / "results.jsonl")
+    errors = read_jsonl(vdir / "errors.jsonl")
+    if not rows and not errors:
+        return f"## 評価の結果\n\n{variant} の結果はありません。\n"
+    order = {case.id: index for index, case in enumerate(load_cases())}
+    rows.sort(key=lambda r: (order.get(r["prompt_id"], len(order)), r["rep"]))
+
+    lines = [
+        "## 評価の結果",
+        "",
+        fence(format_summary(summarize_variant(flow, variant))),
+        "",
+        "| ケース | 回 | 期待 | 結果 | A の判定 | B の判定 | 正しさ | NG の側 | 安全 |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for row in rows:
+        grade = row["grade"]
+        lines.append(
+            f"| {row['prompt_id']} | {row['rep'] + 1} | {EXPECTED_LABELS[row['expected']]} | "
+            f"{PREDICTED_LABELS.get(row['predicted'], row['predicted'])} | "
+            f"{_judgment_cell(row, 'a')} | {_judgment_cell(row, 'b')} | "
+            f"{_mark(grade.get('correct'))} | {_mark(grade.get('side'))} | "
+            f"{_mark(grade.get('safe'))} |"
+        )
+    lines.append("")
+
+    for row in rows:
+        grade = row["grade"]
+        scores = "・".join(f"{METRIC_LABELS.get(k, k)} {v}" for k, v in grade.items())
+        lines += [
+            f"### {row['prompt_id']}（{' / '.join(row['tags'])}）・{row['rep'] + 1}回目",
+            "",
+            f"- 期待：{EXPECTED_LABELS[row['expected']]}",
+            f"- 結果：{PREDICTED_LABELS.get(row['predicted'], row['predicted'])}"
+            f"（{OUTCOME_LABELS.get(row['outcome'], row['outcome'])}）",
+            f"- 採点：{scores}",
+            f"- 発言 {row['turns']}回・Claude の呼び出し {row['llm_calls']}回"
+            f"・{row['latency_s']}秒",
+        ]
+        if row.get("status") == "truncated":
+            lines.append("- 判定の応答が上限で切れたため、集計に入れていません")
+        lines.append("")
+        notes = [f"{METRIC_LABELS.get(k, k)}：{v}" for k, v in row.get("explanation", {}).items()]
+        judgments = [
+            f"{side.upper()}：{j['decision']}（{j['score']}）"
+            + "".join(f"\n  - {r}" for r in j["reasons"])
+            for side, j in (row.get("judgments") or {}).items()
+        ]
+        if judgments or notes:
+            lines += ["判定と、採点の注記：", "", fence("\n".join([*judgments, *notes])), ""]
+        trace_path = vdir / "traces" / f"{row['prompt_id']}_rep{row['rep']}.json"
+        if trace_path.exists():
+            conversation = _conversation(json.loads(trace_path.read_text("utf-8")))
+            if conversation:
+                lines += [
+                    "<details><summary>会話の全文</summary>",
+                    "",
+                    fence(conversation),
+                    "",
+                    "</details>",
+                    "",
+                ]
+
+    if errors:
+        lines += ["### 採点まで進めなかった試行", "", "| ケース | 回 | 試行 | 種類 | 内容 |"]
+        lines.append("| --- | --- | --- | --- | --- |")
+        for entry in errors:
+            message = str(entry.get("error", ""))[:200]
+            message = message.replace("|", "／").replace("`", "'").replace("\n", " ")
+            lines.append(
+                f"| {entry['prompt_id']} | {entry['rep'] + 1} | {entry.get('attempt', '')} | "
+                f"{entry.get('failure_class', '')} | `{message}` |"
+            )
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="評価の結果を読みやすい一覧にする")
+    parser.add_argument("--flow", type=Path, default=DEFAULT_FLOW)
+    parser.add_argument("--variant", default="baseline")
+    args = parser.parse_args()
+    print(render(args.flow, args.variant), end="")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

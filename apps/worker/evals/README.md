@@ -33,17 +33,23 @@ Workload Identity Federation で認証します）。Actions → Anthropic WIF t
 - `mode: smoke`：「Hello, Claude」を1回だけ送り、認証と接続を確かめる
 - `mode: eval`：評価セットを動かす。`cases` で一部だけ（カンマ区切り）、`reps` で1件を何回実行するか（1〜5）
 
-結果は、実行の画面の要約と、成果物 `eval-conversation-<variant>-<実行番号>`（`report.html`、`baseline/results.jsonl`、
-`baseline/traces/` の会話の記録）で見ます。
+結果は、実行の画面のまとめ（Summary）で見ます。集計に続けて、ケースごとの期待と結果・双方の判定と理由・採点・
+会話の全文が並びます（同じものがログにも出ます）。元のデータは成果物 `eval-conversation-<variant>-<実行番号>`
+（`report.html`、`baseline/results.jsonl`、`baseline/traces/`）にあります。
 
 ### 準備（済み）
 
 - Claude Console に、GitHub Actions の発行元（`https://token.actions.githubusercontent.com`）、フェデレーションのルール、
-  サービスアカウントを作ってある。ルールの audience は `https://api.anthropic.com`、受け付けるのは
-  `repo:shunshun0904/sakini:ref:refs/heads/main`（このリポジトリの main ブランチ）だけ
+  サービスアカウントを作ってある。ルールの条件は次の2つだけ（追加の条件 claims はなし）
+  - audience：`https://api.anthropic.com`
+  - subject：`repo:shunshun0904@25298659/sakini@1468711743:ref:refs/heads/main`
+    （GitHub のトークンの subject は、アカウントとリポジトリの番号つきの形。名前を変えても変わらない番号で、
+    このリポジトリの main ブランチだけを受け付ける）
 - ルール・組織・サービスアカウント・ワークスペースの ID は鍵ではないので、ワークフローに直接書いてある
   （ID を知られても、ほかのリポジトリやフォーク、ほかのブランチからは認証できない）。
   ルールを作り直したら、ワークフローの `env` を書き換える
+- 認証に失敗したら、smoke のログに出るトークンの中身（`iss`・`aud`・`sub` など）を、ルールの条件と見比べる。
+  外れた条件は、Console の Workload identity のページの認証の記録（`status.reason`）に出る
 
 ### 手元での確認（LLM を使わない）
 
@@ -64,6 +70,7 @@ uv run python evals/conversation/summarize.py --flow /tmp/eval-check            
 | `conversation/run.py`                        | 実行（本番の関数を呼び、Claude の呼び出しを記録する）            |
 | `conversation/grade.py`                      | 採点                                                             |
 | `conversation/summarize.py`                  | 集計（正しさと信頼区間、指標ごとの割合、費用、時間）             |
+| `conversation/digest.py`                     | 結果の一覧（ケースごとの会話・判定・採点。実行の画面のまとめに出す） |
 | `conversation/cases.py`                      | ケースの読み込み・検査・一覧の書き出し                           |
 | `conversation/report/build-report-lite.mjs`  | 報告書（report.html）を作る（Claude の評価の手順で配られたもの） |
 | `github_oidc.py`                             | GitHub Actions の OIDC トークンで Claude に認証する              |

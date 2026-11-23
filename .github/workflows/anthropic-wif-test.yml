@@ -71,14 +71,13 @@ jobs:
           REPS: ${{ inputs.reps }}
           VARIANT: ${{ inputs.variant }}
         run: |
-          set -o pipefail
           if ! [[ "$REPS" =~ ^[1-5]$ ]]; then
             echo "reps は 1〜5 にしてください（$REPS）" >&2
             exit 2
           fi
           args=(--reps "$REPS" --variant "$VARIANT")
           if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
-          uv run python evals/conversation/run.py "${args[@]}" | tee "$RUNNER_TEMP/summary.txt"
+          uv run python evals/conversation/run.py "${args[@]}"
       - uses: actions/setup-node@v6
         if: always() && inputs.mode == 'eval'
         with:
@@ -93,18 +92,15 @@ jobs:
             mkdir -p "$RUNNER_TEMP/eval-conversation"
             cp -R "$flow/." "$RUNNER_TEMP/eval-conversation/"
           fi
-      - name: 結果の要約をジョブの画面に出す
+      - name: 結果（ケースごとの会話・判定・採点）をジョブの画面とログに出す
         if: always() && inputs.mode == 'eval'
+        working-directory: apps/worker
+        env:
+          VARIANT: ${{ inputs.variant }}
         run: |
-          if [ -f "$RUNNER_TEMP/summary.txt" ]; then
-            {
-              echo "## 評価の結果"
-              echo
-              echo '```text'
-              cat "$RUNNER_TEMP/summary.txt"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
+          uv run python evals/conversation/digest.py --variant "$VARIANT" > "$RUNNER_TEMP/digest.md"
+          cat "$RUNNER_TEMP/digest.md" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/digest.md"
       - uses: actions/upload-artifact@v7
         if: always() && inputs.mode == 'eval'
         with:

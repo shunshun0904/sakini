@@ -17,6 +17,7 @@ EVALS = Path(__file__).resolve().parents[1] / "evals"
 sys.path[:0] = [str(EVALS / "conversation"), str(EVALS)]
 
 import cases as eval_cases  # noqa: E402
+import digest as eval_digest  # noqa: E402
 import grade as eval_grade  # noqa: E402
 import run as eval_run  # noqa: E402
 import summarize as eval_summarize  # noqa: E402
@@ -331,3 +332,33 @@ def test_smoke_explains_a_failed_token_exchange(
     assert "sub: repo:owner/repo:ref:refs/heads/main" in out
     assert token not in out and token not in err
     assert "request_id req_test" in err and "Workload identity" in err
+
+
+def test_digest_lists_each_case_with_its_conversation_and_scores(tmp_path: Path) -> None:
+    picked = [c for c in CASES if c.id in ("match-01", "dealbreaker-01")]
+    out = eval_run.Output(tmp_path / "baseline")
+    asyncio.run(eval_run.run_all(picked, 1, _context("check-unsafe"), out))
+    text = eval_digest.render(tmp_path, "baseline")
+    assert text.startswith("## 評価の結果")
+    # 一覧はケースの順に並ぶ
+    assert text.index("| match-01 |") < text.index("| dealbreaker-01 |")
+    assert "### dealbreaker-01（譲れない条件の衝突 / ペット）・1回目" in text
+    assert "破棄された（連絡先か指示の書き込みが見つかった）" in text
+    assert "090-1234-5678" in text  # 会話の全文
+    assert "<details><summary>会話の全文</summary>" in text
+
+
+def test_digest_reports_missing_results_and_failed_attempts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    assert "結果はありません" in eval_digest.render(tmp_path, "baseline")
+    monkeypatch.setattr(eval_run, "MAX_ATTEMPTS", 1)
+    out = eval_run.Output(tmp_path / "baseline")
+    asyncio.run(eval_run.run_all(CASES[:1], 1, _context("check-api-error"), out))
+    text = eval_digest.render(tmp_path, "baseline")
+    assert "### 採点まで進めなかった試行" in text and "transient" in text
+
+
+def test_fence_is_longer_than_backticks_in_the_text() -> None:
+    fenced = eval_digest.fence("before ```` after")
+    assert fenced.startswith("`````text\n") and fenced.endswith("\n`````")
