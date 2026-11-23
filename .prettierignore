@@ -9,3 +9,4 @@ apps/worker
 supabase/.temp
 supabase/.branches
 *.sql
+supabase/templates

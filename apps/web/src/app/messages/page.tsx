@@ -15,7 +15,10 @@ export default async function MessagesPage() {
 
   return (
     <div className="space-y-6">
-      <PageTitle title="メッセージ" lead="お互いが「会ってみたい」と答えると、ここでメッセージを送り合えます。" />
+      <PageTitle
+        title="メッセージ"
+        lead="お互いが「会ってみたい」と答えると、ここでメッセージを送り合えます。"
+      />
       {(matches ?? []).length === 0 ? (
         <Card>
           <p className="text-sm text-muted">まだマッチはありません。</p>
@@ -26,7 +29,9 @@ export default async function MessagesPage() {
             <li key={m.id}>
               <Card>
                 <p className="font-bold">マッチ</p>
-                <p className="text-sm text-muted">{m.status === "active" ? "メッセージできます" : "終了しました"}</p>
+                <p className="text-sm text-muted">
+                  {m.status === "active" ? "メッセージできます" : "終了しました"}
+                </p>
               </Card>
             </li>
           ))}

@@ -58,7 +58,13 @@ export function DeleteAccount() {
         <span className="text-sm">退会すると元に戻せないことを理解しました</span>
       </label>
       {error ? <Alert tone="danger">{error}</Alert> : null}
-      <Button type="button" variant="danger" disabled={!acknowledged} loading={pending} onClick={submit}>
+      <Button
+        type="button"
+        variant="danger"
+        disabled={!acknowledged}
+        loading={pending}
+        onClick={submit}
+      >
         退会する
       </Button>
       <Button type="button" variant="ghost" onClick={() => setOpen(false)}>

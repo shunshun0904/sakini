@@ -20,9 +20,7 @@ export function OnboardingSteps({ current }: { current: OnboardingStepKey }) {
             <li key={step.key} className="flex flex-1 flex-col items-center gap-1">
               <span
                 aria-hidden
-                className={`h-1.5 w-full rounded-full ${
-                  state === "todo" ? "bg-line" : "bg-brand"
-                }`}
+                className={`h-1.5 w-full rounded-full ${state === "todo" ? "bg-line" : "bg-brand"}`}
               />
               <span
                 aria-current={state === "current" ? "step" : undefined}

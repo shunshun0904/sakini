@@ -19,7 +19,14 @@ export function buttonClass(variant: Variant = "primary", className = ""): strin
 
 type ButtonProps = ComponentProps<"button"> & { variant?: Variant; loading?: boolean };
 
-export function Button({ variant = "primary", loading = false, className = "", children, disabled, ...props }: ButtonProps) {
+export function Button({
+  variant = "primary",
+  loading = false,
+  className = "",
+  children,
+  disabled,
+  ...props
+}: ButtonProps) {
   return (
     <button
       {...props}
@@ -35,7 +42,12 @@ export function Button({ variant = "primary", loading = false, className = "", c
 
 type ButtonLinkProps = { href: string; variant?: Variant; className?: string; children: ReactNode };
 
-export function ButtonLink({ href, variant = "primary", className = "", children }: ButtonLinkProps) {
+export function ButtonLink({
+  href,
+  variant = "primary",
+  className = "",
+  children,
+}: ButtonLinkProps) {
   return (
     <Link href={href} className={buttonClass(variant, className)}>
       {children}

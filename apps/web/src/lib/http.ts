@@ -30,7 +30,11 @@ export function errorResponse(
   details?: Record<string, string>,
 ): NextResponse<ApiErrorBody> {
   const body: ApiErrorBody = {
-    error: { code, message: message ?? DEFAULT_ERROR_MESSAGES[code], ...(details ? { details } : {}) },
+    error: {
+      code,
+      message: message ?? DEFAULT_ERROR_MESSAGES[code],
+      ...(details ? { details } : {}),
+    },
   };
   return NextResponse.json(body, {
     status: API_ERROR_STATUS[code],

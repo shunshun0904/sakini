@@ -56,8 +56,18 @@ export function ReviewButtons({ kind, id }: { kind: "age" | "photo"; id: string 
               </button>
             ))}
           </div>
-          <TextInput id={`reason-${id}`} value={reason} onChange={(e) => setReason(e.target.value)} />
-          <Button type="button" variant="danger" loading={pending} disabled={!reason.trim()} onClick={() => review("rejected")}>
+          <TextInput
+            id={`reason-${id}`}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+          />
+          <Button
+            type="button"
+            variant="danger"
+            loading={pending}
+            disabled={!reason.trim()}
+            onClick={() => review("rejected")}
+          >
             却下する
           </Button>
           <Button type="button" variant="ghost" onClick={() => setRejecting(false)}>

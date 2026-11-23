@@ -25,7 +25,10 @@ export default function AboutPage() {
         ))}
       </dl>
       <p>
-        お問い合わせは<Link href={PATHS.contact} className="text-brand-strong underline">お問い合わせフォーム</Link>
+        お問い合わせは
+        <Link href={PATHS.contact} className="text-brand-strong underline">
+          お問い合わせフォーム
+        </Link>
         からお送りください。
       </p>
     </LegalPage>

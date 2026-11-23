@@ -24,7 +24,9 @@ export default async function TopPage() {
   return (
     <div className="space-y-10">
       <section className="pt-6 text-center">
-        <p className="text-sm font-bold tracking-widest text-brand-strong">AIエージェント代理マッチング</p>
+        <p className="text-sm font-bold tracking-widest text-brand-strong">
+          AIエージェント代理マッチング
+        </p>
         <h1 className="mt-3 text-3xl font-bold leading-snug">
           あなたのAIが、
           <br />
@@ -36,7 +38,9 @@ export default async function TopPage() {
         </p>
         <div className="mt-8 space-y-3">
           <ButtonLink href={PATHS.login}>無料で登録する</ButtonLink>
-          <p className="text-sm text-muted">あなたが操作するのは、登録と提案への回答の2回だけです。</p>
+          <p className="text-sm text-muted">
+            あなたが操作するのは、登録と提案への回答の2回だけです。
+          </p>
         </div>
       </section>
 
@@ -75,7 +79,9 @@ export default async function TopPage() {
 
       <section className="space-y-3">
         <Card className="border-brand/40 bg-brand-soft">
-          <p className="font-bold text-brand-strong">{MINIMUM_AGE}歳未満の方はご利用いただけません。</p>
+          <p className="font-bold text-brand-strong">
+            {MINIMUM_AGE}歳未満の方はご利用いただけません。
+          </p>
           <p className="mt-1 text-sm">
             登録後に、運転免許証などの書類で年齢を確認します。確認が済むまで、相手探しは始まりません。
           </p>

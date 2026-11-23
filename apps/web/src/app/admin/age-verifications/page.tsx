@@ -27,14 +27,19 @@ export default async function AgeVerificationQueue() {
   const userIds = (rows ?? []).map((r) => r.user_id);
   const { data: profiles } =
     userIds.length > 0
-      ? await admin.from("profiles").select("user_id, birth_date, prefecture, display_name").in("user_id", userIds)
+      ? await admin
+          .from("profiles")
+          .select("user_id, birth_date, prefecture, display_name")
+          .in("user_id", userIds)
       : { data: [] };
   const profileById = new Map((profiles ?? []).map((p) => [p.user_id, p]));
 
   const paths = (rows ?? []).map((r) => r.storage_path).filter((p): p is string => Boolean(p));
   const { data: signed } =
     paths.length > 0
-      ? await admin.storage.from(STORAGE_BUCKETS.idDocuments).createSignedUrls(paths, SIGNED_URL_TTL)
+      ? await admin.storage
+          .from(STORAGE_BUCKETS.idDocuments)
+          .createSignedUrls(paths, SIGNED_URL_TTL)
       : { data: [] };
   const urlByPath = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]));
 
@@ -77,13 +82,19 @@ export default async function AgeVerificationQueue() {
                     <dd className="break-all text-xs">{row.user_id}</dd>
                   </dl>
                   {age !== null && age < MINIMUM_AGE ? (
-                    <Alert tone="danger">申告の生年月日では{MINIMUM_AGE}歳未満です。承認できません。</Alert>
+                    <Alert tone="danger">
+                      申告の生年月日では{MINIMUM_AGE}歳未満です。承認できません。
+                    </Alert>
                   ) : null}
                   {url ? (
                     <a href={url} target="_blank" rel="noreferrer" className="block">
                       {/* 署名URLの画像は最適化サーバーを通さない */}
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={url} alt="提出された書類" className="max-h-80 w-full rounded-xl bg-line object-contain" />
+                      <img
+                        src={url}
+                        alt="提出された書類"
+                        className="max-h-80 w-full rounded-xl bg-line object-contain"
+                      />
                     </a>
                   ) : (
                     <Alert tone="warn">画像が見つかりません。</Alert>

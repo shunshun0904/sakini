@@ -7,7 +7,11 @@ export default async function AreasPage() {
   const { admin } = await requireOperatorPage();
 
   const [{ data: setting }, { data: waitlisted }] = await Promise.all([
-    admin.from("service_settings").select("value, updated_at").eq("key", "service_area_prefectures").maybeSingle(),
+    admin
+      .from("service_settings")
+      .select("value, updated_at")
+      .eq("key", "service_area_prefectures")
+      .maybeSingle(),
     admin.from("profiles").select("prefecture").eq("status", "waitlisted"),
   ]);
   const current = Array.isArray(setting?.value) ? (setting.value as string[]) : [];
@@ -39,7 +43,10 @@ export default async function AreasPage() {
           </ol>
         )}
       </Card>
-      <AreasForm prefectures={PREFECTURES.map((p) => ({ code: p.code, name: p.name }))} initial={current} />
+      <AreasForm
+        prefectures={PREFECTURES.map((p) => ({ code: p.code, name: p.name }))}
+        initial={current}
+      />
     </div>
   );
 }

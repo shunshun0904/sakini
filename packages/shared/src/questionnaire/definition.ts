@@ -87,7 +87,8 @@ export const QUESTIONNAIRE: readonly QuestionnaireStep[] = [
   {
     id: "basic",
     title: "基本情報",
-    description: "あなたのことを教えてください。ニックネーム以外は、エージェントが話すときの材料になります。",
+    description:
+      "あなたのことを教えてください。ニックネーム以外は、エージェントが話すときの材料になります。",
     questions: [
       {
         id: "display_name",
@@ -226,7 +227,8 @@ export const QUESTIONNAIRE: readonly QuestionnaireStep[] = [
         minLength: 30,
         maxLength: 400,
         multiline: true,
-        placeholder: "例：都内でデザインの仕事をしています。休日はカフェ巡りや美術館に行くことが多いです。",
+        placeholder:
+          "例：都内でデザインの仕事をしています。休日はカフェ巡りや美術館に行くことが多いです。",
       },
     ],
   },
@@ -313,7 +315,8 @@ export const QUESTIONNAIRE: readonly QuestionnaireStep[] = [
   {
     id: "values",
     title: "価値観",
-    description: "暮らし方や人との関わり方についての考えです。エージェントが相性を判定するときの材料になります。",
+    description:
+      "暮らし方や人との関わり方についての考えです。エージェントが相性を判定するときの材料になります。",
     questions: [
       {
         id: "life_priorities",
@@ -402,7 +405,8 @@ export const QUESTIONNAIRE: readonly QuestionnaireStep[] = [
   {
     id: "style",
     title: "会話スタイル",
-    description: "エージェントの話し方を決めます。普段のメッセージの書き方に近いものを選んでください。",
+    description:
+      "エージェントの話し方を決めます。普段のメッセージの書き方に近いものを選んでください。",
     questions: [
       {
         id: "tone",

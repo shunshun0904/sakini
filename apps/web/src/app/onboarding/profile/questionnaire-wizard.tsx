@@ -65,7 +65,8 @@ export function QuestionnaireWizard({
         continue;
       }
       const result = answerSchema(question).safeParse(value);
-      if (!result.success) found[question.id] = result.error.issues[0]?.message ?? "回答を確認してください";
+      if (!result.success)
+        found[question.id] = result.error.issues[0]?.message ?? "回答を確認してください";
     }
     return found;
   }

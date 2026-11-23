@@ -28,7 +28,13 @@ const STATUS_TONE: Record<ReviewStatus, string> = {
 };
 
 /** 本人の写真の一覧・追加・削除（Storage と photos テーブルへ RLS 付きで直接書く） */
-export function PhotoManager({ userId, initialPhotos }: { userId: string; initialPhotos: OwnPhoto[] }) {
+export function PhotoManager({
+  userId,
+  initialPhotos,
+}: {
+  userId: string;
+  initialPhotos: OwnPhoto[];
+}) {
   const [photos, setPhotos] = useState(initialPhotos);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -109,10 +115,16 @@ export function PhotoManager({ userId, initialPhotos }: { userId: string; initia
                 {photo.signedUrl ? (
                   // 署名URLの画像は最適化サーバーを通さない
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={photo.signedUrl} alt="プロフィール写真" className="size-full object-cover" />
+                  <img
+                    src={photo.signedUrl}
+                    alt="プロフィール写真"
+                    className="size-full object-cover"
+                  />
                 ) : null}
               </div>
-              <span className={`inline-block rounded-full px-2 text-xs ${STATUS_TONE[photo.reviewStatus]}`}>
+              <span
+                className={`inline-block rounded-full px-2 text-xs ${STATUS_TONE[photo.reviewStatus]}`}
+              >
                 {REVIEW_STATUS_LABELS[photo.reviewStatus]}
               </span>
               <button

@@ -67,12 +67,20 @@ export function ConsentForm() {
                 <span className="block font-bold">{item.label}</span>
                 <span className="mt-1 block text-sm text-muted">{item.description}</span>
                 {item.id === "terms" ? (
-                  <Link href={PATHS.terms} target="_blank" className="mt-1 inline-block text-sm text-brand-strong underline">
+                  <Link
+                    href={PATHS.terms}
+                    target="_blank"
+                    className="mt-1 inline-block text-sm text-brand-strong underline"
+                  >
                     利用規約を読む
                   </Link>
                 ) : null}
                 {item.id === "privacy" ? (
-                  <Link href={PATHS.privacy} target="_blank" className="mt-1 inline-block text-sm text-brand-strong underline">
+                  <Link
+                    href={PATHS.privacy}
+                    target="_blank"
+                    className="mt-1 inline-block text-sm text-brand-strong underline"
+                  >
                     プライバシーポリシーを読む
                   </Link>
                 ) : null}

@@ -54,7 +54,10 @@ export default async function SettingsPage() {
 
       <section className="space-y-2">
         <form action="/auth/signout" method="post">
-          <button type="submit" className="w-full rounded-full border border-line bg-surface py-3 font-bold">
+          <button
+            type="submit"
+            className="w-full rounded-full border border-line bg-surface py-3 font-bold"
+          >
             ログアウト
           </button>
         </form>

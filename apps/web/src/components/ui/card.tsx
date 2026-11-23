@@ -2,7 +2,9 @@ import type { ReactNode } from "react";
 
 export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-[var(--radius-card)] border border-line bg-surface p-5 ${className}`}>
+    <section
+      className={`rounded-[var(--radius-card)] border border-line bg-surface p-5 ${className}`}
+    >
       {children}
     </section>
   );

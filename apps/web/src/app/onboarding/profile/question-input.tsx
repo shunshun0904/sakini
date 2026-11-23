@@ -1,7 +1,14 @@
 "use client";
 
 import { prefectureName, type AnswerValue, type Question, type RangeAnswer } from "@sakini/shared";
-import { ChoiceFieldset, ChoiceOption, Field, Select, TextArea, TextInput } from "@/components/ui/field";
+import {
+  ChoiceFieldset,
+  ChoiceOption,
+  Field,
+  Select,
+  TextArea,
+  TextInput,
+} from "@/components/ui/field";
 
 type Props = {
   question: Question;
@@ -29,11 +36,23 @@ export function QuestionInput({ question, value, error, serviceArea, onChange }:
         onChange: (e: { target: { value: string } }) => onChange(e.target.value),
       };
       return (
-        <Field id={id} label={question.label} help={question.help} error={error} required={question.required}>
-          {question.multiline ? <TextArea {...common} rows={5} /> : <TextInput {...common} type="text" />}
+        <Field
+          id={id}
+          label={question.label}
+          help={question.help}
+          error={error}
+          required={question.required}
+        >
+          {question.multiline ? (
+            <TextArea {...common} rows={5} />
+          ) : (
+            <TextInput {...common} type="text" />
+          )}
           <p className="text-right text-xs text-muted">
             {text.length} / {question.maxLength}
-            {question.minLength && question.minLength > 1 ? `（${question.minLength}文字以上）` : ""}
+            {question.minLength && question.minLength > 1
+              ? `（${question.minLength}文字以上）`
+              : ""}
           </p>
         </Field>
       );
@@ -42,7 +61,12 @@ export function QuestionInput({ question, value, error, serviceArea, onChange }:
     case "single": {
       const selected = typeof value === "string" ? value : "";
       return (
-        <ChoiceFieldset legend={question.label} help={question.help} error={error} required={question.required}>
+        <ChoiceFieldset
+          legend={question.label}
+          help={question.help}
+          error={error}
+          required={question.required}
+        >
           <div className="space-y-2">
             {question.options.map((option) => (
               <ChoiceOption
@@ -64,7 +88,12 @@ export function QuestionInput({ question, value, error, serviceArea, onChange }:
       const selected = Array.isArray(value) ? value : [];
       const max = question.maxSelected;
       return (
-        <ChoiceFieldset legend={question.label} help={question.help} error={error} required={question.required}>
+        <ChoiceFieldset
+          legend={question.label}
+          help={question.help}
+          error={error}
+          required={question.required}
+        >
           <div className="grid grid-cols-2 gap-2">
             {question.options.map((option) => {
               const checked = selected.includes(option.value);
@@ -79,7 +108,9 @@ export function QuestionInput({ question, value, error, serviceArea, onChange }:
                   disabled={!checked && max !== undefined && selected.length >= max}
                   onChange={(isChecked) =>
                     onChange(
-                      isChecked ? [...selected, option.value] : selected.filter((v) => v !== option.value),
+                      isChecked
+                        ? [...selected, option.value]
+                        : selected.filter((v) => v !== option.value),
                     )
                   }
                 />
@@ -92,14 +123,22 @@ export function QuestionInput({ question, value, error, serviceArea, onChange }:
 
     case "range": {
       const range = (value as RangeAnswer | undefined) ?? undefined;
-      const options = Array.from({ length: question.max - question.min + 1 }, (_, i) => question.min + i);
+      const options = Array.from(
+        { length: question.max - question.min + 1 },
+        (_, i) => question.min + i,
+      );
       const update = (key: "min" | "max", next: number) =>
         onChange({
           min: key === "min" ? next : (range?.min ?? question.min),
           max: key === "max" ? next : (range?.max ?? question.max),
         });
       return (
-        <ChoiceFieldset legend={question.label} help={question.help} error={error} required={question.required}>
+        <ChoiceFieldset
+          legend={question.label}
+          help={question.help}
+          error={error}
+          required={question.required}
+        >
           <div className="flex items-center gap-2">
             <Select
               aria-label={`${question.label}（下限）`}
@@ -140,7 +179,12 @@ export function QuestionInput({ question, value, error, serviceArea, onChange }:
     case "boolean": {
       const selected = typeof value === "boolean" ? value : undefined;
       return (
-        <ChoiceFieldset legend={question.label} help={question.help} error={error} required={question.required}>
+        <ChoiceFieldset
+          legend={question.label}
+          help={question.help}
+          error={error}
+          required={question.required}
+        >
           <div className="space-y-2">
             <ChoiceOption
               type="radio"
@@ -166,7 +210,12 @@ export function QuestionInput({ question, value, error, serviceArea, onChange }:
     case "prefectures": {
       const selected = Array.isArray(value) ? value : [];
       return (
-        <ChoiceFieldset legend={question.label} help={question.help} error={error} required={question.required}>
+        <ChoiceFieldset
+          legend={question.label}
+          help={question.help}
+          error={error}
+          required={question.required}
+        >
           <div className="grid grid-cols-2 gap-2">
             {serviceArea.map((code) => (
               <ChoiceOption

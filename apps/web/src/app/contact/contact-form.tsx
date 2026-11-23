@@ -67,7 +67,12 @@ export function ContactForm({ defaultEmail }: { defaultEmail: string }) {
         </Select>
       </Field>
       <Field id="name" label="お名前" error={errors.name}>
-        <TextInput id="name" value={name} maxLength={50} onChange={(e) => setName(e.target.value)} />
+        <TextInput
+          id="name"
+          value={name}
+          maxLength={50}
+          onChange={(e) => setName(e.target.value)}
+        />
       </Field>
       <Field id="email" label="返信先のメールアドレス" error={errors.email} required>
         <TextInput

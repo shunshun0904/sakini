@@ -11,12 +11,18 @@ export default function UnavailablePage() {
       <PageTitle title="現在、このアカウントはご利用いただけません" />
       <Card>
         <p className="text-sm">
-          お心当たりがない場合は、<Link href={PATHS.contact} className="text-brand-strong underline">お問い合わせ</Link>
+          お心当たりがない場合は、
+          <Link href={PATHS.contact} className="text-brand-strong underline">
+            お問い合わせ
+          </Link>
           からご連絡ください。
         </p>
       </Card>
       <form action="/auth/signout" method="post">
-        <button type="submit" className="w-full rounded-full border border-line bg-surface py-3 font-bold">
+        <button
+          type="submit"
+          className="w-full rounded-full border border-line bg-surface py-3 font-bold"
+        >
           ログアウト
         </button>
       </form>

@@ -8,7 +8,8 @@ import { LoginForm } from "./login-form";
 export const metadata: Metadata = { title: "登録・ログイン" };
 
 const ERROR_MESSAGES: Record<string, string> = {
-  link_invalid: "ログイン用のリンクが無効か、有効期限が切れています。もう一度メールを送ってください。",
+  link_invalid:
+    "ログイン用のリンクが無効か、有効期限が切れています。もう一度メールを送ってください。",
   oauth_failed: "Googleでのログインに失敗しました。もう一度お試しください。",
 };
 
@@ -28,7 +29,11 @@ export default async function LoginPage(props: PageProps<"/login">) {
           <Alert tone="danger">{ERROR_MESSAGES[errorKey]}</Alert>
         </div>
       ) : null}
-      <LoginForm next={next} googleEnabled={publicEnv.googleAuthEnabled} siteUrl={publicEnv.siteUrl} />
+      <LoginForm
+        next={next}
+        googleEnabled={publicEnv.googleAuthEnabled}
+        siteUrl={publicEnv.siteUrl}
+      />
     </div>
   );
 }

@@ -19,7 +19,10 @@ export function Alert({
   children?: ReactNode;
 }) {
   return (
-    <div role={tone === "danger" ? "alert" : "status"} className={`rounded-2xl border px-4 py-3 text-sm ${tones[tone]}`}>
+    <div
+      role={tone === "danger" ? "alert" : "status"}
+      className={`rounded-2xl border px-4 py-3 text-sm ${tones[tone]}`}
+    >
       {title ? <p className="font-bold">{title}</p> : null}
       {children ? <div className={title ? "mt-1" : ""}>{children}</div> : null}
     </div>

@@ -90,7 +90,10 @@ export function AgentPanel({ initialPersona }: { initialPersona: Persona | null 
         {styles.length > 0 ? (
           <ul className="flex flex-wrap gap-2">
             {styles.map((s) => (
-              <li key={s} className="rounded-full bg-brand-soft px-3 py-1 text-xs text-brand-strong">
+              <li
+                key={s}
+                className="rounded-full bg-brand-soft px-3 py-1 text-xs text-brand-strong"
+              >
                 {s}
               </li>
             ))}
@@ -107,13 +110,18 @@ export function AgentPanel({ initialPersona }: { initialPersona: Persona | null 
             </p>
             <ol className="space-y-3">
               {preview.messages.map((m) => (
-                <li key={m.turn} className={`flex ${m.speaker === "a" ? "justify-end" : "justify-start"}`}>
+                <li
+                  key={m.turn}
+                  className={`flex ${m.speaker === "a" ? "justify-end" : "justify-start"}`}
+                >
                   <p
                     className={`max-w-[85%] rounded-2xl px-4 py-2 text-sm leading-6 ${
                       m.speaker === "a" ? "bg-brand text-white" : "bg-canvas"
                     }`}
                   >
-                    <span className="sr-only">{m.speaker === "a" ? "あなたのエージェント：" : "テスト相手："}</span>
+                    <span className="sr-only">
+                      {m.speaker === "a" ? "あなたのエージェント：" : "テスト相手："}
+                    </span>
                     {m.content}
                   </p>
                 </li>
@@ -121,7 +129,8 @@ export function AgentPanel({ initialPersona }: { initialPersona: Persona | null 
             </ol>
             <div className="rounded-xl bg-canvas p-3 text-sm">
               <p className="font-bold">
-                あなたのエージェントの判定：{preview.judgment.decision === "ok" ? "相性あり" : "見送り"}
+                あなたのエージェントの判定：
+                {preview.judgment.decision === "ok" ? "相性あり" : "見送り"}
                 （スコア {preview.judgment.score.toFixed(2)}）
               </p>
               <ul className="mt-1 list-disc pl-5 text-muted">
@@ -131,7 +140,8 @@ export function AgentPanel({ initialPersona }: { initialPersona: Persona | null 
               </ul>
             </div>
             <p className="text-xs text-muted">
-              会話エンジン：{preview.engine.name} {preview.engine.version}（いまは仮の会話エンジンで、LLMは使っていません）
+              会話エンジン：{preview.engine.name} {preview.engine.version}
+              （いまは仮の会話エンジンで、LLMは使っていません）
             </p>
           </Card>
         ) : (

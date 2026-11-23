@@ -41,7 +41,11 @@ export default async function PhotoQueue() {
                 <Card className="space-y-3">
                   {url ? (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={url} alt="審査待ちの写真" className="max-h-80 w-full rounded-xl bg-line object-contain" />
+                    <img
+                      src={url}
+                      alt="審査待ちの写真"
+                      className="max-h-80 w-full rounded-xl bg-line object-contain"
+                    />
                   ) : null}
                   <p className="break-all text-xs text-muted">利用者ID：{row.user_id}</p>
                   <ReviewButtons kind="photo" id={row.id} />

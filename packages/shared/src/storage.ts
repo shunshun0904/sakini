@@ -46,6 +46,8 @@ export function buildUserObjectPath(userId: string, randomId: string, mime: stri
 export function isOwnObjectPath(userId: string, path: string): boolean {
   const prefix = `${userId}/`;
   return (
-    path.startsWith(prefix) && path.length > prefix.length && !path.slice(prefix.length).includes("/")
+    path.startsWith(prefix) &&
+    path.length > prefix.length &&
+    !path.slice(prefix.length).includes("/")
   );
 }

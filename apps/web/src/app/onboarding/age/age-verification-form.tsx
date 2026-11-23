@@ -79,12 +79,18 @@ export function AgeVerificationForm({
         .from(STORAGE_BUCKETS.idDocuments)
         .upload(path, file, { contentType: file.type, upsert: false });
       if (uploadError) {
-        setError("画像をアップロードできませんでした。通信環境を確かめて、もう一度お試しください。");
+        setError(
+          "画像をアップロードできませんでした。通信環境を確かめて、もう一度お試しください。",
+        );
         setPending(false);
         return;
       }
 
-      const result = await api.submitAgeVerification({ documentType, storagePath: path, birthDate });
+      const result = await api.submitAgeVerification({
+        documentType,
+        storagePath: path,
+        birthDate,
+      });
       router.push(result.next);
       router.refresh();
     } catch (e) {
@@ -135,17 +141,21 @@ export function AgeVerificationForm({
         help="生年月日と書類の種類が読み取れるように撮影してください。画像は審査が終わりしだい削除します。"
         required
       >
-        <Card className="p-4">
-          <input
-            id="document"
-            name="document"
-            type="file"
-            accept={ID_DOCUMENT_MIME_TYPES.join(",")}
-            onChange={(e) => onFileChange(e.target.files?.[0] ?? null)}
-            className="block w-full text-sm file:mr-4 file:rounded-full file:border-0 file:bg-brand-soft file:px-4 file:py-2 file:font-bold file:text-brand-strong"
-            required
-          />
-          {file ? <p className="mt-2 text-sm text-muted">選択中：{file.name}</p> : null}
+        <Card className="space-y-2 p-4">
+          <label className="flex min-h-12 cursor-pointer items-center justify-center rounded-full border border-dashed border-brand px-4 font-bold text-brand-strong focus-within:outline focus-within:outline-2 focus-within:outline-brand">
+            {file ? "画像を選び直す" : "書類を撮影・選択する"}
+            <input
+              id="document"
+              name="document"
+              type="file"
+              accept={ID_DOCUMENT_MIME_TYPES.join(",")}
+              onChange={(e) => onFileChange(e.target.files?.[0] ?? null)}
+              className="sr-only"
+            />
+          </label>
+          <p className="text-center text-sm text-muted">
+            {file ? `選択中：${file.name}` : "JPEG・PNG・WebP・HEIC、10MBまで"}
+          </p>
         </Card>
       </Field>
 

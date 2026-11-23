@@ -17,11 +17,15 @@ const prefectureCodeSchema = z
 
 // POST /api/consent ------------------------------------------------------------
 export const consentRequestSchema = z.object({
-  termsVersion: z.literal(TERMS_VERSION, { error: "規約が更新されています。画面を更新してください" }),
+  termsVersion: z.literal(TERMS_VERSION, {
+    error: "規約が更新されています。画面を更新してください",
+  }),
   agreements: z.object({
     terms: z.literal(true, { error: "利用規約への同意が必要です" }),
     privacy: z.literal(true, { error: "プライバシーポリシーへの同意が必要です" }),
-    ai_proxy_conversation: z.literal(true, { error: "AIエージェントによる代理会話への同意が必要です" }),
+    ai_proxy_conversation: z.literal(true, {
+      error: "AIエージェントによる代理会話への同意が必要です",
+    }),
     conversation_log_sharing: z.literal(true, { error: "会話ログの保存と表示への同意が必要です" }),
     llm_data_transfer: z.literal(true, { error: "LLM事業者への送信への同意が必要です" }),
   }),

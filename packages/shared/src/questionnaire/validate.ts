@@ -10,9 +10,12 @@ export type Answers = Record<string, AnswerValue>;
 export function answerSchema(question: Question): z.ZodType<AnswerValue> {
   switch (question.type) {
     case "text": {
-      let schema = z.string().trim().max(question.maxLength, {
-        error: `${question.maxLength}文字以内で入力してください`,
-      });
+      let schema = z
+        .string()
+        .trim()
+        .max(question.maxLength, {
+          error: `${question.maxLength}文字以内で入力してください`,
+        });
       const min = question.minLength ?? (question.required ? 1 : 0);
       if (min > 0) {
         schema = schema.min(min, {
@@ -56,13 +59,14 @@ export function answerSchema(question: Question): z.ZodType<AnswerValue> {
       return z
         .array(z.string().refine(isPrefectureCode, { error: "都道府県コードが不正です" }))
         .min(question.required ? 1 : 0, { error: "1つ以上選んでください" })
-        .refine((arr) => new Set(arr).size === arr.length, { error: "同じ都道府県が重複しています" });
+        .refine((arr) => new Set(arr).size === arr.length, {
+          error: "同じ都道府県が重複しています",
+        });
   }
 }
 
 export type AnswerValidationResult =
-  | { ok: true; answers: Answers }
-  | { ok: false; errors: Record<string, string> };
+  { ok: true; answers: Answers } | { ok: false; errors: Record<string, string> };
 
 /**
  * 回答を検証する（途中保存を許すので、渡された設問だけを検証する）。

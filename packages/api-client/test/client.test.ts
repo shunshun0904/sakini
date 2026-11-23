@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { ApiError, createApiClient } from "../src";
 
 function jsonResponse(status: number, body: unknown): Response {
-  return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
 }
 
 describe("createApiClient", () => {
@@ -29,7 +32,11 @@ describe("createApiClient", () => {
     const fetchMock = vi.fn(async () => jsonResponse(200, { ok: true }));
     const client = createApiClient({ fetch: fetchMock as unknown as typeof fetch });
 
-    await client.contact({ email: "a@example.com", category: "general", message: "問い合わせの本文です。" });
+    await client.contact({
+      email: "a@example.com",
+      category: "general",
+      message: "問い合わせの本文です。",
+    });
 
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/contact");
@@ -40,7 +47,11 @@ describe("createApiClient", () => {
   it("API のエラー形式を ApiError にする", async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse(400, {
-        error: { code: "validation_error", message: "入力内容を確認してください。", details: { prefecture: "選んでください" } },
+        error: {
+          code: "validation_error",
+          message: "入力内容を確認してください。",
+          details: { prefecture: "選んでください" },
+        },
       }),
     );
     const client = createApiClient({ fetch: fetchMock as unknown as typeof fetch });

@@ -21,10 +21,14 @@ export async function getRequestAuth(request: Request): Promise<RequestAuth | nu
   if (header?.toLowerCase().startsWith("bearer ")) {
     const token = header.slice(7).trim();
     if (!token) return null;
-    const supabase = createClient<Database>(publicEnv.supabaseUrl, publicEnv.supabasePublishableKey, {
-      global: { headers: { Authorization: `Bearer ${token}` } },
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    });
+    const supabase = createClient<Database>(
+      publicEnv.supabaseUrl,
+      publicEnv.supabasePublishableKey,
+      {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      },
+    );
     const { data, error } = await supabase.auth.getUser(token);
     if (error || !data.user) return null;
     return { user: data.user, supabase, via: "bearer" };

@@ -44,7 +44,12 @@ export class ApiError extends Error {
   readonly status: number;
   readonly details?: Record<string, string>;
 
-  constructor(code: ApiErrorCode, message: string, status: number, details?: Record<string, string>) {
+  constructor(
+    code: ApiErrorCode,
+    message: string,
+    status: number,
+    details?: Record<string, string>,
+  ) {
     super(message);
     this.name = "ApiError";
     this.code = code;
@@ -104,7 +109,12 @@ export function createApiClient(options: ApiClientOptions = {}) {
 
     if (!response.ok) {
       if (isApiErrorBody(json)) {
-        throw new ApiError(json.error.code, json.error.message, response.status, json.error.details);
+        throw new ApiError(
+          json.error.code,
+          json.error.message,
+          response.status,
+          json.error.details,
+        );
       }
       const code: ApiErrorCode =
         response.status === 401
@@ -164,7 +174,12 @@ export function createApiClient(options: ApiClientOptions = {}) {
           body,
         ),
       reviewPhoto: (id: string, body: AdminReviewRequest): Promise<OkResponse> =>
-        request("POST", `/api/admin/photos/${encodeURIComponent(id)}/review`, okResponseSchema, body),
+        request(
+          "POST",
+          `/api/admin/photos/${encodeURIComponent(id)}/review`,
+          okResponseSchema,
+          body,
+        ),
       updateAreas: (body: AdminAreasRequest): Promise<AdminAreasResponse> =>
         request("PUT", "/api/admin/areas", adminAreasResponseSchema, body),
     },

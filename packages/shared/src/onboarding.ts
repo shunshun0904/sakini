@@ -64,7 +64,9 @@ export function isInServiceFlow(profile: OnboardingProfile): boolean {
 /** 年齢確認の申請が必要か（未申請、または却下されて未承認） */
 export function needsAgeVerificationSubmission(state: OnboardingState): boolean {
   if (state.profile.age_verified_at !== null) return false;
-  return state.latestAgeVerificationStatus === null || state.latestAgeVerificationStatus === "rejected";
+  return (
+    state.latestAgeVerificationStatus === null || state.latestAgeVerificationStatus === "rejected"
+  );
 }
 
 /**

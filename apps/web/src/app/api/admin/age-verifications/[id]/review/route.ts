@@ -31,7 +31,10 @@ export const POST = withErrorHandling(
       if (error.code === "P0002") throw new HttpError("not_found");
       if (error.code === "55000") throw new HttpError("conflict", "この申請はすでに審査済みです。");
       if (error.message.includes("under 18")) {
-        throw new HttpError("precondition_failed", "申告された生年月日では18歳未満のため承認できません。");
+        throw new HttpError(
+          "precondition_failed",
+          "申告された生年月日では18歳未満のため承認できません。",
+        );
       }
       if (error.code === "22023") throw new HttpError("validation_error", error.message);
       throw error;
@@ -61,7 +64,9 @@ export const POST = withErrorHandling(
       const approved = body.decision === "approved";
       await sendMailSafely({
         to,
-        subject: approved ? "【サキニ】年齢確認が完了しました" : "【サキニ】年齢確認をやり直してください",
+        subject: approved
+          ? "【サキニ】年齢確認が完了しました"
+          : "【サキニ】年齢確認をやり直してください",
         text: approved
           ? [
               "年齢確認が完了しました。",

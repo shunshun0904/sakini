@@ -88,7 +88,11 @@ export function LoginForm({
         </Alert>
         <Card>
           <form onSubmit={verifyCode} className="space-y-4">
-            <Field id="code" label="確認コードでログインする" help="メールに記載の6桁のコードを入力してください。">
+            <Field
+              id="code"
+              label="確認コードでログインする"
+              help="メールに記載の6桁のコードを入力してください。"
+            >
               <TextInput
                 id="code"
                 name="code"

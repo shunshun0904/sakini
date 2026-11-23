@@ -1,0 +1,347 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  adminClient,
+  choose,
+  ensureOperator,
+  findUserId,
+  loginWithEmail,
+  uniqueEmail,
+  waitForMail,
+} from "./helpers";
+
+const OPERATOR_EMAIL = "ops-e2e@example.com";
+
+async function consentAndArea(page: Page, prefectureLabel: string) {
+  await expect(page).toHaveURL(/\/onboarding\/consent$/);
+  for (const checkbox of await page.getByRole("checkbox").all()) await checkbox.check();
+  await page.getByRole("button", { name: "同意して次へ" }).click();
+
+  await expect(page).toHaveURL(/\/onboarding\/area$/);
+  await page.getByLabel("都道府県").selectOption({ label: prefectureLabel });
+  await page.getByRole("button", { name: "次へ" }).click();
+}
+
+async function fillQuestionnaire(page: Page) {
+  // 1. 基本情報
+  await page.getByLabel(/^ニックネーム/).fill("さくら");
+  await choose(page, /^あなたの性別/, "女性");
+  await choose(page, /^お相手に希望する性別/, "男性");
+  await choose(page, /^お仕事/, "会社員");
+  await choose(page, /^結婚歴/, "未婚");
+  await choose(page, /^お子さま/, "いない");
+  await choose(page, /^たばこ/, "吸わない");
+  await choose(page, /^お酒/, "ときどき飲む");
+  await choose(page, /^お休みの日/, "土日");
+  await choose(page, /^趣味・好きなこと/, "旅行");
+  await choose(page, /^趣味・好きなこと/, "グルメ・カフェ");
+  await page
+    .getByLabel(/^自己紹介/)
+    .fill("都内でデザインの仕事をしています。休日はカフェ巡りや美術館に行くことが多いです。");
+  await page.getByRole("button", { name: "保存して次へ" }).click();
+
+  // 2. 希望条件
+  await expect(page.getByRole("heading", { name: "希望条件" })).toBeVisible();
+  await page.getByLabel("お相手の年齢（下限）").selectOption("28");
+  await page.getByLabel("お相手の年齢（上限）").selectOption("40");
+  await choose(page, /^お相手の居住地/, "東京都");
+  await choose(page, /^お相手の居住地/, "神奈川県");
+  await choose(page, /^お相手のたばこ/, "気にしない");
+  await choose(page, /^将来、子どもは欲しいですか/, "欲しい");
+  await choose(page, /^子どもについての考えが違う相手/, "相手次第");
+  await choose(page, /^結婚についての考え/, "2〜3年以内に結婚したい");
+  await page.getByRole("button", { name: "保存して次へ" }).click();
+
+  // 3. 価値観
+  await expect(page.getByRole("heading", { name: "価値観" })).toBeVisible();
+  await choose(page, /^人生で大切にしていること/, "家族");
+  await choose(page, /^人生で大切にしていること/, "仕事");
+  await choose(page, /^お金の使い方/, "バランスよく");
+  await choose(page, /^休日の過ごし方/, "その日の気分で");
+  await choose(page, /^お付き合いしている人との連絡/, "2〜3日に1回くらい");
+  await choose(page, /^家事の分担/, "話し合って決めたい");
+  await choose(page, /^仲良くなるペース/, "ふつう");
+  await page.getByRole("button", { name: "保存して次へ" }).click();
+
+  // 4. 会話スタイル
+  await expect(page.getByRole("heading", { name: "会話スタイル" })).toBeVisible();
+  await choose(page, /^口調/, "丁寧語");
+  await choose(page, /^メッセージの長さ/, "ふつう");
+  await choose(page, /^絵文字/, "ときどき使う");
+  await choose(page, /^冗談やユーモア/, "ほどほど");
+  await page.getByRole("button", { name: "保存して写真へ" }).click();
+}
+
+test.describe("M1：登録から年齢確認の承認まで", () => {
+  test.beforeAll(async () => {
+    await ensureOperator(OPERATOR_EMAIL);
+  });
+
+  test("登録・同意・居住地・年齢確認・質問票・エージェント確認を経て、承認後にホームへ入れる", async ({
+    page,
+    browser,
+  }) => {
+    const email = uniqueEmail("user");
+
+    // トップ → ログイン（メールのリンク）
+    await page.goto("/");
+    await expect(page.getByText("18歳未満の方はご利用いただけません。").first()).toBeVisible();
+    await page.getByRole("link", { name: "無料で登録する" }).click();
+    await loginWithEmail(page, email);
+
+    // 同意 → 居住地（東京都）
+    await consentAndArea(page, "東京都");
+
+    // 年齢確認（書類の画像を本人フォルダへアップロードして申請）
+    await expect(page).toHaveURL(/\/onboarding\/age$/);
+    await choose(page, /^書類の種類/, "運転免許証");
+    await page.getByLabel(/^生年月日/).fill("1995-04-01");
+    await page.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
+    await page.getByRole("button", { name: "提出する" }).click();
+
+    // 審査待ちの間に質問票へ進める
+    await expect(page).toHaveURL(/\/onboarding\/profile$/);
+    await fillQuestionnaire(page);
+
+    // 写真（任意）
+    await expect(page.getByRole("heading", { name: "プロフィール写真（任意）" })).toBeVisible();
+    await page.locator('input[type="file"]').setInputFiles("e2e/fixtures/sample-photo.jpg");
+    await expect(page.getByText("審査待ち")).toBeVisible();
+    await page.getByRole("button", { name: "エージェントを作る" }).click();
+
+    // エージェント確認（仮の会話エンジンでサンプル会話）
+    await expect(page).toHaveURL(/\/onboarding\/agent$/);
+    await page.getByRole("button", { name: "エージェントを作る" }).click();
+    await expect(page.getByText("さくらさんの代わりに話すエージェントです。")).toBeVisible();
+    await expect(page.getByText("テスト相手：ミナト")).toBeVisible();
+    await expect(page.getByText(/あなたのエージェントの判定：/)).toBeVisible();
+    await page.getByRole("link", { name: "このエージェントで始める" }).click();
+
+    // 承認前はホームに入れず、審査中の画面になる
+    await expect(page).toHaveURL(/\/onboarding\/age$/);
+    await expect(page.getByRole("heading", { name: "年齢確認の審査中です" })).toBeVisible();
+    await page.goto("/home");
+    await expect(page).toHaveURL(/\/onboarding\/age$/);
+
+    // 運営者が管理画面で承認する
+    const userId = await findUserId(email);
+    const operatorContext = await browser.newContext();
+    const operator = await operatorContext.newPage();
+    await loginWithEmail(operator, OPERATOR_EMAIL);
+    await operator.goto("/admin/age-verifications");
+    const card = operator.locator("section", { hasText: userId });
+    await expect(card.getByText("1995-04-01")).toBeVisible();
+    await expect(card.getByRole("img", { name: "提出された書類" })).toBeVisible();
+    await card.getByRole("button", { name: "承認" }).click();
+    await expect(operator.locator("section", { hasText: userId })).toHaveCount(0);
+    await operatorContext.close();
+
+    // 承認メールが届き、ホームに入れる
+    await waitForMail(email, "年齢確認が完了しました");
+    await page.goto("/onboarding");
+    await expect(page).toHaveURL(/\/home$/);
+    await expect(page.getByRole("heading", { name: "さくらさんのエージェント" })).toBeVisible();
+
+    // 審査が済んだ身分証の画像は削除され、審査記録は残る
+    const admin = adminClient();
+    const { data: verification } = await admin
+      .from("age_verifications")
+      .select("status, storage_path, reviewed_by, image_deleted_at")
+      .eq("user_id", userId)
+      .single();
+    expect(verification?.status).toBe("approved");
+    expect(verification?.storage_path).toBeNull();
+    expect(verification?.image_deleted_at).not.toBeNull();
+    const { data: objects } = await admin.storage.from("id-documents").list(userId);
+    expect(objects ?? []).toHaveLength(0);
+
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("status, display_name, gender, seeking_gender, birth_date, age_verified_at")
+      .eq("user_id", userId)
+      .single();
+    expect(profile).toMatchObject({
+      status: "active",
+      display_name: "さくら",
+      gender: "female",
+      seeking_gender: "male",
+      birth_date: "1995-04-01",
+    });
+
+    // 設定：エージェントの一時停止
+    await page.goto("/settings");
+    const pause = page.getByRole("switch", { name: /エージェントを一時停止する/ });
+    await pause.check();
+    await expect(pause).toBeEnabled(); // 保存が終わるまで待つ
+    await page.goto("/home");
+    await expect(page.getByText("エージェントは一時停止中です")).toBeVisible();
+  });
+
+  test("提供エリア外は待機リストに入り、エリアが広がるとメールで知らせて手続きを再開できる", async ({
+    page,
+    browser,
+  }) => {
+    const email = uniqueEmail("waitlist");
+    await loginWithEmail(page, email);
+    await consentAndArea(page, "大阪府");
+    await expect(page).toHaveURL(/\/waitlist$/);
+    await expect(page.getByRole("heading", { name: "待機リストに登録しました" })).toBeVisible();
+
+    // 待機中は年齢確認へ進めない
+    await page.goto("/onboarding/age");
+    await expect(page).toHaveURL(/\/waitlist$/);
+
+    const operatorContext = await browser.newContext();
+    const operator = await operatorContext.newPage();
+    await loginWithEmail(operator, OPERATOR_EMAIL);
+    await operator.goto("/admin/areas");
+    await operator.getByLabel("大阪府", { exact: true }).check();
+    await operator.getByRole("button", { name: "提供エリアを保存する" }).click();
+    await expect(
+      operator.getByText(/保存しました。待機リストの \d+ 人に通知しました。/),
+    ).toBeVisible();
+
+    await waitForMail(email, "お住まいの地域で提供を始めました");
+    await page.goto("/onboarding");
+    await expect(page).toHaveURL(/\/onboarding\/age$/);
+
+    // 後片付け：提供エリアを一都三県に戻す
+    await operator.getByLabel("大阪府", { exact: true }).uncheck();
+    await operator.getByRole("button", { name: "提供エリアを保存する" }).click();
+    await expect(operator.getByText(/保存しました。/)).toBeVisible();
+    await operatorContext.close();
+  });
+
+  test("退会するとデータが消え、ログインできなくなる", async ({ page }) => {
+    const email = uniqueEmail("leave");
+    await loginWithEmail(page, email);
+    await consentAndArea(page, "神奈川県");
+    const userId = await findUserId(email);
+
+    await page.goto("/settings");
+    await page.getByRole("button", { name: "退会の手続きへ" }).click();
+    await page.getByLabel("退会すると元に戻せないことを理解しました").check();
+    await page.getByRole("button", { name: "退会する" }).click();
+    await expect(page).toHaveURL(/\/$/);
+
+    await page.goto("/home");
+    await expect(page).toHaveURL(/\/login/);
+
+    const admin = adminClient();
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("status, prefecture, deleted_at")
+      .eq("user_id", userId)
+      .single();
+    expect(profile?.status).toBe("deleted");
+    expect(profile?.prefecture).toBeNull();
+    expect(profile?.deleted_at).not.toBeNull();
+  });
+});
+
+test.describe("Expo アプリ向けの API", () => {
+  test("Cookie なしで Bearer トークンだけで同意と居住地の登録ができる", async ({
+    playwright,
+    baseURL,
+  }) => {
+    const { createClient } = await import("@supabase/supabase-js");
+    const { createApiClient } = await import("@sakini/api-client");
+    const email = uniqueEmail("mobile");
+
+    // アプリと同じく、メールの6桁コードでログインしてアクセストークンを得る
+    const supabase = createClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "",
+      { auth: { persistSession: false, autoRefreshToken: false } },
+    );
+    const { error: otpError } = await supabase.auth.signInWithOtp({ email });
+    expect(otpError).toBeNull();
+    const mail = await waitForMail(email, "ログイン用のリンク");
+    const code = /(\d{6})/.exec(mail.html.replace(/<[^>]+>/g, " "))?.[1];
+    expect(code).toBeTruthy();
+    const { data: session, error: verifyError } = await supabase.auth.verifyOtp({
+      email,
+      token: code ?? "",
+      type: "email",
+    });
+    expect(verifyError).toBeNull();
+    const token = session.session?.access_token ?? null;
+
+    // Cookie を持たない HTTP クライアントで、共有の API クライアントを使って呼ぶ
+    const http = await playwright.request.newContext();
+    const fetchWithoutCookies = (async (url: string, init: RequestInit) => {
+      const res = await http.fetch(url, {
+        method: init.method,
+        headers: init.headers as Record<string, string>,
+        data: init.body as string | undefined,
+      });
+      return new Response(new Uint8Array(await res.body()), {
+        status: res.status(),
+        headers: res.headers(),
+      });
+    }) as unknown as typeof fetch;
+    const api = createApiClient({
+      baseUrl: baseURL ?? "http://localhost:3000",
+      getAccessToken: () => token,
+      fetch: fetchWithoutCookies,
+    });
+
+    const consent = await api.consent({
+      termsVersion: "2026-11-23",
+      agreements: {
+        terms: true,
+        privacy: true,
+        ai_proxy_conversation: true,
+        conversation_log_sharing: true,
+        llm_data_transfer: true,
+      },
+    });
+    expect(consent.next).toBe("/onboarding/area");
+    const area = await api.setArea({ prefecture: "12" });
+    expect(area).toMatchObject({ inServiceArea: true, next: "/onboarding/age" });
+
+    // トークンがなければ拒否される
+    const noToken = createApiClient({
+      baseUrl: baseURL ?? "http://localhost:3000",
+      fetch: fetchWithoutCookies,
+    });
+    await expect(noToken.setArea({ prefecture: "12" })).rejects.toMatchObject({
+      code: "unauthorized",
+    });
+    await http.dispose();
+  });
+});
+
+test.describe("API の保護", () => {
+  test("未ログイン・別サイトからの操作・運営者以外の管理APIは拒否する", async ({
+    page,
+    request,
+  }) => {
+    const anonymous = await request.post("/api/consent", { data: {} });
+    expect(anonymous.status()).toBe(401);
+    expect((await anonymous.json()).error.code).toBe("unauthorized");
+
+    const email = uniqueEmail("guard");
+    await loginWithEmail(page, email);
+    await expect(page).toHaveURL(/\/onboarding\/consent$/);
+
+    const crossSite = await page.request.post("/api/area", {
+      data: { prefecture: "13" },
+      headers: { Origin: "https://evil.example" },
+    });
+    expect(crossSite.status()).toBe(403);
+
+    const notOperator = await page.request.put("/api/admin/areas", {
+      data: { prefectures: ["13"] },
+    });
+    expect(notOperator.status()).toBe(403);
+
+    const adminPage = await page.goto("/admin");
+    expect(adminPage?.status()).toBe(404);
+
+    const invalid = await page.request.post("/api/consent", {
+      data: { termsVersion: "old", agreements: {} },
+    });
+    expect(invalid.status()).toBe(400);
+    expect((await invalid.json()).error.code).toBe("validation_error");
+  });
+});

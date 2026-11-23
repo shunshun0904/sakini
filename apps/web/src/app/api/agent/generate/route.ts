@@ -1,4 +1,9 @@
-import { isInServiceFlow, resolveNextPath, type AgentGenerateResponse, type Persona } from "@sakini/shared";
+import {
+  isInServiceFlow,
+  resolveNextPath,
+  type AgentGenerateResponse,
+  type Persona,
+} from "@sakini/shared";
 import { requireRequestAuth } from "@/lib/auth";
 import { HttpError, jsonResponse, withErrorHandling } from "@/lib/http";
 import { loadOnboardingState } from "@/lib/onboarding";

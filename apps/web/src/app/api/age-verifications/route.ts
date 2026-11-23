@@ -46,9 +46,13 @@ export const POST = withErrorHandling(async (request: Request) => {
     .list(folder, { search: fileName, limit: 1 });
   if (listError) throw listError;
   if (!objects?.some((o) => o.name === fileName)) {
-    throw new HttpError("validation_error", "画像が見つかりません。アップロードし直してください。", {
-      storagePath: "画像が見つかりません",
-    });
+    throw new HttpError(
+      "validation_error",
+      "画像が見つかりません。アップロードし直してください。",
+      {
+        storagePath: "画像が見つかりません",
+      },
+    );
   }
 
   // 生年月日は運営が書類と照合する。承認後は変更できない
@@ -66,13 +70,18 @@ export const POST = withErrorHandling(async (request: Request) => {
     .select("id, status")
     .single();
   if (insertError) {
-    if (insertError.code === "23505") throw new HttpError("conflict", "年齢確認はすでに申請済みです。");
+    if (insertError.code === "23505")
+      throw new HttpError("conflict", "年齢確認はすでに申請済みです。");
     throw insertError;
   }
 
   const after = await loadOnboardingState(supabase, user.id);
   return jsonResponse<AgeVerificationResponse>(
-    { id: inserted.id, status: inserted.status, next: after ? resolveNextPath(after) : "/onboarding" },
+    {
+      id: inserted.id,
+      status: inserted.status,
+      next: after ? resolveNextPath(after) : "/onboarding",
+    },
     201,
   );
 });

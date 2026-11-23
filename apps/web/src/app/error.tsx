@@ -4,7 +4,13 @@ import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { PageTitle } from "@/components/ui/card";
 
-export default function ErrorPage({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function ErrorPage({
+  error,
+  reset,
+}: {
+  error: Error & { digest?: string };
+  reset: () => void;
+}) {
   useEffect(() => {
     console.error(error);
   }, [error]);

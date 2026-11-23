@@ -7,25 +7,39 @@ import { hoursSince } from "@/lib/time";
 export default async function AdminDashboard() {
   const { admin } = await requireOperatorPage();
 
-  const [pendingAge, oldestAge, pendingPhotos, openReports, waitlisted, active, areas] = await Promise.all([
-    admin.from("age_verifications").select("id", { count: "exact", head: true }).eq("status", "pending"),
-    admin
-      .from("age_verifications")
-      .select("created_at")
-      .eq("status", "pending")
-      .order("created_at")
-      .limit(1)
-      .maybeSingle(),
-    admin.from("photos").select("id", { count: "exact", head: true }).eq("review_status", "pending"),
-    admin.from("reports").select("id", { count: "exact", head: true }).eq("status", "open"),
-    admin.from("profiles").select("user_id", { count: "exact", head: true }).eq("status", "waitlisted"),
-    admin
-      .from("profiles")
-      .select("user_id", { count: "exact", head: true })
-      .eq("status", "active")
-      .not("age_verified_at", "is", null),
-    admin.from("service_settings").select("value").eq("key", "service_area_prefectures").maybeSingle(),
-  ]);
+  const [pendingAge, oldestAge, pendingPhotos, openReports, waitlisted, active, areas] =
+    await Promise.all([
+      admin
+        .from("age_verifications")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "pending"),
+      admin
+        .from("age_verifications")
+        .select("created_at")
+        .eq("status", "pending")
+        .order("created_at")
+        .limit(1)
+        .maybeSingle(),
+      admin
+        .from("photos")
+        .select("id", { count: "exact", head: true })
+        .eq("review_status", "pending"),
+      admin.from("reports").select("id", { count: "exact", head: true }).eq("status", "open"),
+      admin
+        .from("profiles")
+        .select("user_id", { count: "exact", head: true })
+        .eq("status", "waitlisted"),
+      admin
+        .from("profiles")
+        .select("user_id", { count: "exact", head: true })
+        .eq("status", "active")
+        .not("age_verified_at", "is", null),
+      admin
+        .from("service_settings")
+        .select("value")
+        .eq("key", "service_area_prefectures")
+        .maybeSingle(),
+    ]);
 
   const oldestHours = oldestAge.data ? hoursSince(oldestAge.data.created_at) : null;
 
@@ -63,7 +77,9 @@ export default async function AdminDashboard() {
       <Card>
         <p className="text-sm text-muted">提供エリア</p>
         <p className="mt-1 font-bold">
-          {formatServiceArea(Array.isArray(areas.data?.value) ? (areas.data.value as string[]) : [])}
+          {formatServiceArea(
+            Array.isArray(areas.data?.value) ? (areas.data.value as string[]) : [],
+          )}
         </p>
       </Card>
       <p className="text-xs text-muted">

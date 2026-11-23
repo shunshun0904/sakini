@@ -12,7 +12,8 @@ export const POST = withErrorHandling(async (request: Request) => {
   const body = await parseJsonBody(request, contactRequestSchema);
   const auth = await getRequestAuth(request);
 
-  const category = CONTACT_CATEGORIES.find((c) => c.value === body.category)?.label ?? body.category;
+  const category =
+    CONTACT_CATEGORIES.find((c) => c.value === body.category)?.label ?? body.category;
   await sendMail({
     to: serverEnv.mailOperatorTo,
     replyTo: body.email,

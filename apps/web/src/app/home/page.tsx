@@ -19,10 +19,7 @@ export default async function HomePage() {
       .eq("status", "pending")
       .order("created_at", { ascending: false })
       .limit(10),
-    supabase
-      .from("matches")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "active"),
+    supabase.from("matches").select("id", { count: "exact", head: true }).eq("status", "active"),
   ]);
 
   const paused = state.profile.status === "paused";
@@ -34,7 +31,10 @@ export default async function HomePage() {
 
       {paused ? (
         <Alert tone="warn" title="エージェントは一時停止中です">
-          再開すると、今夜から相手探しを再開します。<Link href={PATHS.settings} className="underline">設定</Link>
+          再開すると、今夜から相手探しを再開します。
+          <Link href={PATHS.settings} className="underline">
+            設定
+          </Link>
           から再開できます。
         </Alert>
       ) : (
@@ -73,9 +73,11 @@ export default async function HomePage() {
                   <p className="font-bold">新しい提案があります</p>
                   <p className="text-sm text-muted">
                     回答期限：
-                    {new Intl.DateTimeFormat("ja-JP", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tokyo" }).format(
-                      new Date(p.expires_at),
-                    )}
+                    {new Intl.DateTimeFormat("ja-JP", {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                      timeZone: "Asia/Tokyo",
+                    }).format(new Date(p.expires_at))}
                   </p>
                 </Card>
               </li>

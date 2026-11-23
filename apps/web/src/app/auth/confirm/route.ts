@@ -3,7 +3,14 @@ import { NextResponse, type NextRequest } from "next/server";
 import { safeNextPath } from "@/lib/redirect";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-const OTP_TYPES: readonly EmailOtpType[] = ["email", "magiclink", "signup", "invite", "recovery", "email_change"];
+const OTP_TYPES: readonly EmailOtpType[] = [
+  "email",
+  "magiclink",
+  "signup",
+  "invite",
+  "recovery",
+  "email_change",
+];
 
 /**
  * メールのリンク（/auth/confirm?token_hash=…&type=email）を検証してログインする。

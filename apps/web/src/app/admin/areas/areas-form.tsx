@@ -27,7 +27,9 @@ export function AreasForm({
     setError(null);
     setMessage(null);
     try {
-      const result = await api.admin.updateAreas({ prefectures: selected.filter(isPrefectureCode) });
+      const result = await api.admin.updateAreas({
+        prefectures: selected.filter(isPrefectureCode),
+      });
       setMessage(`保存しました。待機リストの ${result.notifiedWaitlistUsers} 人に通知しました。`);
       router.refresh();
     } catch (e) {
@@ -49,7 +51,9 @@ export function AreasForm({
             label={p.name}
             checked={selected.includes(p.code)}
             onChange={(checked) =>
-              setSelected((prev) => (checked ? [...prev, p.code] : prev.filter((c) => c !== p.code)))
+              setSelected((prev) =>
+                checked ? [...prev, p.code] : prev.filter((c) => c !== p.code),
+              )
             }
           />
         ))}

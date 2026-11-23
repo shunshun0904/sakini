@@ -29,7 +29,10 @@ export const PATCH = withErrorHandling(async (request: Request) => {
   let status = profile.status;
   if (body.agentPaused !== undefined) {
     if (profile.status !== "active" && profile.status !== "paused") {
-      throw new HttpError("precondition_failed", "エージェントの一時停止は、登録が終わってから使えます。");
+      throw new HttpError(
+        "precondition_failed",
+        "エージェントの一時停止は、登録が終わってから使えます。",
+      );
     }
     status = body.agentPaused ? "paused" : "active";
     const admin = createSupabaseAdminClient();

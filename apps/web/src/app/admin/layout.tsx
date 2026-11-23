@@ -16,10 +16,16 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   await requireOperatorPage();
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl bg-ink px-4 py-3 text-sm text-white">運営者向けの管理画面です</div>
+      <div className="rounded-2xl bg-ink px-4 py-3 text-sm text-white">
+        運営者向けの管理画面です
+      </div>
       <nav className="flex flex-wrap gap-2 text-sm">
         {LINKS.map((link) => (
-          <Link key={link.href} href={link.href} className="rounded-full border border-line bg-surface px-4 py-1.5">
+          <Link
+            key={link.href}
+            href={link.href}
+            className="rounded-full border border-line bg-surface px-4 py-1.5"
+          >
             {link.label}
           </Link>
         ))}

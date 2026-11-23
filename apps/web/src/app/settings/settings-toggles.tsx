@@ -21,7 +21,9 @@ function Toggle({
   onChange: (value: boolean) => void;
 }) {
   return (
-    <label className={`flex items-start justify-between gap-4 px-5 py-4 ${disabled ? "opacity-50" : ""}`}>
+    <label
+      className={`flex items-start justify-between gap-4 px-5 py-4 ${disabled ? "opacity-50" : ""}`}
+    >
       <span>
         <span className="block font-bold">{label}</span>
         <span className="mt-1 block text-sm text-muted">{description}</span>
@@ -54,6 +56,10 @@ export function SettingsToggles({
   const [busy, setBusy] = useState(false);
 
   async function update(body: { emailNotifications?: boolean; agentPaused?: boolean }) {
+    // 押した直後に表示を切り替え、保存に失敗したら元に戻す
+    const previous = { notify, isPaused };
+    if (body.emailNotifications !== undefined) setNotify(body.emailNotifications);
+    if (body.agentPaused !== undefined) setIsPaused(body.agentPaused);
     setBusy(true);
     setError(null);
     try {
@@ -62,6 +68,8 @@ export function SettingsToggles({
       setIsPaused(result.status === "paused");
       router.refresh();
     } catch (e) {
+      setNotify(previous.notify);
+      setIsPaused(previous.isPaused);
       setError(e instanceof ApiError ? e.message : "保存できませんでした。");
     } finally {
       setBusy(false);
