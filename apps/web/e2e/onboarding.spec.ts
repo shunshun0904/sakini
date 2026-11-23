@@ -141,11 +141,13 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await expect(page).toHaveURL(/\/onboarding\/profile$/);
     await fillQuestionnaire(page);
 
-    // 顔写真（女性は必須。登録するまで次へ進めない）
-    await expect(page.getByRole("heading", { name: "顔写真（必須）" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "あなたのAIを作る" })).toBeDisabled();
+    // プロフィール写真（男女とも任意。おすすめの枚数を案内する）
+    await expect(page.getByRole("heading", { name: /^プロフィール写真/ })).toBeVisible();
+    await expect(page.getByText("写真 0枚")).toBeVisible();
+    await expect(page.getByRole("button", { name: "あなたのAIを作る" })).toBeEnabled();
     await page.locator('input[type="file"]').setInputFiles("e2e/fixtures/sample-photo.jpg");
     await expect(page.getByText("審査待ち")).toBeVisible();
+    await expect(page.getByText("写真 1枚")).toBeVisible();
     await page.getByRole("button", { name: "あなたのAIを作る" }).click();
 
     // あなたのAIの確認（仮の会話エンジンでサンプル会話）
@@ -218,8 +220,10 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await page.goto("/onboarding");
     await expect(page).toHaveURL(/\/home$/);
     await expect(page.getByRole("heading", { name: "今夜もAIがお相手と話します" })).toBeVisible();
-    // 女性は顔写真が承認されるまでお相手探しが始まらない
-    await expect(page.getByText("顔写真を確認しています")).toBeVisible();
+    // プロフィールの充実度：1枚目の写真は確認中なので、次は写真をあと2枚と勧める
+    const completeness = page.getByRole("region", { name: "プロフィールの充実度" });
+    await expect(completeness.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "0");
+    await expect(completeness.getByText("写真を3枚以上（あと2枚）")).toBeVisible();
     await expect(page.getByText(/、ひよりさん$/)).toBeVisible();
     // 画面下のタブ
     await expect(page.getByRole("navigation", { name: "メイン" })).toBeVisible();

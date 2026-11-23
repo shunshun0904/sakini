@@ -9,6 +9,7 @@ export * from "./face-check";
 export * from "./onboarding";
 export * from "./partner-area";
 export * from "./phase";
+export * from "./profile-completeness";
 export * from "./proposals";
 export * from "./referral";
 export * from "./questionnaire/definition";

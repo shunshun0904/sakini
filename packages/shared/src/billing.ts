@@ -4,14 +4,9 @@ import type { Gender } from "./constants/labels";
  * 料金のきまり。マッチングは二段階で、どちらも誰でも無料。
  * - AIマッチング：あなたのAIがお相手のAIと先に話し、お互いのAIが「相性がよさそう」と判定したら成立（お相手の紹介が届く）
  * - 本マッチング：AIマッチングしたお相手と、お互いに「いいね」したら成立（本人どうしのメッセージが始まる）
- * 本マッチング後のメッセージは、女性は無料（顔写真が必須）、それ以外は有料会員（月額）から。
+ * 本マッチング後のメッセージは、女性は無料、それ以外は有料会員（月額）から。写真は男女とも任意。
  */
 export function messagingIsFree(gender: Gender | null | undefined): boolean {
-  return gender === "female";
-}
-
-/** 女性は顔写真が必須（運営が承認するまで、AIマッチングの対象にしない） */
-export function photoRequired(gender: Gender | null | undefined): boolean {
   return gender === "female";
 }
 
@@ -57,7 +52,7 @@ export type PlanCell = boolean | string;
 
 /** 料金プランの比較の行（料金の行は Stripe の価格から作るため、ここには入れない） */
 export const PLAN_ROWS: readonly {
-  id: "ai_matching" | "main_matching" | "message_count" | "messaging" | "face_photo";
+  id: "ai_matching" | "main_matching" | "message_count" | "messaging";
   label: string;
   note?: string;
   cells: Record<PlanColumn, PlanCell>;
@@ -82,11 +77,6 @@ export const PLAN_ROWS: readonly {
     id: "messaging",
     label: "メッセージを読む・送る",
     cells: { female: true, free: false, member: true },
-  },
-  {
-    id: "face_photo",
-    label: "顔写真",
-    cells: { female: "必須", free: "任意", member: "任意" },
   },
 ];
 

@@ -112,22 +112,13 @@ select ok(
   'AIの会話が増えるのは30日間'
 );
 
--- F（女性）は年齢確認だけでは成立しない。顔写真が承認されると成立し、W の特典の期間が延びる
+-- F（女性）も、写真がなくても年齢確認が済めば成立し、W の特典の期間が延びる（写真は男女とも任意）
 update public.profiles set age_verified_at = now(), status = 'active'
 where user_id = 'c3000000-0000-0000-0000-000000000003';
 select is(
   (select status from public.referrals where invitee_id = 'c3000000-0000-0000-0000-000000000003'),
-  'pending',
-  '招待された女性は、顔写真が承認されるまで成立しない'
-);
-insert into public.photos (user_id, storage_path, review_status)
-values ('c3000000-0000-0000-0000-000000000003', 'c3000000-0000-0000-0000-000000000003/a.jpg', 'pending');
-update public.photos set review_status = 'approved'
-where user_id = 'c3000000-0000-0000-0000-000000000003';
-select is(
-  (select status from public.referrals where invitee_id = 'c3000000-0000-0000-0000-000000000003'),
   'qualified',
-  '顔写真が承認されると成立する'
+  '招待された女性も、写真がなくても年齢確認が済めば成立する'
 );
 select is(
   (select kind from public.referral_rewards where user_id = 'c3000000-0000-0000-0000-000000000003'),

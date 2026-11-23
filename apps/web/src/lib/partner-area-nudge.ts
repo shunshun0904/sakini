@@ -25,7 +25,7 @@ export function shouldSuggestWiderArea({
   serviceArea,
 }: {
   now: Date;
-  /** お相手探しの対象になった日時の候補（年齢確認、質問票の完了、女性は顔写真の承認）。いちばん遅いものを使う */
+  /** お相手探しの対象になった日時の候補（年齢確認、質問票の完了）。いちばん遅いものを使う */
   eligibleSince: readonly (string | null | undefined)[];
   /** これまでのAIマッチング（お相手の紹介）の日時 */
   aiMatchedAt: readonly string[];

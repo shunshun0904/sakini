@@ -1,5 +1,11 @@
 import type { Metadata } from "next";
-import { PATHS, STORAGE_BUCKETS, type AnswerValue, type Answers } from "@sakini/shared";
+import {
+  PATHS,
+  STORAGE_BUCKETS,
+  findQuestion,
+  type AnswerValue,
+  type Answers,
+} from "@sakini/shared";
 import { OnboardingSteps } from "@/components/onboarding-steps";
 import { PageTitle } from "@/components/ui/card";
 import { requirePageAccess } from "@/lib/onboarding";
@@ -60,7 +66,9 @@ export default async function ProfilePage(props: PageProps<"/onboarding/profile"
         photos={photos}
         alreadyCompleted={alreadyCompleted}
         homePrefecture={state.profile.prefecture}
-        {...(alreadyCompleted && (step === "photos" || step === "partner-area")
+        {...(alreadyCompleted &&
+        typeof step === "string" &&
+        (step === "photos" || step === "partner-area" || findQuestion(step))
           ? { start: step }
           : {})}
       />

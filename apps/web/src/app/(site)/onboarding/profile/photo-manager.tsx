@@ -35,7 +35,7 @@ export function PhotoManager({
 }: {
   userId: string;
   initialPhotos: OwnPhoto[];
-  /** 写真を追加・削除したときに、新しい一覧を受け取る（女性の顔写真の必須の判定に使う） */
+  /** 写真を追加・削除したときに、新しい一覧を受け取る（写真の枚数の表示に使う） */
   onChange?: (photos: OwnPhoto[]) => void;
 }) {
   const [photos, setPhotos] = useState(initialPhotos);

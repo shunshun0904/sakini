@@ -1,4 +1,4 @@
--- 料金体系：女性は無料（顔写真が必須）、女性以外はマッチング後のメッセージが有料
+-- 料金体系：女性は無料、女性以外はマッチング後のメッセージが有料（写真は男女とも任意）
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
@@ -32,26 +32,12 @@ select public.create_persona_version(id::uuid, '人物像', '{}', '{}', 'templat
 from (values ('f0000000-0000-0000-0000-000000000001'), ('e0000000-0000-0000-0000-000000000002')) as u(id);
 
 -- -----------------------------------------------------------------------------
--- 女性は、顔写真が承認されるまでお相手探しの対象にならない
+-- 写真は男女とも任意：写真がなくても、お相手探しの対象になる
 -- -----------------------------------------------------------------------------
 select is(
   (select array_agg(display_name order by display_name) from public.list_matching_candidates()),
-  array['りく'],
-  '承認済みの写真がない女性は、日次バッチの対象にならない（男性は写真がなくても対象）'
-);
-insert into public.photos (user_id, storage_path, review_status)
-values ('f0000000-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-000000000001/a.jpg', 'pending');
-select is(
-  (select count(*) from public.list_matching_candidates() where display_name = 'はな'),
-  0::bigint,
-  '写真が審査中のあいだは、まだ対象にならない'
-);
-update public.photos set review_status = 'approved'
-where user_id = 'f0000000-0000-0000-0000-000000000001';
-select is(
-  (select count(*) from public.list_matching_candidates() where display_name = 'はな'),
-  1::bigint,
-  '写真が承認されると、お相手探しの対象になる'
+  array['はな', 'りく'],
+  '写真がなくても、女性も男性も日次バッチの対象になる'
 );
 
 -- -----------------------------------------------------------------------------

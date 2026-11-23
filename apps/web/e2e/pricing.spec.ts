@@ -23,7 +23,9 @@ test("トップから料金プランを開くと、二段階のマッチング�
   const cells = (label: string) => table.locator("tr", { hasText: label }).getByRole("cell");
   await expect(cells("いいね・本マッチング")).toHaveText([/使える/, /使える/, /使える/]);
   await expect(cells("メッセージを読む・送る")).toHaveText([/使える/, /使えない/, /使える/]);
-  await expect(cells("顔写真")).toHaveText(["必須", "任意", "任意"]);
+  // 写真は男女とも任意なので、比較の表には出さない
+  await expect(table.locator("tr", { hasText: "顔写真" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "写真とプロフィール" })).toBeVisible();
   await expect(cells("料金")).toHaveText(["無料", "無料", /月額\s*2,980円\s*（税込）/]);
   await expect(page.getByText("月額 2,980円（税込）")).toBeVisible();
 
