@@ -36,7 +36,7 @@ def persona(user_id: str, **hard: object) -> PersonaInput:
     )
 
 
-A = persona("さくら")
+A = persona("ひより")
 B = persona("みなと", gender="male", seeking_gender="female", age=33, prefecture="14")
 
 
@@ -50,7 +50,7 @@ def test_conversation_alternates_and_respects_max_turns() -> None:
     result = get_engine("mock").run(A, B, EngineConfig(max_turns=6))
     assert [m.turn for m in result.messages] == [0, 1, 2, 3, 4, 5]
     assert [m.speaker for m in result.messages] == ["a", "b", "a", "b", "a", "b"]
-    assert "さくらの代わりにお話しします" in result.messages[0].content
+    assert "ひよりの代わりにお話しします" in result.messages[0].content
 
 
 def test_same_input_gives_same_result() -> None:
@@ -68,7 +68,7 @@ def test_compatible_pair_is_ok_on_both_sides() -> None:
 
 def test_dealbreaker_makes_ng_with_reason() -> None:
     smoker = persona("みなと", gender="male", seeking_gender="female", age=33, smoking="often")
-    picky = persona("さくら", partner_smoking="non_smoker_only")
+    picky = persona("ひより", partner_smoking="non_smoker_only")
     result = get_engine("mock").run(picky, smoker, EngineConfig())
     assert result.judgment_a.decision == "ng"
     assert result.judgment_a.reasons == ["譲れない条件：たばこを吸わない人が条件だが、相手は吸う"]

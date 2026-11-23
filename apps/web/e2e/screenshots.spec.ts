@@ -34,7 +34,7 @@ test.describe("スクリーンショット", () => {
 
     // 質問票は API で埋める（画面の操作は onboarding.spec.ts で確かめている）
     const answers = {
-      display_name: "さくら",
+      display_name: "ひより",
       gender: "female",
       seeking_gender: "male",
       occupation: "employee",

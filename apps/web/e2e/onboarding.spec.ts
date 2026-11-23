@@ -33,7 +33,7 @@ async function consentAndArea(page: Page, prefectureLabel: string) {
 
 async function fillQuestionnaire(page: Page) {
   // 1. 基本情報
-  await page.getByLabel(/^ニックネーム/).fill("さくら");
+  await page.getByLabel(/^ニックネーム/).fill("ひより");
   await choose(page, /^あなたの性別/, "女性");
   await choose(page, /^お相手に希望する性別/, "男性");
   await choose(page, /^お仕事/, "会社員");
@@ -136,7 +136,7 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     // あなたのAIの確認（仮の会話エンジンでサンプル会話）
     await expect(page).toHaveURL(/\/onboarding\/agent$/);
     await page.getByRole("button", { name: "あなたのAIを作る" }).click();
-    await expect(page.getByText("さくらさんの代わりに話すAIです。")).toBeVisible();
+    await expect(page.getByText("ひよりさんの代わりに話すAIです。")).toBeVisible();
     await expect(page.getByText("テスト相手：ミナト")).toBeVisible();
     await expect(page.getByText(/あなたのAIの判定：/)).toBeVisible();
 
@@ -159,7 +159,7 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     }
     await shareDialog.getByRole("button", { name: "投稿向け（4:5）" }).click();
     await expect.poll(imageSize).toBe("1080x1350");
-    await shareDialog.getByLabel(/ニックネーム（さくら）を載せる/).uncheck();
+    await shareDialog.getByLabel(/ニックネーム（ひより）を載せる/).uncheck();
     if (process.env.SCREENSHOTS_DIR) {
       const postDownload = page.waitForEvent("download");
       await shareDialog.getByRole("link", { name: "画像を保存" }).click();
@@ -196,7 +196,7 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await expect(page.getByRole("heading", { name: "今夜もAIがお相手と話します" })).toBeVisible();
     // 女性は顔写真が承認されるまでお相手探しが始まらない
     await expect(page.getByText("顔写真を確認しています")).toBeVisible();
-    await expect(page.getByText(/、さくらさん$/)).toBeVisible();
+    await expect(page.getByText(/、ひよりさん$/)).toBeVisible();
     // 画面下のタブ
     await expect(page.getByRole("navigation", { name: "メイン" })).toBeVisible();
 
@@ -220,7 +220,7 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
       .single();
     expect(profile).toMatchObject({
       status: "active",
-      display_name: "さくら",
+      display_name: "ひより",
       gender: "female",
       seeking_gender: "male",
       birth_date: "1995-04-01",

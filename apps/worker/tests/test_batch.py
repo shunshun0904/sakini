@@ -85,7 +85,7 @@ def add_man(repo: FakeBatchRepository, user_id: str, **overrides) -> None:
 
 
 def test_both_ok_creates_proposals_and_notifies(repo: FakeBatchRepository) -> None:
-    repo.add_candidate("a", display_name="さくら")
+    repo.add_candidate("a", display_name="ひより")
     add_man(repo, "b", display_name="みなと")
     batch, engine, notifier = make_batch(repo)
 
@@ -106,7 +106,7 @@ def test_both_ok_creates_proposals_and_notifies(repo: FakeBatchRepository) -> No
     _, subject, text = next(m for m in notifier.sent if m[0] == "a@example.com")
     assert subject == "【サキニ】AIマッチングしました"
     assert "AIマッチングしたお相手が1人います" in text
-    assert "さくらさん" in text and "https://sakini.example/home" in text
+    assert "ひよりさん" in text and "https://sakini.example/home" in text
     assert "みなと" not in text  # 相手の名前はメールに書かない
     assert report.notified_users == 2
 

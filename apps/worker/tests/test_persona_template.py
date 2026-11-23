@@ -5,7 +5,7 @@ from .fakes import complete_answers
 
 PROFILE = ProfileFacts(
     user_id="11111111-1111-1111-1111-111111111111",
-    display_name="さくら",
+    display_name="ひより",
     gender="female",
     seeking_gender="male",
     birth_date="1995-04-01",
@@ -15,7 +15,7 @@ PROFILE = ProfileFacts(
 
 def test_generates_readable_persona_text_with_labels() -> None:
     persona = TemplatePersonaGenerator().generate(PROFILE, complete_answers())
-    assert persona.persona_text.startswith("さくらさんの代わりに話すAIです。")
+    assert persona.persona_text.startswith("ひよりさんの代わりに話すAIです。")
     assert "旅行、グルメ・カフェ" in persona.persona_text
     assert "28〜40歳" in persona.persona_text
     assert "東京都・神奈川県" in persona.persona_text

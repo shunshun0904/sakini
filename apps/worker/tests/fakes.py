@@ -9,7 +9,7 @@ from sakini_worker.persona.base import GeneratedPersona, ProfileFacts
 
 def complete_answers(**overrides: Any) -> dict[str, Any]:
     answers: dict[str, Any] = {
-        "display_name": "さくら",
+        "display_name": "ひより",
         "gender": "female",
         "seeking_gender": "male",
         "occupation": "employee",
@@ -53,7 +53,7 @@ class FakeRepository:
     def add_user(self, user_id: str, answers: dict[str, Any] | None = None, **profile: Any) -> None:
         self.profiles[user_id] = ProfileFacts(
             user_id=user_id,
-            display_name=profile.get("display_name", "さくら"),
+            display_name=profile.get("display_name", "ひより"),
             gender=profile.get("gender", "female"),
             seeking_gender=profile.get("seeking_gender", "male"),
             birth_date=profile.get("birth_date", "1995-04-01"),
