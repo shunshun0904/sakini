@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PNPM_VERSION: 10.28.0
+  UV_VERSION: 0.11.32
+  # ローカルの Supabase で使わないコンテナ（起動を速くする）
+  SUPABASE_EXCLUDE: imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+
+jobs:
+  checks:
+    name: Lint・型チェック・ユニットテスト
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+      - run: npm install -g pnpm@${{ env.PNPM_VERSION }}
+      - run: |
+          pipx install uv==${{ env.UV_VERSION }}
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm format:check
+      - run: pnpm turbo run lint typecheck test
+
+  database:
+    name: DB（マイグレーション・RLSのテスト・型の整合）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+      - run: npm install -g pnpm@${{ env.PNPM_VERSION }}
+      - run: pnpm install --frozen-lockfile
+      - name: ローカルの Supabase を起動（マイグレーションを適用）
+        run: pnpm exec supabase start -x "$SUPABASE_EXCLUDE"
+      - name: pgTAP で RLS と関数をテスト
+        run: pnpm db:test
+      - name: DB の型（packages/shared/src/database.types.ts）がマイグレーションと一致するか
+        run: |
+          pnpm db:types
+          git diff --exit-code packages/shared/src/database.types.ts
+
+  e2e:
+    name: E2E（Playwright）
+    needs: [checks]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+      - run: npm install -g pnpm@${{ env.PNPM_VERSION }}
+      - run: |
+          pipx install uv==${{ env.UV_VERSION }}
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec supabase start -x "$SUPABASE_EXCLUDE"
+      - name: .env を作る（ローカルの Supabase の値から）
+        run: scripts/setup-env.sh
+      - run: uv sync --frozen
+        working-directory: apps/worker
+      - run: pnpm --filter @sakini/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @sakini/web build
+      - run: pnpm --filter @sakini/web e2e
