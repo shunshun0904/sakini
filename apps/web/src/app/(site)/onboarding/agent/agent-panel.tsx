@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ApiError } from "@sakini/api-client";
 import { PATHS, type AgentPreviewResponse, type Persona } from "@sakini/shared";
+import { ShareCardDialog } from "@/components/share-card-dialog";
 import { Alert } from "@/components/ui/alert";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -25,7 +26,14 @@ function styleSummary(style: Record<string, unknown>): string[] {
     .filter((v): v is string => Boolean(v));
 }
 
-export function AgentPanel({ initialPersona }: { initialPersona: Persona | null }) {
+export function AgentPanel({
+  initialPersona,
+  nickname,
+}: {
+  initialPersona: Persona | null;
+  /** シェアする画像に載せるニックネーム（載せるかは画像を作るときに選べる） */
+  nickname: string | null;
+}) {
   const router = useRouter();
   const [persona, setPersona] = useState(initialPersona);
   const [preview, setPreview] = useState<AgentPreviewResponse | null>(null);
@@ -33,6 +41,8 @@ export function AgentPanel({ initialPersona }: { initialPersona: Persona | null 
   const [error, setError] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
   const [previewing, setPreviewing] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const styles = useMemo(() => (persona ? styleSummary(persona.style) : []), [persona]);
 
   async function generate() {
     setGenerating(true);
@@ -76,8 +86,6 @@ export function AgentPanel({ initialPersona }: { initialPersona: Persona | null 
       </div>
     );
   }
-
-  const styles = styleSummary(persona.style);
 
   return (
     <div className="space-y-6">
@@ -143,6 +151,9 @@ export function AgentPanel({ initialPersona }: { initialPersona: Persona | null 
               会話エンジン：{preview.engine.name} {preview.engine.version}
               {preview.engine.name === "mock" ? "（仮の会話エンジンで、LLMは使っていません）" : ""}
             </p>
+            <Button type="button" variant="secondary" onClick={() => setSharing(true)}>
+              画像にしてシェア
+            </Button>
           </Card>
         ) : (
           <Button type="button" variant="secondary" onClick={runPreview} loading={previewing}>
@@ -152,6 +163,16 @@ export function AgentPanel({ initialPersona }: { initialPersona: Persona | null 
       </section>
 
       {error ? <Alert tone="danger">{error}</Alert> : null}
+
+      {sharing && preview ? (
+        <ShareCardDialog
+          nickname={nickname}
+          counterpartName={preview.counterpart.displayName}
+          messages={preview.messages}
+          styleLabels={styles}
+          onClose={() => setSharing(false)}
+        />
+      ) : null}
 
       <div className="space-y-3">
         <ButtonLink href={nextPath ?? PATHS.onboarding}>このAIではじめる</ButtonLink>
