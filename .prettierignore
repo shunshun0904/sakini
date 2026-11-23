@@ -1,0 +1,11 @@
+pnpm-lock.yaml
+.next
+.turbo
+node_modules
+coverage
+playwright-report
+test-results
+apps/worker
+supabase/.temp
+supabase/.branches
+*.sql

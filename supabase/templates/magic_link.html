@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="ja">
+  <body style="font-family: 'Hiragino Sans', 'Noto Sans JP', sans-serif; color: #1f2937; line-height: 1.7;">
+    <h2 style="margin: 0 0 16px;">サキニへのログイン</h2>
+    <p>下のボタンを押すと、サキニにログインできます。</p>
+    <p>
+      <a
+        href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next=/onboarding"
+        style="display: inline-block; padding: 12px 24px; background: #e2725b; color: #ffffff; border-radius: 9999px; text-decoration: none; font-weight: bold;"
+        >ログインする</a
+      >
+    </p>
+    <p>アプリでログインする場合は、次の確認コードを入力してください。</p>
+    <p style="font-size: 24px; font-weight: bold; letter-spacing: 4px;">{{ .Token }}</p>
+    <p style="font-size: 12px; color: #6b7280;">
+      このメールに心当たりがない場合は、破棄してください。リンクとコードの有効期限は1時間です。<br />
+      サキニは18歳未満の方はご利用いただけません。
+    </p>
+  </body>
+</html>
