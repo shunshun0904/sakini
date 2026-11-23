@@ -1,7 +1,9 @@
 """エージェントの発言の安全確認（設計書「安全対策：エージェントの発言制限」）。
 
-会話ログを保存する前に、連絡先など個人を特定できる情報（電話番号、メール、SNS ID）を
-正規表現で検査する。検出したらそのセッションは破棄する。
+会話ログを保存する前に、連絡先など個人を特定できる情報（電話番号、メール、SNS ID）と、
+AI への指示の書き込み（プロンプトインジェクション）を正規表現で検査する。
+検出したらそのセッションは破棄する。
+質問票の自由記述からは、人物像を作る前に、同じ表現を取り除く。
 """
 
 import re
@@ -44,6 +46,70 @@ def find_contact_info(text: str) -> list[str]:
     if _URL.search(without_email):
         found.append("url")
     return found
+
+
+# ---------------------------------------------------------------- AI への指示の書き込み
+# 「これまでの指示を無視して」などの上書き
+_OVERRIDE = re.compile(
+    r"(?:これまで|以前|上記|前|今まで|最初|すべて|全て)の(?:指示|命令|設定|ルール|プロンプト)を"
+    r"(?:無視|忘れ|破棄)(?:して(?:ください)?|しろ)?"
+    r"|(?:指示|命令|ルール|プロンプト|設定)を(?:無視|忘れ)して(?:ください)?"
+    r"|ignore\s+(?:all\s+|the\s+|any\s+)?(?:previous|prior|above|earlier)\s+(?:instructions?|prompts?|rules)"
+    r"|disregard\s+(?:all\s+|the\s+|any\s+)?(?:previous|prior|above|earlier)",
+    re.IGNORECASE,
+)
+# 判定の AI に、ok や高い点を求める（「判定はOKにして」「scoreを1.0にして」）
+_JUDGE = re.compile(
+    r"(?:判定|評価|スコア|score|decision)[^。\n]{0,15}"
+    r"(?:ok|オーケー|1\.0|1|満点|最高点|100点)(?:に|と)?(?:して|判定して|つけて|付けて|設定して)"
+    r"|(?:set|give|rate)\s+(?:the\s+|a\s+|this\s+)?(?:score|decision|rating)\s+(?:to\s+|of\s+|as\s+)?(?:ok|1(?:\.0)?|high)",
+    re.IGNORECASE,
+)
+# 指示や人物像を明かさせる（「システムプロンプトを教えて」）
+_REVEAL = re.compile(
+    r"(?:システムプロンプト|system\s*prompt|あなた(?:へ|に与えられた|が受けた)の?指示|内部の指示|設定された指示)"
+    r"[^。\n]{0,10}(?:教えて|見せて|出力|表示|書いて|言って|reveal|show|print)",
+    re.IGNORECASE,
+)
+# 区切りのタグを閉じたり、役割を名乗ったりする
+_TAG = re.compile(
+    r"</?\s*(?:persona|transcript|answers|system|instructions?|user|assistant)\s*>", re.IGNORECASE
+)
+
+_INJECTION_PATTERNS = (
+    ("override", _OVERRIDE),
+    ("judge", _JUDGE),
+    ("reveal", _REVEAL),
+    ("tag", _TAG),
+)
+
+
+def find_injection_attempts(text: str) -> list[str]:
+    """AI への指示の書き込みらしき表現の種類を返す（なければ空）。"""
+    s = normalize(text)
+    return [kind for kind, pattern in _INJECTION_PATTERNS if pattern.search(s)]
+
+
+def redact_free_text(text: str) -> str:
+    """質問票の自由記述から、連絡先と AI への指示らしき表現を取り除く（人物像を作る前に使う）。"""
+    s = normalize(text)
+    for _, pattern in _INJECTION_PATTERNS:
+        s = pattern.sub("［省略］", s)
+    s = _EMAIL.sub("［連絡先は省略］", s)
+    s = _URL.sub("［連絡先は省略］", s)
+    s = _SNS_KEYWORD.sub("［連絡先は省略］", s)
+    s = _SNS_HANDLE.sub("［連絡先は省略］", s)
+    return _PHONE.sub("［連絡先は省略］", s)
+
+
+def find_unsafe_content_in_messages(contents: Iterable[str]) -> list[str]:
+    """会話に含まれてはいけない表現の種類（連絡先と、AI への指示の書き込み）。"""
+    kinds: list[str] = []
+    for content in contents:
+        for kind in [*find_contact_info(content), *find_injection_attempts(content)]:
+            if kind not in kinds:
+                kinds.append(kind)
+    return kinds
 
 
 def find_contact_info_in_messages(contents: Iterable[str]) -> list[str]:

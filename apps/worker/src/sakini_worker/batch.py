@@ -332,7 +332,7 @@ class DailyMatchingBatch:
         try:
             result = run_session_safely(self._engine, persona_a, persona_b, cfg)
         except UnsafeConversationError as exc:
-            logger.warning("session %s discarded: contact information", session["id"])
+            logger.warning("session %s discarded: %s", session["id"], exc)
             repo.release_session(session["id"], "failed", "unsafe_content", exc.token_usage)
             return _Outcome("discarded", tokens=total_tokens(exc.token_usage))
         except Exception as exc:
