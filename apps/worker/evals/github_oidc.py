@@ -16,6 +16,8 @@ GitHub のトークンは約5分で切れ、使い回せないことがあるた
 
 from __future__ import annotations
 
+import base64
+import json
 import os
 from urllib.parse import quote
 
@@ -28,7 +30,24 @@ from anthropic import WorkloadIdentityCredentials
 AUDIENCE = "https://api.anthropic.com"
 
 REQUIRED_ENV = ("ANTHROPIC_FEDERATION_RULE_ID", "ANTHROPIC_ORGANIZATION_ID")
+OPTIONAL_ENV = ("ANTHROPIC_SERVICE_ACCOUNT_ID", "ANTHROPIC_WORKSPACE_ID")
 GITHUB_ENV = ("ACTIONS_ID_TOKEN_REQUEST_URL", "ACTIONS_ID_TOKEN_REQUEST_TOKEN")
+
+# 診断で表示する、GitHub の OIDC トークンの項目（ルールの条件と見比べるもの。鍵ではない）
+DISPLAY_CLAIMS = (
+    "iss",
+    "aud",
+    "sub",
+    "repository",
+    "repository_owner",
+    "ref",
+    "ref_type",
+    "event_name",
+    "environment",
+    "workflow_ref",
+    "job_workflow_ref",
+    "runner_environment",
+)
 
 
 def federation_configured() -> bool:
@@ -54,6 +73,25 @@ def fetch_github_oidc_token() -> str:
     if not isinstance(value, str) or not value:
         raise RuntimeError("GitHub の OIDC トークンを取れませんでした（応答に value がない）")
     return value
+
+
+def describe_identity_token(token: str) -> dict[str, object]:
+    """トークンの中身のうち、ルールの条件と見比べる項目だけを返す。
+
+    署名は確かめない（表示のためだけ）。トークンそのものや署名は返さない。
+    """
+    try:
+        payload = token.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+    except (IndexError, ValueError):
+        return {"error": "トークンの形が正しくない"}
+    if not isinstance(claims, dict):
+        return {"error": "トークンの形が正しくない"}
+    shown: dict[str, object] = {k: claims[k] for k in DISPLAY_CLAIMS if k in claims}
+    if isinstance(claims.get("exp"), int) and isinstance(claims.get("iat"), int):
+        shown["lifetime_s"] = claims["exp"] - claims["iat"]
+    shown["has_jti"] = "jti" in claims
+    return shown
 
 
 def federated_client(**kwargs: object) -> anthropic.Anthropic:
