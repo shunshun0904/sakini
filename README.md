@@ -1,0 +1,85 @@
+# サキニ
+
+AIエージェント同士が利用者の代わりに先に会話し、双方が相性ありと判定した相手だけを提案するサービスです。
+キャッチコピー案は「あなたのAIが、先に話しておきました」。初回リリースは一都三県・無料・スマホのブラウザ向けWebアプリです。
+
+設計の根拠は「サキニ サービス設計書」です。このリポジトリでは、設計書のマイルストーン **M1（基盤）**、
+**M2（エージェント）**、**M3（マッチング）** を実装しています。
+設計書との対応と、設計書から追加・変更した点は [docs/architecture.md](docs/architecture.md) にまとめています。
+
+## 構成
+
+```
+apps/
+  web/          Next.js 16（App Router）。画面、利用者向けAPI、管理画面。Vercel で公開
+  worker/       Python（FastAPI）。会話エンジン、ペルソナ生成、日次バッチ。Cloud Run で動かす
+packages/
+  shared/       Web と将来の Expo アプリで共有する定数・入力スキーマ・質問票・画面遷移の判定・DB型
+  api-client/   利用者向けAPIの型付きクライアント（Web は Cookie、Expo は Bearer トークン）
+supabase/
+  migrations/   DB（15テーブル、RLS、関数、Storage）
+  tests/        pgTAP による RLS と関数のテスト
+  templates/    ログイン用メールのテンプレート
+scripts/        環境変数の作成、DBテストの実行
+```
+
+将来のネイティブアプリは `apps/mobile`（Expo）として追加し、`packages/shared` と `packages/api-client` をそのまま使います。
+
+## 必要なもの
+
+- Node.js 22 以上、pnpm 10
+- Python 3.12 以上、[uv](https://docs.astral.sh/uv/)
+- Docker（ローカルの Supabase を動かすため）
+
+## はじめかた（ローカル）
+
+```bash
+pnpm install
+pnpm db:start            # ローカルの Supabase を起動（初回はイメージの取得に時間がかかる）
+pnpm setup:env           # Supabase の値から apps/web/.env.local と apps/worker/.env を作る
+(cd apps/worker && uv sync)
+
+pnpm --filter @sakini/worker dev   # ワーカー（http://127.0.0.1:8000）
+pnpm --filter @sakini/web dev      # Web（http://localhost:3000）
+```
+
+- ログイン用のメールは Mailpit（http://127.0.0.1:54324 ）で確認できます。
+- 管理画面（/admin）を使うには、運営者ロールを付けます：
+  `pnpm --filter @sakini/web operator:create ops@example.com`（付けた後にログインし直す）
+- `supabase start` が `public.ecr.aws` からイメージを取れない環境では、
+  `SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io pnpm db:start` で Docker Hub から取得できます。
+
+## テスト
+
+| コマンド                        | 内容                                                                                      |
+| ------------------------------- | ----------------------------------------------------------------------------------------- |
+| `pnpm test`                     | ユニットテスト（共有パッケージ、APIクライアント、Web、ワーカー）                          |
+| `pnpm lint` / `pnpm typecheck`  | ESLint・Ruff / TypeScript                                                                 |
+| `pnpm db:test`                  | pgTAP で RLS と関数をテスト（`pnpm db:test:psql` は Docker イメージを使わず psql で実行） |
+| `pnpm --filter @sakini/web e2e` | Playwright の E2E（ローカルの Supabase とビルド済みの Web が必要）                        |
+
+E2E では、登録から運営による年齢確認の承認、ホームに入るまで（M1 の関門）と、日次バッチから提案・マッチ・メッセージ・通報・利用停止まで（M3）を、スマホ幅のブラウザで通しで確かめます。
+`SCREENSHOTS_DIR=./screenshots` を付けて実行すると、主要画面のスクリーンショットも撮ります。
+
+## よく使うコマンド
+
+| コマンド                                            | 内容                                                                     |
+| --------------------------------------------------- | ------------------------------------------------------------------------ |
+| `pnpm db:reset`                                     | マイグレーションを最初から適用し直す                                     |
+| `pnpm db:types`                                     | DB から TypeScript の型を生成（`packages/shared/src/database.types.ts`） |
+| `pnpm --filter @sakini/shared export:questionnaire` | 質問票の定義をワーカー用の JSON に書き出す                               |
+| `pnpm --filter @sakini/worker batch`                | 日次バッチを手動で実行（候補選定・会話・判定・提案の作成と通知）         |
+
+## 本番環境
+
+手順は [docs/deployment.md](docs/deployment.md) にまとめています（Supabase・Cloud Run・Cloud Scheduler・Vercel・運営者の作成・公開前の確認）。
+本番の Supabase（東京）は作成済みで、最初の3つのマイグレーションを適用済みです。残りは `supabase db push --remote` で適用します。
+設計書の「公開前チェックリスト」（届出、規約、審査体制など）も合わせて進めます。
+
+## 開発の進み具合
+
+| マイルストーン                                                                  | 状態                                                                 |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| M1 基盤（登録・同意・年齢確認・質問票・待機リスト・退会・年齢確認の審査）       | 実装済み・E2E で確認済み                                             |
+| M2 エージェント（ペルソナ生成とサンプル会話、会話エンジン簡易版 v0.1）          | 実装済み（Claude Haiku 5.5）。実物の API での確認は API キーの設定後 |
+| M3 マッチング（日次バッチ・提案・回答・メッセージ・通報・ブロック・写真の確認） | 実装済み・E2E で確認済み（会話エンジンは mock で確認）               |

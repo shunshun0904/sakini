@@ -1,0 +1,77 @@
+import { proposalRespondRequestSchema, type ProposalRespondResponse } from "@sakini/shared";
+import type { NextRequest } from "next/server";
+import { z } from "zod";
+import { requireRequestAuth } from "@/lib/auth";
+import { publicEnv } from "@/lib/env";
+import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
+import { notifyUsers } from "@/lib/notifications";
+import { enforceRateLimit } from "@/lib/rate-limit";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+
+const idSchema = z.uuid();
+
+/**
+ * POST /api/proposals/{id}/respond：マッチ提案への回答（会ってみたい／見送る）と本人らしさの評価。
+ * 双方が「会ってみたい」と答えたらマッチが成立し、先に答えていた相手へメールで知らせる。
+ * 相手の回答は返さない（見送られたことが分からないようにする）。
+ */
+export const POST = withErrorHandling(
+  async (request: NextRequest, ctx: RouteContext<"/api/proposals/[id]/respond">) => {
+    const { user, supabase } = await requireRequestAuth(request);
+    const { id } = await ctx.params;
+    if (!idSchema.safeParse(id).success) throw new HttpError("not_found");
+    const body = await parseJsonBody(request, proposalRespondRequestSchema);
+    await enforceRateLimit("proposalRespond", user.id);
+
+    // 本人宛ての提案か（RLS 付きのクライアントで確かめる）と、利用できる状態か
+    const [proposalResult, profileResult] = await Promise.all([
+      supabase.from("proposals").select("id").eq("id", id).eq("user_id", user.id).maybeSingle(),
+      supabase.from("profiles").select("status").eq("user_id", user.id).single(),
+    ]);
+    if (proposalResult.error) throw proposalResult.error;
+    if (profileResult.error) throw profileResult.error;
+    if (!proposalResult.data) throw new HttpError("not_found", "提案が見つかりません。");
+    if (!["active", "paused"].includes(profileResult.data.status)) {
+      throw new HttpError("forbidden");
+    }
+
+    const admin = createSupabaseAdminClient();
+    const { data, error } = await admin.rpc("respond_to_proposal", {
+      p_proposal_id: id,
+      p_user_id: user.id,
+      p_accept: body.decision === "accepted",
+      p_likeness_rating: body.likenessRating,
+    });
+    if (error) {
+      if (error.code === "55000") {
+        throw new HttpError("conflict", "この提案にはすでに回答しています。");
+      }
+      if (error.code === "P0002") throw new HttpError("not_found", "提案が見つかりません。");
+      if (error.code === "22023") {
+        throw new HttpError("validation_error", "本人らしさを選んでください。");
+      }
+      throw error;
+    }
+    const result = data?.[0];
+    if (!result || result.status === "pending") throw new HttpError("internal_error");
+
+    const matchId = result.match_id ?? null;
+    if (matchId) {
+      await notifyUsers(admin, [result.counterpart_id], ({ displayName }) => ({
+        subject: "【サキニ】マッチが成立しました",
+        text: [
+          displayName ? `${displayName}さん` : "こんにちは",
+          "",
+          "あなたが「会ってみたい」と答えた相手も、あなたに会ってみたいと答えました。",
+          "メッセージを送ってみましょう。",
+          "",
+          `${publicEnv.siteUrl}/messages/${matchId}`,
+          "",
+          `メールの通知は設定から止められます：${publicEnv.siteUrl}/settings`,
+        ].join("\n"),
+      }));
+    }
+
+    return jsonResponse<ProposalRespondResponse>({ status: result.status, matchId });
+  },
+);

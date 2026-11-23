@@ -1,0 +1,38 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { requireOperatorPage } from "@/lib/admin-page";
+
+export const metadata: Metadata = { title: "管理画面" };
+
+const LINKS = [
+  { href: "/admin", label: "概要" },
+  { href: "/admin/age-verifications", label: "年齢確認" },
+  { href: "/admin/photos", label: "写真" },
+  { href: "/admin/reports", label: "通報" },
+  { href: "/admin/sessions", label: "バッチと費用" },
+  { href: "/admin/areas", label: "提供エリア" },
+];
+
+export default async function AdminLayout({ children }: { children: ReactNode }) {
+  await requireOperatorPage();
+  return (
+    <div className="space-y-6">
+      <div className="rounded-2xl bg-ink px-4 py-3 text-sm text-white">
+        運営者向けの管理画面です
+      </div>
+      <nav className="flex flex-wrap gap-2 text-sm">
+        {LINKS.map((link) => (
+          <Link
+            key={link.href}
+            href={link.href}
+            className="rounded-full border border-line bg-surface px-4 py-1.5"
+          >
+            {link.label}
+          </Link>
+        ))}
+      </nav>
+      {children}
+    </div>
+  );
+}

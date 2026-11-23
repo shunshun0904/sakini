@@ -1,0 +1,261 @@
+import { z } from "zod";
+import { isAdult } from "../age";
+import { DOCUMENT_TYPE_VALUES } from "../constants/labels";
+import { TERMS_VERSION } from "../constants/legal";
+import { PREFECTURE_CODES, type PrefectureCode } from "../constants/prefectures";
+
+/**
+ * 利用者向けAPI（設計書「API一覧」の Next.js 側）のリクエストとレスポンス。
+ * サーバーは同じスキーマで検証し、Web と Expo は同じ型で呼ぶ。
+ */
+
+const prefectureCodeSchema = z
+  .string()
+  .refine((v): v is PrefectureCode => (PREFECTURE_CODES as readonly string[]).includes(v), {
+    error: "都道府県を選んでください",
+  });
+
+// POST /api/consent ------------------------------------------------------------
+export const consentRequestSchema = z.object({
+  termsVersion: z.literal(TERMS_VERSION, {
+    error: "規約が更新されています。画面を更新してください",
+  }),
+  agreements: z.object({
+    terms: z.literal(true, { error: "利用規約への同意が必要です" }),
+    privacy: z.literal(true, { error: "プライバシーポリシーへの同意が必要です" }),
+    ai_proxy_conversation: z.literal(true, {
+      error: "AIエージェントによる代理会話への同意が必要です",
+    }),
+    conversation_log_sharing: z.literal(true, { error: "会話ログの保存と表示への同意が必要です" }),
+    llm_data_transfer: z.literal(true, { error: "LLM事業者への送信への同意が必要です" }),
+  }),
+});
+export type ConsentRequest = z.infer<typeof consentRequestSchema>;
+
+export const consentResponseSchema = z.object({
+  consentedAt: z.string(),
+  termsVersion: z.string(),
+  next: z.string(),
+});
+export type ConsentResponse = z.infer<typeof consentResponseSchema>;
+
+// POST /api/area ---------------------------------------------------------------
+export const areaRequestSchema = z.object({
+  prefecture: prefectureCodeSchema,
+});
+export type AreaRequest = z.infer<typeof areaRequestSchema>;
+
+export const areaResponseSchema = z.object({
+  inServiceArea: z.boolean(),
+  status: z.enum(["onboarding", "waitlisted", "active", "paused"]),
+  next: z.string(),
+});
+export type AreaResponse = z.infer<typeof areaResponseSchema>;
+
+// POST /api/age-verifications --------------------------------------------------
+export const ageVerificationRequestSchema = z.object({
+  documentType: z.enum(DOCUMENT_TYPE_VALUES, { error: "書類の種類を選んでください" }),
+  /** 非公開バケット id-documents にアップロード済みのパス（"<user_id>/<file>"） */
+  storagePath: z.string().min(1).max(200),
+  /** 書類に記載の生年月日（運営が書類と照合する） */
+  birthDate: z.iso
+    .date({ error: "生年月日を入力してください" })
+    .refine((v) => isAdult(v), { error: "18歳未満の方はご利用いただけません" }),
+});
+export type AgeVerificationRequest = z.infer<typeof ageVerificationRequestSchema>;
+
+export const ageVerificationResponseSchema = z.object({
+  id: z.string(),
+  status: z.enum(["pending", "approved", "rejected"]),
+  next: z.string(),
+});
+export type AgeVerificationResponse = z.infer<typeof ageVerificationResponseSchema>;
+
+// PUT /api/questionnaire -------------------------------------------------------
+export const questionnaireSaveRequestSchema = z.object({
+  /** 設問 id → 回答。途中保存のため、変更した設問だけを送ってよい。空の回答は削除扱い */
+  answers: z.record(z.string(), z.unknown()),
+});
+export type QuestionnaireSaveRequest = z.infer<typeof questionnaireSaveRequestSchema>;
+
+export const questionnaireSaveResponseSchema = z.object({
+  completed: z.boolean(),
+  missing: z.array(z.string()),
+  next: z.string(),
+});
+export type QuestionnaireSaveResponse = z.infer<typeof questionnaireSaveResponseSchema>;
+
+// POST /api/agent/generate, POST /api/agent/preview ----------------------------
+export const personaSchema = z.object({
+  id: z.string(),
+  version: z.number().int(),
+  personaText: z.string(),
+  hardConstraints: z.record(z.string(), z.unknown()),
+  style: z.record(z.string(), z.unknown()),
+  generator: z.object({ name: z.string(), version: z.string() }),
+  createdAt: z.string(),
+});
+export type Persona = z.infer<typeof personaSchema>;
+
+export const agentGenerateResponseSchema = z.object({
+  persona: personaSchema,
+  next: z.string(),
+});
+export type AgentGenerateResponse = z.infer<typeof agentGenerateResponseSchema>;
+
+export const conversationTurnSchema = z.object({
+  turn: z.number().int(),
+  speaker: z.enum(["a", "b"]),
+  content: z.string(),
+});
+export type ConversationTurn = z.infer<typeof conversationTurnSchema>;
+
+export const judgmentSchema = z.object({
+  decision: z.enum(["ok", "ng"]),
+  score: z.number(),
+  reasons: z.array(z.string()),
+});
+export type Judgment = z.infer<typeof judgmentSchema>;
+
+export const agentPreviewResponseSchema = z.object({
+  engine: z.object({ name: z.string(), version: z.string() }),
+  counterpart: z.object({ displayName: z.string(), summary: z.string() }),
+  messages: z.array(conversationTurnSchema),
+  judgment: judgmentSchema,
+});
+export type AgentPreviewResponse = z.infer<typeof agentPreviewResponseSchema>;
+
+// POST /api/contact ------------------------------------------------------------
+export const CONTACT_CATEGORIES = [
+  { value: "general", label: "サービスについて" },
+  { value: "account", label: "登録・ログイン・退会" },
+  { value: "safety", label: "安全・トラブル" },
+  { value: "privacy", label: "個人情報" },
+  { value: "other", label: "その他" },
+] as const;
+
+export const contactRequestSchema = z.object({
+  name: z.string().trim().max(50, { error: "50文字以内で入力してください" }).optional(),
+  email: z.email({ error: "メールアドレスの形式が正しくありません" }),
+  category: z.enum(["general", "account", "safety", "privacy", "other"], {
+    error: "種類を選んでください",
+  }),
+  message: z
+    .string()
+    .trim()
+    .min(10, { error: "10文字以上で入力してください" })
+    .max(2000, { error: "2000文字以内で入力してください" }),
+});
+export type ContactRequest = z.infer<typeof contactRequestSchema>;
+
+// POST /api/account/delete -----------------------------------------------------
+export const accountDeleteRequestSchema = z.object({
+  acknowledged: z.literal(true, { error: "確認のチェックを入れてください" }),
+});
+export type AccountDeleteRequest = z.infer<typeof accountDeleteRequestSchema>;
+
+// PATCH /api/settings ----------------------------------------------------------
+export const settingsUpdateRequestSchema = z
+  .object({
+    emailNotifications: z.boolean().optional(),
+    agentPaused: z.boolean().optional(),
+  })
+  .refine((v) => v.emailNotifications !== undefined || v.agentPaused !== undefined, {
+    error: "変更する項目がありません",
+  });
+export type SettingsUpdateRequest = z.infer<typeof settingsUpdateRequestSchema>;
+
+export const settingsResponseSchema = z.object({
+  emailNotifications: z.boolean(),
+  status: z.string(),
+});
+export type SettingsResponse = z.infer<typeof settingsResponseSchema>;
+
+// POST /api/proposals/{id}/respond ---------------------------------------------
+/** 本人らしさ（エージェントの会話がどのくらい自分らしかったか）の5段階評価 */
+export const LIKENESS_RATING_LABELS = {
+  1: "まったく自分らしくない",
+  2: "あまり自分らしくない",
+  3: "どちらとも言えない",
+  4: "わりと自分らしい",
+  5: "とても自分らしい",
+} as const;
+
+export const proposalRespondRequestSchema = z.object({
+  decision: z.enum(["accepted", "declined"], { error: "回答を選んでください" }),
+  likenessRating: z
+    .number({ error: "本人らしさを選んでください" })
+    .int()
+    .min(1, { error: "本人らしさを選んでください" })
+    .max(5, { error: "本人らしさを選んでください" }),
+});
+export type ProposalRespondRequest = z.infer<typeof proposalRespondRequestSchema>;
+
+export const proposalRespondResponseSchema = z.object({
+  status: z.enum(["accepted", "declined", "expired"]),
+  /** 双方が「会ってみたい」と答えてマッチが成立したときだけ入る */
+  matchId: z.string().nullable(),
+});
+export type ProposalRespondResponse = z.infer<typeof proposalRespondResponseSchema>;
+
+// POST /api/reports、POST /api/blocks ------------------------------------------
+export const reportRequestSchema = z.object({
+  reportedId: z.uuid({ error: "相手が正しくありません" }),
+  /** マッチ後のメッセージについての通報なら、そのマッチ（運営はこのマッチのメッセージだけを読む） */
+  matchId: z.uuid().optional(),
+  reason: z
+    .string()
+    .trim()
+    .min(1, { error: "通報の理由を入力してください" })
+    .max(2000, { error: "2000文字以内で入力してください" }),
+  /** 通報と同時にブロックする */
+  block: z.boolean(),
+});
+export type ReportRequest = z.infer<typeof reportRequestSchema>;
+
+export const blockRequestSchema = z.object({
+  blockedId: z.uuid({ error: "相手が正しくありません" }),
+});
+export type BlockRequest = z.infer<typeof blockRequestSchema>;
+
+// 共通：成功だけを返すレスポンス ---------------------------------------------------
+export const okResponseSchema = z.object({ ok: z.literal(true) });
+export type OkResponse = z.infer<typeof okResponseSchema>;
+
+// 管理画面 ----------------------------------------------------------------------
+export const adminReviewRequestSchema = z
+  .object({
+    decision: z.enum(["approved", "rejected"]),
+    rejectReason: z.string().trim().max(500).optional(),
+  })
+  .refine((v) => v.decision === "approved" || (v.rejectReason ?? "").length > 0, {
+    error: "却下の理由を入力してください",
+    path: ["rejectReason"],
+  });
+export type AdminReviewRequest = z.infer<typeof adminReviewRequestSchema>;
+
+export const adminAreasRequestSchema = z.object({
+  prefectures: z
+    .array(prefectureCodeSchema)
+    .min(1, { error: "1つ以上選んでください" })
+    .refine((arr) => new Set(arr).size === arr.length, { error: "重複があります" }),
+});
+export type AdminAreasRequest = z.infer<typeof adminAreasRequestSchema>;
+
+export const adminAreasResponseSchema = z.object({
+  prefectures: z.array(z.string()),
+  notifiedWaitlistUsers: z.number().int(),
+});
+export type AdminAreasResponse = z.infer<typeof adminAreasResponseSchema>;
+
+export const adminReportResolveRequestSchema = z
+  .object({
+    decision: z.enum(["resolved", "dismissed"]),
+    /** 通報された利用者を利用停止にする（マッチを終了し、提案を期限切れにする） */
+    suspendUser: z.boolean(),
+  })
+  .refine((v) => !(v.decision === "dismissed" && v.suspendUser), {
+    error: "問題なしとして閉じるときは、利用停止にできません",
+    path: ["suspendUser"],
+  });
+export type AdminReportResolveRequest = z.infer<typeof adminReportResolveRequestSchema>;

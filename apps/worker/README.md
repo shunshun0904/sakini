@@ -1,0 +1,57 @@
+# サキニ Python ワーカー
+
+LLM を呼ぶ処理（会話エンジン、ペルソナ生成）と日次バッチを集めたサービスです。Cloud Run で動かし、
+内部API（FastAPI）と日次バッチ（Cloud Run Jobs）を同じコードから提供します。
+
+| 入口 | 起動方法 | 用途 |
+| --- | --- | --- |
+| 内部API | `uvicorn sakini_worker.api:app` | Next.js のサーバーから共有シークレット付きで呼ぶ |
+| 日次バッチ | `python -m sakini_worker.batch` | Cloud Scheduler が毎晩 Cloud Run Jobs として起動 |
+
+## 会話エンジンとペルソナ生成
+
+| 設定 | 値 | 内容 |
+| --- | --- | --- |
+| `CONVERSATION_ENGINE` | `simple` | 設計書の簡易版 v0.1。LangGraph で agent_a と agent_b を交互に呼び、judge_a と judge_b が構造化出力で判定する。Claude は公式 SDK（anthropic）で呼ぶ |
+| | `mock` | LLM を使わない仮のエンジン（テストとローカル開発用、同じ入力からは同じ結果） |
+| `PERSONA_GENERATOR` | `claude` | 質問票から人物像の文章を Claude で書く。譲れない条件と話し方はコードで決める |
+| | `template` | テンプレートで人物像の文章を作る（LLM を使わない） |
+| `CONVERSATION_MODEL` / `JUDGE_MODEL` / `PERSONA_MODEL` | `claude-haiku-5-5` | 使うモデル。設定だけで切り替えられる |
+| `ANTHROPIC_API_KEY` | | Claude の API キー（`.env` に書くか、環境変数で渡す） |
+
+- 会話の各発言は思考なし（`thinking: disabled`）で、プロンプトキャッシュを使う
+- 判定は、指示に減点基準（譲れない条件の不一致は即NG、話題が広がらない、価値観の衝突）を明記し、
+  譲れない条件の衝突はコードでも必ず NG にする。score が閾値未満なら NG
+- 会話ログは保存前に連絡先（電話・メール・SNS・URL）を検査し、見つかればセッションを破棄する
+- 全セッションに engine_name、engine_version、トークン数を記録する
+- 実物の Claude を呼ぶテストは、費用がかかるため明示したときだけ動く：
+  `RUN_LIVE_LLM_TESTS=1 ANTHROPIC_API_KEY=... uv run pytest tests/test_live_claude.py -s`
+
+## 日次バッチ
+
+`python -m sakini_worker.batch`（`batch.py`）。対象者の抽出 → 候補ペアの選定（`matching.py`）→ 会話 → 判定 →
+双方 OK なら提案の作成とメール通知、の順に進め、最後に集計を JSON で標準出力に出します。
+
+| 設定 | 既定 | 内容 |
+| --- | --- | --- |
+| `BATCH_CONCURRENCY` | 4 | 同時に走らせる会話の数 |
+| `BATCH_MAX_ATTEMPTS` | 3 | 失敗した会話を翌日以降に試す回数の上限 |
+| `BATCH_SESSION_TOKEN_ESTIMATE` | 32000 | 実行中の会話1回に見込むトークン数（日次上限の手前で止めるため） |
+| `MAIL_OPERATOR_TO` | | トークン上限の警告を送る運営の宛先 |
+
+- 日次のトークン上限（`service_settings` の `daily_token_limit`）に届きそうなら、残りの会話は翌日へ回す。0 にすると会話を止める
+- 使用量が `token_alert_ratio`（既定 0.8）を超えるか、翌日へ回した会話があれば、運営にメールで知らせる
+- 失敗した会話は queued に戻して翌日以降にもう一度試す。連絡先を含んだ会話は破棄する（トークン数は記録する）
+- 途中で止まっても、完了した組は二重に実行しない。running のまま残った会話は次の実行で戻す
+
+## 開発
+
+```bash
+uv sync
+uv run pytest
+uv run ruff check src tests
+uv run uvicorn sakini_worker.api:app --reload --port 8000   # .env を読む
+```
+
+質問票の定義は `packages/shared`（TypeScript）が正です。変更したら
+`pnpm --filter @sakini/shared export:questionnaire` で `persona/questionnaire.json` を更新します。

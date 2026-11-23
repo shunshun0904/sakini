@@ -1,0 +1,27 @@
+# サキニ（開発メモ）
+
+AIエージェント代理マッチングのサービス。仕様の根拠は「サキニ サービス設計書」、実装との対応は `docs/architecture.md`。
+
+## 構成
+
+- `apps/web`：Next.js 16（App Router）。**この版は破壊的変更がある**（middleware は `proxy.ts`、
+  `cookies()` や `params` は非同期など）。コードを書く前に `apps/web/node_modules/next/dist/docs/` の該当ガイドを読む
+- `apps/worker`：Python（uv、FastAPI）。会話エンジンの境界は `engine/base.py`、いまは `mock` のみ
+- `packages/shared`：Web・Expo・サーバーで共有。DOM や Node.js に依存するコードを入れない
+- `packages/api-client`：利用者向けAPIのクライアント（Cookie と Bearer の両対応）
+- `supabase/`：マイグレーション、pgTAP テスト、メールテンプレート
+
+## 守ること
+
+- 画面の文言・コメント・ドキュメントは日本語
+- DB を変えたらマイグレーションを追加し、`pnpm db:types` で型を更新、RLS は pgTAP のテストを足す
+- RLS ポリシー名は英語の短い識別子（63バイト以内）にし、日本語の説明は `comment on policy` で付ける
+- service role（`createSupabaseAdminClient`）を使う前に、必ず利用者の認証と権限を確かめる
+- 利用者向けAPIは `withErrorHandling` で包み、入力は `@sakini/shared` の zod スキーマで検証する
+- 質問票の定義を変えたら `pnpm --filter @sakini/shared export:questionnaire` でワーカー用 JSON を更新する
+
+## コマンド
+
+- `pnpm db:start`（取得できない環境では `SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io` を付ける）、`pnpm setup:env`
+- `pnpm turbo run lint typecheck test`、`pnpm db:test`（または `pnpm db:test:psql`）
+- E2E：`pnpm --filter @sakini/web build && pnpm --filter @sakini/web e2e`

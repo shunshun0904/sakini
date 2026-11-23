@@ -1,0 +1,222 @@
+import {
+  DEFAULT_ERROR_MESSAGES,
+  adminAreasResponseSchema,
+  ageVerificationResponseSchema,
+  agentGenerateResponseSchema,
+  agentPreviewResponseSchema,
+  areaResponseSchema,
+  consentResponseSchema,
+  isApiErrorBody,
+  okResponseSchema,
+  proposalRespondResponseSchema,
+  questionnaireSaveResponseSchema,
+  settingsResponseSchema,
+  type AccountDeleteRequest,
+  type AdminAreasRequest,
+  type AdminAreasResponse,
+  type AdminReportResolveRequest,
+  type AdminReviewRequest,
+  type AgeVerificationRequest,
+  type AgeVerificationResponse,
+  type AgentGenerateResponse,
+  type AgentPreviewResponse,
+  type ApiErrorCode,
+  type BlockRequest,
+  type AreaRequest,
+  type AreaResponse,
+  type ConsentRequest,
+  type ConsentResponse,
+  type ContactRequest,
+  type OkResponse,
+  type ProposalRespondRequest,
+  type ProposalRespondResponse,
+  type QuestionnaireSaveRequest,
+  type QuestionnaireSaveResponse,
+  type ReportRequest,
+  type SettingsResponse,
+  type SettingsUpdateRequest,
+} from "@sakini/shared";
+
+/**
+ * サキニの利用者向けAPI（Next.js の /api/*）を呼ぶクライアント。
+ *   Web：baseUrl を省略し、Cookie のセッションで認証する
+ *   Expo：baseUrl に本番のURLを入れ、getAccessToken で Supabase のアクセストークンを渡す
+ */
+
+type Schema<T> = { parse: (value: unknown) => T };
+
+export class ApiError extends Error {
+  readonly code: ApiErrorCode;
+  readonly status: number;
+  readonly details?: Record<string, string>;
+
+  constructor(
+    code: ApiErrorCode,
+    message: string,
+    status: number,
+    details?: Record<string, string>,
+  ) {
+    super(message);
+    this.name = "ApiError";
+    this.code = code;
+    this.status = status;
+    if (details) this.details = details;
+  }
+}
+
+export type ApiClientOptions = {
+  /** API のオリジン（例：https://sakini.example）。Web では省略して同一オリジンにする */
+  baseUrl?: string;
+  /** Bearer トークンを返す関数（Expo 用）。null を返すと Authorization を付けない */
+  getAccessToken?: () => Promise<string | null> | string | null;
+  fetch?: typeof fetch;
+};
+
+export function createApiClient(options: ApiClientOptions = {}) {
+  const baseUrl = (options.baseUrl ?? "").replace(/\/$/, "");
+  const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis);
+
+  async function request<T>(
+    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
+    path: string,
+    schema: Schema<T>,
+    body?: unknown,
+  ): Promise<T> {
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    const token = options.getAccessToken ? await options.getAccessToken() : null;
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    let response: Response;
+    try {
+      response = await fetchImpl(`${baseUrl}${path}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        credentials: baseUrl ? "omit" : "same-origin",
+      });
+    } catch {
+      throw new ApiError(
+        "internal_error",
+        "通信できませんでした。電波の良いところでお試しください。",
+        0,
+      );
+    }
+
+    const text = await response.text();
+    let json: unknown = undefined;
+    if (text) {
+      try {
+        json = JSON.parse(text);
+      } catch {
+        json = undefined;
+      }
+    }
+
+    if (!response.ok) {
+      if (isApiErrorBody(json)) {
+        throw new ApiError(
+          json.error.code,
+          json.error.message,
+          response.status,
+          json.error.details,
+        );
+      }
+      const code: ApiErrorCode =
+        response.status === 401
+          ? "unauthorized"
+          : response.status === 429
+            ? "rate_limited"
+            : "internal_error";
+      throw new ApiError(code, DEFAULT_ERROR_MESSAGES[code], response.status);
+    }
+
+    return schema.parse(json);
+  }
+
+  return {
+    /** 同意日時と規約バージョンを記録 */
+    consent: (body: ConsentRequest): Promise<ConsentResponse> =>
+      request("POST", "/api/consent", consentResponseSchema, body),
+
+    /** 居住地を保存。提供エリア外なら待機リストに入る */
+    setArea: (body: AreaRequest): Promise<AreaResponse> =>
+      request("POST", "/api/area", areaResponseSchema, body),
+
+    /** 年齢確認の申請（画像は事前に Storage の id-documents へアップロードしておく） */
+    submitAgeVerification: (body: AgeVerificationRequest): Promise<AgeVerificationResponse> =>
+      request("POST", "/api/age-verifications", ageVerificationResponseSchema, body),
+
+    /** 質問票を保存（途中保存可） */
+    saveQuestionnaire: (body: QuestionnaireSaveRequest): Promise<QuestionnaireSaveResponse> =>
+      request("PUT", "/api/questionnaire", questionnaireSaveResponseSchema, body),
+
+    /** 質問票からペルソナを生成し、新バージョンとして保存 */
+    generateAgent: (): Promise<AgentGenerateResponse> =>
+      request("POST", "/api/agent/generate", agentGenerateResponseSchema, {}),
+
+    /** テスト相手とのサンプル会話を生成（保存しない） */
+    previewAgent: (): Promise<AgentPreviewResponse> =>
+      request("POST", "/api/agent/preview", agentPreviewResponseSchema, {}),
+
+    /** 通知設定とエージェントの一時停止 */
+    updateSettings: (body: SettingsUpdateRequest): Promise<SettingsResponse> =>
+      request("PATCH", "/api/settings", settingsResponseSchema, body),
+
+    /** マッチ提案への回答（会ってみたい／見送る と、本人らしさの5段階評価） */
+    respondToProposal: (
+      proposalId: string,
+      body: ProposalRespondRequest,
+    ): Promise<ProposalRespondResponse> =>
+      request(
+        "POST",
+        `/api/proposals/${encodeURIComponent(proposalId)}/respond`,
+        proposalRespondResponseSchema,
+        body,
+      ),
+
+    /** 通報（同時にブロックもできる） */
+    report: (body: ReportRequest): Promise<OkResponse> =>
+      request("POST", "/api/reports", okResponseSchema, body),
+
+    /** ブロック（マッチを終了し、以後ペアにしない） */
+    block: (body: BlockRequest): Promise<OkResponse> =>
+      request("POST", "/api/blocks", okResponseSchema, body),
+
+    /** 問い合わせ */
+    contact: (body: ContactRequest): Promise<OkResponse> =>
+      request("POST", "/api/contact", okResponseSchema, body),
+
+    /** 退会 */
+    deleteAccount: (body: AccountDeleteRequest): Promise<OkResponse> =>
+      request("POST", "/api/account/delete", okResponseSchema, body),
+
+    admin: {
+      reviewAgeVerification: (id: string, body: AdminReviewRequest): Promise<OkResponse> =>
+        request(
+          "POST",
+          `/api/admin/age-verifications/${encodeURIComponent(id)}/review`,
+          okResponseSchema,
+          body,
+        ),
+      reviewPhoto: (id: string, body: AdminReviewRequest): Promise<OkResponse> =>
+        request(
+          "POST",
+          `/api/admin/photos/${encodeURIComponent(id)}/review`,
+          okResponseSchema,
+          body,
+        ),
+      updateAreas: (body: AdminAreasRequest): Promise<AdminAreasResponse> =>
+        request("PUT", "/api/admin/areas", adminAreasResponseSchema, body),
+      resolveReport: (id: string, body: AdminReportResolveRequest): Promise<OkResponse> =>
+        request(
+          "POST",
+          `/api/admin/reports/${encodeURIComponent(id)}/resolve`,
+          okResponseSchema,
+          body,
+        ),
+    },
+  };
+}
+
+export type ApiClient = ReturnType<typeof createApiClient>;

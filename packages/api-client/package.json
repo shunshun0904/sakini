@@ -1,0 +1,24 @@
+{
+  "name": "@sakini/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "サキニの利用者向けAPI（Next.js）を呼ぶ型付きクライアント。Web（Cookie）とExpo（Bearerトークン）の両方で使う",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@sakini/shared": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

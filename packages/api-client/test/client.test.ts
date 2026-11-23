@@ -1,0 +1,71 @@
+import { describe, expect, it, vi } from "vitest";
+import { ApiError, createApiClient } from "../src";
+
+function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+describe("createApiClient", () => {
+  it("Expo 用：baseUrl と Bearer トークンを付けて呼ぶ", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(200, { inServiceArea: true, status: "onboarding", next: "/onboarding/age" }),
+    );
+    const client = createApiClient({
+      baseUrl: "https://sakini.example/",
+      getAccessToken: async () => "token-123",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const result = await client.setArea({ prefecture: "13" });
+
+    expect(result.next).toBe("/onboarding/age");
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://sakini.example/api/area");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer token-123");
+    expect(init.credentials).toBe("omit");
+  });
+
+  it("Web 用：同一オリジンで Cookie を使い、Authorization を付けない", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(200, { ok: true }));
+    const client = createApiClient({ fetch: fetchMock as unknown as typeof fetch });
+
+    await client.contact({
+      email: "a@example.com",
+      category: "general",
+      message: "問い合わせの本文です。",
+    });
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/contact");
+    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+    expect(init.credentials).toBe("same-origin");
+  });
+
+  it("API のエラー形式を ApiError にする", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(400, {
+        error: {
+          code: "validation_error",
+          message: "入力内容を確認してください。",
+          details: { prefecture: "選んでください" },
+        },
+      }),
+    );
+    const client = createApiClient({ fetch: fetchMock as unknown as typeof fetch });
+
+    const error = await client.setArea({ prefecture: "13" }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).code).toBe("validation_error");
+    expect((error as ApiError).details).toEqual({ prefecture: "選んでください" });
+  });
+
+  it("想定外の応答は status から分類する", async () => {
+    const fetchMock = vi.fn(async () => new Response("Too Many Requests", { status: 429 }));
+    const client = createApiClient({ fetch: fetchMock as unknown as typeof fetch });
+    const error = (await client.generateAgent().catch((e: unknown) => e)) as ApiError;
+    expect(error.code).toBe("rate_limited");
+  });
+});

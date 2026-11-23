@@ -1,0 +1,17 @@
+packages:
+  - apps/*
+  - packages/*
+
+# Web と将来の Expo アプリで同じバージョンを使うための共通定義
+catalog:
+  typescript: 5.9.3
+  zod: 4.6.7
+  vitest: 5.1.1
+  "@supabase/supabase-js": 2.119.2
+  "@types/node": ^22
+
+onlyBuiltDependencies:
+  - supabase
+  - esbuild
+  - sharp
+  - unrs-resolver

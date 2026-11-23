@@ -1,0 +1,26 @@
+{
+  "name": "@sakini/shared",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Web・Expo・サーバーで共有する定数、入力スキーマ、質問票定義、ドメインロジック、DB型",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./database.types": "./src/database.types.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "lint": "tsc --noEmit",
+    "export:questionnaire": "UPDATE_QUESTIONNAIRE_EXPORT=1 vitest run test/questionnaire-export.test.ts"
+  },
+  "dependencies": {
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "@types/node": "catalog:"
+  }
+}

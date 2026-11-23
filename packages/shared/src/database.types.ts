@@ -1,0 +1,1023 @@
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+
+export type Database = {
+  public: {
+    Tables: {
+      age_verifications: {
+        Row: {
+          created_at: string;
+          document_type: Database["public"]["Enums"]["document_type"];
+          id: string;
+          image_deleted_at: string | null;
+          reject_reason: string | null;
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+          status: Database["public"]["Enums"]["review_status"];
+          storage_path: string | null;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          document_type: Database["public"]["Enums"]["document_type"];
+          id?: string;
+          image_deleted_at?: string | null;
+          reject_reason?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          status?: Database["public"]["Enums"]["review_status"];
+          storage_path?: string | null;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          document_type?: Database["public"]["Enums"]["document_type"];
+          id?: string;
+          image_deleted_at?: string | null;
+          reject_reason?: string | null;
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          status?: Database["public"]["Enums"]["review_status"];
+          storage_path?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "age_verifications_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      agent_judgments: {
+        Row: {
+          created_at: string;
+          decision: Database["public"]["Enums"]["judgment_decision"];
+          reasons: NonNullable<Json>;
+          score: number;
+          session_id: string;
+          side: Database["public"]["Enums"]["session_side"];
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          decision: Database["public"]["Enums"]["judgment_decision"];
+          reasons?: NonNullable<Json>;
+          score: number;
+          session_id: string;
+          side: Database["public"]["Enums"]["session_side"];
+        };
+        Update: {
+          created_at?: string;
+          decision?: Database["public"]["Enums"]["judgment_decision"];
+          reasons?: NonNullable<Json>;
+          score?: number;
+          session_id?: string;
+          side?: Database["public"]["Enums"]["session_side"];
+        };
+        Relationships: [
+          {
+            foreignKeyName: "agent_judgments_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "agent_sessions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      agent_messages: {
+        Row: {
+          content: string;
+          created_at: string;
+          id: number;
+          session_id: string;
+          speaker: Database["public"]["Enums"]["session_side"];
+          turn: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          content: string;
+          created_at?: string;
+          id?: never;
+          session_id: string;
+          speaker: Database["public"]["Enums"]["session_side"];
+          turn: number;
+        };
+        Update: {
+          content?: string;
+          created_at?: string;
+          id?: never;
+          session_id?: string;
+          speaker?: Database["public"]["Enums"]["session_side"];
+          turn?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "agent_messages_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "agent_sessions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      agent_personas: {
+        Row: {
+          created_at: string;
+          generator_name: string;
+          generator_version: string;
+          hard_constraints: NonNullable<Json>;
+          id: string;
+          is_active: boolean;
+          persona_text: string;
+          style: NonNullable<Json>;
+          user_id: string;
+          version: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          generator_name: string;
+          generator_version: string;
+          hard_constraints?: NonNullable<Json>;
+          id?: string;
+          is_active?: boolean;
+          persona_text: string;
+          style?: NonNullable<Json>;
+          user_id: string;
+          version: number;
+        };
+        Update: {
+          created_at?: string;
+          generator_name?: string;
+          generator_version?: string;
+          hard_constraints?: NonNullable<Json>;
+          id?: string;
+          is_active?: boolean;
+          persona_text?: string;
+          style?: NonNullable<Json>;
+          user_id?: string;
+          version?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "agent_personas_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      agent_sessions: {
+        Row: {
+          attempt: number;
+          created_at: string;
+          engine_name: string;
+          engine_version: string;
+          error: string | null;
+          finished_at: string | null;
+          id: string;
+          persona_a_id: string | null;
+          persona_b_id: string | null;
+          run_date: string;
+          started_at: string | null;
+          status: Database["public"]["Enums"]["session_status"];
+          token_usage: NonNullable<Json>;
+          user_a: string;
+          user_b: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          attempt?: number;
+          created_at?: string;
+          engine_name: string;
+          engine_version: string;
+          error?: string | null;
+          finished_at?: string | null;
+          id?: string;
+          persona_a_id?: string | null;
+          persona_b_id?: string | null;
+          run_date?: string;
+          started_at?: string | null;
+          status?: Database["public"]["Enums"]["session_status"];
+          token_usage?: NonNullable<Json>;
+          user_a: string;
+          user_b: string;
+        };
+        Update: {
+          attempt?: number;
+          created_at?: string;
+          engine_name?: string;
+          engine_version?: string;
+          error?: string | null;
+          finished_at?: string | null;
+          id?: string;
+          persona_a_id?: string | null;
+          persona_b_id?: string | null;
+          run_date?: string;
+          started_at?: string | null;
+          status?: Database["public"]["Enums"]["session_status"];
+          token_usage?: NonNullable<Json>;
+          user_a?: string;
+          user_b?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "agent_sessions_persona_a_id_fkey";
+            columns: ["persona_a_id"];
+            isOneToOne: false;
+            referencedRelation: "agent_personas";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "agent_sessions_persona_b_id_fkey";
+            columns: ["persona_b_id"];
+            isOneToOne: false;
+            referencedRelation: "agent_personas";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "agent_sessions_user_a_fkey";
+            columns: ["user_a"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "agent_sessions_user_b_fkey";
+            columns: ["user_b"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      blocks: {
+        Row: {
+          blocked_id: string;
+          blocker_id: string;
+          created_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          blocked_id: string;
+          blocker_id: string;
+          created_at?: string;
+        };
+        Update: {
+          blocked_id?: string;
+          blocker_id?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "blocks_blocked_id_fkey";
+            columns: ["blocked_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "blocks_blocker_id_fkey";
+            columns: ["blocker_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      matches: {
+        Row: {
+          a_last_read_at: string | null;
+          b_last_read_at: string | null;
+          closed_at: string | null;
+          created_at: string;
+          id: string;
+          session_id: string;
+          status: Database["public"]["Enums"]["match_status"];
+          user_a: string;
+          user_b: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          a_last_read_at?: string | null;
+          b_last_read_at?: string | null;
+          closed_at?: string | null;
+          created_at?: string;
+          id?: string;
+          session_id: string;
+          status?: Database["public"]["Enums"]["match_status"];
+          user_a: string;
+          user_b: string;
+        };
+        Update: {
+          a_last_read_at?: string | null;
+          b_last_read_at?: string | null;
+          closed_at?: string | null;
+          created_at?: string;
+          id?: string;
+          session_id?: string;
+          status?: Database["public"]["Enums"]["match_status"];
+          user_a?: string;
+          user_b?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "matches_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: true;
+            referencedRelation: "agent_sessions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "matches_user_a_fkey";
+            columns: ["user_a"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "matches_user_b_fkey";
+            columns: ["user_b"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      messages: {
+        Row: {
+          body: string;
+          created_at: string;
+          id: string;
+          match_id: string;
+          sender_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          created_at?: string;
+          id?: string;
+          match_id: string;
+          sender_id: string;
+        };
+        Update: {
+          body?: string;
+          created_at?: string;
+          id?: string;
+          match_id?: string;
+          sender_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "messages_match_id_fkey";
+            columns: ["match_id"];
+            isOneToOne: false;
+            referencedRelation: "matches";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "messages_sender_id_fkey";
+            columns: ["sender_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      photos: {
+        Row: {
+          created_at: string;
+          id: string;
+          reject_reason: string | null;
+          review_status: Database["public"]["Enums"]["review_status"];
+          reviewed_at: string | null;
+          reviewed_by: string | null;
+          sort_order: number;
+          storage_path: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          reject_reason?: string | null;
+          review_status?: Database["public"]["Enums"]["review_status"];
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          sort_order?: number;
+          storage_path: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          reject_reason?: string | null;
+          review_status?: Database["public"]["Enums"]["review_status"];
+          reviewed_at?: string | null;
+          reviewed_by?: string | null;
+          sort_order?: number;
+          storage_path?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "photos_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      plan_limits: {
+        Row: {
+          daily_sessions: number;
+          max_turns: number;
+          plan: string;
+          proposal_ttl_hours: number;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          daily_sessions: number;
+          max_turns: number;
+          plan: string;
+          proposal_ttl_hours: number;
+          updated_at?: string;
+        };
+        Update: {
+          daily_sessions?: number;
+          max_turns?: number;
+          plan?: string;
+          proposal_ttl_hours?: number;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      profiles: {
+        Row: {
+          age_verified_at: string | null;
+          birth_date: string | null;
+          consented_at: string | null;
+          created_at: string;
+          deleted_at: string | null;
+          display_name: string | null;
+          email_notifications: boolean;
+          gender: Database["public"]["Enums"]["gender"] | null;
+          plan: string;
+          prefecture: string | null;
+          questionnaire_completed_at: string | null;
+          seeking_gender: Database["public"]["Enums"]["gender"] | null;
+          status: Database["public"]["Enums"]["profile_status"];
+          terms_version: string | null;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          age_verified_at?: string | null;
+          birth_date?: string | null;
+          consented_at?: string | null;
+          created_at?: string;
+          deleted_at?: string | null;
+          display_name?: string | null;
+          email_notifications?: boolean;
+          gender?: Database["public"]["Enums"]["gender"] | null;
+          plan?: string;
+          prefecture?: string | null;
+          questionnaire_completed_at?: string | null;
+          seeking_gender?: Database["public"]["Enums"]["gender"] | null;
+          status?: Database["public"]["Enums"]["profile_status"];
+          terms_version?: string | null;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          age_verified_at?: string | null;
+          birth_date?: string | null;
+          consented_at?: string | null;
+          created_at?: string;
+          deleted_at?: string | null;
+          display_name?: string | null;
+          email_notifications?: boolean;
+          gender?: Database["public"]["Enums"]["gender"] | null;
+          plan?: string;
+          prefecture?: string | null;
+          questionnaire_completed_at?: string | null;
+          seeking_gender?: Database["public"]["Enums"]["gender"] | null;
+          status?: Database["public"]["Enums"]["profile_status"];
+          terms_version?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "profiles_plan_fkey";
+            columns: ["plan"];
+            isOneToOne: false;
+            referencedRelation: "plan_limits";
+            referencedColumns: ["plan"];
+          },
+        ];
+      };
+      proposals: {
+        Row: {
+          counterpart_id: string;
+          created_at: string;
+          expires_at: string;
+          id: string;
+          likeness_rating: number | null;
+          responded_at: string | null;
+          session_id: string;
+          status: Database["public"]["Enums"]["proposal_status"];
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          counterpart_id: string;
+          created_at?: string;
+          expires_at: string;
+          id?: string;
+          likeness_rating?: number | null;
+          responded_at?: string | null;
+          session_id: string;
+          status?: Database["public"]["Enums"]["proposal_status"];
+          user_id: string;
+        };
+        Update: {
+          counterpart_id?: string;
+          created_at?: string;
+          expires_at?: string;
+          id?: string;
+          likeness_rating?: number | null;
+          responded_at?: string | null;
+          session_id?: string;
+          status?: Database["public"]["Enums"]["proposal_status"];
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "proposals_counterpart_id_fkey";
+            columns: ["counterpart_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "proposals_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "agent_sessions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "proposals_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      questionnaire_answers: {
+        Row: {
+          answer: NonNullable<Json>;
+          question_id: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          answer: NonNullable<Json>;
+          question_id: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          answer?: NonNullable<Json>;
+          question_id?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "questionnaire_answers_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      reports: {
+        Row: {
+          created_at: string;
+          id: string;
+          match_id: string | null;
+          reason: string;
+          reported_id: string;
+          reporter_id: string;
+          resolved_at: string | null;
+          resolved_by: string | null;
+          status: Database["public"]["Enums"]["report_status"];
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          match_id?: string | null;
+          reason: string;
+          reported_id: string;
+          reporter_id: string;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          status?: Database["public"]["Enums"]["report_status"];
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          match_id?: string | null;
+          reason?: string;
+          reported_id?: string;
+          reporter_id?: string;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          status?: Database["public"]["Enums"]["report_status"];
+        };
+        Relationships: [
+          {
+            foreignKeyName: "reports_match_id_fkey";
+            columns: ["match_id"];
+            isOneToOne: false;
+            referencedRelation: "matches";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "reports_reported_id_fkey";
+            columns: ["reported_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "reports_reporter_id_fkey";
+            columns: ["reporter_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      service_settings: {
+        Row: {
+          description: string | null;
+          key: string;
+          updated_at: string;
+          updated_by: string | null;
+          value: NonNullable<Json>;
+        };
+        ComputedFields: never;
+        Insert: {
+          description?: string | null;
+          key: string;
+          updated_at?: string;
+          updated_by?: string | null;
+          value: NonNullable<Json>;
+        };
+        Update: {
+          description?: string | null;
+          key?: string;
+          updated_at?: string;
+          updated_by?: string | null;
+          value?: NonNullable<Json>;
+        };
+        Relationships: [];
+      };
+    };
+    Views: {
+      [_ in never]: never;
+    };
+    Functions: {
+      batch_daily_summary: {
+        Args: { p_days?: number };
+        Returns: {
+          cache_read_tokens: number;
+          cache_write_tokens: number;
+          done: number;
+          failed: number;
+          input_tokens: number;
+          matches: number;
+          output_tokens: number;
+          proposal_pairs: number;
+          queued: number;
+          run_date: string;
+          running: number;
+          total_tokens: number;
+        }[];
+      };
+      block_user: { Args: { p_blocked_id: string }; Returns: undefined };
+      complete_agent_session: {
+        Args: {
+          p_create_proposals: boolean;
+          p_judgments: Json;
+          p_messages: Json;
+          p_session_id: string;
+          p_token_usage: Json;
+          p_ttl_hours: number;
+        };
+        Returns: {
+          counterpart_id: string;
+          proposal_id: string;
+          user_id: string;
+        }[];
+      };
+      consume_rate_limit: {
+        Args: { p_key: string; p_limit: number; p_window_seconds: number };
+        Returns: boolean;
+      };
+      create_agent_sessions: { Args: { p_rows: Json }; Returns: number };
+      create_persona_version: {
+        Args: {
+          p_generator_name: string;
+          p_generator_version: string;
+          p_hard_constraints: Json;
+          p_persona_text: string;
+          p_style: Json;
+          p_user_id: string;
+        };
+        Returns: {
+          created_at: string;
+          generator_name: string;
+          generator_version: string;
+          hard_constraints: NonNullable<Json>;
+          id: string;
+          is_active: boolean;
+          persona_text: string;
+          style: NonNullable<Json>;
+          user_id: string;
+          version: number;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "agent_personas";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
+      };
+      expire_proposals: { Args: Record<PropertyKey, never>; Returns: number };
+      get_match_detail: {
+        Args: { p_match_id: string };
+        Returns: {
+          counterpart_id: string;
+          counterpart_name: string;
+          created_at: string;
+          match_id: string;
+          session_id: string;
+          status: Database["public"]["Enums"]["match_status"];
+        }[];
+      };
+      get_proposal_counterpart: {
+        Args: { p_proposal_id: string };
+        Returns: {
+          age: number;
+          counterpart_id: string;
+          display_name: string;
+          my_side: Database["public"]["Enums"]["session_side"];
+          persona_text: string;
+          prefecture: string;
+        }[];
+      };
+      get_service_area_prefectures: { Args: Record<PropertyKey, never>; Returns: string[] };
+      get_user_emails: {
+        Args: { p_user_ids: string[] };
+        Returns: {
+          email: string;
+          user_id: string;
+        }[];
+      };
+      is_operator: { Args: Record<PropertyKey, never>; Returns: boolean };
+      list_excluded_pairs: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          user_x: string;
+          user_y: string;
+        }[];
+      };
+      list_matching_candidates: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          birth_date: string;
+          display_name: string;
+          gender: Database["public"]["Enums"]["gender"];
+          hard_constraints: Json;
+          persona_id: string;
+          persona_text: string;
+          plan: string;
+          prefecture: string;
+          seeking_gender: Database["public"]["Enums"]["gender"];
+          style: Json;
+          user_id: string;
+        }[];
+      };
+      list_my_matches: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          counterpart_id: string;
+          counterpart_name: string;
+          created_at: string;
+          last_message: string;
+          last_message_at: string;
+          match_id: string;
+          status: Database["public"]["Enums"]["match_status"];
+          unread_count: number;
+        }[];
+      };
+      list_my_proposals: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          counterpart_age: number;
+          counterpart_id: string;
+          counterpart_name: string;
+          counterpart_prefecture: string;
+          created_at: string;
+          expires_at: string;
+          match_id: string;
+          proposal_id: string;
+          status: Database["public"]["Enums"]["proposal_status"];
+        }[];
+      };
+      mark_match_read: { Args: { p_match_id: string }; Returns: undefined };
+      purge_user_data: {
+        Args: { p_user_id: string };
+        Returns: {
+          bucket: string;
+          path: string;
+        }[];
+      };
+      respond_to_proposal: {
+        Args: {
+          p_accept: boolean;
+          p_likeness_rating: number;
+          p_proposal_id: string;
+          p_user_id: string;
+        };
+        Returns: {
+          counterpart_id: string;
+          match_id: string;
+          status: Database["public"]["Enums"]["proposal_status"];
+        }[];
+      };
+      review_age_verification: {
+        Args: {
+          p_decision: Database["public"]["Enums"]["review_status"];
+          p_reject_reason?: string;
+          p_reviewer_id: string;
+          p_verification_id: string;
+        };
+        Returns: {
+          storage_path: string;
+          user_id: string;
+        }[];
+      };
+      suspend_user: { Args: { p_user_id: string }; Returns: undefined };
+      tokens_used_on: { Args: { p_run_date: string }; Returns: number };
+    };
+    Enums: {
+      document_type: "drivers_license" | "my_number_card" | "passport" | "residence_card";
+      gender: "female" | "male" | "other";
+      judgment_decision: "ok" | "ng";
+      match_status: "active" | "closed";
+      profile_status: "onboarding" | "waitlisted" | "active" | "paused" | "banned" | "deleted";
+      proposal_status: "pending" | "accepted" | "declined" | "expired";
+      report_status: "open" | "resolved" | "dismissed";
+      review_status: "pending" | "approved" | "rejected";
+      session_side: "a" | "b";
+      session_status: "queued" | "running" | "done" | "failed";
+    };
+    CompositeTypes: {
+      [_ in never]: never;
+    };
+  };
+};
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">;
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">];
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R;
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] & DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R;
+      }
+      ? R
+      : never
+    : never;
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I;
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I;
+      }
+      ? I
+      : never
+    : never;
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never) = never,
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U;
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U;
+      }
+      ? U
+      : never
+    : never;
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    keyof DefaultSchema["Enums"] | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never) = never,
+> = DefaultSchemaEnumNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never;
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    keyof DefaultSchema["CompositeTypes"] | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals;
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never) = never,
+> = PublicCompositeTypeNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never;
+
+export const Constants = {
+  public: {
+    Enums: {
+      document_type: ["drivers_license", "my_number_card", "passport", "residence_card"],
+      gender: ["female", "male", "other"],
+      judgment_decision: ["ok", "ng"],
+      match_status: ["active", "closed"],
+      profile_status: ["onboarding", "waitlisted", "active", "paused", "banned", "deleted"],
+      proposal_status: ["pending", "accepted", "declined", "expired"],
+      report_status: ["open", "resolved", "dismissed"],
+      review_status: ["pending", "approved", "rejected"],
+      session_side: ["a", "b"],
+      session_status: ["queued", "running", "done", "failed"],
+    },
+  },
+} as const;

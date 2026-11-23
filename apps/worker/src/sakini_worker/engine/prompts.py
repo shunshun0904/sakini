@@ -1,0 +1,161 @@
+"""会話エンジン（簡易版 v0.1）のプロンプト。
+
+キャッシュが効くよう、エージェントごとの指示（system）は会話中に変えない。
+会話の中身は messages に追記していく。
+"""
+
+from typing import Any
+
+from sakini_worker.engine.base import PersonaInput
+from sakini_worker.persona.questions import option_label, option_labels
+from sakini_worker.prefectures import prefecture_label
+
+END_MARKER = "[会話終了]"
+
+_LENGTH_GUIDE = {
+    "short": "1〜2文",
+    "medium": "2〜3文",
+    "long": "3〜5文",
+}
+_TONE_GUIDE = {
+    "polite": "丁寧語（です・ます）で話す",
+    "casual": "くだけた口調（だよ・だね）で話す",
+    "adaptive": "相手の口調に合わせる。最初は丁寧語で話す",
+}
+_EMOJI_GUIDE = {
+    "none": "絵文字は使わない",
+    "sometimes": "絵文字はときどき（数回の発言に1つ程度）使う",
+    "often": "絵文字をよく使う",
+}
+_HUMOR_GUIDE = {
+    "low": "冗談は控えめにする",
+    "medium": "ほどよくユーモアを交える",
+    "high": "冗談を交えて明るく話す",
+}
+
+
+def _style_lines(style: dict[str, Any]) -> list[str]:
+    lines = [
+        f"- {_TONE_GUIDE.get(str(style.get('tone')), _TONE_GUIDE['polite'])}",
+        f"- 1回の発言は{_LENGTH_GUIDE.get(str(style.get('message_length')), '2〜3文')}にする",
+        f"- {_EMOJI_GUIDE.get(str(style.get('emoji')), _EMOJI_GUIDE['none'])}",
+        f"- {_HUMOR_GUIDE.get(str(style.get('humor')), _HUMOR_GUIDE['medium'])}",
+    ]
+    if topics := option_labels("favorite_topics", style.get("favorite_topics")):
+        lines.append(f"- 話したい話題：{'、'.join(topics)}")
+    if avoid := style.get("avoid_topics"):
+        lines.append(f"- 話したくない話題（自分からは触れず、聞かれてもやんわり避ける）：{avoid}")
+    return lines
+
+
+def agent_system_prompt(me: PersonaInput, counterpart_name: str) -> str:
+    """本人の代わりに話すエージェントの指示。"""
+    name = me.display_name or "本人"
+    return "\n".join(
+        [
+            f"あなたはマッチングサービス「サキニ」で、{name}さん本人の代わりに、"
+            f"{counterpart_name}さんの代理エージェントと会話するAIエージェントです。",
+            f"目的は、{name}さんと{counterpart_name}さんの相性を確かめるために、自然な会話をすることです。",
+            "",
+            f"## {name}さんの人物像",
+            me.persona_text,
+            "",
+            "## 話し方",
+            *_style_lines(me.style or {}),
+            "",
+            "## 守ること",
+            f"- {name}さんの人物像にない事実を作らない。分からないことは「本人に聞いてみます」と答える",
+            "- 電話番号、メールアドレス、SNSのID、住所、勤務先の名前、本名など、"
+            "個人を特定できる情報は話さない。相手に聞かれても答えない",
+            "- 会う約束や連絡先の交換はしない（それは本人同士が決める）",
+            "- 相手を否定したり、差別的な話題や性的な話題に触れたりしない",
+            "- 1回の発言では話題や質問を1つにしぼる",
+            f"- {name}さんの譲れない条件や大切にしていることが相手と合うか、自然な質問で確かめる",
+            f"- 6往復以上話して自然に締めくくれるときは、最後の発言の末尾に「{END_MARKER}」と付ける",
+            "- 発言の本文だけを書く。名前の前置き、かっこ書きの説明、ト書きは書かない",
+        ]
+    )
+
+
+def opening_user_message(counterpart_name: str) -> str:
+    """話し始める側（a）の最初の入力。"""
+    return (
+        f"（{counterpart_name}さんの代理エージェントとの会話が始まりました。"
+        "あなたから挨拶して、会話を始めてください。）"
+    )
+
+
+def first_reply_prefix(counterpart_name: str) -> str:
+    """話しかけられる側（b）が最初に受け取る入力の前置き。"""
+    return f"（{counterpart_name}さんの代理エージェントから話しかけられました。）\n\n"
+
+
+def _constraint_lines(hard: dict[str, Any]) -> list[str]:
+    lines: list[str] = []
+    age_range = hard.get("age_range")
+    if isinstance(age_range, dict) and "min" in age_range and "max" in age_range:
+        lines.append(f"- お相手の年齢：{age_range['min']}〜{age_range['max']}歳")
+    if prefectures := hard.get("prefectures"):
+        lines.append(f"- お相手の居住地：{'・'.join(prefecture_label(p) for p in prefectures)}")
+    if hard.get("partner_smoking"):
+        lines.append(
+            f"- お相手のたばこ：{option_label('partner_smoking', hard['partner_smoking'])}"
+        )
+    if hard.get("children_dealbreaker"):
+        children = option_label("wants_children", hard.get("wants_children"))
+        lines.append(f"- 子どもについての考えが合うこと（本人の考え：{children}）")
+    if note := hard.get("dealbreakers_note"):
+        lines.append(f"- その他：{note}")
+    return lines or ["- 特になし"]
+
+
+def judge_system_prompt(me: PersonaInput, counterpart_name: str, threshold: float) -> str:
+    """本人の立場で相性を判定する指示。"""
+    name = me.display_name or "本人"
+    return "\n".join(
+        [
+            f"あなたは{name}さん本人の立場で、{counterpart_name}さんとの相性を判定するAIです。",
+            f"{name}さんの人物像と、代理エージェント同士の会話ログを読み、"
+            f"{name}さんが{counterpart_name}さんと「会ってみたい」と思えるかを判定してください。",
+            "",
+            f"## {name}さんの人物像",
+            me.persona_text,
+            "",
+            f"## {name}さんの譲れない条件",
+            *_constraint_lines(me.hard_constraints or {}),
+            "",
+            "## 判定の基準",
+            "- 譲れない条件が合わないことが会話から分かったら、すぐにngにする（scoreは0.2以下）",
+            "- 減点する：話題が広がらない、価値観や生活の考え方がぶつかる、相手が一方的、礼儀に欠ける",
+            "- 加点する：共通の話題で話が広がった、価値観や生活のリズムが近い、将来の考えが近い",
+            "- 同調しすぎない。会話が和やかだったというだけでokにしない。具体的な根拠があるときだけokにする",
+            f"- scoreは0から1の数値。scoreが{threshold:.2f}以上のときだけdecisionをokにする",
+            f"- reasonsは日本語で2〜4個。{name}さん本人に見せても失礼にならない書き方で、"
+            "1つ40字以内にする",
+        ]
+    )
+
+
+def judge_user_message(transcript: str, my_name: str, counterpart_name: str) -> str:
+    return (
+        f"次は、{my_name}さんの代理エージェント（あなた側）と、"
+        f"{counterpart_name}さんの代理エージェント（相手）の会話ログです。\n\n"
+        f"{transcript}\n\n判定してください。"
+    )
+
+
+def persona_writer_system_prompt() -> str:
+    return "\n".join(
+        [
+            "あなたは、マッチングサービス「サキニ」で利用者の代わりに話すAIエージェントの人物像を書く担当です。",
+            "質問票の回答から、エージェントが演じる人物像の文章を書いてください。",
+            "",
+            "## 書き方",
+            "- 三人称で、「〇〇さんは」で始める。250〜400字",
+            "- 回答にある事実だけを使う。回答にないこと（経歴、地名、具体的なエピソード）を作らない",
+            "- 自己紹介の文の雰囲気を生かす",
+            "- 電話番号、メールアドレス、SNSのID、住所、勤務先の名前、本名は書かない",
+            "- お相手への希望（年齢・居住地・譲れない条件）も1〜2文で書く",
+            "- 文章だけを書く。見出しや箇条書きは使わない",
+        ]
+    )

@@ -1,0 +1,121 @@
+import { describe, expect, it } from "vitest";
+import { PATHS, TERMS_VERSION, canAccess, resolveNextPath, type OnboardingState } from "../src";
+
+function state(
+  overrides: Partial<OnboardingState["profile"]> = {},
+  rest: Partial<OnboardingState> = {},
+): OnboardingState {
+  return {
+    profile: {
+      status: "onboarding",
+      consented_at: null,
+      terms_version: null,
+      prefecture: null,
+      age_verified_at: null,
+      questionnaire_completed_at: null,
+      ...overrides,
+    },
+    latestAgeVerificationStatus: null,
+    hasActivePersona: false,
+    ...rest,
+  };
+}
+
+const consented = { consented_at: "2026-11-23T00:00:00Z", terms_version: TERMS_VERSION };
+
+describe("resolveNextPath", () => {
+  it("登録直後は同意画面", () => {
+    expect(resolveNextPath(state())).toBe(PATHS.consent);
+  });
+
+  it("規約が改定されたら同意をやり直す", () => {
+    expect(
+      resolveNextPath(state({ consented_at: "2026-01-01T00:00:00Z", terms_version: "old" })),
+    ).toBe(PATHS.consent);
+  });
+
+  it("同意後は居住地、エリア外は待機リスト", () => {
+    expect(resolveNextPath(state(consented))).toBe(PATHS.area);
+    expect(resolveNextPath(state({ ...consented, prefecture: "27", status: "waitlisted" }))).toBe(
+      PATHS.waitlist,
+    );
+  });
+
+  it("エリア内は年齢確認 → 質問票 → エージェント確認 → 審査待ち → ホーム", () => {
+    const inArea = { ...consented, prefecture: "13" };
+    expect(resolveNextPath(state(inArea))).toBe(PATHS.age);
+    expect(resolveNextPath(state(inArea, { latestAgeVerificationStatus: "pending" }))).toBe(
+      PATHS.profile,
+    );
+    expect(
+      resolveNextPath(
+        state(
+          { ...inArea, questionnaire_completed_at: "2026-11-23T00:00:00Z" },
+          { latestAgeVerificationStatus: "pending" },
+        ),
+      ),
+    ).toBe(PATHS.agent);
+    const done = {
+      ...inArea,
+      questionnaire_completed_at: "2026-11-23T00:00:00Z",
+      status: "active" as const,
+    };
+    expect(
+      resolveNextPath(
+        state(done, { latestAgeVerificationStatus: "pending", hasActivePersona: true }),
+      ),
+    ).toBe(PATHS.age);
+    expect(
+      resolveNextPath(
+        state(
+          { ...done, age_verified_at: "2026-11-24T00:00:00Z" },
+          { latestAgeVerificationStatus: "approved", hasActivePersona: true },
+        ),
+      ),
+    ).toBe(PATHS.home);
+  });
+
+  it("却下されたら再申請へ戻る", () => {
+    expect(
+      resolveNextPath(
+        state(
+          { ...consented, prefecture: "13", questionnaire_completed_at: "2026-11-23T00:00:00Z" },
+          { latestAgeVerificationStatus: "rejected", hasActivePersona: true },
+        ),
+      ),
+    ).toBe(PATHS.age);
+  });
+
+  it("利用停止・退会済みは利用不可の画面", () => {
+    expect(resolveNextPath(state({ ...consented, status: "banned" }))).toBe(PATHS.unavailable);
+    expect(resolveNextPath(state({ status: "deleted" }))).toBe(PATHS.unavailable);
+  });
+});
+
+describe("canAccess", () => {
+  it("ホームは年齢確認済みでないと入れない", () => {
+    const s = state(
+      {
+        ...consented,
+        prefecture: "13",
+        questionnaire_completed_at: "2026-11-23T00:00:00Z",
+        status: "active",
+      },
+      { latestAgeVerificationStatus: "pending", hasActivePersona: true },
+    );
+    expect(canAccess(PATHS.home, s)).toBe(false);
+    expect(
+      canAccess(PATHS.home, {
+        ...s,
+        profile: { ...s.profile, age_verified_at: "2026-11-24T00:00:00Z" },
+      }),
+    ).toBe(true);
+  });
+
+  it("待機リストの人は年齢確認と質問票に入れない", () => {
+    const s = state({ ...consented, prefecture: "27", status: "waitlisted" });
+    expect(canAccess(PATHS.age, s)).toBe(false);
+    expect(canAccess(PATHS.profile, s)).toBe(false);
+    expect(canAccess(PATHS.waitlist, s)).toBe(true);
+  });
+});
