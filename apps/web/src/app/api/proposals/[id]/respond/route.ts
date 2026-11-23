@@ -1,4 +1,5 @@
 import {
+  MEMBERSHIP_PRICE_LABEL,
   PATHS,
   messagingIsFree,
   proposalRespondRequestSchema,
@@ -82,7 +83,7 @@ export const POST = withErrorHandling(
           "あなたが「いいね」したお相手も、あなたに「いいね」しました。本マッチングです。",
           ...(needsMembership
             ? [
-                "メッセージを読む・送るには、有料会員への登録が必要です（マイページから登録できます）。",
+                `メッセージを読む・送るには、有料会員（${MEMBERSHIP_PRICE_LABEL}）への登録が必要です（マイページから登録できます）。`,
                 `料金プラン：${publicEnv.siteUrl}${PATHS.pricing}`,
               ]
             : ["メッセージを送ってみましょう。"]),

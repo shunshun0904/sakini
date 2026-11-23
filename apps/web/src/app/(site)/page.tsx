@@ -1,4 +1,10 @@
-import { MINIMUM_AGE, PATHS, formatServiceArea } from "@sakini/shared";
+import {
+  MEMBERSHIP_MONTHLY_YEN,
+  MINIMUM_AGE,
+  PATHS,
+  formatServiceArea,
+  formatYen,
+} from "@sakini/shared";
 import { ChatIcon, HeartIcon, SparkleIcon, UserIcon } from "@/components/icons";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -111,7 +117,8 @@ export default async function TopPage() {
             </span>
             <p>
               <span className="block font-bold">本マッチング後のメッセージ</span>
-              女性は無料。男性・その他の方は有料会員（月額）でご利用いただけます。
+              女性は無料。男性・その他の方は、有料会員（月額 {formatYen(MEMBERSHIP_MONTHLY_YEN)}
+              ・税込）でご利用いただけます。
             </p>
           </div>
         </Card>

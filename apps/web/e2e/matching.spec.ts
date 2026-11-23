@@ -225,6 +225,7 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await expect(
       bPage.getByText("メッセージを読む・送るには、有料会員への登録が必要です。"),
     ).toBeVisible();
+    await expect(bPage.getByText("月額 2,980円（税込）")).toBeVisible();
     await expect(bPage.getByLabel("メッセージを入力")).toHaveCount(0);
     await bPage.getByRole("button", { name: "有料会員になってメッセージする" }).click();
     await expect(bPage.getByText("有料会員の申し込みは準備中です")).toBeVisible();
@@ -236,7 +237,8 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     const bPlan = bPage.getByRole("region", { name: /あなたのプラン/ });
     await expect(bPlan.getByText("無料会員", { exact: true })).toBeVisible();
     await expect(bPlan.getByRole("button", { name: "有料会員になる" })).toBeVisible();
-    await expect(bPage.getByRole("cell", { name: "準備中" })).toBeVisible();
+    await expect(bPlan.getByText("月額 2,980円（税込）")).toBeVisible();
+    await expect(bPage.getByRole("cell", { name: /2,980円/ })).toBeVisible();
     await snap(bPage, "m3-05b-pricing-free");
     await bPage.goto(bChatUrl);
 

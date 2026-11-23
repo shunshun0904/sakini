@@ -24,7 +24,8 @@ test("トップから料金プランを開くと、二段階のマッチング�
   await expect(cells("いいね・本マッチング")).toHaveText([/使える/, /使える/, /使える/]);
   await expect(cells("メッセージを読む・送る")).toHaveText([/使える/, /使えない/, /使える/]);
   await expect(cells("顔写真")).toHaveText(["必須", "任意", "任意"]);
-  await expect(cells("料金")).toHaveText(["無料", "無料", /準備中|円/]);
+  await expect(cells("料金")).toHaveText(["無料", "無料", /月額\s*2,980円\s*（税込）/]);
+  await expect(page.getByText("月額 2,980円（税込）")).toBeVisible();
 
   // よくある質問は開いて読める
   await page.getByText("有料会員にならないと、マッチングできませんか？").click();

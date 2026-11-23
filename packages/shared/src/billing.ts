@@ -18,6 +18,20 @@ export function photoRequired(gender: Gender | null | undefined): boolean {
 /** messaging_access() の理由 */
 export type MessagingAccessReason = "female" | "subscribed" | "none";
 
+/**
+ * 有料会員の月額（円・税込み）。画面・メール・特定商取引法の表記はこの金額を出す。
+ * Stripe の Price も同じ金額にする（申し込みの前に照合し、違えば申し込みを止める）。
+ */
+export const MEMBERSHIP_MONTHLY_YEN = 2980;
+
+/** 金額の表示（例：「2,980円」）。React Native でも同じ結果になるよう、3桁の区切りは自前で入れる */
+export function formatYen(amount: number): string {
+  return `${String(Math.trunc(amount)).replace(/\B(?=(\d{3})+(?!\d))/g, ",")}円`;
+}
+
+/** 有料会員の料金の表示（「月額 2,980円（税込）」） */
+export const MEMBERSHIP_PRICE_LABEL = `月額 ${formatYen(MEMBERSHIP_MONTHLY_YEN)}（税込）`;
+
 /** 料金プランの比較の列（女性／男性・その他の無料会員／男性・その他の有料会員） */
 export type PlanColumn = "female" | "free" | "member";
 

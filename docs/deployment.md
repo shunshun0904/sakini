@@ -180,7 +180,7 @@ gcloud scheduler jobs create http sakini-daily-matching --location="$REGION" \
 女性以外のマッチング後のメッセージは、有料会員（月額）です。決済は Stripe で受けます。
 キーが未設定のあいだは、申し込みのボタンを押すと「準備中」と表示されます。
 
-1. Stripe のダッシュボードで商品「サキニ 有料会員」と、日本円・月ごとの Price を作り、Price の ID を `STRIPE_PRICE_ID` に入れる
+1. Stripe のダッシュボードで商品「サキニ 有料会員」と Price を作り、Price の ID を `STRIPE_PRICE_ID` に入れる。Price は **2,980円・日本円・毎月の定期**、税の扱いは「税込み」か未指定にする（画面の「月額 2,980円（税込）」と違うと、申し込みを止めてログに `the Stripe price … does not match` と出す）
 2. シークレットキーを `STRIPE_SECRET_KEY` に入れる（開発とテストではテストモードのキー）
 3. Webhook の送り先に `https://<本番のドメイン>/api/billing/webhook` を登録し、次のイベントを選ぶ。署名シークレットを `STRIPE_WEBHOOK_SECRET` に入れる
    - `checkout.session.completed`
@@ -189,7 +189,7 @@ gcloud scheduler jobs create http sakini-daily-matching --location="$REGION" \
 4. カスタマーポータルの設定で、支払い方法の変更と、期間の終わりでの解約を許可する
 5. 手元で試すときは、Stripe CLI で `stripe listen --forward-to localhost:3000/api/billing/webhook` を動かし、表示された署名シークレットを `.env.local` に入れる
 
-有料会員の状態は Webhook を受けたサーバーだけが `subscriptions` に書きます。画面の金額は Stripe の Price から読みます。
+有料会員の状態は Webhook を受けたサーバーだけが `subscriptions` に書きます。画面の金額は `@sakini/shared` の `MEMBERSHIP_MONTHLY_YEN`（2,980円）から出します。料金を変えるときは、新しい Price を作って `STRIPE_PRICE_ID` を差し替え、同時にこの定数も変えます（既存の会員の価格は Stripe で別に移行します）。
 退会すると定期購読は直ちに解約されます。
 
 ## 6. 運営者を作る

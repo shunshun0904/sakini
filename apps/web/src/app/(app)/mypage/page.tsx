@@ -1,13 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ComponentType, SVGProps } from "react";
-import { PATHS, calculateAge, prefectureName, todayInJapan } from "@sakini/shared";
+import {
+  MEMBERSHIP_PRICE_LABEL,
+  PATHS,
+  calculateAge,
+  prefectureName,
+  todayInJapan,
+} from "@sakini/shared";
 import { Avatar } from "@/components/avatar";
 import { ChatIcon, ChevronRightIcon, HeartIcon, SparkleIcon, UserIcon } from "@/components/icons";
 import { MembershipButton } from "@/components/membership-button";
 import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
-import { formatMonthlyPrice, getMonthlyPrice } from "@/lib/billing";
 import { formatDate } from "@/lib/format";
 import { requirePageAccess } from "@/lib/onboarding";
 import { firstPhotoUrls } from "@/lib/photos";
@@ -59,7 +64,6 @@ export default async function MyPage(props: PageProps<"/mypage">) {
     supabase.rpc("messaging_access"),
   ]);
   const access = accessResult.data?.[0];
-  const priceLabel = access?.reason === "none" ? formatMonthlyPrice(await getMonthlyPrice()) : null;
   const name = profile.display_name ?? "あなた";
   const age = profile.birth_date ? calculateAge(profile.birth_date, todayInJapan()) : null;
   const paused = profile.status === "paused";
@@ -114,7 +118,7 @@ export default async function MyPage(props: PageProps<"/mypage">) {
           <>
             <p className="text-sm">
               本マッチング後のメッセージを読む・送るには、有料会員への登録が必要です。AIマッチングと本マッチングは無料です。
-              {priceLabel ? <span className="mt-1 block font-bold">{priceLabel}</span> : null}
+              <span className="mt-1 block font-bold">{MEMBERSHIP_PRICE_LABEL}</span>
             </p>
             <MembershipButton mode="checkout" label="有料会員になる" />
           </>

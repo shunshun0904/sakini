@@ -2,9 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ComponentType, SVGProps } from "react";
 import {
+  MEMBERSHIP_MONTHLY_YEN,
+  MEMBERSHIP_PRICE_LABEL,
   PATHS,
   PLAN_COLUMNS,
   PLAN_ROWS,
+  formatYen,
   planColumnFor,
   type MessagingAccessReason,
   type PlanCell,
@@ -14,7 +17,6 @@ import { ChatIcon, CheckIcon, HeartIcon, SparkleIcon } from "@/components/icons"
 import { MembershipButton } from "@/components/membership-button";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, PageTitle } from "@/components/ui/card";
-import { formatMonthlyPrice, formatYen, getMonthlyPrice } from "@/lib/billing";
 import { formatDate } from "@/lib/format";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
@@ -148,7 +150,7 @@ function Cell({ value }: { value: PlanCell }) {
   return <span className="font-bold">{value}</span>;
 }
 
-function MyPlanCard({ plan, priceLabel }: { plan: MyPlan; priceLabel: string | null }) {
+function MyPlanCard({ plan }: { plan: MyPlan }) {
   if (plan.kind === "guest") return null;
   if (plan.kind === "registering") {
     return (
@@ -193,7 +195,7 @@ function MyPlanCard({ plan, priceLabel }: { plan: MyPlan; priceLabel: string | n
         <>
           <p className="text-sm">
             AIマッチングと本マッチングは無料です。本マッチング後のメッセージを読む・送るには、有料会員への登録が必要です。
-            {priceLabel ? <span className="mt-1 block font-bold">{priceLabel}</span> : null}
+            <span className="mt-1 block font-bold">{MEMBERSHIP_PRICE_LABEL}</span>
           </p>
           <MembershipButton mode="checkout" label="有料会員になる" />
         </>
@@ -204,9 +206,7 @@ function MyPlanCard({ plan, priceLabel }: { plan: MyPlan; priceLabel: string | n
 
 /** 料金プラン（二段階のマッチングと、本マッチング後のメッセージの料金）。ログインしていなくても見られる */
 export default async function PricingPage() {
-  const [plan, price] = await Promise.all([loadMyPlan(), getMonthlyPrice()]);
-  const priceLabel = formatMonthlyPrice(price);
-  const yen = formatYen(price);
+  const plan = await loadMyPlan();
   const mine: PlanColumn | null = plan.kind === "signed_in" ? planColumnFor(plan.reason) : null;
 
   return (
@@ -216,7 +216,7 @@ export default async function PricingPage() {
         lead="サキニのマッチングは二段階。AIマッチングと本マッチングは、どなたも無料です。"
       />
 
-      <MyPlanCard plan={plan} priceLabel={priceLabel} />
+      <MyPlanCard plan={plan} />
 
       <section aria-labelledby="stages" className="space-y-4">
         <h2 id="stages" className="text-xl font-bold">
@@ -319,15 +319,9 @@ export default async function PricingPage() {
                   無料
                 </td>
                 <td className={`px-1 py-3 ${mine === "member" ? "bg-brand-soft/60" : ""}`}>
-                  {yen ? (
-                    <>
-                      <span className="block text-[11px] text-muted">月額</span>
-                      <span className="font-bold">{yen}</span>
-                      <span className="block text-[11px] text-muted">（税込）</span>
-                    </>
-                  ) : (
-                    <span className="font-bold">準備中</span>
-                  )}
+                  <span className="block text-[11px] text-muted">月額</span>
+                  <span className="font-bold">{formatYen(MEMBERSHIP_MONTHLY_YEN)}</span>
+                  <span className="block text-[11px] text-muted">（税込）</span>
                 </td>
               </tr>
             </tbody>
@@ -356,7 +350,7 @@ export default async function PricingPage() {
             [
               ["対象", "男性・その他の方（女性は無料です）"],
               ["できること", "本マッチングしたお相手とのメッセージ（読む・送る）"],
-              ["料金", priceLabel ?? "準備中（お申し込みの画面に表示します）"],
+              ["料金", MEMBERSHIP_PRICE_LABEL],
               ["お支払い", "クレジットカード（決済サービス Stripe を利用します）"],
               ["更新", "1か月ごとに自動で更新します"],
               [

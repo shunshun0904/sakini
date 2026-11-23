@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  MEMBERSHIP_MONTHLY_YEN,
+  MEMBERSHIP_PRICE_LABEL,
   PLAN_COLUMNS,
   PLAN_ROWS,
+  formatYen,
   messagingIsFree,
   photoRequired,
   planColumnFor,
@@ -53,6 +56,20 @@ describe("料金プランの比較の表", () => {
     const cells = row("face_photo").cells;
     expect(cells.female).toBe(photoRequired("female") ? "必須" : "任意");
     expect(cells.free).toBe(photoRequired("male") ? "必須" : "任意");
+  });
+});
+
+describe("有料会員の料金", () => {
+  it("月額 2,980円（税込）", () => {
+    expect(MEMBERSHIP_MONTHLY_YEN).toBe(2980);
+    expect(MEMBERSHIP_PRICE_LABEL).toBe("月額 2,980円（税込）");
+  });
+
+  it("金額は3桁ごとに区切る", () => {
+    expect(formatYen(0)).toBe("0円");
+    expect(formatYen(980)).toBe("980円");
+    expect(formatYen(2980)).toBe("2,980円");
+    expect(formatYen(1234567)).toBe("1,234,567円");
   });
 });
 

@@ -1,6 +1,6 @@
 import { billingCheckoutRequestSchema, type BillingSessionResponse } from "@sakini/shared";
 import { requireRequestAuth } from "@/lib/auth";
-import { getStripe } from "@/lib/billing";
+import { getStripe, verifiedMembershipPriceId } from "@/lib/billing";
 import { publicEnv } from "@/lib/env";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { safeNextPath } from "@/lib/redirect";
@@ -9,6 +9,7 @@ import { serverEnv } from "@/lib/server-env";
 /**
  * POST /api/billing/checkout：有料会員（月額）の申し込み。Stripe Checkout の URL を返す。
  * 女性は無料なので申し込めない。有料会員の状態は、支払いの後に Webhook で記録する。
+ * Stripe の Price が画面の料金（月額 2,980円・税込み）と違えば、申し込みを止める。
  */
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
@@ -39,13 +40,21 @@ export const POST = withErrorHandling(async (request: Request) => {
   }
   if (access.reason === "subscribed") throw new HttpError("conflict", "すでに有料会員です。");
 
+  const priceId = await verifiedMembershipPriceId(stripe);
+  if (!priceId) {
+    throw new HttpError(
+      "precondition_failed",
+      "有料会員の申し込みは準備中です。しばらくしてからお試しください。",
+    );
+  }
+
   const returnTo = safeNextPath(body.returnTo, "/mypage");
   const back = (status: string) =>
     `${publicEnv.siteUrl}${returnTo}${returnTo.includes("?") ? "&" : "?"}billing=${status}`;
   const customerId = subscriptionResult.data?.customer_id;
   const session = await stripe.checkout.sessions.create({
     mode: "subscription",
-    line_items: [{ price: serverEnv.stripePriceId, quantity: 1 }],
+    line_items: [{ price: priceId, quantity: 1 }],
     ...(customerId ? { customer: customerId } : user.email ? { customer_email: user.email } : {}),
     client_reference_id: user.id,
     metadata: { user_id: user.id },
