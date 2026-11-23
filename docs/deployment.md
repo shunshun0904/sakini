@@ -16,18 +16,19 @@ CLI の版が違うときは `--help` で確かめてから実行してくださ
 
 リポジトリには入れません（`.env` と `.env.local` は git の対象外）。
 
-| 値                                   | 置く場所                                     | 作り方                                                      |
-| ------------------------------------ | -------------------------------------------- | ----------------------------------------------------------- |
-| Supabase の secret キー              | Vercel、Cloud Run（Secret Manager）          | Supabase のダッシュボード（Project Settings → API Keys）    |
-| Supabase の publishable キー（公開） | Vercel                                       | 同上                                                        |
-| `WORKER_SHARED_SECRET`               | Vercel と Cloud Run に同じ値                 | `openssl rand -hex 32`                                      |
-| `ANTHROPIC_API_KEY`                  | Cloud Run（Secret Manager）だけ              | Claude Console で発行                                       |
-| SMTP の接続先（`MAIL_SMTP_URL`）     | Vercel、Cloud Run、Supabase Auth の SMTP設定 | メール配信サービスで発行（`smtps://user:pass@host:465` 等） |
+| 値                                                    | 置く場所                                     | 作り方                                                      |
+| ----------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------- |
+| Supabase の secret キー                               | Vercel、Cloud Run（Secret Manager）          | Supabase のダッシュボード（Project Settings → API Keys）    |
+| Supabase の publishable キー（公開）                  | Vercel                                       | 同上                                                        |
+| `WORKER_SHARED_SECRET`                                | Vercel と Cloud Run に同じ値                 | `openssl rand -hex 32`                                      |
+| `ANTHROPIC_API_KEY`                                   | Cloud Run（Secret Manager）だけ              | Claude Console で発行                                       |
+| SMTP の接続先（`MAIL_SMTP_URL`）                      | Vercel、Cloud Run、Supabase Auth の SMTP設定 | メール配信サービスで発行（`smtps://user:pass@host:465` 等） |
+| Stripe のシークレットキー・Webhook の署名シークレット | Vercel                                       | Stripe のダッシュボード（開発はテストモード）               |
 
 ## 2. Supabase
 
 本番のプロジェクト（東京）は作成済みで、最初の3つのマイグレーション（foundation、tables、rls）を適用済みです。
-残り（functions、storage、matching、matching_ui）を CLI で適用します。
+残り（functions、storage、matching、matching_ui、billing）を CLI で適用します。
 
 ```bash
 pnpm exec supabase login
@@ -167,11 +168,31 @@ gcloud scheduler jobs create http sakini-daily-matching --location="$REGION" \
 | `MAIL_SMTP_URL`                        | SMTP の接続先                                   |
 | `MAIL_FROM`                            | `サキニ <no-reply@<本番のドメイン>>`            |
 | `MAIL_OPERATOR_TO`                     | 問い合わせ・通報の通知を受ける運営の宛先        |
+| `STRIPE_SECRET_KEY`                    | Stripe のシークレットキー（下記「Stripe」）     |
+| `STRIPE_WEBHOOK_SECRET`                | Stripe の Webhook の署名シークレット            |
+| `STRIPE_PRICE_ID`                      | 有料会員（月額）の Price の ID                  |
 
 5. デプロイ後、ビルドログで pnpm によるインストールと `next build` が通っていることを確かめる
 6. 独自ドメインを設定したら、Supabase の Site URL・Redirect URLs、ワーカーの `SITE_URL` も同じドメインにそろえる
 
-## 5. 運営者を作る
+## 5. Stripe（有料会員の決済）
+
+女性以外のマッチング後のメッセージは、有料会員（月額）です。決済は Stripe で受けます。
+キーが未設定のあいだは、申し込みのボタンを押すと「準備中」と表示されます。
+
+1. Stripe のダッシュボードで商品「サキニ 有料会員」と、日本円・月ごとの Price を作り、Price の ID を `STRIPE_PRICE_ID` に入れる
+2. シークレットキーを `STRIPE_SECRET_KEY` に入れる（開発とテストではテストモードのキー）
+3. Webhook の送り先に `https://<本番のドメイン>/api/billing/webhook` を登録し、次のイベントを選ぶ。署名シークレットを `STRIPE_WEBHOOK_SECRET` に入れる
+   - `checkout.session.completed`
+   - `customer.subscription.created`、`customer.subscription.updated`、`customer.subscription.deleted`
+   - `customer.subscription.paused`、`customer.subscription.resumed`
+4. カスタマーポータルの設定で、支払い方法の変更と、期間の終わりでの解約を許可する
+5. 手元で試すときは、Stripe CLI で `stripe listen --forward-to localhost:3000/api/billing/webhook` を動かし、表示された署名シークレットを `.env.local` に入れる
+
+有料会員の状態は Webhook を受けたサーバーだけが `subscriptions` に書きます。画面の金額は Stripe の Price から読みます。
+退会すると定期購読は直ちに解約されます。
+
+## 6. 運営者を作る
 
 運営者は Auth の `app_metadata.role = "operator"` で表します。本番の値を環境変数で渡して実行します。
 
@@ -183,18 +204,20 @@ NEXT_PUBLIC_SUPABASE_URL=https://<プロジェクトの ref>.supabase.co SUPABAS
 
 シェルの履歴に secret キーを残さないよう、実行後に履歴から消すか、`read -rs` で変数に入れてから渡してください。
 
-## 6. 公開前の確認
+## 7. 公開前の確認
 
 設計書の「公開前チェックリスト」（届出、規約、審査体制など）とは別に、動作を確かめる手順です。
 
 1. ログイン：メールのリンクと6桁のコードの両方で入れる
 2. 年齢確認：申請 → 管理画面で承認 → 承認メールが届き、身分証の画像が消えている
-3. エージェント確認：サンプル会話が Claude で生成される（「仮の会話エンジン」の表示が出ない）
+3. あなたのAIの確認：サンプル会話が Claude で生成される（「仮の会話エンジン」の表示が出ない）
 4. 日次バッチ：テスト用の2人を用意し、`gcloud run jobs execute` で動かすと提案のメールが届く。管理画面の「バッチと費用」に会話とトークン数が出る
-5. 提案 → 双方「会ってみたい」→ メッセージ（相手の画面に即時に届く）→ 通報 → 運営のメール → 管理画面で対応
-6. 退会：データが消え、ログインできなくなる
+5. お相手の紹介 → 双方「いいね」→ マッチング → 女性が最初のメッセージ → 男性には有料会員の案内が出る
+6. 男性がテストモードで有料会員になる → Webhook で有料会員になり、メッセージを読める・返信できる（相手の画面に即時に届く）
+7. 通報 → 運営のメール → 管理画面で対応
+8. 退会：データが消え、ログインできなくなる（有料会員は解約される）
 
-## 7. 運用
+## 8. 運用
 
 - 日次のトークン上限：`service_settings` の `daily_token_limit`（既定1000万）。8割を超えるか、上限で翌日へ回した会話があると、
   `MAIL_OPERATOR_TO` にメールが届く。0 にすると会話を止められる（緊急停止）

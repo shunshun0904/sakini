@@ -51,6 +51,17 @@ export const PUT = withErrorHandling(async (request: Request) => {
     }
   }
 
+  // 年齢確認の後は性別を変えられない（女性は無料のため。DB のトリガーでも止める）
+  if (
+    state.profile.age_verified_at !== null &&
+    typeof toSave.gender === "string" &&
+    toSave.gender !== state.profileRow.gender
+  ) {
+    throw new HttpError("validation_error", "年齢確認の後は、性別を変えられません。", {
+      gender: "年齢確認の後は変えられません。変更が必要な場合はお問い合わせください。",
+    });
+  }
+
   const validation = validateAnswers(toSave);
   if (!validation.ok) {
     throw new HttpError("validation_error", "入力内容を確認してください。", validation.errors);

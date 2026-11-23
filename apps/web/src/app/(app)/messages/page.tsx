@@ -16,8 +16,8 @@ export default async function MessagesPage() {
   if (error) throw error;
 
   const matches = data ?? [];
-  const fresh = matches.filter((m) => m.status === "active" && !m.last_message);
-  const talks = matches.filter((m) => m.last_message || m.status !== "active");
+  const fresh = matches.filter((m) => m.status === "active" && !m.last_message_at);
+  const talks = matches.filter((m) => m.last_message_at || m.status !== "active");
   const photos = await firstPhotoUrls(
     supabase,
     matches.map((m) => m.counterpart_id),
@@ -80,7 +80,10 @@ export default async function MessagesPage() {
                       <p
                         className={`truncate text-sm ${m.unread_count > 0 ? "font-bold text-ink" : "text-muted"}`}
                       >
-                        {m.last_message ?? "メッセージはありません"}
+                        {m.last_message ??
+                          (m.last_message_at
+                            ? "メッセージが届いています（有料会員で読めます）"
+                            : "メッセージはありません")}
                       </p>
                     </div>
                     <div className="shrink-0 space-y-1 text-right">

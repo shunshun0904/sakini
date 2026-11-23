@@ -1,8 +1,10 @@
-import { adminReviewRequestSchema, type OkResponse } from "@sakini/shared";
+import { PATHS, adminReviewRequestSchema, photoRequired, type OkResponse } from "@sakini/shared";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireOperator } from "@/lib/auth";
+import { publicEnv } from "@/lib/env";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
+import { sendMailSafely } from "@/lib/mailer";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const idSchema = z.uuid();
@@ -26,10 +28,35 @@ export const POST = withErrorHandling(
       })
       .eq("id", id)
       .eq("review_status", "pending")
-      .select("id");
+      .select("id, user_id");
     if (error) throw error;
     if (!data || data.length === 0) {
       throw new HttpError("conflict", "この写真はすでに審査済みか、削除されています。");
+    }
+
+    // 却下したら本人に知らせる。女性は顔写真が承認されるまでお相手探しが止まるため、その旨も書く
+    const reviewed = data[0];
+    if (body.decision === "rejected" && reviewed) {
+      const [{ data: profile }, { data: emails }] = await Promise.all([
+        admin.from("profiles").select("gender").eq("user_id", reviewed.user_id).maybeSingle(),
+        admin.rpc("get_user_emails", { p_user_ids: [reviewed.user_id] }),
+      ]);
+      const female = photoRequired(profile?.gender);
+      for (const { email } of emails ?? []) {
+        await sendMailSafely({
+          to: email,
+          subject: "【サキニ】写真が承認されませんでした",
+          text: [
+            "ご登録いただいた写真を確認しましたが、承認できませんでした。",
+            `理由：${body.rejectReason ?? "プロフィール写真として不適切"}`,
+            "",
+            female
+              ? "女性は顔写真の登録が必要です。顔がはっきり写ったご本人の写真を登録し直してください。承認されるまで、お相手探しは止まります。"
+              : "別の写真を登録し直せます。",
+            `${publicEnv.siteUrl}${PATHS.profile}?step=photos`,
+          ].join("\n"),
+        });
+      }
     }
 
     return jsonResponse<OkResponse>({ ok: true });

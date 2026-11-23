@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { PATHS } from "@sakini/shared";
+import { formatMonthlyPrice, getMonthlyPrice } from "@/lib/billing";
 import { toReasons } from "@/lib/interests";
 import { requirePageAccess } from "@/lib/onboarding";
 import { firstPhotoUrls } from "@/lib/photos";
@@ -21,6 +22,16 @@ export default async function MatchMessagesPage(props: PageProps<"/messages/[mat
   if (error) throw error;
   const detail = detailRows?.[0];
   if (!detail) notFound();
+
+  const [accessResult, matchListResult] = await Promise.all([
+    supabase.rpc("messaging_access"),
+    supabase.rpc("list_my_matches"),
+  ]);
+  if (accessResult.error) throw accessResult.error;
+  const locked = !(accessResult.data?.[0]?.allowed ?? false);
+  const unread =
+    (matchListResult.data ?? []).find((m) => m.match_id === matchId)?.unread_count ?? 0;
+  const priceLabel = locked ? formatMonthlyPrice(await getMonthlyPrice()) : null;
 
   const [latestResult, proposalResult, judgmentResult, photos] = await Promise.all([
     supabase
@@ -55,6 +66,9 @@ export default async function MatchMessagesPage(props: PageProps<"/messages/[mat
       topics={toReasons(judgmentResult.data?.[0]?.reasons)}
       initialMessages={(latestResult.data ?? []).reverse()}
       closed={detail.status !== "active"}
+      locked={locked}
+      lockedUnread={unread}
+      priceLabel={priceLabel}
     />
   );
 }

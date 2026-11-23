@@ -4,7 +4,11 @@ import type { ComponentType, SVGProps } from "react";
 import { PATHS, calculateAge, prefectureName, todayInJapan } from "@sakini/shared";
 import { Avatar } from "@/components/avatar";
 import { ChatIcon, ChevronRightIcon, HeartIcon, SparkleIcon, UserIcon } from "@/components/icons";
+import { MembershipButton } from "@/components/membership-button";
+import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
+import { formatMonthlyPrice, getMonthlyPrice } from "@/lib/billing";
+import { formatDate } from "@/lib/format";
 import { requirePageAccess } from "@/lib/onboarding";
 import { firstPhotoUrls } from "@/lib/photos";
 
@@ -45,11 +49,17 @@ function MenuList({ label, items }: { label: string; items: Item[] }) {
   );
 }
 
-/** マイページ：自分のプロフィール、あなたのAI、設定への入口 */
-export default async function MyPage() {
+/** マイページ：自分のプロフィール、有料会員、あなたのAI、設定への入口 */
+export default async function MyPage(props: PageProps<"/mypage">) {
   const { supabase, user, state } = await requirePageAccess(PATHS.mypage);
+  const params = await props.searchParams;
   const profile = state.profileRow;
-  const photos = await firstPhotoUrls(supabase, [user.id], { approvedOnly: false });
+  const [photos, accessResult] = await Promise.all([
+    firstPhotoUrls(supabase, [user.id], { approvedOnly: false }),
+    supabase.rpc("messaging_access"),
+  ]);
+  const access = accessResult.data?.[0];
+  const priceLabel = access?.reason === "none" ? formatMonthlyPrice(await getMonthlyPrice()) : null;
   const name = profile.display_name ?? "あなた";
   const age = profile.birth_date ? calculateAge(profile.birth_date, todayInJapan()) : null;
   const paused = profile.status === "paused";
@@ -76,6 +86,44 @@ export default async function MyPage() {
         </div>
       </section>
 
+      {params.billing === "success" ? (
+        <Alert tone="ok" title="お申し込みありがとうございます">
+          有料会員の反映まで、少し時間がかかることがあります。反映されると、メッセージを読む・送ることができます。
+        </Alert>
+      ) : null}
+
+      <section className="space-y-3 rounded-[var(--radius-card)] border border-line bg-surface p-5">
+        <h2 className="font-bold">メッセージのご利用</h2>
+        {access?.reason === "female" ? (
+          <p className="text-sm">女性は、マッチング後のメッセージも無料でご利用いただけます。</p>
+        ) : access?.reason === "subscribed" ? (
+          <>
+            <p className="text-sm">
+              <span className="mr-2 rounded-full bg-brand px-2.5 py-0.5 text-xs font-bold text-white">
+                有料会員
+              </span>
+              {access.current_period_end
+                ? access.cancel_at_period_end
+                  ? `解約の予約済み：${formatDate(access.current_period_end)}までご利用いただけます`
+                  : `次の更新日：${formatDate(access.current_period_end)}`
+                : null}
+            </p>
+            <MembershipButton mode="portal" label="お支払い・解約の管理" variant="secondary" />
+          </>
+        ) : (
+          <>
+            <p className="text-sm">
+              マッチング後のメッセージを読む・送るには、有料会員への登録が必要です。AIどうしの会話、お相手の紹介、いいね、マッチングは無料です。
+              {priceLabel ? <span className="mt-1 block font-bold">{priceLabel}</span> : null}
+            </p>
+            <MembershipButton mode="checkout" label="有料会員になる" />
+          </>
+        )}
+        <Link href={PATHS.commerce} className="inline-block text-xs text-muted underline">
+          特定商取引法に基づく表記
+        </Link>
+      </section>
+
       <MenuList
         label="あなたのAIとお相手"
         items={[
@@ -100,6 +148,7 @@ export default async function MyPage() {
             icon: UserIcon,
           },
           { href: PATHS.contact, label: "お問い合わせ" },
+          { href: PATHS.commerce, label: "特定商取引法に基づく表記" },
           { href: PATHS.terms, label: "利用規約" },
           { href: PATHS.privacy, label: "プライバシーポリシー" },
           { href: PATHS.about, label: "運営者情報" },

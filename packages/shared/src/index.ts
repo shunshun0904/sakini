@@ -1,6 +1,7 @@
 export * from "./age";
 export * from "./api/errors";
 export * from "./api/schemas";
+export * from "./billing";
 export * from "./constants/labels";
 export * from "./constants/legal";
 export * from "./constants/prefectures";

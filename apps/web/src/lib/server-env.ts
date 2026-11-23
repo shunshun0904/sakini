@@ -34,4 +34,15 @@ export const serverEnv = {
   get mailOperatorTo(): string {
     return required("MAIL_OPERATOR_TO");
   },
+  /** 決済（Stripe）。未設定のあいだは、有料会員の申し込みは「準備中」になる */
+  get stripeSecretKey(): string {
+    return process.env.STRIPE_SECRET_KEY ?? "";
+  },
+  get stripeWebhookSecret(): string {
+    return process.env.STRIPE_WEBHOOK_SECRET ?? "";
+  },
+  /** 有料会員（月額）の Price の ID（Stripe のダッシュボードで作る） */
+  get stripePriceId(): string {
+    return process.env.STRIPE_PRICE_ID ?? "";
+  },
 };

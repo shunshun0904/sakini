@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { devices, expect, test, type Page } from "@playwright/test";
 import { TERMS_VERSION } from "@sakini/shared";
@@ -19,6 +19,7 @@ import {
 
 const OPERATOR_EMAIL = "ops-e2e@example.com";
 const WORKER_DIR = fileURLToPath(new URL("../../worker", import.meta.url));
+const PHOTO_FIXTURE = fileURLToPath(new URL("./fixtures/sample-photo.jpg", import.meta.url));
 
 type Member = { id: string; email: string; name: string };
 
@@ -39,20 +40,24 @@ async function snap(page: Page, name: string, { full = true }: { full?: boolean 
   await style?.evaluate((el) => (el as Element).remove());
 }
 
-async function prepareMember(name: string, birthDate: string): Promise<Member> {
+async function prepareMember(
+  name: string,
+  birthDate: string,
+  gender: "female" | "male",
+): Promise<Member> {
+  const seeking = gender === "female" ? "male" : "female";
   const admin = adminClient();
   const email = uniqueEmail("e2e-m3");
   const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
   if (error) throw error;
   const id = data.user.id;
   const now = new Date().toISOString();
-  // 他のテストの利用者（女性・男性）と組にならないよう、性別は「その他」同士にする
   const { error: profileError } = await admin
     .from("profiles")
     .update({
       display_name: name,
-      gender: "other",
-      seeking_gender: "other",
+      gender,
+      seeking_gender: seeking,
       birth_date: birthDate,
       prefecture: "13",
       status: "active",
@@ -67,8 +72,8 @@ async function prepareMember(name: string, birthDate: string): Promise<Member> {
     p_user_id: id,
     p_persona_text: `${name}さんは都内で働く会社員です。休日は旅行やおいしいお店めぐりを楽しんでいます。`,
     p_hard_constraints: {
-      gender: "other",
-      seeking_gender: "other",
+      gender,
+      seeking_gender: seeking,
       age_range: { min: 25, max: 45 },
       prefectures: ["13"],
       smoking: "never",
@@ -93,6 +98,18 @@ async function prepareMember(name: string, birthDate: string): Promise<Member> {
     p_generator_version: "0.1.0",
   });
   if (personaError) throw personaError;
+  // 女性は顔写真が必須。運営が承認済みの写真を用意する（承認前の人はお相手探しの対象にならない）
+  if (gender === "female") {
+    const path = `${id}/face.jpg`;
+    const { error: uploadError } = await admin.storage
+      .from("photos")
+      .upload(path, readFileSync(PHOTO_FIXTURE), { contentType: "image/jpeg" });
+    if (uploadError) throw uploadError;
+    const { error: photoError } = await admin
+      .from("photos")
+      .insert({ user_id: id, storage_path: path, review_status: "approved" });
+    if (photoError) throw photoError;
+  }
   return { id, email, name };
 }
 
@@ -134,8 +151,8 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
 
   test.beforeAll(async () => {
     await ensureOperator(OPERATOR_EMAIL);
-    a = await prepareMember("あおい", "1994-05-10");
-    b = await prepareMember("かなた", "1992-09-20");
+    a = await prepareMember("あおい", "1994-05-10", "female");
+    b = await prepareMember("かなた", "1992-09-20", "male");
     await pauseLeftoverMembers([a.id, b.id]);
   });
 
@@ -202,26 +219,63 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
     await snap(bPage, "m3-04-matched", { full: false });
     await waitForMail(a.email, "マッチングしました");
 
-    // 4. かなたが最初のメッセージを送る（例文をタップすると入力欄に入る）
+    // 4. かなた（男性・無料会員）：マッチング後のメッセージは有料会員から。申し込みは決済の準備中
     await bPage.getByRole("link", { name: "メッセージを送る" }).click();
     await expect(bPage).toHaveURL(/\/messages\/[0-9a-f-]{36}$/);
-    await expect(bPage.getByText("あおいさんとマッチングしました！")).toBeVisible();
-    await snap(bPage, "m3-05-first-message");
-    await bPage.getByRole("button", { name: /AIどうしの会話を読んで/ }).click();
-    await expect(bPage.getByLabel("メッセージを入力")).toHaveValue(/はじめまして、かなたです！/);
+    await expect(
+      bPage.getByText("メッセージを読む・送るには、有料会員への登録が必要です。"),
+    ).toBeVisible();
+    await expect(bPage.getByLabel("メッセージを入力")).toHaveCount(0);
+    await bPage.getByRole("button", { name: "有料会員になってメッセージする" }).click();
+    await expect(bPage.getByText("有料会員の申し込みは準備中です")).toBeVisible();
+    await snap(bPage, "m3-05-locked");
+
+    // 5. あおい（女性・無料）：最初のメッセージを送る（例文をタップすると入力欄に入る）
+    await page.goto("/messages");
+    await page.getByRole("link", { name: /かなた/ }).click();
+    await expect(page.getByText("かなたさんとマッチングしました！")).toBeVisible();
+    await snap(page, "m3-06-first-message");
+    await page.getByRole("button", { name: /AIどうしの会話を読んで/ }).click();
+    await expect(page.getByLabel("メッセージを入力")).toHaveValue(/はじめまして、あおいです！/);
+    await page.getByLabel("メッセージを入力").fill("はじめまして、あおいです。");
+    await page.getByRole("button", { name: "送信" }).click();
+    await expect(page.getByText("はじめまして、あおいです。")).toBeVisible();
+
+    // 6. かなた：届いたことと件数は分かるが、読むには有料会員が必要
+    await bPage.reload();
+    await expect(bPage.getByText("あおいさんからメッセージが1件届いています")).toBeVisible();
+    await expect(bPage.getByText("はじめまして、あおいです。")).toHaveCount(0);
+    await bPage.goto("/messages");
+    await expect(bPage.getByText("メッセージが届いています（有料会員で読めます）")).toBeVisible();
+
+    // 7. かなたが有料会員になる（決済サービスの Webhook の代わりに DB へ記録する）と、読めて返信できる
+    const { error: subscribeError } = await adminClient()
+      .from("subscriptions")
+      .insert({
+        user_id: b.id,
+        customer_id: "cus_e2e",
+        subscription_id: `sub_e2e_${Date.now()}`,
+        status: "active",
+        current_period_end: new Date(Date.now() + 30 * 86_400_000).toISOString(),
+      });
+    if (subscribeError) throw subscribeError;
+    await bPage.goto("/mypage");
+    await expect(bPage.getByText("有料会員", { exact: true })).toBeVisible();
+    await snap(bPage, "m3-07-mypage-member");
+    await page.goto("/home"); // あおいはチャットを離れる（未読の数を確かめるため）
+    await bPage.goto("/messages");
+    await bPage.getByRole("link", { name: /あおい/ }).click();
+    await expect(bPage.getByText("はじめまして、あおいです。")).toBeVisible();
     await bPage.getByLabel("メッセージを入力").fill("はじめまして、かなたです。");
     await bPage.getByRole("button", { name: "送信" }).click();
     await expect(bPage.getByText("はじめまして、かなたです。")).toBeVisible();
 
-    // 5. あおい：画面下のタブとメッセージ一覧に未読が出る。開くと読め、未読は消える
-    await page.goto("/home");
+    // 8. あおい：画面下のタブとメッセージ一覧に未読が出る。開くと読め、未読は消える
+    await page.reload();
     await expect(page.getByRole("link", { name: "メッセージ（未読1件）" })).toBeVisible();
-    await page.goto("/proposals");
-    await expect(page.getByRole("link", { name: /マッチング中.*かなた/ })).toBeVisible();
-    await snap(page, "m3-11-proposals");
     await page.goto("/messages");
     await expect(page.getByLabel("未読1件", { exact: true })).toBeVisible();
-    await snap(page, "m3-06-messages");
+    await snap(page, "m3-08-messages");
     const markedRead = page.waitForResponse(
       (r) => r.url().includes("/rest/v1/rpc/mark_match_read") && r.ok(),
     );
@@ -232,13 +286,13 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
     await expect(page.getByRole("link", { name: "メッセージ", exact: true })).toBeVisible();
     await page.getByRole("link", { name: /かなた/ }).click();
 
-    // 6. あおいの返信は、開いたままのかなたの画面に Realtime で届く
-    await page.getByLabel("メッセージを入力").fill("あおいです。よろしくお願いします！");
-    await page.getByRole("button", { name: "送信" }).click();
-    await expect(bPage.getByText("あおいです。よろしくお願いします！")).toBeVisible();
-    await snap(bPage, "m3-07-chat");
+    // 9. かなたの返信は、開いたままのあおいの画面に Realtime で届く
+    await bPage.getByLabel("メッセージを入力").fill("週末はカフェ巡りをしています！");
+    await bPage.getByRole("button", { name: "送信" }).click();
+    await expect(page.getByText("週末はカフェ巡りをしています！")).toBeVisible();
+    await snap(page, "m3-09-chat");
 
-    // 7. あおいが通報（同時にブロック）→ マッチングは終了し、運営にメールが届く
+    // 10. あおいが通報（同時にブロック）→ マッチングは終了し、運営にメールが届く
     await page.getByRole("button", { name: "メニュー" }).click();
     await page.getByRole("button", { name: "通報する" }).click();
     await page.getByLabel(/通報する理由/).fill("E2E テスト：不適切な発言がありました");
@@ -251,7 +305,7 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
     await expect(bPage.getByText("このマッチングは終了しました")).toBeVisible();
     await expect(bPage.getByLabel("メッセージを入力")).toHaveCount(0);
 
-    // 8. 運営：通報に付いたマッチングのメッセージを確かめ、かなたを利用停止にする
+    // 11. 運営：通報に付いたマッチングのメッセージを確かめ、かなたを利用停止にする
     const operatorContext = await browser.newContext();
     const operator = await operatorContext.newPage();
     await loginWithEmail(operator, OPERATOR_EMAIL);
@@ -261,21 +315,21 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
       .first()
       .click();
     await expect(operator.getByText(b.id)).toBeVisible();
-    await expect(operator.getByText("あおいです。よろしくお願いします！")).toBeVisible();
-    await snap(operator, "m3-08-admin-report");
+    await expect(operator.getByText("週末はカフェ巡りをしています！")).toBeVisible();
+    await snap(operator, "m3-10-admin-report");
     await operator.getByRole("button", { name: "利用停止にする" }).click();
     await operator.getByRole("button", { name: "利用停止にして対応済みにする" }).click();
     await expect(operator.getByText("対応済み", { exact: true })).toBeVisible();
     await waitForMail(b.email, "ご利用の停止について");
 
-    // 9. 利用停止になったかなたは使えなくなる。バッチの画面には今日の会話が出る
+    // 12. 利用停止になったかなたは使えなくなる。バッチの画面には今日の会話が出る
     await bPage.goto("/home");
     await expect(bPage).toHaveURL(/\/unavailable$/);
     await operator.goto("/admin/sessions");
     await expect(operator.getByText(/あおい × かなた|かなた × あおい/).first()).toBeVisible();
-    await snap(operator, "m3-09-admin-sessions");
+    await snap(operator, "m3-11-admin-sessions");
 
-    // 10. ブロックしたあおいの一覧からは、かなたが消える。マイページ
+    // 13. ブロックしたあおいの一覧からは、かなたが消える。女性のマイページ
     await page.goto("/proposals");
     await expect(page.getByRole("heading", { name: "お相手", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: /かなた/ })).toHaveCount(0);
@@ -283,7 +337,10 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
     await expect(page.getByRole("link", { name: /かなた/ })).toHaveCount(0);
     await page.goto("/mypage");
     await expect(page.getByRole("heading", { name: "あおい" })).toBeVisible();
-    await snap(page, "m3-10-mypage");
+    await expect(
+      page.getByText("女性は、マッチング後のメッセージも無料でご利用いただけます。"),
+    ).toBeVisible();
+    await snap(page, "m3-12-mypage");
 
     await operatorContext.close();
     await bContext.close();

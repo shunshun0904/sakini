@@ -31,9 +31,12 @@ const STATUS_TONE: Record<ReviewStatus, string> = {
 export function PhotoManager({
   userId,
   initialPhotos,
+  onChange,
 }: {
   userId: string;
   initialPhotos: OwnPhoto[];
+  /** 写真を追加・削除したときに、新しい一覧を受け取る（女性の顔写真の必須の判定に使う） */
+  onChange?: (photos: OwnPhoto[]) => void;
 }) {
   const [photos, setPhotos] = useState(initialPhotos);
   const [error, setError] = useState<string | null>(null);
@@ -78,15 +81,17 @@ export function PhotoManager({
     const { data: signed } = await supabase.storage
       .from(STORAGE_BUCKETS.photos)
       .createSignedUrl(path, 60 * 60);
-    setPhotos((prev) => [
-      ...prev,
+    const next = [
+      ...photos,
       {
         id: data.id,
         storagePath: data.storage_path,
         reviewStatus: data.review_status,
         signedUrl: signed?.signedUrl ?? null,
       },
-    ]);
+    ];
+    setPhotos(next);
+    onChange?.(next);
     setBusy(false);
   }
 
@@ -101,7 +106,9 @@ export function PhotoManager({
       return;
     }
     await supabase.storage.from(STORAGE_BUCKETS.photos).remove([photo.storagePath]);
-    setPhotos((prev) => prev.filter((p) => p.id !== photo.id));
+    const next = photos.filter((p) => p.id !== photo.id);
+    setPhotos(next);
+    onChange?.(next);
     setBusy(false);
   }
 

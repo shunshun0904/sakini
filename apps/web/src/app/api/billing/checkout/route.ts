@@ -1,0 +1,59 @@
+import { billingCheckoutRequestSchema, type BillingSessionResponse } from "@sakini/shared";
+import { requireRequestAuth } from "@/lib/auth";
+import { getStripe } from "@/lib/billing";
+import { publicEnv } from "@/lib/env";
+import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
+import { safeNextPath } from "@/lib/redirect";
+import { serverEnv } from "@/lib/server-env";
+
+/**
+ * POST /api/billing/checkout：有料会員（月額）の申し込み。Stripe Checkout の URL を返す。
+ * 女性は無料なので申し込めない。有料会員の状態は、支払いの後に Webhook で記録する。
+ */
+export const POST = withErrorHandling(async (request: Request) => {
+  const { user, supabase } = await requireRequestAuth(request);
+  const body = await parseJsonBody(request, billingCheckoutRequestSchema);
+
+  const stripe = getStripe();
+  if (!stripe || !serverEnv.stripePriceId) {
+    throw new HttpError(
+      "precondition_failed",
+      "有料会員の申し込みは準備中です。しばらくしてからお試しください。",
+    );
+  }
+
+  const [accessResult, profileResult, subscriptionResult] = await Promise.all([
+    supabase.rpc("messaging_access"),
+    supabase.from("profiles").select("status").eq("user_id", user.id).single(),
+    supabase.from("subscriptions").select("customer_id").eq("user_id", user.id).maybeSingle(),
+  ]);
+  if (accessResult.error) throw accessResult.error;
+  if (profileResult.error) throw profileResult.error;
+  const access = accessResult.data?.[0];
+  if (!access) throw new HttpError("not_found");
+  if (!["active", "paused"].includes(profileResult.data.status)) {
+    throw new HttpError("precondition_failed", "登録の手続きが終わってから申し込めます。");
+  }
+  if (access.reason === "female") {
+    throw new HttpError("conflict", "女性は無料でメッセージできます。");
+  }
+  if (access.reason === "subscribed") throw new HttpError("conflict", "すでに有料会員です。");
+
+  const returnTo = safeNextPath(body.returnTo, "/mypage");
+  const back = (status: string) =>
+    `${publicEnv.siteUrl}${returnTo}${returnTo.includes("?") ? "&" : "?"}billing=${status}`;
+  const customerId = subscriptionResult.data?.customer_id;
+  const session = await stripe.checkout.sessions.create({
+    mode: "subscription",
+    line_items: [{ price: serverEnv.stripePriceId, quantity: 1 }],
+    ...(customerId ? { customer: customerId } : user.email ? { customer_email: user.email } : {}),
+    client_reference_id: user.id,
+    metadata: { user_id: user.id },
+    subscription_data: { metadata: { user_id: user.id } },
+    locale: "ja",
+    success_url: back("success"),
+    cancel_url: back("canceled"),
+  });
+  if (!session.url) throw new HttpError("internal_error");
+  return jsonResponse<BillingSessionResponse>({ url: session.url });
+});

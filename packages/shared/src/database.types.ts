@@ -697,6 +697,51 @@ export type Database = {
         };
         Relationships: [];
       };
+      subscriptions: {
+        Row: {
+          cancel_at_period_end: boolean;
+          created_at: string;
+          current_period_end: string | null;
+          customer_id: string | null;
+          provider: string;
+          status: string;
+          subscription_id: string | null;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          cancel_at_period_end?: boolean;
+          created_at?: string;
+          current_period_end?: string | null;
+          customer_id?: string | null;
+          provider?: string;
+          status: string;
+          subscription_id?: string | null;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          cancel_at_period_end?: boolean;
+          created_at?: string;
+          current_period_end?: string | null;
+          customer_id?: string | null;
+          provider?: string;
+          status?: string;
+          subscription_id?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "subscriptions_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -720,6 +765,7 @@ export type Database = {
         }[];
       };
       block_user: { Args: { p_blocked_id: string }; Returns: undefined };
+      can_message: { Args: Record<PropertyKey, never>; Returns: boolean };
       complete_agent_session: {
         Args: {
           p_create_proposals: boolean;
@@ -855,6 +901,16 @@ export type Database = {
         }[];
       };
       mark_match_read: { Args: { p_match_id: string }; Returns: undefined };
+      messaging_access: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          allowed: boolean;
+          cancel_at_period_end: boolean;
+          current_period_end: string;
+          reason: string;
+          subscription_status: string;
+        }[];
+      };
       persona_interests: { Args: { p_persona_id: string; p_user_id: string }; Returns: string[] };
       purge_user_data: {
         Args: { p_user_id: string };

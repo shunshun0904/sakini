@@ -23,6 +23,7 @@ export const PATHS = {
   privacy: "/privacy",
   about: "/about",
   contact: "/contact",
+  commerce: "/commerce",
   admin: "/admin",
   unavailable: "/unavailable",
 } as const;

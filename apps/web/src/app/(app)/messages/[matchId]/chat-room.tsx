@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { PATHS } from "@sakini/shared";
 import { Avatar } from "@/components/avatar";
 import { ChevronLeftIcon, HeartIcon, MoreIcon, SendIcon, SparkleIcon } from "@/components/icons";
+import { MembershipButton } from "@/components/membership-button";
 import { SafetyActions } from "@/components/safety-actions";
 import { UNREAD_CHANGED_EVENT } from "@/components/unread";
 import { Alert } from "@/components/ui/alert";
@@ -40,6 +41,9 @@ export function ChatRoom({
   topics,
   initialMessages,
   closed,
+  locked,
+  lockedUnread,
+  priceLabel,
 }: {
   matchId: string;
   me: string;
@@ -51,6 +55,10 @@ export function ChatRoom({
   topics: string[];
   initialMessages: ChatMessage[];
   closed: boolean;
+  /** メッセージの権利がない（女性以外で有料会員でない）。本文の代わりに有料会員の案内を出す */
+  locked: boolean;
+  lockedUnread: number;
+  priceLabel: string | null;
 }) {
   const [messages, setMessages] = useState(initialMessages);
   const [draft, setDraft] = useState("");
@@ -78,6 +86,8 @@ export function ChatRoom({
   }, []);
 
   useEffect(() => {
+    // 権利がないあいだは、本文を受け取れないので購読も既読もしない
+    if (locked) return;
     const supabase = getSupabaseBrowserClient();
     let channel: RealtimeChannel | null = null;
     let cancelled = false;
@@ -154,7 +164,7 @@ export function ChatRoom({
       clearTimeout(retryTimer);
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [matchId, me, addMessages]);
+  }, [matchId, me, addMessages, locked]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: "end" });
@@ -249,7 +259,39 @@ export function ChatRoom({
 
       <h1 className="sr-only">{counterpartName}さんとのメッセージ</h1>
 
-      {messages.length === 0 ? (
+      {locked ? (
+        <section className="space-y-4 rounded-[var(--radius-card)] bg-gradient-to-br from-brand-soft to-surface p-5 text-center">
+          <div className="flex items-center justify-center">
+            <Avatar name={counterpartName} url={counterpartPhotoUrl} size={72} />
+            <span className="z-10 -ml-2 flex size-9 items-center justify-center rounded-full bg-surface text-brand shadow">
+              <HeartIcon filled width={18} height={18} />
+            </span>
+          </div>
+          <p className="text-lg font-extrabold">{counterpartName}さんとマッチングしました！</p>
+          {lockedUnread > 0 ? (
+            <p className="rounded-2xl bg-surface px-4 py-3 font-bold text-brand-strong">
+              {counterpartName}さんからメッセージが{lockedUnread}件届いています
+            </p>
+          ) : null}
+          <p className="text-sm">
+            メッセージを読む・送るには、有料会員への登録が必要です。
+            {priceLabel ? <span className="block font-bold">{priceLabel}</span> : null}
+          </p>
+          {!closed ? (
+            <MembershipButton
+              mode="checkout"
+              label="有料会員になってメッセージする"
+              returnTo={`${PATHS.messages}/${matchId}`}
+            />
+          ) : null}
+          <p className="text-xs text-muted">
+            AIどうしの会話、お相手の紹介、いいね、マッチングは無料です。
+            <Link href={PATHS.commerce} className="underline">
+              特定商取引法に基づく表記
+            </Link>
+          </p>
+        </section>
+      ) : messages.length === 0 ? (
         <section className="space-y-4 rounded-[var(--radius-card)] bg-gradient-to-br from-brand-soft to-surface p-5 text-center">
           <div className="flex items-center justify-center">
             <Avatar name={counterpartName} url={counterpartPhotoUrl} size={72} />
@@ -356,7 +398,7 @@ export function ChatRoom({
 
       {closed ? (
         <Alert title="このマッチングは終了しました">メッセージは送れません。</Alert>
-      ) : (
+      ) : locked ? null : (
         <form
           onSubmit={send}
           className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"

@@ -10,6 +10,8 @@ import {
   isEmptyAnswer,
   type AnswerValue,
   type Answers,
+  photoRequired,
+  type Gender,
 } from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -27,15 +29,21 @@ export function QuestionnaireWizard({
   serviceArea,
   photos,
   alreadyCompleted,
+  startAtPhotos = false,
 }: {
   userId: string;
   initialAnswers: Answers;
   serviceArea: readonly string[];
   photos: OwnPhoto[];
   alreadyCompleted: boolean;
+  /** 写真の手順から始める（ホームの「顔写真を登録する」から来たとき） */
+  startAtPhotos?: boolean;
 }) {
   const router = useRouter();
-  const [stepIndex, setStepIndex] = useState(0);
+  const [stepIndex, setStepIndex] = useState(startAtPhotos ? PHOTO_STEP : 0);
+  const [usablePhotos, setUsablePhotos] = useState(
+    photos.filter((p) => p.reviewStatus !== "rejected").length,
+  );
   const [answers, setAnswers] = useState<Answers>(initialAnswers);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -43,6 +51,10 @@ export function QuestionnaireWizard({
   const [nextPath, setNextPath] = useState<string>(PATHS.agent);
 
   const step = QUESTIONNAIRE[stepIndex];
+  const facePhotoRequired = photoRequired(
+    typeof answers.gender === "string" ? (answers.gender as Gender) : null,
+  );
+  const needsFacePhoto = facePhotoRequired && usablePhotos === 0;
 
   function setAnswer(id: string, value: AnswerValue) {
     setAnswers((prev) => ({ ...prev, [id]: value }));
@@ -150,16 +162,29 @@ export function QuestionnaireWizard({
       {stepIndex === PHOTO_STEP ? (
         <>
           <header>
-            <h2 className="text-xl font-bold">プロフィール写真（任意）</h2>
+            <h2 className="text-xl font-bold">
+              {facePhotoRequired ? "顔写真（必須）" : "プロフィール写真（任意）"}
+            </h2>
             <p className="mt-1 text-sm text-muted">
-              運営の確認を通った写真だけを、マッチ提案のときに相手へ表示します。あとから設定画面でも追加できます。
+              {facePhotoRequired
+                ? "女性は無料でご利用いただける代わりに、顔がはっきり写ったご本人の写真が必要です。運営が確認してから、あなたのAIがお相手探しを始めます。"
+                : "運営の確認を通った写真だけを、お相手の紹介のときに表示します。あとからマイページでも追加できます。"}
             </p>
           </header>
           <Card>
-            <PhotoManager userId={userId} initialPhotos={photos} />
+            <PhotoManager
+              userId={userId}
+              initialPhotos={photos}
+              onChange={(list) =>
+                setUsablePhotos(list.filter((p) => p.reviewStatus !== "rejected").length)
+              }
+            />
           </Card>
           <div className="space-y-3">
-            <Button type="button" onClick={finish}>
+            {needsFacePhoto ? (
+              <p className="text-sm text-brand-strong">顔写真を1枚以上登録すると、次へ進めます。</p>
+            ) : null}
+            <Button type="button" onClick={finish} disabled={needsFacePhoto}>
               {alreadyCompleted ? "保存して戻る" : "あなたのAIを作る"}
             </Button>
             <Button type="button" variant="ghost" onClick={() => setStepIndex((i) => i - 1)}>
