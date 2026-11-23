@@ -145,7 +145,7 @@ select is(
 
 select isnt(
   (select match_id from public.respond_to_proposal(
-     (select id from public.proposals where user_id = '22222222-2222-2222-2222-222222222222'),
+     (select id from public.proposals where user_id = '22222222-2222-2222-2222-222222222222' and counterpart_id = '11111111-1111-1111-1111-111111111111'),
      '22222222-2222-2222-2222-222222222222', true, 5::smallint)),
   null,
   '双方が「会ってみたい」ならマッチが成立する'
@@ -153,9 +153,47 @@ select isnt(
 
 select is((select count(*) from public.matches), 1::bigint, 'マッチは1件');
 
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+select is(
+  (select counterpart_name || '/' || status::text || '/' || (match_id is not null)::text
+   from public.list_my_proposals()),
+  'みなと/accepted/true',
+  'A の提案一覧に、相手の名前・自分の回答・マッチの有無が出る'
+);
+reset role;
+
+-- 通報に付けるマッチは2人のものだけ
+insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+                        raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+values ('00000000-0000-0000-0000-000000000000', '55555555-5555-5555-5555-555555555555', 'authenticated',
+        'authenticated', 'e@example.com', '', now(), '{"provider":"email","providers":["email"]}', '{}', now(), now());
+select public.create_agent_sessions(jsonb_build_array(
+  jsonb_build_object('user_a', '55555555-5555-5555-5555-555555555555', 'user_b', '22222222-2222-2222-2222-222222222222',
+                     'engine_name', 'mock', 'engine_version', '0.1.0', 'run_date', '2026-11-24')));
+select public.complete_agent_session(
+  (select id from public.agent_sessions where user_a = '55555555-5555-5555-5555-555555555555'),
+  '[]', '[]', '{}', true, 72);
+select set_config('test.match_id', (select id::text from public.matches limit 1), true);
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"55555555-5555-5555-5555-555555555555","role":"authenticated"}';
+select throws_ok(
+  $$ insert into public.reports (reporter_id, reported_id, match_id, reason)
+     values ('55555555-5555-5555-5555-555555555555', '22222222-2222-2222-2222-222222222222',
+             current_setting('test.match_id')::uuid, '不適切な発言') $$,
+  '42501', null,
+  '他人同士のマッチを付けて通報することはできない（運営が他人の会話を読めてしまうため）'
+);
+select lives_ok(
+  $$ insert into public.reports (reporter_id, reported_id, reason)
+     values ('55555555-5555-5555-5555-555555555555', '22222222-2222-2222-2222-222222222222', '提案の内容が不適切') $$,
+  '提案で関わった相手は、マッチを付けずに通報できる'
+);
+reset role;
+
 select throws_ok(
   $$ select * from public.respond_to_proposal(
-       (select id from public.proposals where user_id = '22222222-2222-2222-2222-222222222222'),
+       (select id from public.proposals where user_id = '22222222-2222-2222-2222-222222222222' and counterpart_id = '11111111-1111-1111-1111-111111111111'),
        '22222222-2222-2222-2222-222222222222', false, 3::smallint) $$,
   '55000', 'proposal already answered',
   '回答済みの提案には再回答できない'
@@ -208,6 +246,21 @@ select public.complete_agent_session(
 update public.proposals set expires_at = now() - interval '1 minute'
 where counterpart_id = '44444444-4444-4444-4444-444444444444';
 select is(public.expire_proposals(), 1, '期限切れの提案を expired にする（1件）');
+
+update public.proposals set status = 'pending', expires_at = now() - interval '1 minute'
+where user_id = '11111111-1111-1111-1111-111111111111' and counterpart_id = '44444444-4444-4444-4444-444444444444';
+select is(
+  (select status::text from public.respond_to_proposal(
+     (select id from public.proposals where user_id = '11111111-1111-1111-1111-111111111111' and counterpart_id = '44444444-4444-4444-4444-444444444444'),
+     '11111111-1111-1111-1111-111111111111', true, 3::smallint)),
+  'expired',
+  '期限を過ぎた提案に回答すると expired が返る'
+);
+select is(
+  (select status::text from public.proposals where user_id = '11111111-1111-1111-1111-111111111111' and counterpart_id = '44444444-4444-4444-4444-444444444444'),
+  'expired',
+  '期限を過ぎた提案は expired のまま残る'
+);
 
 -- -----------------------------------------------------------------------------
 -- ブロック
@@ -291,6 +344,21 @@ select is(
   0::bigint,
   '利用停止にした利用者の未実行の会話は取り消す'
 );
+
+-- -----------------------------------------------------------------------------
+-- 管理画面の集計
+-- -----------------------------------------------------------------------------
+update public.agent_sessions set run_date = (now() at time zone 'Asia/Tokyo')::date;
+select is(
+  (select done::text || '/' || proposal_pairs::text || '/' || matches::text || '/' || total_tokens::text
+   from public.batch_daily_summary(14)),
+  '5/4/1/1234',
+  '日ごとに、完了した会話・提案を作った会話・マッチ・トークン数を集計する'
+);
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+select throws_ok($$ select * from public.batch_daily_summary(14) $$, '42501', null, '利用者は集計を見られない');
+reset role;
 
 select * from finish();
 rollback;

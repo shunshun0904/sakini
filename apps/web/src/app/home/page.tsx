@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PATHS } from "@sakini/shared";
+import { PATHS, PROPOSAL_VIEW_LABELS, prefectureName, proposalView } from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, PageTitle } from "@/components/ui/card";
+import { formatDateTime } from "@/lib/format";
 import { requirePageAccess } from "@/lib/onboarding";
 
 export const metadata: Metadata = { title: "ホーム" };
@@ -11,16 +12,22 @@ export const metadata: Metadata = { title: "ホーム" };
 export default async function HomePage() {
   const { supabase, user, state } = await requirePageAccess(PATHS.home);
 
-  const [proposals, matches] = await Promise.all([
+  const [proposalsResult, matches] = await Promise.all([
+    supabase.rpc("list_my_proposals"),
     supabase
-      .from("proposals")
-      .select("id, status, expires_at, created_at", { count: "exact" })
-      .eq("user_id", user.id)
-      .eq("status", "pending")
-      .order("created_at", { ascending: false })
-      .limit(10),
-    supabase.from("matches").select("id", { count: "exact", head: true }).eq("status", "active"),
+      .from("matches")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "active")
+      .or(`user_a.eq.${user.id},user_b.eq.${user.id}`),
   ]);
+  if (proposalsResult.error) throw proposalsResult.error;
+
+  const proposals = (proposalsResult.data ?? []).map((p) => ({
+    ...p,
+    view: proposalView({ status: p.status, expiresAt: p.expires_at, matchId: p.match_id }),
+  }));
+  const fresh = proposals.filter((p) => p.view === "awaiting_you");
+  const past = proposals.filter((p) => p.view !== "awaiting_you").slice(0, 10);
 
   const paused = state.profile.status === "paused";
   const name = state.profileRow.display_name ?? "あなた";
@@ -48,8 +55,8 @@ export default async function HomePage() {
 
       <div className="grid grid-cols-2 gap-3">
         <Card>
-          <p className="text-sm text-muted">新着の提案</p>
-          <p className="mt-1 text-3xl font-bold">{proposals.count ?? 0}</p>
+          <p className="text-sm text-muted">回答待ちの提案</p>
+          <p className="mt-1 text-3xl font-bold">{fresh.length}</p>
         </Card>
         <Card>
           <p className="text-sm text-muted">メッセージ中</p>
@@ -59,32 +66,60 @@ export default async function HomePage() {
 
       <section className="space-y-3">
         <h2 className="text-lg font-bold">マッチ提案</h2>
-        {(proposals.data ?? []).length === 0 ? (
+        {fresh.length === 0 ? (
           <Card>
             <p className="text-sm text-muted">
-              まだ提案はありません。マッチングの仕組み（毎晩の相手探しと提案）は次の段階で公開します。
+              いま回答を待っている提案はありません。相性が合いそうな相手が見つかると、メールとここでお知らせします。
             </p>
           </Card>
         ) : (
           <ul className="space-y-2">
-            {(proposals.data ?? []).map((p) => (
-              <li key={p.id}>
-                <Card>
-                  <p className="font-bold">新しい提案があります</p>
-                  <p className="text-sm text-muted">
-                    回答期限：
-                    {new Intl.DateTimeFormat("ja-JP", {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                      timeZone: "Asia/Tokyo",
-                    }).format(new Date(p.expires_at))}
-                  </p>
-                </Card>
+            {fresh.map((p) => (
+              <li key={p.proposal_id}>
+                <Link href={`/proposals/${p.proposal_id}`} className="block">
+                  <Card className="border-brand/40 transition-colors hover:border-brand">
+                    <p className="font-bold">{p.counterpart_name ?? "お相手"}さんとの提案</p>
+                    <p className="text-sm text-muted">
+                      {[
+                        p.counterpart_age !== null ? `${p.counterpart_age}歳` : null,
+                        prefectureName(p.counterpart_prefecture),
+                      ]
+                        .filter(Boolean)
+                        .join("・")}
+                    </p>
+                    <p className="mt-2 text-sm">
+                      会話を読んで回答してください（期限：{formatDateTime(p.expires_at)}）
+                    </p>
+                  </Card>
+                </Link>
               </li>
             ))}
           </ul>
         )}
       </section>
+
+      {past.length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="text-lg font-bold">これまでの提案</h2>
+          <ul className="divide-y divide-line rounded-[var(--radius-card)] border border-line bg-surface">
+            {past.map((p) => (
+              <li key={p.proposal_id}>
+                <Link
+                  href={
+                    p.view === "matched" && p.match_id
+                      ? `${PATHS.messages}/${p.match_id}`
+                      : `/proposals/${p.proposal_id}`
+                  }
+                  className="flex items-center justify-between gap-3 px-5 py-3"
+                >
+                  <span className="font-bold">{p.counterpart_name ?? "お相手"}さん</span>
+                  <span className="text-sm text-muted">{PROPOSAL_VIEW_LABELS[p.view]}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <div className="space-y-3">
         <ButtonLink href={PATHS.agent} variant="secondary">

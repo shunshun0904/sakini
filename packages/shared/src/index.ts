@@ -5,6 +5,7 @@ export * from "./constants/labels";
 export * from "./constants/legal";
 export * from "./constants/prefectures";
 export * from "./onboarding";
+export * from "./proposals";
 export * from "./questionnaire/definition";
 export * from "./questionnaire/validate";
 export * from "./storage";

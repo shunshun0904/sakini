@@ -53,11 +53,12 @@ export async function loadOnboardingState(
 
 /**
  * ページ用のガード。未ログインならログインへ、画面のアクセス条件を満たさなければ次に進むべき画面へ移す。
+ * returnTo はログイン後に戻る先（/proposals/{id} のように path と違うときに渡す）。
  */
-export async function requirePageAccess(path: AppPath) {
+export async function requirePageAccess(path: AppPath, returnTo: string = path) {
   const supabase = await createSupabaseServerClient();
   const { data } = await supabase.auth.getUser();
-  if (!data.user) redirect(`${PATHS.login}?next=${encodeURIComponent(path)}`);
+  if (!data.user) redirect(`${PATHS.login}?next=${encodeURIComponent(returnTo)}`);
 
   const state = await loadOnboardingState(supabase, data.user.id);
   if (!state) redirect(PATHS.login);

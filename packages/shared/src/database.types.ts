@@ -702,6 +702,23 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      batch_daily_summary: {
+        Args: { p_days?: number };
+        Returns: {
+          cache_read_tokens: number;
+          cache_write_tokens: number;
+          done: number;
+          failed: number;
+          input_tokens: number;
+          matches: number;
+          output_tokens: number;
+          proposal_pairs: number;
+          queued: number;
+          run_date: string;
+          running: number;
+          total_tokens: number;
+        }[];
+      };
       block_user: { Args: { p_blocked_id: string }; Returns: undefined };
       complete_agent_session: {
         Args: {
@@ -817,6 +834,20 @@ export type Database = {
           match_id: string;
           status: Database["public"]["Enums"]["match_status"];
           unread_count: number;
+        }[];
+      };
+      list_my_proposals: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          counterpart_age: number;
+          counterpart_id: string;
+          counterpart_name: string;
+          counterpart_prefecture: string;
+          created_at: string;
+          expires_at: string;
+          match_id: string;
+          proposal_id: string;
+          status: Database["public"]["Enums"]["proposal_status"];
         }[];
       };
       mark_match_read: { Args: { p_match_id: string }; Returns: undefined };

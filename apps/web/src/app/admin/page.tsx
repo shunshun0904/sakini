@@ -46,7 +46,7 @@ export default async function AdminDashboard() {
   const tiles = [
     { label: "年齢確認の審査待ち", value: pendingAge.count ?? 0, href: "/admin/age-verifications" },
     { label: "写真の審査待ち", value: pendingPhotos.count ?? 0, href: "/admin/photos" },
-    { label: "未対応の通報", value: openReports.count ?? 0, href: null },
+    { label: "未対応の通報", value: openReports.count ?? 0, href: "/admin/reports" },
     { label: "待機リスト", value: waitlisted.count ?? 0, href: "/admin/areas" },
     { label: "利用中（年齢確認済み）", value: active.count ?? 0, href: null },
   ];

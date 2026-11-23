@@ -8,25 +8,31 @@ import {
   consentResponseSchema,
   isApiErrorBody,
   okResponseSchema,
+  proposalRespondResponseSchema,
   questionnaireSaveResponseSchema,
   settingsResponseSchema,
   type AccountDeleteRequest,
   type AdminAreasRequest,
   type AdminAreasResponse,
+  type AdminReportResolveRequest,
   type AdminReviewRequest,
   type AgeVerificationRequest,
   type AgeVerificationResponse,
   type AgentGenerateResponse,
   type AgentPreviewResponse,
   type ApiErrorCode,
+  type BlockRequest,
   type AreaRequest,
   type AreaResponse,
   type ConsentRequest,
   type ConsentResponse,
   type ContactRequest,
   type OkResponse,
+  type ProposalRespondRequest,
+  type ProposalRespondResponse,
   type QuestionnaireSaveRequest,
   type QuestionnaireSaveResponse,
+  type ReportRequest,
   type SettingsResponse,
   type SettingsUpdateRequest,
 } from "@sakini/shared";
@@ -157,6 +163,26 @@ export function createApiClient(options: ApiClientOptions = {}) {
     updateSettings: (body: SettingsUpdateRequest): Promise<SettingsResponse> =>
       request("PATCH", "/api/settings", settingsResponseSchema, body),
 
+    /** マッチ提案への回答（会ってみたい／見送る と、本人らしさの5段階評価） */
+    respondToProposal: (
+      proposalId: string,
+      body: ProposalRespondRequest,
+    ): Promise<ProposalRespondResponse> =>
+      request(
+        "POST",
+        `/api/proposals/${encodeURIComponent(proposalId)}/respond`,
+        proposalRespondResponseSchema,
+        body,
+      ),
+
+    /** 通報（同時にブロックもできる） */
+    report: (body: ReportRequest): Promise<OkResponse> =>
+      request("POST", "/api/reports", okResponseSchema, body),
+
+    /** ブロック（マッチを終了し、以後ペアにしない） */
+    block: (body: BlockRequest): Promise<OkResponse> =>
+      request("POST", "/api/blocks", okResponseSchema, body),
+
     /** 問い合わせ */
     contact: (body: ContactRequest): Promise<OkResponse> =>
       request("POST", "/api/contact", okResponseSchema, body),
@@ -182,6 +208,13 @@ export function createApiClient(options: ApiClientOptions = {}) {
         ),
       updateAreas: (body: AdminAreasRequest): Promise<AdminAreasResponse> =>
         request("PUT", "/api/admin/areas", adminAreasResponseSchema, body),
+      resolveReport: (id: string, body: AdminReportResolveRequest): Promise<OkResponse> =>
+        request(
+          "POST",
+          `/api/admin/reports/${encodeURIComponent(id)}/resolve`,
+          okResponseSchema,
+          body,
+        ),
     },
   };
 }

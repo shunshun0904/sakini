@@ -9,6 +9,8 @@ const LINKS = [
   { href: "/admin", label: "概要" },
   { href: "/admin/age-verifications", label: "年齢確認" },
   { href: "/admin/photos", label: "写真" },
+  { href: "/admin/reports", label: "通報" },
+  { href: "/admin/sessions", label: "バッチと費用" },
   { href: "/admin/areas", label: "提供エリア" },
 ];
 

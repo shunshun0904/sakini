@@ -218,9 +218,11 @@ begin
   if v_proposal.status <> 'pending' then
     raise exception 'proposal already answered' using errcode = '55000';
   end if;
+  -- 期限切れは例外にせず expired を返す（例外にすると status の更新まで取り消されるため）
   if v_proposal.expires_at < now() then
     update public.proposals set status = 'expired' where id = p_proposal_id;
-    raise exception 'proposal expired' using errcode = '55000', hint = 'expired';
+    return query select 'expired'::public.proposal_status, null::uuid, v_proposal.counterpart_id;
+    return;
   end if;
 
   update public.proposals
@@ -378,6 +380,75 @@ as $$
 $$;
 
 -- -----------------------------------------------------------------------------
+-- 自分宛ての提案の一覧（ホーム）。相手の回答は返さない（見送られたことが分からないように）
+-- -----------------------------------------------------------------------------
+create or replace function public.list_my_proposals()
+returns table (
+  proposal_id uuid,
+  counterpart_id uuid,
+  counterpart_name text,
+  counterpart_age integer,
+  counterpart_prefecture text,
+  status public.proposal_status,
+  expires_at timestamptz,
+  created_at timestamptz,
+  match_id uuid
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select p.id,
+         p.counterpart_id,
+         cp.display_name,
+         case when cp.birth_date is null then null
+              else extract(year from age((now() at time zone 'Asia/Tokyo')::date, cp.birth_date))::int end,
+         cp.prefecture,
+         p.status,
+         p.expires_at,
+         p.created_at,
+         (select m.id from public.matches m where m.session_id = p.session_id)
+  from public.proposals p
+  join public.profiles cp on cp.user_id = p.counterpart_id
+  where p.user_id = (select auth.uid())
+  order by p.created_at desc
+  limit 50;
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 通報に付けるマッチは、通報者と相手の2人のものに限る（運営が読むメッセージの範囲を限るため）
+-- -----------------------------------------------------------------------------
+drop policy reports_insert_related on public.reports;
+create policy reports_insert_related
+  on public.reports for insert to authenticated
+  with check (
+    reporter_id = (select auth.uid())
+    and (
+      exists (
+        select 1 from public.proposals p
+        where p.user_id = (select auth.uid()) and p.counterpart_id = reports.reported_id
+      )
+      or exists (
+        select 1 from public.matches m
+        where (m.user_a = (select auth.uid()) and m.user_b = reports.reported_id)
+           or (m.user_b = (select auth.uid()) and m.user_a = reports.reported_id)
+      )
+    )
+    and (
+      reports.match_id is null
+      or exists (
+        select 1 from public.matches m
+        where m.id = reports.match_id
+          and ((m.user_a = (select auth.uid()) and m.user_b = reports.reported_id)
+            or (m.user_b = (select auth.uid()) and m.user_a = reports.reported_id))
+      )
+    )
+  );
+comment on policy reports_insert_related on public.reports is
+  '提案かマッチで関わった相手を本人名義で通報。付けるマッチは2人のものに限る';
+
+-- -----------------------------------------------------------------------------
 -- ブロック（利用者）：提案かマッチで関わった相手だけ。成立中のマッチを終了し、
 -- 未回答の提案を期限切れにし、まだ実行していない会話を取り消す
 -- -----------------------------------------------------------------------------
@@ -456,6 +527,47 @@ end;
 $$;
 
 -- -----------------------------------------------------------------------------
+-- 管理画面：日次バッチの集計（日ごとの会話の数、提案とマッチ、トークン数）
+-- -----------------------------------------------------------------------------
+create or replace function public.batch_daily_summary(p_days integer default 14)
+returns table (
+  run_date date,
+  queued bigint,
+  running bigint,
+  done bigint,
+  failed bigint,
+  proposal_pairs bigint,
+  matches bigint,
+  input_tokens bigint,
+  output_tokens bigint,
+  cache_write_tokens bigint,
+  cache_read_tokens bigint,
+  total_tokens bigint
+)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select s.run_date,
+         count(*) filter (where s.status = 'queued'),
+         count(*) filter (where s.status = 'running'),
+         count(*) filter (where s.status = 'done'),
+         count(*) filter (where s.status = 'failed'),
+         count(*) filter (where exists (select 1 from public.proposals p where p.session_id = s.id)),
+         count(*) filter (where exists (select 1 from public.matches m where m.session_id = s.id)),
+         coalesce(sum((s.token_usage->>'input_tokens')::numeric), 0)::bigint,
+         coalesce(sum((s.token_usage->>'output_tokens')::numeric), 0)::bigint,
+         coalesce(sum((s.token_usage->>'cache_creation_input_tokens')::numeric), 0)::bigint,
+         coalesce(sum((s.token_usage->>'cache_read_input_tokens')::numeric), 0)::bigint,
+         coalesce(sum((s.token_usage->>'total_tokens')::numeric), 0)::bigint
+  from public.agent_sessions s
+  where s.run_date > (now() at time zone 'Asia/Tokyo')::date - greatest(p_days, 1)
+  group by s.run_date
+  order by s.run_date desc;
+$$;
+
+-- -----------------------------------------------------------------------------
 -- 実行権限
 -- -----------------------------------------------------------------------------
 revoke all on function public.list_matching_candidates() from public, anon, authenticated;
@@ -466,6 +578,7 @@ revoke all on function public.tokens_used_on(date) from public, anon, authentica
 revoke all on function public.expire_proposals() from public, anon, authenticated;
 revoke all on function public.respond_to_proposal(uuid, uuid, boolean, smallint) from public, anon, authenticated;
 revoke all on function public.suspend_user(uuid) from public, anon, authenticated;
+revoke all on function public.batch_daily_summary(integer) from public, anon, authenticated;
 grant execute on function public.list_matching_candidates() to service_role;
 grant execute on function public.list_excluded_pairs() to service_role;
 grant execute on function public.create_agent_sessions(jsonb) to service_role;
@@ -474,13 +587,16 @@ grant execute on function public.tokens_used_on(date) to service_role;
 grant execute on function public.expire_proposals() to service_role;
 grant execute on function public.respond_to_proposal(uuid, uuid, boolean, smallint) to service_role;
 grant execute on function public.suspend_user(uuid) to service_role;
+grant execute on function public.batch_daily_summary(integer) to service_role;
 
 revoke all on function public.get_proposal_counterpart(uuid) from public, anon;
+revoke all on function public.list_my_proposals() from public, anon;
 revoke all on function public.list_my_matches() from public, anon;
 revoke all on function public.get_match_detail(uuid) from public, anon;
 revoke all on function public.mark_match_read(uuid) from public, anon;
 revoke all on function public.block_user(uuid) from public, anon;
 grant execute on function public.get_proposal_counterpart(uuid) to authenticated, service_role;
+grant execute on function public.list_my_proposals() to authenticated, service_role;
 grant execute on function public.list_my_matches() to authenticated, service_role;
 grant execute on function public.get_match_detail(uuid) to authenticated, service_role;
 grant execute on function public.mark_match_read(uuid) to authenticated, service_role;

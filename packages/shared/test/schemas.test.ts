@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   TERMS_VERSION,
+  adminReportResolveRequestSchema,
+  adminReviewRequestSchema,
   ageVerificationRequestSchema,
   consentRequestSchema,
-  adminReviewRequestSchema,
+  proposalRespondRequestSchema,
+  reportRequestSchema,
 } from "../src";
 
 describe("API スキーマ", () => {
@@ -47,6 +50,44 @@ describe("API スキーマ", () => {
     expect(adminReviewRequestSchema.safeParse({ decision: "rejected" }).success).toBe(false);
     expect(
       adminReviewRequestSchema.safeParse({ decision: "rejected", rejectReason: "画像が不鮮明" })
+        .success,
+    ).toBe(true);
+  });
+});
+
+describe("M3 のリクエスト", () => {
+  it("提案への回答は、会ってみたい／見送る と本人らしさ1〜5が必要", () => {
+    expect(
+      proposalRespondRequestSchema.safeParse({ decision: "accepted", likenessRating: 4 }).success,
+    ).toBe(true);
+    expect(
+      proposalRespondRequestSchema.safeParse({ decision: "accepted", likenessRating: 0 }).success,
+    ).toBe(false);
+    expect(
+      proposalRespondRequestSchema.safeParse({ decision: "maybe", likenessRating: 3 }).success,
+    ).toBe(false);
+  });
+
+  it("通報は理由が必要で、相手はUUID", () => {
+    const reportedId = "11111111-1111-4111-8111-111111111111";
+    expect(reportRequestSchema.safeParse({ reportedId, reason: "  ", block: false }).success).toBe(
+      false,
+    );
+    expect(
+      reportRequestSchema.safeParse({ reportedId, reason: "失礼な発言", block: true }).success,
+    ).toBe(true);
+    expect(
+      reportRequestSchema.safeParse({ reportedId: "x", reason: "失礼な発言", block: true }).success,
+    ).toBe(false);
+  });
+
+  it("問題なしとして閉じる通報では、利用停止にできない", () => {
+    expect(
+      adminReportResolveRequestSchema.safeParse({ decision: "dismissed", suspendUser: true })
+        .success,
+    ).toBe(false);
+    expect(
+      adminReportResolveRequestSchema.safeParse({ decision: "resolved", suspendUser: true })
         .success,
     ).toBe(true);
   });

@@ -171,6 +171,53 @@ export const settingsResponseSchema = z.object({
 });
 export type SettingsResponse = z.infer<typeof settingsResponseSchema>;
 
+// POST /api/proposals/{id}/respond ---------------------------------------------
+/** 本人らしさ（エージェントの会話がどのくらい自分らしかったか）の5段階評価 */
+export const LIKENESS_RATING_LABELS = {
+  1: "まったく自分らしくない",
+  2: "あまり自分らしくない",
+  3: "どちらとも言えない",
+  4: "わりと自分らしい",
+  5: "とても自分らしい",
+} as const;
+
+export const proposalRespondRequestSchema = z.object({
+  decision: z.enum(["accepted", "declined"], { error: "回答を選んでください" }),
+  likenessRating: z
+    .number({ error: "本人らしさを選んでください" })
+    .int()
+    .min(1, { error: "本人らしさを選んでください" })
+    .max(5, { error: "本人らしさを選んでください" }),
+});
+export type ProposalRespondRequest = z.infer<typeof proposalRespondRequestSchema>;
+
+export const proposalRespondResponseSchema = z.object({
+  status: z.enum(["accepted", "declined", "expired"]),
+  /** 双方が「会ってみたい」と答えてマッチが成立したときだけ入る */
+  matchId: z.string().nullable(),
+});
+export type ProposalRespondResponse = z.infer<typeof proposalRespondResponseSchema>;
+
+// POST /api/reports、POST /api/blocks ------------------------------------------
+export const reportRequestSchema = z.object({
+  reportedId: z.uuid({ error: "相手が正しくありません" }),
+  /** マッチ後のメッセージについての通報なら、そのマッチ（運営はこのマッチのメッセージだけを読む） */
+  matchId: z.uuid().optional(),
+  reason: z
+    .string()
+    .trim()
+    .min(1, { error: "通報の理由を入力してください" })
+    .max(2000, { error: "2000文字以内で入力してください" }),
+  /** 通報と同時にブロックする */
+  block: z.boolean(),
+});
+export type ReportRequest = z.infer<typeof reportRequestSchema>;
+
+export const blockRequestSchema = z.object({
+  blockedId: z.uuid({ error: "相手が正しくありません" }),
+});
+export type BlockRequest = z.infer<typeof blockRequestSchema>;
+
 // 共通：成功だけを返すレスポンス ---------------------------------------------------
 export const okResponseSchema = z.object({ ok: z.literal(true) });
 export type OkResponse = z.infer<typeof okResponseSchema>;
@@ -200,3 +247,15 @@ export const adminAreasResponseSchema = z.object({
   notifiedWaitlistUsers: z.number().int(),
 });
 export type AdminAreasResponse = z.infer<typeof adminAreasResponseSchema>;
+
+export const adminReportResolveRequestSchema = z
+  .object({
+    decision: z.enum(["resolved", "dismissed"]),
+    /** 通報された利用者を利用停止にする（マッチを終了し、提案を期限切れにする） */
+    suspendUser: z.boolean(),
+  })
+  .refine((v) => !(v.decision === "dismissed" && v.suspendUser), {
+    error: "問題なしとして閉じるときは、利用停止にできません",
+    path: ["suspendUser"],
+  });
+export type AdminReportResolveRequest = z.infer<typeof adminReportResolveRequestSchema>;
