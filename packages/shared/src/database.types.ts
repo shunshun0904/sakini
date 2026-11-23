@@ -786,6 +786,7 @@ export type Database = {
           age: number;
           counterpart_id: string;
           display_name: string;
+          interests: string[];
           my_side: Database["public"]["Enums"]["session_side"];
           persona_text: string;
           prefecture: string;
@@ -841,16 +842,20 @@ export type Database = {
         Returns: {
           counterpart_age: number;
           counterpart_id: string;
+          counterpart_interests: string[];
           counterpart_name: string;
           counterpart_prefecture: string;
           created_at: string;
           expires_at: string;
           match_id: string;
+          match_status: Database["public"]["Enums"]["match_status"];
+          my_reasons: Json;
           proposal_id: string;
           status: Database["public"]["Enums"]["proposal_status"];
         }[];
       };
       mark_match_read: { Args: { p_match_id: string }; Returns: undefined };
+      persona_interests: { Args: { p_persona_id: string; p_user_id: string }; Returns: string[] };
       purge_user_data: {
         Args: { p_user_id: string };
         Returns: {

@@ -15,7 +15,9 @@ export const PATHS = {
   profile: "/onboarding/profile",
   agent: "/onboarding/agent",
   home: "/home",
+  proposals: "/proposals",
   messages: "/messages",
+  mypage: "/mypage",
   settings: "/settings",
   terms: "/terms",
   privacy: "/privacy",
@@ -40,7 +42,7 @@ export type OnboardingState = {
   profile: OnboardingProfile;
   /** 最新の年齢確認の審査状態。未申請なら null */
   latestAgeVerificationStatus: ReviewStatus | null;
-  /** 有効なペルソナ（エージェント）があるか */
+  /** 有効なペルソナ（あなたのAI）があるか */
   hasActivePersona: boolean;
 };
 
@@ -71,9 +73,9 @@ export function needsAgeVerificationSubmission(state: OnboardingState): boolean 
 
 /**
  * 利用者が次に進むべき画面を返す。
- * 順序：同意 → 居住地 →（エリア外なら待機リスト）→ 年齢確認の申請 → 質問票 → エージェント確認 →
+ * 順序：同意 → 居住地 →（エリア外なら待機リスト）→ 年齢確認の申請 → 質問票 → あなたのAIの確認 →
  *       （承認待ちなら年齢確認の審査状況）→ ホーム
- * 年齢確認の審査を待つ間も、質問票とエージェント確認は進められる。
+ * 年齢確認の審査を待つ間も、質問票とあなたのAIの確認は進められる。
  */
 export function resolveNextPath(state: OnboardingState): AppPath {
   const { profile } = state;
@@ -110,7 +112,9 @@ export function canAccess(path: AppPath, state: OnboardingState): boolean {
     case PATHS.agent:
       return isInServiceFlow(profile) && profile.questionnaire_completed_at !== null;
     case PATHS.home:
+    case PATHS.proposals:
     case PATHS.messages:
+    case PATHS.mypage:
       return (
         isInServiceFlow(profile) &&
         profile.age_verified_at !== null &&

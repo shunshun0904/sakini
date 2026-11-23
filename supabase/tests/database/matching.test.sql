@@ -110,6 +110,16 @@ select is(
   'A は自分宛ての提案の相手（名前・居住地）と自分の側を取得できる'
 );
 select is(
+  (select cardinality(interests) from public.get_proposal_counterpart((select id from public.proposals limit 1))),
+  0,
+  '相手の趣味は配列で返る（テストのペルソナには趣味がない）'
+);
+select throws_ok(
+  $$ select public.persona_interests(null, '22222222-2222-2222-2222-222222222222') $$,
+  '42501', null,
+  '利用者は趣味を引く関数を直接呼べない'
+);
+select is(
   (select count(*) from public.get_proposal_counterpart(
      (select id from public.proposals where user_id = '22222222-2222-2222-2222-222222222222'))),
   0::bigint,
@@ -167,6 +177,11 @@ select is(
    from public.list_my_proposals()),
   'みなと/accepted/true',
   'A の提案一覧に、相手の名前・自分の回答・マッチの有無が出る'
+);
+select is(
+  (select my_reasons from public.list_my_proposals()),
+  '["話が広がった"]'::jsonb,
+  'A の提案一覧には、A 側の判定の理由だけが出る'
 );
 reset role;
 
@@ -300,6 +315,30 @@ select throws_ok(
 reset role;
 
 select is((select status::text from public.matches limit 1), 'closed', 'ブロックするとマッチは終了する');
+
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+select is((select count(*) from public.list_my_matches()), 0::bigint, 'ブロックした相手は、自分のマッチの一覧に出ない');
+select is(
+  (select count(*) from public.list_my_proposals() where counterpart_id = '22222222-2222-2222-2222-222222222222'),
+  0::bigint,
+  'ブロックした相手は、自分の提案の一覧に出ない'
+);
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
+select is(
+  (select status::text from public.list_my_matches() where counterpart_id = '11111111-1111-1111-1111-111111111111'),
+  'closed',
+  'ブロックされた側には、終了したマッチとして残る（ブロックされたことは分からない）'
+);
+select is(
+  (select match_status::text from public.list_my_proposals() where counterpart_id = '11111111-1111-1111-1111-111111111111'),
+  'closed',
+  'ブロックされた側の提案の一覧では、マッチの状態が終了になる'
+);
+reset role;
 
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';

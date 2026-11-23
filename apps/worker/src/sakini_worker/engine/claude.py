@@ -222,9 +222,9 @@ class SimpleClaudeEngine:
         lines = []
         for turn in history:
             who = (
-                f"あなた側（{my_name}さんのエージェント）"
+                f"あなた側（{my_name}さんのAI）"
                 if turn.speaker == side
-                else (f"相手（{other_name}さんのエージェント）")
+                else (f"相手（{other_name}さんのAI）")
             )
             lines.append(f"{who}：{turn.content}")
         return "\n".join(lines)

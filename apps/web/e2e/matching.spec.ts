@@ -22,12 +22,21 @@ const WORKER_DIR = fileURLToPath(new URL("../../worker", import.meta.url));
 
 type Member = { id: string; email: string; name: string };
 
-/** SCREENSHOTS_DIR を付けて実行したときだけ、主要画面のスクリーンショットを撮る */
-async function snap(page: Page, name: string): Promise<void> {
+/**
+ * SCREENSHOTS_DIR を付けて実行したときだけ、主要画面のスクリーンショットを撮る。
+ * 画面全体を撮るときは、固定表示の上部と下部のバーが途中に写り込まないよう、撮る間だけ固定を外す。
+ */
+async function snap(page: Page, name: string, { full = true }: { full?: boolean } = {}) {
   const dir = process.env.SCREENSHOTS_DIR;
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
-  await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
+  const style = full
+    ? await page.addStyleTag({
+        content: "header.sticky, .sticky, .fixed.bottom-0 { position: static !important; }",
+      })
+    : null;
+  await page.screenshot({ path: `${dir}/${name}.png`, fullPage: full });
+  await style?.evaluate((el) => (el as Element).remove());
 }
 
 async function prepareMember(name: string, birthDate: string): Promise<Member> {
@@ -139,102 +148,110 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
       .eq("status", "active");
   });
 
-  test("バッチの提案に双方が「会ってみたい」と答えるとメッセージでき、通報で運営が利用停止にできる", async ({
+  test("バッチの紹介に双方が「いいね」するとメッセージでき、通報で運営が利用停止にできる", async ({
     page,
     browser,
   }) => {
     test.setTimeout(240_000);
 
-    // 1. 日次バッチ：2人のエージェントが会話し、双方 OK なので提案が届く
+    // 1. 日次バッチ：2人のAIが会話し、双方 OK なのでお互いに紹介が届く
     const report = runDailyBatch();
     expect(report.created_sessions).toBeGreaterThanOrEqual(1);
     expect(report.matched_pairs).toBeGreaterThanOrEqual(1);
-    await waitForMail(a.email, "新しい提案が届きました");
-    await waitForMail(b.email, "新しい提案が届きました");
+    await waitForMail(a.email, "相性のよさそうなお相手が見つかりました");
+    await waitForMail(b.email, "相性のよさそうなお相手が見つかりました");
 
-    // 2. あおい：提案を読み、本人らしさを付けて「会ってみたい」
+    // 2. あおい：ホームのカードからプロフィールを開き、会話を読んで「いいね」
     await loginWithEmail(page, a.email);
     await page.goto("/home");
-    const proposalLink = page.getByRole("link", { name: /相性がよさそうな方.*かなたさん/ });
-    await expect(proposalLink).toBeVisible();
+    await expect(page.getByRole("heading", { name: "AIが先に話しておきました" })).toBeVisible();
+    const card = page.getByRole("link", { name: /かなた.*34歳/ });
+    await expect(card).toBeVisible();
     await snap(page, "m3-01-home");
-    await proposalLink.click();
+    await card.click();
+    await expect(page.getByRole("heading", { level: 1, name: /かなた/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "AIどうしの会話から" })).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "相性がよさそうな方が見つかりました" }),
-    ).toBeVisible();
-    await expect(page.getByText("かなたさん", { exact: true })).toBeVisible();
-    await expect(
-      page.getByRole("list", { name: "エージェント同士の会話" }).getByRole("listitem"),
+      page.getByRole("list", { name: "AIどうしの会話" }).getByRole("listitem"),
     ).not.toHaveCount(0);
-    await expect(page.getByText("「相性がよさそう」と思った理由")).toBeVisible();
-    await snap(page, "m3-02-proposal");
-    // 会話ログは最初の数件だけ見せ、残りは「続きを読む」で開く
+    await snap(page, "m3-02-profile");
+    // 会話は最初の数件だけ見せ、残りは「続きを読む」で開く
     await page.getByText(/続きを読む（残り\d+件）/).click();
     await expect(
-      page
-        .getByRole("list", { name: "エージェント同士の会話の続き" })
-        .getByRole("listitem")
-        .first(),
+      page.getByRole("list", { name: "AIどうしの会話の続き" }).getByRole("listitem").first(),
     ).toBeVisible();
-    // 上部の「回答する」で回答欄へ移る
-    await page.getByRole("link", { name: "回答する" }).click();
-    await expect(page).toHaveURL(/#respond$/);
-    await page.getByRole("button", { name: "会ってみたい" }).click();
-    await expect(page.getByText("先に、エージェントの本人らしさを選んでください。")).toBeVisible();
+    // いいね → 本人らしさを選ぶまで送れない
+    await page.getByRole("button", { name: "いいね", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "いいねを送る前に" });
+    await expect(sheet.getByRole("button", { name: "いいねを送る" })).toBeDisabled();
     await choose(page, /あなたらしかったですか/, "4：わりと自分らしい");
-    await snap(page, "m3-03-answer");
-    await page.getByRole("button", { name: "会ってみたい" }).click();
-    await expect(page.getByText("「会ってみたい」と回答しました")).toBeVisible();
+    await snap(page, "m3-03-like", { full: false });
+    await sheet.getByRole("button", { name: "いいねを送る" }).click();
+    await expect(page.getByText("いいねしました！")).toBeVisible();
 
-    // 3. かなた：別の端末で「会ってみたい」→ マッチ成立。先に答えたあおいにメールが届く
+    // 3. かなた：別の端末で「いいね」→ マッチング成立。先にいいねしたあおいにメールが届く
     const bContext = await browser.newContext({ ...devices["Pixel 7"] });
     const bPage = await bContext.newPage();
     await loginWithEmail(bPage, b.email);
-    await bPage.goto("/home");
-    await bPage.getByRole("link", { name: /相性がよさそうな方.*あおいさん/ }).click();
+    await bPage.goto("/proposals");
+    await bPage.getByRole("link", { name: /あおい.*32歳/ }).click();
+    await bPage.getByRole("button", { name: "いいね", exact: true }).click();
     await choose(bPage, /あなたらしかったですか/, "5：とても自分らしい");
-    await bPage.getByRole("button", { name: "会ってみたい" }).click();
-    await expect(bPage.getByText("マッチが成立しました")).toBeVisible();
-    await snap(bPage, "m3-04-matched");
-    await waitForMail(a.email, "マッチが成立しました");
+    await bPage.getByRole("button", { name: "いいねを送る" }).click();
+    await expect(bPage.getByRole("heading", { name: "マッチングしました！" })).toBeVisible();
+    await snap(bPage, "m3-04-matched", { full: false });
+    await waitForMail(a.email, "マッチングしました");
 
-    // 4. かなたがメッセージを送り、あおいの一覧に未読が出る
+    // 4. かなたが最初のメッセージを送る（例文をタップすると入力欄に入る）
     await bPage.getByRole("link", { name: "メッセージを送る" }).click();
     await expect(bPage).toHaveURL(/\/messages\/[0-9a-f-]{36}$/);
+    await expect(bPage.getByText("あおいさんとマッチングしました！")).toBeVisible();
+    await snap(bPage, "m3-05-first-message");
+    await bPage.getByRole("button", { name: /AIどうしの会話を読んで/ }).click();
+    await expect(bPage.getByLabel("メッセージを入力")).toHaveValue(/はじめまして、かなたです！/);
     await bPage.getByLabel("メッセージを入力").fill("はじめまして、かなたです。");
     await bPage.getByRole("button", { name: "送信" }).click();
     await expect(bPage.getByText("はじめまして、かなたです。")).toBeVisible();
 
-    // 画面上部の「メッセージ」に未読の数が出る
+    // 5. あおい：画面下のタブとメッセージ一覧に未読が出る。開くと読め、未読は消える
     await page.goto("/home");
     await expect(page.getByRole("link", { name: "メッセージ（未読1件）" })).toBeVisible();
+    await page.goto("/proposals");
+    await expect(page.getByRole("link", { name: /マッチング中.*かなた/ })).toBeVisible();
+    await snap(page, "m3-11-proposals");
     await page.goto("/messages");
     await expect(page.getByLabel("未読1件", { exact: true })).toBeVisible();
-    await snap(page, "m3-05-messages");
-    await page.getByRole("link", { name: /かなたさん/ }).click();
+    await snap(page, "m3-06-messages");
+    const markedRead = page.waitForResponse(
+      (r) => r.url().includes("/rest/v1/rpc/mark_match_read") && r.ok(),
+    );
+    await page.getByRole("link", { name: /かなた/ }).click();
     await expect(page.getByText("はじめまして、かなたです。")).toBeVisible();
-    // 開いて読むと、画面上部の未読は消える
+    await markedRead;
+    await page.goto("/messages");
     await expect(page.getByRole("link", { name: "メッセージ", exact: true })).toBeVisible();
+    await page.getByRole("link", { name: /かなた/ }).click();
 
-    // 5. あおいの返信は、開いたままのかなたの画面に Realtime で届く
+    // 6. あおいの返信は、開いたままのかなたの画面に Realtime で届く
     await page.getByLabel("メッセージを入力").fill("あおいです。よろしくお願いします！");
     await page.getByRole("button", { name: "送信" }).click();
     await expect(bPage.getByText("あおいです。よろしくお願いします！")).toBeVisible();
-    await snap(bPage, "m3-06-chat");
+    await snap(bPage, "m3-07-chat");
 
-    // 6. あおいが通報（同時にブロック）→ マッチは終了し、運営にメールが届く
+    // 7. あおいが通報（同時にブロック）→ マッチングは終了し、運営にメールが届く
+    await page.getByRole("button", { name: "メニュー" }).click();
     await page.getByRole("button", { name: "通報する" }).click();
     await page.getByLabel(/通報する理由/).fill("E2E テスト：不適切な発言がありました");
     await page.getByRole("button", { name: "通報する" }).click();
     await expect(page.getByText("通報を受け付け、ブロックしました。")).toBeVisible();
     await waitForMail(process.env.MAIL_OPERATOR_TO ?? "ops@sakini.local", "通報がありました");
     await page.reload();
-    await expect(page.getByText("このマッチは終了しました")).toBeVisible();
+    await expect(page.getByText("このマッチングは終了しました")).toBeVisible();
     await bPage.reload();
-    await expect(bPage.getByText("このマッチは終了しました")).toBeVisible();
+    await expect(bPage.getByText("このマッチングは終了しました")).toBeVisible();
     await expect(bPage.getByLabel("メッセージを入力")).toHaveCount(0);
 
-    // 7. 運営：通報に付いたマッチのメッセージを確かめ、かなたを利用停止にする
+    // 8. 運営：通報に付いたマッチングのメッセージを確かめ、かなたを利用停止にする
     const operatorContext = await browser.newContext();
     const operator = await operatorContext.newPage();
     await loginWithEmail(operator, OPERATOR_EMAIL);
@@ -245,18 +262,28 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
       .click();
     await expect(operator.getByText(b.id)).toBeVisible();
     await expect(operator.getByText("あおいです。よろしくお願いします！")).toBeVisible();
-    await snap(operator, "m3-07-admin-report");
+    await snap(operator, "m3-08-admin-report");
     await operator.getByRole("button", { name: "利用停止にする" }).click();
     await operator.getByRole("button", { name: "利用停止にして対応済みにする" }).click();
     await expect(operator.getByText("対応済み", { exact: true })).toBeVisible();
     await waitForMail(b.email, "ご利用の停止について");
 
-    // 8. 利用停止になったかなたは使えなくなる。バッチの画面には今日の会話が出る
+    // 9. 利用停止になったかなたは使えなくなる。バッチの画面には今日の会話が出る
     await bPage.goto("/home");
     await expect(bPage).toHaveURL(/\/unavailable$/);
     await operator.goto("/admin/sessions");
     await expect(operator.getByText(/あおい × かなた|かなた × あおい/).first()).toBeVisible();
-    await snap(operator, "m3-08-admin-sessions");
+    await snap(operator, "m3-09-admin-sessions");
+
+    // 10. ブロックしたあおいの一覧からは、かなたが消える。マイページ
+    await page.goto("/proposals");
+    await expect(page.getByRole("heading", { name: "お相手", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: /かなた/ })).toHaveCount(0);
+    await page.goto("/messages");
+    await expect(page.getByRole("link", { name: /かなた/ })).toHaveCount(0);
+    await page.goto("/mypage");
+    await expect(page.getByRole("heading", { name: "あおい" })).toBeVisible();
+    await snap(page, "m3-10-mypage");
 
     await operatorContext.close();
     await bContext.close();

@@ -76,7 +76,7 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await ensureOperator(OPERATOR_EMAIL);
   });
 
-  test("登録・同意・居住地・年齢確認・質問票・エージェント確認を経て、承認後にホームへ入れる", async ({
+  test("登録・同意・居住地・年齢確認・質問票・あなたのAIの確認を経て、承認後にホームへ入れる", async ({
     page,
     browser,
   }) => {
@@ -106,15 +106,15 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await expect(page.getByRole("heading", { name: "プロフィール写真（任意）" })).toBeVisible();
     await page.locator('input[type="file"]').setInputFiles("e2e/fixtures/sample-photo.jpg");
     await expect(page.getByText("審査待ち")).toBeVisible();
-    await page.getByRole("button", { name: "エージェントを作る" }).click();
+    await page.getByRole("button", { name: "あなたのAIを作る" }).click();
 
-    // エージェント確認（仮の会話エンジンでサンプル会話）
+    // あなたのAIの確認（仮の会話エンジンでサンプル会話）
     await expect(page).toHaveURL(/\/onboarding\/agent$/);
-    await page.getByRole("button", { name: "エージェントを作る" }).click();
-    await expect(page.getByText("さくらさんの代わりに話すエージェントです。")).toBeVisible();
+    await page.getByRole("button", { name: "あなたのAIを作る" }).click();
+    await expect(page.getByText("さくらさんの代わりに話すAIです。")).toBeVisible();
     await expect(page.getByText("テスト相手：ミナト")).toBeVisible();
-    await expect(page.getByText(/あなたのエージェントの判定：/)).toBeVisible();
-    await page.getByRole("link", { name: "このエージェントで始める" }).click();
+    await expect(page.getByText(/あなたのAIの判定：/)).toBeVisible();
+    await page.getByRole("link", { name: "このAIではじめる" }).click();
 
     // 承認前はホームに入れず、審査中の画面になる
     await expect(page).toHaveURL(/\/onboarding\/age$/);
@@ -139,7 +139,10 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await waitForMail(email, "年齢確認が完了しました");
     await page.goto("/onboarding");
     await expect(page).toHaveURL(/\/home$/);
-    await expect(page.getByRole("heading", { name: "さくらさんのエージェント" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "今夜もAIがお相手と話します" })).toBeVisible();
+    await expect(page.getByText(/、さくらさん$/)).toBeVisible();
+    // 画面下のタブ
+    await expect(page.getByRole("navigation", { name: "メイン" })).toBeVisible();
 
     // 審査が済んだ身分証の画像は削除され、審査記録は残る
     const admin = adminClient();
@@ -167,13 +170,13 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
       birth_date: "1995-04-01",
     });
 
-    // 設定：エージェントの一時停止
+    // 設定：お相手探しのお休み
     await page.goto("/settings");
-    const pause = page.getByRole("switch", { name: /エージェントを一時停止する/ });
+    const pause = page.getByRole("switch", { name: /お相手探しをお休みする/ });
     await pause.check();
     await expect(pause).toBeEnabled(); // 保存が終わるまで待つ
     await page.goto("/home");
-    await expect(page.getByText("エージェントは一時停止中です")).toBeVisible();
+    await expect(page.getByText("お相手探しはお休み中です")).toBeVisible();
   });
 
   test("提供エリア外は待機リストに入り、エリアが広がるとメールで知らせて手続きを再開できる", async ({

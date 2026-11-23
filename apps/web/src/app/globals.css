@@ -5,18 +5,20 @@
  * Expo 版でも同じ値を使えるよう、値はここに集める。
  */
 @theme {
-  --color-canvas: #faf6f1;
+  /* ティール × チャコール（A案 クリア）。白とミントの淡い色を下地にする */
+  --color-canvas: #f6f9f9;
   --color-surface: #ffffff;
-  --color-ink: #2b2522;
-  --color-muted: #6f6560;
-  --color-line: #e9e1d8;
+  --color-ink: #2c3135; /* チャコール */
+  --color-muted: #6a7378;
+  --color-line: #e1e9e8;
 
-  --color-brand: #d9654b;
-  --color-brand-strong: #b94e37;
-  --color-brand-soft: #fbe9e3;
+  --color-brand: #0e7c76; /* ティール（白い文字を載せても読める濃さ） */
+  --color-brand-strong: #0a5f5b;
+  --color-brand-soft: #e0f2f0;
+  --color-brand-light: #7fd1c7; /* 写真がないときの背景などの飾り */
 
-  --color-ok: #3f7a5c;
-  --color-ok-soft: #e5f0ea;
+  --color-ok: #1f7a55;
+  --color-ok-soft: #e3f3ec;
   --color-warn: #8a5a12;
   --color-warn-soft: #fdf3dc;
   --color-danger: #b3362a;
@@ -26,7 +28,7 @@
     "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo",
     system-ui, sans-serif;
 
-  --radius-card: 1.25rem;
+  --radius-card: 1.375rem;
 }
 
 @layer base {

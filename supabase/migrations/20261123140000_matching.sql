@@ -261,6 +261,24 @@ $$;
 -- -----------------------------------------------------------------------------
 -- 表示用：提案の相手（本人宛ての提案に限る）。年齢・居住地・人物像だけを返す
 -- -----------------------------------------------------------------------------
+-- 会話に使ったペルソナ（消えていれば、その人の有効なペルソナ）の趣味。表示用の関数から呼ぶ
+create or replace function public.persona_interests(p_persona_id uuid, p_user_id uuid)
+returns text[]
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(
+    (select array(select jsonb_array_elements_text(ap.style->'interests'))
+     from public.agent_personas ap
+     where ap.id = p_persona_id and jsonb_typeof(ap.style->'interests') = 'array'),
+    (select array(select jsonb_array_elements_text(ap.style->'interests'))
+     from public.agent_personas ap
+     where ap.user_id = p_user_id and ap.is_active and jsonb_typeof(ap.style->'interests') = 'array'),
+    '{}'::text[]);
+$$;
+
 create or replace function public.get_proposal_counterpart(p_proposal_id uuid)
 returns table (
   counterpart_id uuid,
@@ -268,7 +286,8 @@ returns table (
   age integer,
   prefecture text,
   persona_text text,
-  my_side public.session_side
+  my_side public.session_side,
+  interests text[]
 )
 language sql
 stable
@@ -286,7 +305,10 @@ as $$
            (select ap.persona_text from public.agent_personas ap
             where ap.user_id = p.counterpart_id and ap.is_active)
          ),
-         case when s.user_a = p.user_id then 'a'::public.session_side else 'b'::public.session_side end
+         case when s.user_a = p.user_id then 'a'::public.session_side else 'b'::public.session_side end,
+         public.persona_interests(
+           case when s.user_a = p.counterpart_id then s.persona_a_id else s.persona_b_id end,
+           p.counterpart_id)
   from public.proposals p
   join public.agent_sessions s on s.id = p.session_id
   join public.profiles cp on cp.user_id = p.counterpart_id
@@ -334,6 +356,11 @@ as $$
     where x.match_id = m.id order by x.created_at desc limit 1
   ) lm on true
   where (select auth.uid()) in (m.user_a, m.user_b)
+    and not exists (
+      select 1 from public.blocks b
+      where b.blocker_id = (select auth.uid())
+        and b.blocked_id = case when m.user_a = (select auth.uid()) then m.user_b else m.user_a end
+    )
   order by coalesce(lm.created_at, m.created_at) desc;
 $$;
 
@@ -413,7 +440,10 @@ returns table (
   status public.proposal_status,
   expires_at timestamptz,
   created_at timestamptz,
-  match_id uuid
+  match_id uuid,
+  match_status public.match_status,
+  my_reasons jsonb,
+  counterpart_interests text[]
 )
 language sql
 stable
@@ -429,10 +459,23 @@ as $$
          p.status,
          p.expires_at,
          p.created_at,
-         (select m.id from public.matches m where m.session_id = p.session_id)
+         (select m.id from public.matches m where m.session_id = p.session_id),
+         (select m.status from public.matches m where m.session_id = p.session_id),
+         (select j.reasons from public.agent_judgments j
+          where j.session_id = p.session_id
+            and j.side = case when s.user_a = p.user_id then 'a'::public.session_side else 'b'::public.session_side end),
+         public.persona_interests(
+           case when s.user_a = p.counterpart_id then s.persona_a_id else s.persona_b_id end,
+           p.counterpart_id)
   from public.proposals p
+  join public.agent_sessions s on s.id = p.session_id
   join public.profiles cp on cp.user_id = p.counterpart_id
   where p.user_id = (select auth.uid())
+    -- 自分がブロックした相手は一覧に出さない
+    and not exists (
+      select 1 from public.blocks b
+      where b.blocker_id = (select auth.uid()) and b.blocked_id = p.counterpart_id
+    )
   order by p.created_at desc
   limit 50;
 $$;
@@ -612,6 +655,7 @@ grant execute on function public.batch_daily_summary(integer) to service_role;
 
 revoke all on function public.get_proposal_counterpart(uuid) from public, anon;
 revoke all on function public.list_my_proposals() from public, anon;
+revoke all on function public.persona_interests(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.list_my_matches() from public, anon;
 revoke all on function public.unread_message_count() from public, anon;
 revoke all on function public.get_match_detail(uuid) from public, anon;

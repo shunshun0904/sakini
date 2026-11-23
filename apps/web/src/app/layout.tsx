@@ -1,7 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { SiteFooter, SiteHeader } from "@/components/site-chrome";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -10,28 +8,21 @@ export const metadata: Metadata = {
     template: "%s | サキニ",
   },
   description:
-    "AIエージェント同士があなたの代わりに先に会話し、相性が合うと判定した相手だけを提案するサービスです。",
+    "あなたのAIが、あなたの代わりにお相手のAIと先に話し、相性がよさそうなお相手だけを紹介するマッチングアプリです。",
   robots: { index: false, follow: false },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#faf6f1",
+  themeColor: "#ffffff",
 };
 
-export default async function RootLayout({ children }: { children: ReactNode }) {
-  const supabase = await createSupabaseServerClient();
-  const { data } = await supabase.auth.getClaims();
-  const signedIn = Boolean(data?.claims?.sub);
-
+/** 共通の土台。上部・下部の表示は、案内の画面（(site)）とアプリの画面（(app)）で分ける */
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="ja">
-      <body className="min-h-dvh antialiased">
-        <SiteHeader signedIn={signedIn} />
-        <main className="mx-auto w-full max-w-md px-4 pt-6">{children}</main>
-        <SiteFooter />
-      </body>
+      <body className="min-h-dvh antialiased">{children}</body>
     </html>
   );
 }

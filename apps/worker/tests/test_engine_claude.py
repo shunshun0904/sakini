@@ -134,7 +134,7 @@ def test_judge_prompt_states_the_penalties_and_threshold() -> None:
     assert call["output_format"] is JudgmentOutput
     assert "同調しすぎない" in call["system"]
     assert "0.70以上" in call["system"]
-    assert "あなた側（さくらさんのエージェント）：発言0です。" in call["messages"][0]["content"]
+    assert "あなた側（さくらさんのAI）：発言0です。" in call["messages"][0]["content"]
 
 
 def test_refusal_stops_the_session() -> None:

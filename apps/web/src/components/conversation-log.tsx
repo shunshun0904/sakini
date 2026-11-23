@@ -1,7 +1,7 @@
 type LogMessage = { turn: number; speaker: "a" | "b"; content: string };
 
 /**
- * エージェント同士の会話ログ。mySide の発言を右側に出す（運営の画面では null で左右を a / b に固定）。
+ * AIどうしの会話ログ。mySide の発言を右側に出す（運営の画面では null で左右を a / b に固定）。
  * collapseAfter を渡すと、最初の何件かだけを見せ、残りは「続きを読む」で開く。
  */
 export function ConversationLog({
@@ -47,7 +47,7 @@ export function ConversationLog({
 
   return (
     <div className="space-y-3">
-      <ol className="space-y-3" aria-label="エージェント同士の会話">
+      <ol className="space-y-3" aria-label="AIどうしの会話">
         {visible.map(item)}
       </ol>
       {rest.length > 0 ? (
@@ -56,7 +56,7 @@ export function ConversationLog({
             <span className="group-open:hidden">続きを読む（残り{rest.length}件）</span>
             <span className="hidden group-open:inline">会話の続きを閉じる</span>
           </summary>
-          <ol className="space-y-3 pt-3" aria-label="エージェント同士の会話の続き">
+          <ol className="space-y-3 pt-3" aria-label="AIどうしの会話の続き">
             {rest.map(item)}
           </ol>
         </details>
@@ -65,7 +65,4 @@ export function ConversationLog({
   );
 }
 
-/** jsonb の理由の配列を文字列の配列にする */
-export function toReasons(value: unknown): string[] {
-  return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
-}
+export { toReasons } from "@/lib/interests";

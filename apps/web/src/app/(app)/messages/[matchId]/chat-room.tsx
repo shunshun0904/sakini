@@ -1,0 +1,391 @@
+"use client";
+
+import type { RealtimeChannel } from "@supabase/supabase-js";
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { PATHS } from "@sakini/shared";
+import { Avatar } from "@/components/avatar";
+import { ChevronLeftIcon, HeartIcon, MoreIcon, SendIcon, SparkleIcon } from "@/components/icons";
+import { SafetyActions } from "@/components/safety-actions";
+import { UNREAD_CHANGED_EVENT } from "@/components/unread";
+import { Alert } from "@/components/ui/alert";
+import { chatDateKey, formatChatDate, formatTime } from "@/lib/format";
+import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+
+export type ChatMessage = { id: string; sender_id: string; body: string; created_at: string };
+
+const MAX_LENGTH = 2000;
+
+/** 最初のメッセージの例（タップで入力欄に入る） */
+function firstMessageIdeas(myName: string, counterpartName: string): string[] {
+  return [
+    `はじめまして、${myName}です！AIどうしの会話を読んで、${counterpartName}さんと話してみたいと思いました。よろしくお願いします😊`,
+    `はじめまして！${counterpartName}さんは、お休みの日はどんなふうに過ごすことが多いですか？`,
+    "マッチングありがとうございます！AIどうしが盛り上がっていた話、ぜひ本人どうしでも聞かせてください。",
+  ];
+}
+
+/**
+ * マッチング後のメッセージ（普通のマッチングアプリのやりとり）。
+ * 送信は RLS 付きで messages に直接書き、お相手の送信は Realtime で受け取る。開いている間に届いたものは既読にする。
+ */
+export function ChatRoom({
+  matchId,
+  me,
+  myName,
+  counterpartId,
+  counterpartName,
+  counterpartPhotoUrl,
+  profileHref,
+  topics,
+  initialMessages,
+  closed,
+}: {
+  matchId: string;
+  me: string;
+  myName: string;
+  counterpartId: string;
+  counterpartName: string;
+  counterpartPhotoUrl: string | undefined;
+  profileHref: string | null;
+  topics: string[];
+  initialMessages: ChatMessage[];
+  closed: boolean;
+}) {
+  const [messages, setMessages] = useState(initialMessages);
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const bottomRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const messagesRef = useRef(initialMessages);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  /** 届いたメッセージを、重複を除いて時刻順に加える */
+  const addMessages = useCallback((rows: ChatMessage[]) => {
+    setMessages((prev) => {
+      const known = new Set(prev.map((m) => m.id));
+      const fresh = rows.filter((r) => !known.has(r.id));
+      if (fresh.length === 0) return prev;
+      return [...prev, ...fresh].sort(
+        (x, y) => new Date(x.created_at).getTime() - new Date(y.created_at).getTime(),
+      );
+    });
+  }, []);
+
+  useEffect(() => {
+    const supabase = getSupabaseBrowserClient();
+    let channel: RealtimeChannel | null = null;
+    let cancelled = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
+
+    const markRead = () => {
+      void supabase
+        .rpc("mark_match_read", { p_match_id: matchId })
+        .then(() => window.dispatchEvent(new Event(UNREAD_CHANGED_EVENT)));
+    };
+
+    // 購読が有効になるまでの間に届いたメッセージを取り直す
+    const catchUp = async () => {
+      const last = messagesRef.current.at(-1)?.created_at;
+      let query = supabase
+        .from("messages")
+        .select("id, sender_id, body, created_at")
+        .eq("match_id", matchId)
+        .order("created_at")
+        .limit(200);
+      if (last) query = query.gte("created_at", last);
+      const { data } = await query;
+      if (cancelled || !data || data.length === 0) return;
+      addMessages(data);
+      if (data.some((m) => m.sender_id !== me)) markRead();
+    };
+
+    const subscribe = async () => {
+      // ログイン中のトークンを Realtime に渡してから購読する。渡す前に購読すると匿名として扱われ、
+      // RLS によってお相手のメッセージを受け取れない
+      await supabase.realtime.setAuth();
+      if (cancelled) return;
+      channel = supabase
+        // wait: サーバー側で変更の配信が始まってから SUBSCRIBED を返させる（取りこぼしを防ぐ）
+        .channel(`match:${matchId}`, { config: { postgres_changes_options: { wait: true } } })
+        .on(
+          "postgres_changes",
+          {
+            event: "INSERT",
+            schema: "public",
+            table: "messages",
+            filter: `match_id=eq.${matchId}`,
+          },
+          (payload) => {
+            const row = payload.new as ChatMessage;
+            addMessages([row]);
+            if (row.sender_id !== me) markRead();
+          },
+        )
+        .subscribe((status) => {
+          if (cancelled) return;
+          if (status === "SUBSCRIBED") {
+            failures = 0;
+            void catchUp();
+          } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+            // 間隔を空けて購読し直す（1秒、2秒、4秒…最大30秒）
+            const failed = channel;
+            channel = null;
+            if (failed) void supabase.removeChannel(failed);
+            retryTimer = setTimeout(
+              () => void subscribe(),
+              Math.min(30_000, 1_000 * 2 ** failures),
+            );
+            failures += 1;
+          }
+        });
+    };
+
+    markRead();
+    void subscribe();
+    return () => {
+      cancelled = true;
+      clearTimeout(retryTimer);
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, [matchId, me, addMessages]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ block: "end" });
+  }, [messages.length]);
+
+  // 入力欄は内容に合わせて高さを変える（最大5行ほど）
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+  }, [draft]);
+
+  async function send(event?: FormEvent) {
+    event?.preventDefault();
+    const body = draft.trim();
+    if (!body || sending) return;
+    setSending(true);
+    setError(null);
+    const supabase = getSupabaseBrowserClient();
+    const { data, error: insertError } = await supabase
+      .from("messages")
+      .insert({ match_id: matchId, sender_id: me, body })
+      .select("id, sender_id, body, created_at")
+      .single();
+    if (insertError) {
+      setError(
+        insertError.hint === "rate_limited"
+          ? "続けて送信しています。少し時間をおいてから送ってください。"
+          : insertError.code === "42501"
+            ? "このマッチングは終了しているため、メッセージを送れません。"
+            : "送信できませんでした。通信状態を確認して、もう一度お試しください。",
+      );
+    } else if (data) {
+      addMessages([data]);
+      setDraft("");
+    }
+    setSending(false);
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="sticky top-14 z-10 -mx-4 -mt-5 flex items-center gap-2 border-b border-line bg-surface/95 px-2 py-2 backdrop-blur">
+        <Link
+          href={PATHS.messages}
+          aria-label="メッセージ一覧へ戻る"
+          className="flex size-10 items-center justify-center rounded-full text-ink"
+        >
+          <ChevronLeftIcon />
+        </Link>
+        {profileHref ? (
+          <Link
+            href={profileHref}
+            className="flex min-w-0 flex-1 items-center gap-2"
+            aria-label={`${counterpartName}さんのプロフィール`}
+          >
+            <Avatar name={counterpartName} url={counterpartPhotoUrl} size={36} />
+            <span className="truncate font-bold">{counterpartName}</span>
+          </Link>
+        ) : (
+          <span className="flex min-w-0 flex-1 items-center gap-2">
+            <Avatar name={counterpartName} url={counterpartPhotoUrl} size={36} />
+            <span className="truncate font-bold">{counterpartName}</span>
+          </span>
+        )}
+        <button
+          type="button"
+          aria-label="メニュー"
+          aria-expanded={menuOpen}
+          onClick={() => setMenuOpen((v) => !v)}
+          className="flex size-10 items-center justify-center rounded-full text-ink"
+        >
+          <MoreIcon />
+        </button>
+      </div>
+
+      {menuOpen ? (
+        <div className="space-y-3 rounded-[var(--radius-card)] border border-line bg-surface p-4">
+          {profileHref ? (
+            <Link href={profileHref} className="block text-sm font-bold text-brand">
+              プロフィールとAIどうしの会話を見る
+            </Link>
+          ) : null}
+          <SafetyActions
+            counterpartId={counterpartId}
+            counterpartName={counterpartName}
+            matchId={matchId}
+            canBlock={!closed}
+          />
+        </div>
+      ) : null}
+
+      <h1 className="sr-only">{counterpartName}さんとのメッセージ</h1>
+
+      {messages.length === 0 ? (
+        <section className="space-y-4 rounded-[var(--radius-card)] bg-gradient-to-br from-brand-soft to-surface p-5 text-center">
+          <div className="flex items-center justify-center">
+            <Avatar name={counterpartName} url={counterpartPhotoUrl} size={72} />
+            <span className="z-10 -ml-2 flex size-9 items-center justify-center rounded-full bg-surface text-brand shadow">
+              <HeartIcon filled width={18} height={18} />
+            </span>
+          </div>
+          <div>
+            <p className="text-lg font-extrabold">{counterpartName}さんとマッチングしました！</p>
+            <p className="mt-1 text-sm text-muted">ここからは、本人どうしのメッセージです。</p>
+          </div>
+          {topics.length > 0 ? (
+            <div className="rounded-2xl bg-surface px-4 py-3 text-left text-sm">
+              <p className="flex items-center gap-1 text-xs font-bold text-brand-strong">
+                <SparkleIcon width={14} height={14} />
+                AIどうしの会話から
+              </p>
+              <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                {topics.slice(0, 2).map((t) => (
+                  <li key={t}>{t}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {!closed ? (
+            <div className="space-y-2 text-left">
+              <p className="text-xs font-bold text-muted">
+                最初のメッセージの例（タップで入力欄に入ります）
+              </p>
+              <ul className="space-y-2">
+                {firstMessageIdeas(myName, counterpartName).map((idea) => (
+                  <li key={idea}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDraft(idea);
+                        inputRef.current?.focus();
+                      }}
+                      className="w-full rounded-2xl border border-line bg-surface px-4 py-2.5 text-left text-sm"
+                    >
+                      {idea}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </section>
+      ) : (
+        <ol className="space-y-2" aria-label="これまでのメッセージ" aria-live="polite">
+          {messages.map((m, i) => {
+            const mine = m.sender_id === me;
+            const prev = messages[i - 1];
+            const newDay = !prev || chatDateKey(prev.created_at) !== chatDateKey(m.created_at);
+            const firstOfGroup = newDay || !prev || prev.sender_id !== m.sender_id;
+            return (
+              <li key={m.id}>
+                {newDay ? (
+                  <p className="my-3 text-center text-xs text-muted">
+                    <span className="rounded-full bg-surface px-3 py-1">
+                      {formatChatDate(m.created_at)}
+                    </span>
+                  </p>
+                ) : null}
+                <div className={`flex items-end gap-2 ${mine ? "justify-end" : "justify-start"}`}>
+                  {!mine ? (
+                    firstOfGroup ? (
+                      <Avatar name={counterpartName} url={counterpartPhotoUrl} size={32} />
+                    ) : (
+                      <span className="w-8 shrink-0" aria-hidden="true" />
+                    )
+                  ) : null}
+                  {mine ? (
+                    <span className="shrink-0 pb-0.5 text-[11px] text-muted">
+                      {formatTime(m.created_at)}
+                    </span>
+                  ) : null}
+                  <p
+                    className={`max-w-[72%] whitespace-pre-wrap break-words rounded-[20px] px-4 py-2 text-sm leading-relaxed ${
+                      mine
+                        ? "rounded-br-md bg-brand text-white"
+                        : "rounded-bl-md bg-surface text-ink"
+                    }`}
+                  >
+                    <span className="sr-only">
+                      {mine ? "あなた：" : `${counterpartName}さん：`}
+                    </span>
+                    {m.body}
+                  </p>
+                  {!mine ? (
+                    <span className="shrink-0 pb-0.5 text-[11px] text-muted">
+                      {formatTime(m.created_at)}
+                    </span>
+                  ) : null}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      <div ref={bottomRef} />
+
+      {error ? <Alert tone="danger">{error}</Alert> : null}
+
+      {closed ? (
+        <Alert title="このマッチングは終了しました">メッセージは送れません。</Alert>
+      ) : (
+        <form
+          onSubmit={send}
+          className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
+        >
+          <div className="mx-auto flex max-w-md items-end gap-2 px-3 py-2">
+            <label htmlFor="message" className="sr-only">
+              メッセージを入力
+            </label>
+            <textarea
+              ref={inputRef}
+              id="message"
+              value={draft}
+              maxLength={MAX_LENGTH}
+              rows={1}
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder="メッセージを入力"
+              className="max-h-36 min-h-11 flex-1 resize-none rounded-[22px] border border-line bg-canvas px-4 py-2.5 text-base leading-snug focus:border-brand focus:outline-none"
+            />
+            <button
+              type="submit"
+              aria-label="送信"
+              disabled={!draft.trim() || sending}
+              className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand text-white disabled:opacity-40"
+            >
+              <SendIcon width={20} height={20} />
+            </button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}

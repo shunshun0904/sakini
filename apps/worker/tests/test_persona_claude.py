@@ -40,7 +40,7 @@ def test_falls_back_to_the_template_on_refusal() -> None:
     persona = ClaudePersonaGenerator(client=FakeAnthropic(messages)).generate(
         PROFILE, complete_answers()
     )
-    assert persona.persona_text.startswith("さくらさんの代わりに話すエージェントです。")
+    assert persona.persona_text.startswith("さくらさんの代わりに話すAIです。")
 
 
 def test_falls_back_when_contact_information_appears() -> None:

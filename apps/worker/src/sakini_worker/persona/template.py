@@ -38,7 +38,7 @@ class TemplatePersonaGenerator:
         partner_smoking = option_label("partner_smoking", answers.get("partner_smoking"))
 
         lines = [
-            f"{name}さんの代わりに話すエージェントです。",
+            f"{name}さんの代わりに話すAIです。",
             f"・{'／'.join(b for b in basics if b)}",
         ]
         if interests:

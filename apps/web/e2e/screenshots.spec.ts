@@ -67,10 +67,10 @@ test.describe("スクリーンショット", () => {
     expect(saved.status()).toBe(200);
 
     await page.goto("/onboarding/agent");
-    await page.getByRole("button", { name: "エージェントを作る" }).click();
+    await page.getByRole("button", { name: "あなたのAIを作る" }).click();
     await expect(page.getByText("テスト相手：ミナト")).toBeVisible();
     await shot("06-agent");
-    await page.getByRole("link", { name: "このエージェントで始める" }).click();
+    await page.getByRole("link", { name: "このAIではじめる" }).click();
     await expect(page).toHaveURL(/\/onboarding\/age$/);
     await shot("07-age-pending");
 
