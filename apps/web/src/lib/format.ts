@@ -59,3 +59,13 @@ export function formatChatDate(iso: string): string {
 export function chatDateKey(iso: string): string {
   return jstDateKey(new Date(iso));
 }
+
+const dateOnlyFormat = new Intl.DateTimeFormat("ja-JP", {
+  dateStyle: "medium",
+  timeZone: "Asia/Tokyo",
+});
+
+/** 日付だけ（例：2026/12/24）。有料会員の更新日などに使う */
+export function formatDate(iso: string): string {
+  return dateOnlyFormat.format(new Date(iso));
+}

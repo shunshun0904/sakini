@@ -8,7 +8,7 @@ import { MembershipButton } from "@/components/membership-button";
 import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
 import { formatMonthlyPrice, getMonthlyPrice } from "@/lib/billing";
-import { formatDateTime } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { requirePageAccess } from "@/lib/onboarding";
 import { firstPhotoUrls } from "@/lib/photos";
 
@@ -104,8 +104,8 @@ export default async function MyPage(props: PageProps<"/mypage">) {
               </span>
               {access.current_period_end
                 ? access.cancel_at_period_end
-                  ? `解約の予約済み：${formatDateTime(access.current_period_end)}までご利用いただけます`
-                  : `次の更新日：${formatDateTime(access.current_period_end)}`
+                  ? `解約の予約済み：${formatDate(access.current_period_end)}までご利用いただけます`
+                  : `次の更新日：${formatDate(access.current_period_end)}`
                 : null}
             </p>
             <MembershipButton mode="portal" label="お支払い・解約の管理" variant="secondary" />
