@@ -1,0 +1,34 @@
+import "server-only";
+import { HttpError } from "@/lib/http";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+
+/**
+ * 回数制限（設計書「非機能要件：不正利用の防止」）。DB の consume_rate_limit で数えるため、
+ * サーバーが複数台でも共有される。
+ */
+export const RATE_LIMITS = {
+  contact: { limit: 5, windowSeconds: 60 * 60 },
+  ageVerification: { limit: 5, windowSeconds: 60 * 60 },
+  agentGenerate: { limit: 10, windowSeconds: 60 * 60 },
+  agentPreview: { limit: 20, windowSeconds: 60 * 60 },
+  questionnaire: { limit: 120, windowSeconds: 60 * 60 },
+  report: { limit: 10, windowSeconds: 60 * 60 },
+} as const;
+
+export async function enforceRateLimit(
+  name: keyof typeof RATE_LIMITS,
+  subject: string,
+): Promise<void> {
+  const { limit, windowSeconds } = RATE_LIMITS[name];
+  const admin = createSupabaseAdminClient();
+  const { data, error } = await admin.rpc("consume_rate_limit", {
+    p_key: `${name}:${subject}`,
+    p_limit: limit,
+    p_window_seconds: windowSeconds,
+  });
+  if (error) {
+    console.error("[rate-limit] failed", error);
+    throw new HttpError("internal_error");
+  }
+  if (data === false) throw new HttpError("rate_limited");
+}

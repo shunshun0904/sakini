@@ -19,7 +19,8 @@
     "db:reset": "supabase db reset",
     "db:test": "supabase test db",
     "db:test:psql": "scripts/db-test.sh",
-    "db:types": "supabase gen types typescript --schema public > packages/shared/src/database.types.ts && prettier --write packages/shared/src/database.types.ts"
+    "db:types": "supabase gen types typescript --schema public > packages/shared/src/database.types.ts && prettier --write packages/shared/src/database.types.ts",
+    "setup:env": "scripts/setup-env.sh"
   },
   "devDependencies": {
     "prettier": "3.10.1",

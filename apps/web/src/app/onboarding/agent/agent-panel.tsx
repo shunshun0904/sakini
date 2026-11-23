@@ -1,0 +1,157 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { ApiError } from "@sakini/api-client";
+import { PATHS, type AgentPreviewResponse, type Persona } from "@sakini/shared";
+import { Alert } from "@/components/ui/alert";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { api } from "@/lib/api-client";
+
+const STYLE_LABELS: Record<string, Record<string, string>> = {
+  tone: { polite: "丁寧語", casual: "くだけた口調", adaptive: "相手に合わせる" },
+  message_length: { short: "短め", medium: "ふつう", long: "長め" },
+  emoji: { none: "絵文字なし", sometimes: "絵文字ときどき", often: "絵文字多め" },
+  humor: { low: "ユーモア控えめ", medium: "ユーモアほどほど", high: "冗談好き" },
+};
+
+function styleSummary(style: Record<string, unknown>): string[] {
+  return Object.entries(STYLE_LABELS)
+    .map(([key, labels]) => {
+      const value = style[key];
+      return typeof value === "string" ? labels[value] : undefined;
+    })
+    .filter((v): v is string => Boolean(v));
+}
+
+export function AgentPanel({ initialPersona }: { initialPersona: Persona | null }) {
+  const router = useRouter();
+  const [persona, setPersona] = useState(initialPersona);
+  const [preview, setPreview] = useState<AgentPreviewResponse | null>(null);
+  const [nextPath, setNextPath] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+
+  async function generate() {
+    setGenerating(true);
+    setError(null);
+    try {
+      const result = await api.generateAgent();
+      setPersona(result.persona);
+      setNextPath(result.next);
+      setPreview(null);
+      router.refresh();
+      await runPreview();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "エージェントを作れませんでした。");
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  async function runPreview() {
+    setPreviewing(true);
+    setError(null);
+    try {
+      setPreview(await api.previewAgent());
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "サンプル会話を作れませんでした。");
+    } finally {
+      setPreviewing(false);
+    }
+  }
+
+  if (!persona) {
+    return (
+      <div className="space-y-4">
+        <Card>
+          <p>質問票の回答から、エージェントの自己紹介と話し方を作ります。</p>
+        </Card>
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+        <Button type="button" onClick={generate} loading={generating}>
+          エージェントを作る
+        </Button>
+      </div>
+    );
+  }
+
+  const styles = styleSummary(persona.style);
+
+  return (
+    <div className="space-y-6">
+      <Card className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="font-bold">エージェントの設定</h2>
+          <span className="text-xs text-muted">バージョン {persona.version}</span>
+        </div>
+        <p className="whitespace-pre-wrap text-sm leading-7">{persona.personaText}</p>
+        {styles.length > 0 ? (
+          <ul className="flex flex-wrap gap-2">
+            {styles.map((s) => (
+              <li key={s} className="rounded-full bg-brand-soft px-3 py-1 text-xs text-brand-strong">
+                {s}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </Card>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-bold">サンプル会話</h2>
+        {preview ? (
+          <Card className="space-y-3">
+            <p className="text-sm text-muted">
+              テスト相手：{preview.counterpart.displayName}（{preview.counterpart.summary}）
+            </p>
+            <ol className="space-y-3">
+              {preview.messages.map((m) => (
+                <li key={m.turn} className={`flex ${m.speaker === "a" ? "justify-end" : "justify-start"}`}>
+                  <p
+                    className={`max-w-[85%] rounded-2xl px-4 py-2 text-sm leading-6 ${
+                      m.speaker === "a" ? "bg-brand text-white" : "bg-canvas"
+                    }`}
+                  >
+                    <span className="sr-only">{m.speaker === "a" ? "あなたのエージェント：" : "テスト相手："}</span>
+                    {m.content}
+                  </p>
+                </li>
+              ))}
+            </ol>
+            <div className="rounded-xl bg-canvas p-3 text-sm">
+              <p className="font-bold">
+                あなたのエージェントの判定：{preview.judgment.decision === "ok" ? "相性あり" : "見送り"}
+                （スコア {preview.judgment.score.toFixed(2)}）
+              </p>
+              <ul className="mt-1 list-disc pl-5 text-muted">
+                {preview.judgment.reasons.map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ul>
+            </div>
+            <p className="text-xs text-muted">
+              会話エンジン：{preview.engine.name} {preview.engine.version}（いまは仮の会話エンジンで、LLMは使っていません）
+            </p>
+          </Card>
+        ) : (
+          <Button type="button" variant="secondary" onClick={runPreview} loading={previewing}>
+            サンプル会話を見る
+          </Button>
+        )}
+      </section>
+
+      {error ? <Alert tone="danger">{error}</Alert> : null}
+
+      <div className="space-y-3">
+        <ButtonLink href={nextPath ?? PATHS.onboarding}>このエージェントで始める</ButtonLink>
+        <ButtonLink href={PATHS.profile} variant="secondary">
+          質問票を直す
+        </ButtonLink>
+        <Button type="button" variant="ghost" onClick={generate} loading={generating}>
+          質問票の内容で作り直す
+        </Button>
+      </div>
+    </div>
+  );
+}

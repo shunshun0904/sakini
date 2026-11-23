@@ -1,0 +1,61 @@
+import {
+  adminAreasRequestSchema,
+  formatServiceArea,
+  prefectureName,
+  type AdminAreasResponse,
+} from "@sakini/shared";
+import { requireOperator } from "@/lib/auth";
+import { publicEnv } from "@/lib/env";
+import { jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
+import { sendMailSafely } from "@/lib/mailer";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+
+/**
+ * PUT /api/admin/areas：提供エリアを更新し、新たに対象になった待機リストの利用者へ通知する。
+ * 通知した利用者は onboarding に戻し、年齢確認から手続きを再開できるようにする。
+ */
+export const PUT = withErrorHandling(async (request: Request) => {
+  const { user: operator } = await requireOperator(request);
+  const body = await parseJsonBody(request, adminAreasRequestSchema);
+  const prefectures = [...body.prefectures].sort();
+
+  const admin = createSupabaseAdminClient();
+  const { error: updateError } = await admin
+    .from("service_settings")
+    .update({ value: prefectures, updated_by: operator.id })
+    .eq("key", "service_area_prefectures");
+  if (updateError) throw updateError;
+
+  const { data: waiting, error: waitError } = await admin
+    .from("profiles")
+    .update({ status: "onboarding" })
+    .eq("status", "waitlisted")
+    .in("prefecture", prefectures)
+    .select("user_id, prefecture");
+  if (waitError) throw waitError;
+
+  let notified = 0;
+  if (waiting && waiting.length > 0) {
+    const { data: emails, error: emailError } = await admin.rpc("get_user_emails", {
+      p_user_ids: waiting.map((w) => w.user_id),
+    });
+    if (emailError) throw emailError;
+    const prefectureByUser = new Map(waiting.map((w) => [w.user_id, w.prefecture]));
+    for (const { user_id, email } of emails ?? []) {
+      const sent = await sendMailSafely({
+        to: email,
+        subject: "【サキニ】お住まいの地域で提供を始めました",
+        text: [
+          `${prefectureName(prefectureByUser.get(user_id)) ?? "お住まいの地域"}でサキニの提供を始めました。`,
+          `現在の提供エリア：${formatServiceArea(prefectures)}`,
+          "",
+          "次のページから、年齢確認とプロフィールの登録に進めます。",
+          `${publicEnv.siteUrl}/onboarding`,
+        ].join("\n"),
+      });
+      if (sent) notified += 1;
+    }
+  }
+
+  return jsonResponse<AdminAreasResponse>({ prefectures, notifiedWaitlistUsers: notified });
+});

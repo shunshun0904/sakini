@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+/*
+ * サキニの配色と文字。Tailwind のユーティリティ（bg-brand, text-ink など）として使う。
+ * Expo 版でも同じ値を使えるよう、値はここに集める。
+ */
+@theme {
+  --color-canvas: #faf6f1;
+  --color-surface: #ffffff;
+  --color-ink: #2b2522;
+  --color-muted: #6f6560;
+  --color-line: #e9e1d8;
+
+  --color-brand: #d9654b;
+  --color-brand-strong: #b94e37;
+  --color-brand-soft: #fbe9e3;
+
+  --color-ok: #3f7a5c;
+  --color-ok-soft: #e5f0ea;
+  --color-warn: #8a5a12;
+  --color-warn-soft: #fdf3dc;
+  --color-danger: #b3362a;
+  --color-danger-soft: #fbe5e2;
+
+  --font-sans:
+    "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo",
+    system-ui, sans-serif;
+
+  --radius-card: 1.25rem;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: 1.75;
+    font-feature-settings: "palt";
+  }
+
+  :focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--color-brand) 55%, transparent);
+    outline-offset: 2px;
+  }
+
+  input,
+  textarea,
+  select {
+    font-size: 16px; /* iOS Safari の自動ズームを防ぐ */
+  }
+}

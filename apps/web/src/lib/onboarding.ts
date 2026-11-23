@@ -1,0 +1,67 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  PATHS,
+  canAccess,
+  resolveNextPath,
+  type AppPath,
+  type Database,
+  type OnboardingState,
+} from "@sakini/shared";
+import { redirect } from "next/navigation";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+
+type Profile = Database["public"]["Tables"]["profiles"]["Row"];
+
+export type LoadedState = OnboardingState & { profileRow: Profile };
+
+/** 利用者のオンボーディング状態を読む（RLS 付きのクライアントで本人の行だけ） */
+export async function loadOnboardingState(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+): Promise<LoadedState | null> {
+  const [profileResult, verificationResult, personaResult] = await Promise.all([
+    supabase.from("profiles").select("*").eq("user_id", userId).maybeSingle(),
+    supabase
+      .from("age_verifications")
+      .select("status")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from("agent_personas")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("is_active", true)
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  if (profileResult.error) throw profileResult.error;
+  if (verificationResult.error) throw verificationResult.error;
+  if (personaResult.error) throw personaResult.error;
+  if (!profileResult.data) return null;
+
+  return {
+    profileRow: profileResult.data,
+    profile: profileResult.data,
+    latestAgeVerificationStatus: verificationResult.data?.status ?? null,
+    hasActivePersona: personaResult.data !== null,
+  };
+}
+
+/**
+ * ページ用のガード。未ログインならログインへ、画面のアクセス条件を満たさなければ次に進むべき画面へ移す。
+ */
+export async function requirePageAccess(path: AppPath) {
+  const supabase = await createSupabaseServerClient();
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) redirect(`${PATHS.login}?next=${encodeURIComponent(path)}`);
+
+  const state = await loadOnboardingState(supabase, data.user.id);
+  if (!state) redirect(PATHS.login);
+  if (!canAccess(path, state)) redirect(resolveNextPath(state));
+
+  return { supabase, user: data.user, state };
+}
