@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { MINIMUM_AGE, PATHS } from "@sakini/shared";
+import { MessagesNavLink } from "@/components/messages-nav-link";
 
 export function SiteHeader({ signedIn }: { signedIn: boolean }) {
   return (
@@ -9,10 +10,11 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
           <span className="text-xl font-bold tracking-wide text-brand-strong">サキニ</span>
         </Link>
         {signedIn ? (
-          <nav className="flex items-center gap-4 text-sm">
+          <nav className="flex items-center gap-5 text-sm">
             <Link href={PATHS.home} className="text-muted hover:text-ink">
               ホーム
             </Link>
+            <MessagesNavLink />
             <Link href={PATHS.settings} className="text-muted hover:text-ink">
               設定
             </Link>

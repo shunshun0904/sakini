@@ -379,8 +379,17 @@ reset role;
 
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"99999999-9999-9999-9999-999999999999","role":"authenticated","app_metadata":{"role":"operator"}}';
-select is((select count(*) from public.reports), 1::bigint, '運営者は通報を読める');
-select is((select count(*) from public.blocks), 1::bigint, '運営者はブロックを読める');
+-- ローカルで E2E のデータが残っていても結果が変わらないよう、このテストの利用者の行だけを数える
+select is(
+  (select count(*) from public.reports where reporter_id = '11111111-1111-1111-1111-111111111111'),
+  1::bigint,
+  '運営者は通報を読める'
+);
+select is(
+  (select count(*) from public.blocks where blocker_id = '11111111-1111-1111-1111-111111111111'),
+  1::bigint,
+  '運営者はブロックを読める'
+);
 reset role;
 
 -- -----------------------------------------------------------------------------

@@ -3,6 +3,13 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
 
+-- ローカルで E2E などのデータが残っていても結果が変わらないよう、このトランザクションの中だけ
+-- 既存の利用者を対象から外し、会話・通報・ブロックを消す（最後に rollback するので実際のデータは残る）
+update public.profiles set status = 'paused' where status = 'active';
+delete from public.agent_sessions;
+delete from public.blocks;
+delete from public.reports;
+
 -- 利用者：A（女性、東京）、B（男性、神奈川）、C（男性、東京、年齢確認前）、D（男性、大阪＝エリア外）
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
                         raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -212,11 +219,13 @@ select is(
   'みなと/はじめまして！/1',
   'A のマッチ一覧に相手の名前、最後のメッセージ、未読数が出る'
 );
+select is(public.unread_message_count(), 1, 'A の画面上部の未読数は1');
 select lives_ok(
   $$ select public.mark_match_read((select match_id from public.list_my_matches() limit 1)) $$,
   'A は既読にできる'
 );
 select is((select unread_count from public.list_my_matches()), 0, '既読にすると未読は0');
+select is(public.unread_message_count(), 0, '既読にすると画面上部の未読数も0');
 select is(
   (select counterpart_name from public.get_match_detail((select match_id from public.list_my_matches() limit 1))),
   'みなと',

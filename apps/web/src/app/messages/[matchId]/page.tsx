@@ -42,13 +42,12 @@ export default async function MatchMessagesPage(props: PageProps<"/messages/[mat
         initialMessages={(latest ?? []).reverse()}
         closed={detail.status !== "active"}
       />
-      {detail.status === "active" ? (
-        <SafetyActions
-          counterpartId={detail.counterpart_id}
-          counterpartName={name}
-          matchId={matchId}
-        />
-      ) : null}
+      <SafetyActions
+        counterpartId={detail.counterpart_id}
+        counterpartName={name}
+        matchId={matchId}
+        canBlock={detail.status === "active"}
+      />
       <Link href={PATHS.messages} className="inline-block text-sm underline">
         メッセージ一覧へ戻る
       </Link>

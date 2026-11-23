@@ -885,6 +885,7 @@ export type Database = {
       };
       suspend_user: { Args: { p_user_id: string }; Returns: undefined };
       tokens_used_on: { Args: { p_run_date: string }; Returns: number };
+      unread_message_count: { Args: Record<PropertyKey, never>; Returns: number };
     };
     Enums: {
       document_type: "drivers_license" | "my_number_card" | "passport" | "residence_card";

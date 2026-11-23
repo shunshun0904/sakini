@@ -155,18 +155,34 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
     // 2. あおい：提案を読み、本人らしさを付けて「会ってみたい」
     await loginWithEmail(page, a.email);
     await page.goto("/home");
-    await expect(page.getByRole("link", { name: /かなたさんとの提案/ })).toBeVisible();
+    const proposalLink = page.getByRole("link", { name: /相性がよさそうな方.*かなたさん/ });
+    await expect(proposalLink).toBeVisible();
     await snap(page, "m3-01-home");
-    await page.getByRole("link", { name: /かなたさんとの提案/ }).click();
-    await expect(page.getByRole("heading", { name: "かなたさんとの提案" })).toBeVisible();
+    await proposalLink.click();
+    await expect(
+      page.getByRole("heading", { name: "相性がよさそうな方が見つかりました" }),
+    ).toBeVisible();
+    await expect(page.getByText("かなたさん", { exact: true })).toBeVisible();
     await expect(
       page.getByRole("list", { name: "エージェント同士の会話" }).getByRole("listitem"),
     ).not.toHaveCount(0);
     await expect(page.getByText("「相性がよさそう」と思った理由")).toBeVisible();
+    await snap(page, "m3-02-proposal");
+    // 会話ログは最初の数件だけ見せ、残りは「続きを読む」で開く
+    await page.getByText(/続きを読む（残り\d+件）/).click();
+    await expect(
+      page
+        .getByRole("list", { name: "エージェント同士の会話の続き" })
+        .getByRole("listitem")
+        .first(),
+    ).toBeVisible();
+    // 上部の「回答する」で回答欄へ移る
+    await page.getByRole("link", { name: "回答する" }).click();
+    await expect(page).toHaveURL(/#respond$/);
     await page.getByRole("button", { name: "会ってみたい" }).click();
     await expect(page.getByText("先に、エージェントの本人らしさを選んでください。")).toBeVisible();
     await choose(page, /あなたらしかったですか/, "4：わりと自分らしい");
-    await snap(page, "m3-02-proposal");
+    await snap(page, "m3-03-answer");
     await page.getByRole("button", { name: "会ってみたい" }).click();
     await expect(page.getByText("「会ってみたい」と回答しました")).toBeVisible();
 
@@ -175,11 +191,11 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
     const bPage = await bContext.newPage();
     await loginWithEmail(bPage, b.email);
     await bPage.goto("/home");
-    await bPage.getByRole("link", { name: /あおいさんとの提案/ }).click();
+    await bPage.getByRole("link", { name: /相性がよさそうな方.*あおいさん/ }).click();
     await choose(bPage, /あなたらしかったですか/, "5：とても自分らしい");
     await bPage.getByRole("button", { name: "会ってみたい" }).click();
     await expect(bPage.getByText("マッチが成立しました")).toBeVisible();
-    await snap(bPage, "m3-03-matched");
+    await snap(bPage, "m3-04-matched");
     await waitForMail(a.email, "マッチが成立しました");
 
     // 4. かなたがメッセージを送り、あおいの一覧に未読が出る
@@ -189,17 +205,22 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
     await bPage.getByRole("button", { name: "送信" }).click();
     await expect(bPage.getByText("はじめまして、かなたです。")).toBeVisible();
 
+    // 画面上部の「メッセージ」に未読の数が出る
+    await page.goto("/home");
+    await expect(page.getByRole("link", { name: "メッセージ（未読1件）" })).toBeVisible();
     await page.goto("/messages");
-    await expect(page.getByLabel("未読1件")).toBeVisible();
-    await snap(page, "m3-04-messages");
+    await expect(page.getByLabel("未読1件", { exact: true })).toBeVisible();
+    await snap(page, "m3-05-messages");
     await page.getByRole("link", { name: /かなたさん/ }).click();
     await expect(page.getByText("はじめまして、かなたです。")).toBeVisible();
+    // 開いて読むと、画面上部の未読は消える
+    await expect(page.getByRole("link", { name: "メッセージ", exact: true })).toBeVisible();
 
     // 5. あおいの返信は、開いたままのかなたの画面に Realtime で届く
     await page.getByLabel("メッセージを入力").fill("あおいです。よろしくお願いします！");
     await page.getByRole("button", { name: "送信" }).click();
     await expect(bPage.getByText("あおいです。よろしくお願いします！")).toBeVisible();
-    await snap(bPage, "m3-05-chat");
+    await snap(bPage, "m3-06-chat");
 
     // 6. あおいが通報（同時にブロック）→ マッチは終了し、運営にメールが届く
     await page.getByRole("button", { name: "通報する" }).click();
@@ -224,7 +245,7 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
       .click();
     await expect(operator.getByText(b.id)).toBeVisible();
     await expect(operator.getByText("あおいです。よろしくお願いします！")).toBeVisible();
-    await snap(operator, "m3-06-admin-report");
+    await snap(operator, "m3-07-admin-report");
     await operator.getByRole("button", { name: "利用停止にする" }).click();
     await operator.getByRole("button", { name: "利用停止にして対応済みにする" }).click();
     await expect(operator.getByText("対応済み", { exact: true })).toBeVisible();
@@ -235,7 +256,7 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
     await expect(bPage).toHaveURL(/\/unavailable$/);
     await operator.goto("/admin/sessions");
     await expect(operator.getByText(/あおい × かなた|かなた × あおい/).first()).toBeVisible();
-    await snap(operator, "m3-07-admin-sessions");
+    await snap(operator, "m3-08-admin-sessions");
 
     await operatorContext.close();
     await bContext.close();

@@ -1,7 +1,8 @@
 "use client";
 
 import type { RealtimeChannel } from "@supabase/supabase-js";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { UNREAD_CHANGED_EVENT } from "@/components/messages-nav-link";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
@@ -33,19 +34,61 @@ export function ChatRoom({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef(initialMessages);
+
+  useEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
+
+  /** 届いたメッセージを、重複を除いて時刻順に加える */
+  const addMessages = useCallback((rows: ChatMessage[]) => {
+    setMessages((prev) => {
+      const known = new Set(prev.map((m) => m.id));
+      const fresh = rows.filter((r) => !known.has(r.id));
+      if (fresh.length === 0) return prev;
+      return [...prev, ...fresh].sort(
+        (x, y) => new Date(x.created_at).getTime() - new Date(y.created_at).getTime(),
+      );
+    });
+  }, []);
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     let channel: RealtimeChannel | null = null;
     let cancelled = false;
-    void supabase.rpc("mark_match_read", { p_match_id: matchId });
-    void (async () => {
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
+
+    const markRead = () => {
+      void supabase
+        .rpc("mark_match_read", { p_match_id: matchId })
+        .then(() => window.dispatchEvent(new Event(UNREAD_CHANGED_EVENT)));
+    };
+
+    // 購読が有効になるまでの間に届いたメッセージを取り直す
+    const catchUp = async () => {
+      const last = messagesRef.current.at(-1)?.created_at;
+      let query = supabase
+        .from("messages")
+        .select("id, sender_id, body, created_at")
+        .eq("match_id", matchId)
+        .order("created_at")
+        .limit(200);
+      if (last) query = query.gte("created_at", last);
+      const { data } = await query;
+      if (cancelled || !data || data.length === 0) return;
+      addMessages(data);
+      if (data.some((m) => m.sender_id !== me)) markRead();
+    };
+
+    const subscribe = async () => {
       // ログイン中のトークンを Realtime に渡してから購読する。渡す前に購読すると匿名として扱われ、
       // RLS によって相手のメッセージを受け取れない
       await supabase.realtime.setAuth();
       if (cancelled) return;
       channel = supabase
-        .channel(`match:${matchId}`)
+        // wait: サーバー側で変更の配信が始まってから SUBSCRIBED を返させる（取りこぼしを防ぐ）
+        .channel(`match:${matchId}`, { config: { postgres_changes_options: { wait: true } } })
         .on(
           "postgres_changes",
           {
@@ -56,17 +99,37 @@ export function ChatRoom({
           },
           (payload) => {
             const row = payload.new as ChatMessage;
-            setMessages((prev) => (prev.some((m) => m.id === row.id) ? prev : [...prev, row]));
-            if (row.sender_id !== me) void supabase.rpc("mark_match_read", { p_match_id: matchId });
+            addMessages([row]);
+            if (row.sender_id !== me) markRead();
           },
         )
-        .subscribe();
-    })();
+        .subscribe((status) => {
+          if (cancelled) return;
+          if (status === "SUBSCRIBED") {
+            failures = 0;
+            void catchUp();
+          } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+            // 間隔を空けて購読し直す（1秒、2秒、4秒…最大30秒）
+            const failed = channel;
+            channel = null;
+            if (failed) void supabase.removeChannel(failed);
+            retryTimer = setTimeout(
+              () => void subscribe(),
+              Math.min(30_000, 1_000 * 2 ** failures),
+            );
+            failures += 1;
+          }
+        });
+    };
+
+    markRead();
+    void subscribe();
     return () => {
       cancelled = true;
+      clearTimeout(retryTimer);
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [matchId, me]);
+  }, [matchId, me, addMessages]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: "end" });
@@ -93,7 +156,7 @@ export function ChatRoom({
             : "送信できませんでした。通信状態を確認して、もう一度お試しください。",
       );
     } else if (data) {
-      setMessages((prev) => (prev.some((m) => m.id === data.id) ? prev : [...prev, data]));
+      addMessages([data]);
       setDraft("");
     }
     setSending(false);

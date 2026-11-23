@@ -78,7 +78,10 @@ export default async function HomePage() {
               <li key={p.proposal_id}>
                 <Link href={`/proposals/${p.proposal_id}`} className="block">
                   <Card className="border-brand/40 transition-colors hover:border-brand">
-                    <p className="font-bold">{p.counterpart_name ?? "お相手"}さんとの提案</p>
+                    <p className="text-xs font-bold text-brand-strong">
+                      相性がよさそうな方が見つかりました
+                    </p>
+                    <p className="mt-1 text-lg font-bold">{p.counterpart_name ?? "お相手"}さん</p>
                     <p className="text-sm text-muted">
                       {[
                         p.counterpart_age !== null ? `${p.counterpart_age}歳` : null,
@@ -88,7 +91,8 @@ export default async function HomePage() {
                         .join("・")}
                     </p>
                     <p className="mt-2 text-sm">
-                      会話を読んで回答してください（期限：{formatDateTime(p.expires_at)}）
+                      エージェント同士の会話を読んで、会ってみたいか答えてください（期限：
+                      {formatDateTime(p.expires_at)}）
                     </p>
                   </Card>
                 </Link>

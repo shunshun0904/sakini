@@ -76,9 +76,21 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
   return (
     <div className="space-y-6">
       <PageTitle
-        title={`${name}さんとの提案`}
-        lead="あなたのエージェントと相手のエージェントが会話し、お互いに「相性がよさそう」と判定しました。"
+        title="相性がよさそうな方が見つかりました"
+        lead={`あなたのエージェントと${name}さんのエージェントが会話し、お互いに「相性がよさそう」と判定しました。`}
       />
+
+      {view === "awaiting_you" ? (
+        <div className="flex items-center justify-between gap-3 rounded-2xl bg-brand-soft px-4 py-3">
+          <p className="text-sm">
+            回答期限
+            <span className="block font-bold">{formatDateTime(proposal.expires_at)}</span>
+          </p>
+          <div className="w-32 shrink-0">
+            <ButtonLink href="#respond">回答する</ButtonLink>
+          </div>
+        </div>
+      ) : null}
 
       <Card className="space-y-4">
         {photoUrls.length > 0 ? (
@@ -132,11 +144,12 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
           messages={messagesResult.data ?? []}
           mySide={counterpart.my_side}
           labels={labels}
+          collapseAfter={4}
         />
       </Card>
 
       {view === "awaiting_you" ? (
-        <div className="space-y-2">
+        <div id="respond" className="scroll-mt-20 space-y-2">
           <p className="text-sm text-muted">回答期限：{formatDateTime(proposal.expires_at)}</p>
           <RespondForm proposalId={proposal.id} counterpartName={name} />
         </div>

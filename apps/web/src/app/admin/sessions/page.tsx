@@ -52,50 +52,46 @@ export default async function SessionsPage(props: PageProps<"/admin/sessions">) 
         lead="日次バッチの会話の数と、トークン数から計算した費用の目安です（請求額の正は Anthropic の管理画面）。"
       />
 
-      <Card className="overflow-x-auto p-0">
-        <table className="w-full min-w-[40rem] text-sm">
-          <thead className="text-left text-xs text-muted">
-            <tr className="border-b border-line">
-              <th className="px-4 py-2">日付</th>
-              <th className="px-2 py-2">完了</th>
-              <th className="px-2 py-2">失敗</th>
-              <th className="px-2 py-2">待ち</th>
-              <th className="px-2 py-2">提案</th>
-              <th className="px-2 py-2">マッチ</th>
-              <th className="px-2 py-2">トークン</th>
-              <th className="px-4 py-2">費用の目安</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(summaryResult.data ?? []).map((row) => (
-              <tr key={row.run_date} className="border-b border-line last:border-0">
-                <td className="px-4 py-2">
-                  <Link href={`/admin/sessions?date=${row.run_date}`} className="underline">
+      {(summaryResult.data ?? []).length === 0 ? (
+        <Alert>直近14日の会話はありません。</Alert>
+      ) : (
+        <ul className="space-y-2" aria-label="日ごとの集計">
+          {(summaryResult.data ?? []).map((row) => (
+            <li key={row.run_date}>
+              <Card className="space-y-3 py-4">
+                <div className="flex items-baseline justify-between gap-3">
+                  <Link
+                    href={`/admin/sessions?date=${row.run_date}`}
+                    className="font-bold underline"
+                  >
                     {row.run_date}
                   </Link>
-                </td>
-                <td className="px-2 py-2">{row.done}</td>
-                <td className="px-2 py-2">{row.failed}</td>
-                <td className="px-2 py-2">{row.queued + row.running}</td>
-                <td className="px-2 py-2">{row.proposal_pairs}</td>
-                <td className="px-2 py-2">{row.matches}</td>
-                <td className="px-2 py-2">
-                  {row.total_tokens.toLocaleString("ja-JP")}
-                  {tokenLimit ? (
-                    <span className="block text-xs text-muted">
-                      上限の{Math.round((row.total_tokens / tokenLimit) * 100)}%
-                    </span>
-                  ) : null}
-                </td>
-                <td className="px-4 py-2">{formatUsd(estimateUsd(row))}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {(summaryResult.data ?? []).length === 0 ? (
-          <p className="px-4 py-3 text-sm text-muted">直近14日の会話はありません。</p>
-        ) : null}
-      </Card>
+                  <p className="text-sm">
+                    <span className="text-muted">費用の目安 </span>
+                    <span className="font-bold">{formatUsd(estimateUsd(row))}</span>
+                  </p>
+                </div>
+                <dl className="grid grid-cols-3 gap-x-3 gap-y-2 text-sm">
+                  <Stat label="完了" value={row.done} />
+                  <Stat label="失敗" value={row.failed} />
+                  <Stat label="待ち" value={row.queued + row.running} />
+                  <Stat label="提案" value={row.proposal_pairs} />
+                  <Stat label="マッチ" value={row.matches} />
+                  <Stat
+                    label="トークン"
+                    value={row.total_tokens.toLocaleString("ja-JP")}
+                    note={
+                      tokenLimit
+                        ? `上限の${Math.round((row.total_tokens / tokenLimit) * 100)}%`
+                        : undefined
+                    }
+                  />
+                </dl>
+              </Card>
+            </li>
+          ))}
+        </ul>
+      )}
 
       <section className="space-y-3">
         <h2 className="text-lg font-bold">{date} の会話</h2>
@@ -131,6 +127,18 @@ export default async function SessionsPage(props: PageProps<"/admin/sessions">) 
           </ul>
         )}
       </section>
+    </div>
+  );
+}
+
+function Stat({ label, value, note }: { label: string; value: number | string; note?: string }) {
+  return (
+    <div>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="font-bold">
+        {value}
+        {note ? <span className="block text-xs font-normal text-muted">{note}</span> : null}
+      </dd>
     </div>
   );
 }

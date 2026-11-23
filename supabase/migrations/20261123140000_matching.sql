@@ -380,6 +380,27 @@ as $$
 $$;
 
 -- -----------------------------------------------------------------------------
+-- 画面上部に出す未読の数（成立中のマッチだけ。終了したマッチの未読は数えない）
+-- -----------------------------------------------------------------------------
+create or replace function public.unread_message_count()
+returns integer
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select count(*)::int
+  from public.matches m
+  join public.messages x on x.match_id = m.id
+  where (select auth.uid()) in (m.user_a, m.user_b)
+    and m.status = 'active'
+    and x.sender_id <> (select auth.uid())
+    and x.created_at > coalesce(
+      case when m.user_a = (select auth.uid()) then m.a_last_read_at else m.b_last_read_at end,
+      '-infinity'::timestamptz);
+$$;
+
+-- -----------------------------------------------------------------------------
 -- 自分宛ての提案の一覧（ホーム）。相手の回答は返さない（見送られたことが分からないように）
 -- -----------------------------------------------------------------------------
 create or replace function public.list_my_proposals()
@@ -592,12 +613,14 @@ grant execute on function public.batch_daily_summary(integer) to service_role;
 revoke all on function public.get_proposal_counterpart(uuid) from public, anon;
 revoke all on function public.list_my_proposals() from public, anon;
 revoke all on function public.list_my_matches() from public, anon;
+revoke all on function public.unread_message_count() from public, anon;
 revoke all on function public.get_match_detail(uuid) from public, anon;
 revoke all on function public.mark_match_read(uuid) from public, anon;
 revoke all on function public.block_user(uuid) from public, anon;
 grant execute on function public.get_proposal_counterpart(uuid) to authenticated, service_role;
 grant execute on function public.list_my_proposals() to authenticated, service_role;
 grant execute on function public.list_my_matches() to authenticated, service_role;
+grant execute on function public.unread_message_count() to authenticated;
 grant execute on function public.get_match_detail(uuid) to authenticated, service_role;
 grant execute on function public.mark_match_read(uuid) to authenticated, service_role;
 grant execute on function public.block_user(uuid) to authenticated;
