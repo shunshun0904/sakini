@@ -702,6 +702,7 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      block_user: { Args: { p_blocked_id: string }; Returns: undefined };
       complete_agent_session: {
         Args: {
           p_create_proposals: boolean;
@@ -851,6 +852,7 @@ export type Database = {
           user_id: string;
         }[];
       };
+      suspend_user: { Args: { p_user_id: string }; Returns: undefined };
       tokens_used_on: { Args: { p_run_date: string }; Returns: number };
     };
     Enums: {

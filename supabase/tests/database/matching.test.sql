@@ -209,5 +209,88 @@ update public.proposals set expires_at = now() - interval '1 minute'
 where counterpart_id = '44444444-4444-4444-4444-444444444444';
 select is(public.expire_proposals(), 1, '期限切れの提案を expired にする（1件）');
 
+-- -----------------------------------------------------------------------------
+-- ブロック
+-- -----------------------------------------------------------------------------
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"33333333-3333-3333-3333-333333333333","role":"authenticated"}';
+select throws_ok(
+  $$ select public.block_user('22222222-2222-2222-2222-222222222222') $$,
+  'P0002', 'counterpart not found',
+  '提案やマッチで関わっていない相手はブロックできない'
+);
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+select throws_ok(
+  $$ select public.block_user('11111111-1111-1111-1111-111111111111') $$,
+  '22023', 'invalid counterpart',
+  '自分自身はブロックできない'
+);
+select lives_ok($$ select public.block_user('22222222-2222-2222-2222-222222222222') $$, 'A はマッチした B をブロックできる');
+select lives_ok($$ select public.block_user('22222222-2222-2222-2222-222222222222') $$, '二度ブロックしてもエラーにならない');
+select throws_ok(
+  $$ select public.suspend_user('22222222-2222-2222-2222-222222222222') $$,
+  '42501', null,
+  '利用者は利用停止の関数を呼べない'
+);
+reset role;
+
+select is((select status::text from public.matches limit 1), 'closed', 'ブロックするとマッチは終了する');
+
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
+select throws_ok(
+  $$ insert into public.messages (match_id, sender_id, body)
+     select id, '22222222-2222-2222-2222-222222222222', 'まだ話したいです' from public.matches $$,
+  '42501', null,
+  '終了したマッチにはメッセージを送れない'
+);
+reset role;
+
+-- 会話の途中でブロックされた組には、双方 OK でも提案を作らない
+select public.create_agent_sessions(jsonb_build_array(
+  jsonb_build_object('user_a', '22222222-2222-2222-2222-222222222222', 'user_b', '33333333-3333-3333-3333-333333333333',
+                     'engine_name', 'mock', 'engine_version', '0.1.0', 'run_date', '2026-11-24')));
+insert into public.blocks (blocker_id, blocked_id) values ('33333333-3333-3333-3333-333333333333', '22222222-2222-2222-2222-222222222222');
+select is(
+  (select count(*) from public.complete_agent_session(
+     (select id from public.agent_sessions where user_a = '22222222-2222-2222-2222-222222222222' and user_b = '33333333-3333-3333-3333-333333333333'),
+     '[]',
+     '[{"side":"a","decision":"ok","score":0.9,"reasons":[]},{"side":"b","decision":"ok","score":0.9,"reasons":[]}]',
+     '{}', true, 72)),
+  0::bigint,
+  'ブロック関係にある組には提案を作らない'
+);
+
+-- -----------------------------------------------------------------------------
+-- 利用停止（運営）
+-- -----------------------------------------------------------------------------
+select public.create_agent_sessions(jsonb_build_array(
+  jsonb_build_object('user_a', '33333333-3333-3333-3333-333333333333', 'user_b', '44444444-4444-4444-4444-444444444444',
+                     'engine_name', 'mock', 'engine_version', '0.1.0', 'run_date', '2026-11-24'),
+  jsonb_build_object('user_a', '22222222-2222-2222-2222-222222222222', 'user_b', '44444444-4444-4444-4444-444444444444',
+                     'engine_name', 'mock', 'engine_version', '0.1.0', 'run_date', '2026-11-24')));
+select public.complete_agent_session(
+  (select id from public.agent_sessions where user_a = '33333333-3333-3333-3333-333333333333' and user_b = '44444444-4444-4444-4444-444444444444'),
+  '[]', '[]', '{}', true, 72);
+select lives_ok($$ select public.suspend_user('44444444-4444-4444-4444-444444444444') $$, '運営（service role）は利用者を利用停止にできる');
+select is(
+  (select status::text from public.profiles where user_id = '44444444-4444-4444-4444-444444444444'),
+  'banned',
+  '利用停止にした利用者は banned になる'
+);
+select is(
+  (select count(*) from public.proposals where '44444444-4444-4444-4444-444444444444' in (user_id, counterpart_id) and status = 'pending'),
+  0::bigint,
+  '利用停止にした利用者に関わる未回答の提案は期限切れになる'
+);
+select is(
+  (select count(*) from public.agent_sessions where '44444444-4444-4444-4444-444444444444' in (user_a, user_b) and status = 'queued'),
+  0::bigint,
+  '利用停止にした利用者の未実行の会話は取り消す'
+);
+
 select * from finish();
 rollback;

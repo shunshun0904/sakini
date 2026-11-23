@@ -103,3 +103,248 @@ class FakeRepository:
 
     def count_matching_targets(self) -> int:
         return len(self.profiles)
+
+
+# ---------------------------------------------------------------------------- 日次バッチ用
+
+
+def candidate_row(user_id: str, **overrides: Any) -> dict[str, Any]:
+    """list_matching_candidates() の1行（既定は東京の女性、男性を希望）。"""
+    row: dict[str, Any] = {
+        "user_id": user_id,
+        "display_name": overrides.pop("display_name", user_id),
+        "gender": "female",
+        "seeking_gender": "male",
+        "birth_date": "1995-04-01",
+        "prefecture": "13",
+        "plan": "free",
+        "persona_id": f"persona-{user_id}",
+        "persona_text": f"{user_id}の人物像",
+        "hard_constraints": {
+            "age_range": {"min": 20, "max": 50},
+            "prefectures": ["13", "14"],
+            "smoking": "never",
+            "partner_smoking": "any",
+            "wants_children": "yes",
+            "children_dealbreaker": False,
+        },
+        "style": {
+            "tone": "polite",
+            "interests": ["travel", "gourmet"],
+            "values": {"life_priorities": ["family"], "marriage_intent": "within_3_years"},
+        },
+    }
+    hard = overrides.pop("hard_constraints", None)
+    style = overrides.pop("style", None)
+    row.update(overrides)
+    if hard:
+        row["hard_constraints"] = {**row["hard_constraints"], **hard}
+    if style:
+        row["style"] = {**row["style"], **style}
+    return row
+
+
+class FakeBatchRepository(FakeRepository):
+    """日次バッチが使う DB 関数を、DB と同じ決まりでまねる。"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.settings.update({"daily_token_limit": 10_000_000, "token_alert_ratio": 0.8})
+        self.candidates: list[dict[str, Any]] = []
+        self.blocks: set[tuple[str, str]] = set()
+        self.sessions: list[dict[str, Any]] = []
+        self.proposals: list[dict[str, Any]] = []
+        self.emails: dict[str, str] = {}
+        self.notifications_off: set[str] = set()
+        self.expired = 0
+        self.fail_complete: set[str] = set()
+        self._clock = 0
+
+    # ---- テストの準備
+
+    def add_candidate(self, user_id: str, **overrides: Any) -> dict[str, Any]:
+        row = candidate_row(user_id, **overrides)
+        self.candidates.append(row)
+        self.emails[user_id] = f"{user_id}@example.com"
+        return row
+
+    def add_session(self, user_a: str, user_b: str, **fields: Any) -> dict[str, Any]:
+        self._clock += 1
+        row = {
+            "id": str(uuid.uuid4()),
+            "user_a": user_a,
+            "user_b": user_b,
+            "persona_a_id": None,
+            "persona_b_id": None,
+            "engine_name": "mock",
+            "engine_version": "0.1.0",
+            "status": "queued",
+            "attempt": 0,
+            "run_date": "2026-11-24",
+            "token_usage": {},
+            "error": None,
+            "started_at": None,
+            "created_at": self._clock,
+            "messages": [],
+            "judgments": [],
+        }
+        row.update(fields)
+        self.sessions.append(row)
+        return row
+
+    def session_between(self, x: str, y: str) -> dict[str, Any] | None:
+        key = tuple(sorted((x, y)))
+        for s in self.sessions:
+            if tuple(sorted((s["user_a"], s["user_b"]))) == key:
+                return s
+        return None
+
+    # ---- Repository の日次バッチ用メソッド
+
+    def expire_proposals(self) -> int:
+        return self.expired
+
+    def list_matching_candidates(self) -> list[dict[str, Any]]:
+        return [dict(row) for row in self.candidates]
+
+    def list_excluded_pairs(self) -> list[tuple[str, str]]:
+        pairs = {tuple(sorted(b)) for b in self.blocks}
+        pairs |= {tuple(sorted((s["user_a"], s["user_b"]))) for s in self.sessions}
+        return [(x, y) for x, y in pairs]
+
+    def list_session_load(self, run_date: Any) -> list[dict[str, Any]]:
+        day = run_date.isoformat()
+        return [
+            {"id": s["id"], "user_a": s["user_a"], "user_b": s["user_b"]}
+            for s in self.sessions
+            if s["run_date"] == day or s["status"] == "queued"
+        ]
+
+    def create_agent_sessions(self, rows: list[dict[str, Any]]) -> int:
+        created = 0
+        for row in rows:
+            if self.session_between(row["user_a"], row["user_b"]):
+                continue
+            self.add_session(
+                row["user_a"],
+                row["user_b"],
+                persona_a_id=row.get("persona_a_id"),
+                persona_b_id=row.get("persona_b_id"),
+                engine_name=row["engine_name"],
+                engine_version=row["engine_version"],
+                run_date=row["run_date"],
+            )
+            created += 1
+        return created
+
+    def list_queued_sessions(self, limit: int = 5000) -> list[dict[str, Any]]:
+        queued = sorted(
+            (s for s in self.sessions if s["status"] == "queued"), key=lambda s: s["created_at"]
+        )
+        return [dict(s) for s in queued[:limit]]
+
+    def _find(self, session_id: str) -> dict[str, Any]:
+        return next(s for s in self.sessions if s["id"] == session_id)
+
+    def claim_session(
+        self,
+        session_id: str,
+        attempt: int,
+        run_date: Any,
+        persona_a_id: str,
+        persona_b_id: str,
+        engine_name: str,
+        engine_version: str,
+    ) -> bool:
+        s = self._find(session_id)
+        if s["status"] != "queued":
+            return False
+        s.update(
+            status="running",
+            attempt=attempt,
+            run_date=run_date.isoformat(),
+            persona_a_id=persona_a_id,
+            persona_b_id=persona_b_id,
+            engine_name=engine_name,
+            engine_version=engine_version,
+            started_at=datetime.now(UTC),
+            error=None,
+        )
+        return True
+
+    def release_session(
+        self, session_id: str, status: str, error: str, token_usage: dict[str, Any] | None = None
+    ) -> None:
+        s = self._find(session_id)
+        if s["status"] != "running":
+            return
+        s.update(status=status, error=error)
+        if token_usage:
+            s["token_usage"] = token_usage
+
+    def delete_queued_sessions(self, session_ids: Any) -> None:
+        ids = set(session_ids)
+        self.sessions = [
+            s for s in self.sessions if not (s["id"] in ids and s["status"] == "queued")
+        ]
+
+    def reset_stale_sessions(self, started_before: datetime, max_attempts: int) -> int:
+        count = 0
+        for s in self.sessions:
+            if s["status"] == "running" and s["started_at"] and s["started_at"] < started_before:
+                s.update(
+                    status="failed" if s["attempt"] >= max_attempts else "queued", error="stale"
+                )
+                count += 1
+        return count
+
+    def complete_agent_session(
+        self,
+        session_id: str,
+        messages: list[dict[str, Any]],
+        judgments: list[dict[str, Any]],
+        token_usage: dict[str, Any],
+        create_proposals: bool,
+        ttl_hours: int,
+    ) -> list[dict[str, Any]]:
+        if session_id in self.fail_complete:
+            raise RuntimeError("database is unavailable")
+        s = self._find(session_id)
+        if s["status"] == "done":
+            raise RuntimeError("session already completed")
+        s.update(status="done", messages=messages, judgments=judgments, token_usage=token_usage)
+        blocked = (s["user_a"], s["user_b"]) in self.blocks or (
+            s["user_b"],
+            s["user_a"],
+        ) in self.blocks
+        if not create_proposals or blocked:
+            return []
+        rows = []
+        for user, other in ((s["user_a"], s["user_b"]), (s["user_b"], s["user_a"])):
+            row = {
+                "proposal_id": str(uuid.uuid4()),
+                "user_id": user,
+                "counterpart_id": other,
+                "ttl_hours": ttl_hours,
+            }
+            self.proposals.append(row)
+            rows.append({k: row[k] for k in ("proposal_id", "user_id", "counterpart_id")})
+        return rows
+
+    def tokens_used_on(self, run_date: Any) -> int:
+        day = run_date.isoformat()
+        return sum(
+            int(s["token_usage"].get("total_tokens") or 0)
+            for s in self.sessions
+            if s["run_date"] == day
+        )
+
+    def get_notification_targets(self, user_ids: Any) -> list[Any]:
+        from sakini_worker.repository import NotificationTarget
+
+        names = {c["user_id"]: c["display_name"] for c in self.candidates}
+        return [
+            NotificationTarget(user_id=u, email=self.emails[u], display_name=names.get(u, ""))
+            for u in sorted(set(user_ids))
+            if u in self.emails and u not in self.notifications_off
+        ]

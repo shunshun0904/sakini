@@ -25,13 +25,18 @@ class Settings(BaseSettings):
     persona_model: str = Field(default="claude-haiku-5-5")
 
     # 日次バッチ
-    batch_concurrency: int = Field(default=4)
-    batch_max_attempts: int = Field(default=3)
+    batch_concurrency: int = Field(default=4)  # 同時に走らせる会話の数
+    batch_max_attempts: int = Field(default=3)  # 失敗した会話を翌日以降に試す回数の上限
+    # 実行中の会話1回に見込むトークン数（日次上限の手前で止めるために使う。設計書の試算は約3万）
+    batch_session_token_estimate: int = Field(default=32000)
+    # この時間を過ぎても running のままの会話は、前回のバッチが途中で止まったものとして戻す
+    batch_stale_minutes: int = Field(default=60)
 
     # 通知メール（Next.js と同じ設定。console はログに出すだけ）
     mail_transport: str = Field(default="console")
     mail_smtp_url: str = Field(default="smtp://127.0.0.1:54325")
     mail_from: str = Field(default="サキニ <no-reply@sakini.local>")
+    mail_operator_to: str = Field(default="")  # 運営への警告（トークン上限など）の宛先
     site_url: str = Field(default="http://localhost:3000")
 
 

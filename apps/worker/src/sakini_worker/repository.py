@@ -4,6 +4,9 @@ secret キーは RLS を越えるため、このワーカーとNext.jsのサー�
 テストでは同じメソッドを持つ偽物（tests/fakes.py）に差し替える。
 """
 
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Any, Protocol
 
 import httpx
@@ -13,6 +16,18 @@ from sakini_worker.persona.base import GeneratedPersona, ProfileFacts
 
 class RepositoryError(RuntimeError):
     pass
+
+
+@dataclass(frozen=True)
+class NotificationTarget:
+    user_id: str
+    email: str
+    display_name: str
+
+
+def _chunks(values: Sequence[str], size: int = 100) -> Iterator[Sequence[str]]:
+    for start in range(0, len(values), size):
+        yield values[start : start + size]
 
 
 class Repository(Protocol):
@@ -31,6 +46,57 @@ class Repository(Protocol):
     def get_setting(self, key: str) -> Any: ...
 
     def count_matching_targets(self) -> int: ...
+
+    # ---- 日次バッチ（設計書「マッチング処理フロー」）
+
+    def expire_proposals(self) -> int: ...
+
+    def list_matching_candidates(self) -> list[dict[str, Any]]: ...
+
+    def list_excluded_pairs(self) -> list[tuple[str, str]]: ...
+
+    def list_session_load(self, run_date: date) -> list[dict[str, Any]]: ...
+
+    def create_agent_sessions(self, rows: list[dict[str, Any]]) -> int: ...
+
+    def list_queued_sessions(self, limit: int = 5000) -> list[dict[str, Any]]: ...
+
+    def claim_session(
+        self,
+        session_id: str,
+        attempt: int,
+        run_date: date,
+        persona_a_id: str,
+        persona_b_id: str,
+        engine_name: str,
+        engine_version: str,
+    ) -> bool: ...
+
+    def release_session(
+        self,
+        session_id: str,
+        status: str,
+        error: str,
+        token_usage: dict[str, Any] | None = None,
+    ) -> None: ...
+
+    def delete_queued_sessions(self, session_ids: Sequence[str]) -> None: ...
+
+    def reset_stale_sessions(self, started_before: datetime, max_attempts: int) -> int: ...
+
+    def complete_agent_session(
+        self,
+        session_id: str,
+        messages: list[dict[str, Any]],
+        judgments: list[dict[str, Any]],
+        token_usage: dict[str, Any],
+        create_proposals: bool,
+        ttl_hours: int,
+    ) -> list[dict[str, Any]]: ...
+
+    def tokens_used_on(self, run_date: date) -> int: ...
+
+    def get_notification_targets(self, user_ids: Sequence[str]) -> list[NotificationTarget]: ...
 
 
 class SupabaseRepository:
@@ -60,7 +126,26 @@ class SupabaseRepository:
         response = self._client.post(f"/rpc/{fn}", json=args)
         if response.status_code >= 400:
             raise RepositoryError(f"RPC {fn} failed: {response.status_code} {response.text[:300]}")
+        return response.json() if response.content else None
+
+    def _patch(
+        self, path: str, params: dict[str, str], body: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        response = self._client.patch(
+            path, params=params, json=body, headers={"Prefer": "return=representation"}
+        )
+        if response.status_code >= 400:
+            raise RepositoryError(
+                f"PATCH {path} failed: {response.status_code} {response.text[:300]}"
+            )
         return response.json()
+
+    def _delete(self, path: str, params: dict[str, str]) -> None:
+        response = self._client.delete(path, params=params)
+        if response.status_code >= 400:
+            raise RepositoryError(
+                f"DELETE {path} failed: {response.status_code} {response.text[:300]}"
+            )
 
     # ------------------------------------------------------------------ 読み書き
 
@@ -141,3 +226,165 @@ class SupabaseRepository:
             raise RepositoryError(f"count failed: {response.status_code} {response.text[:300]}")
         content_range = response.headers.get("content-range", "*/0")
         return int(content_range.split("/")[-1] or 0)
+
+    # ------------------------------------------------------------------ 日次バッチ
+
+    def expire_proposals(self) -> int:
+        return int(self._rpc("expire_proposals", {}) or 0)
+
+    def list_matching_candidates(self) -> list[dict[str, Any]]:
+        return list(self._rpc("list_matching_candidates", {}) or [])
+
+    def list_excluded_pairs(self) -> list[tuple[str, str]]:
+        rows = self._rpc("list_excluded_pairs", {}) or []
+        return [(row["user_x"], row["user_y"]) for row in rows]
+
+    def list_session_load(self, run_date: date) -> list[dict[str, Any]]:
+        """その日に作った会話と、まだ実行していない会話（1人あたりの件数を数えるため）。"""
+        return self._get(
+            "/agent_sessions",
+            {
+                "select": "id,user_a,user_b",
+                "or": f"(run_date.eq.{run_date.isoformat()},status.eq.queued)",
+            },
+        )
+
+    def create_agent_sessions(self, rows: list[dict[str, Any]]) -> int:
+        if not rows:
+            return 0
+        return int(self._rpc("create_agent_sessions", {"p_rows": rows}) or 0)
+
+    def list_queued_sessions(self, limit: int = 5000) -> list[dict[str, Any]]:
+        return self._get(
+            "/agent_sessions",
+            {
+                "select": "id,user_a,user_b,attempt,run_date,created_at",
+                "status": "eq.queued",
+                "order": "created_at.asc,id.asc",
+                "limit": str(limit),
+            },
+        )
+
+    def claim_session(
+        self,
+        session_id: str,
+        attempt: int,
+        run_date: date,
+        persona_a_id: str,
+        persona_b_id: str,
+        engine_name: str,
+        engine_version: str,
+    ) -> bool:
+        """queued の会話を running にする。ほかの実行が先に取っていたら False。"""
+        rows = self._patch(
+            "/agent_sessions",
+            {"id": f"eq.{session_id}", "status": "eq.queued"},
+            {
+                "status": "running",
+                "attempt": attempt,
+                "run_date": run_date.isoformat(),
+                "persona_a_id": persona_a_id,
+                "persona_b_id": persona_b_id,
+                "engine_name": engine_name,
+                "engine_version": engine_version,
+                "started_at": datetime.now().astimezone().isoformat(),
+                "finished_at": None,
+                "error": None,
+            },
+        )
+        return bool(rows)
+
+    def release_session(
+        self,
+        session_id: str,
+        status: str,
+        error: str,
+        token_usage: dict[str, Any] | None = None,
+    ) -> None:
+        """失敗した会話を queued（次回もう一度）か failed（あきらめる）に戻す。"""
+        body: dict[str, Any] = {"status": status, "error": error[:500]}
+        if status == "failed":
+            body["finished_at"] = datetime.now().astimezone().isoformat()
+        if token_usage:
+            body["token_usage"] = token_usage
+        self._patch("/agent_sessions", {"id": f"eq.{session_id}", "status": "eq.running"}, body)
+
+    def delete_queued_sessions(self, session_ids: Sequence[str]) -> None:
+        for chunk in _chunks(list(session_ids)):
+            self._delete(
+                "/agent_sessions", {"id": f"in.({','.join(chunk)})", "status": "eq.queued"}
+            )
+
+    def reset_stale_sessions(self, started_before: datetime, max_attempts: int) -> int:
+        """前回のバッチが途中で止まり running のまま残った会話を戻す。"""
+        before = started_before.isoformat()
+        failed = self._patch(
+            "/agent_sessions",
+            {
+                "status": "eq.running",
+                "started_at": f"lt.{before}",
+                "attempt": f"gte.{max_attempts}",
+            },
+            {
+                "status": "failed",
+                "error": "stale",
+                "finished_at": datetime.now().astimezone().isoformat(),
+            },
+        )
+        requeued = self._patch(
+            "/agent_sessions",
+            {"status": "eq.running", "started_at": f"lt.{before}"},
+            {"status": "queued", "error": "stale"},
+        )
+        return len(failed) + len(requeued)
+
+    def complete_agent_session(
+        self,
+        session_id: str,
+        messages: list[dict[str, Any]],
+        judgments: list[dict[str, Any]],
+        token_usage: dict[str, Any],
+        create_proposals: bool,
+        ttl_hours: int,
+    ) -> list[dict[str, Any]]:
+        rows = self._rpc(
+            "complete_agent_session",
+            {
+                "p_session_id": session_id,
+                "p_messages": messages,
+                "p_judgments": judgments,
+                "p_token_usage": token_usage,
+                "p_create_proposals": create_proposals,
+                "p_ttl_hours": ttl_hours,
+            },
+        )
+        return list(rows or [])
+
+    def tokens_used_on(self, run_date: date) -> int:
+        return int(self._rpc("tokens_used_on", {"p_run_date": run_date.isoformat()}) or 0)
+
+    def get_notification_targets(self, user_ids: Sequence[str]) -> list[NotificationTarget]:
+        """メール通知を受け取る設定の利用者と、そのメールアドレス。"""
+        ids = sorted(set(user_ids))
+        names: dict[str, str] = {}
+        for chunk in _chunks(ids):
+            for row in self._get(
+                "/profiles",
+                {
+                    "select": "user_id,display_name",
+                    "user_id": f"in.({','.join(chunk)})",
+                    "email_notifications": "is.true",
+                    "status": "eq.active",
+                },
+            ):
+                names[row["user_id"]] = row.get("display_name") or ""
+        if not names:
+            return []
+        rows = self._rpc("get_user_emails", {"p_user_ids": sorted(names)}) or []
+        return [
+            NotificationTarget(
+                user_id=row["user_id"], email=row["email"], display_name=names[row["user_id"]]
+            )
+            for row in rows
+            if row.get("email") and row["user_id"] in names
+        ]

@@ -137,7 +137,12 @@ begin
       finished_at = now()
   where id = p_session_id;
 
-  if p_create_proposals then
+  -- 会話の間にブロックされた組には提案を作らない
+  if p_create_proposals and not exists (
+    select 1 from public.blocks b
+    where (b.blocker_id = v_session.user_a and b.blocked_id = v_session.user_b)
+       or (b.blocker_id = v_session.user_b and b.blocked_id = v_session.user_a)
+  ) then
     return query
       insert into public.proposals as pr (session_id, user_id, counterpart_id, expires_at)
       values
@@ -373,6 +378,84 @@ as $$
 $$;
 
 -- -----------------------------------------------------------------------------
+-- ブロック（利用者）：提案かマッチで関わった相手だけ。成立中のマッチを終了し、
+-- 未回答の提案を期限切れにし、まだ実行していない会話を取り消す
+-- -----------------------------------------------------------------------------
+create or replace function public.block_user(p_blocked_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_me uuid := (select auth.uid());
+begin
+  if v_me is null then
+    raise exception 'not authenticated' using errcode = '42501';
+  end if;
+  if p_blocked_id is null or p_blocked_id = v_me then
+    raise exception 'invalid counterpart' using errcode = '22023';
+  end if;
+  if not exists (
+    select 1 from public.proposals p where p.user_id = v_me and p.counterpart_id = p_blocked_id
+  ) and not exists (
+    select 1 from public.matches m
+    where (m.user_a = v_me and m.user_b = p_blocked_id) or (m.user_b = v_me and m.user_a = p_blocked_id)
+  ) then
+    raise exception 'counterpart not found' using errcode = 'P0002';
+  end if;
+
+  insert into public.blocks (blocker_id, blocked_id) values (v_me, p_blocked_id)
+  on conflict do nothing;
+
+  update public.matches
+  set status = 'closed', closed_at = now()
+  where status = 'active'
+    and ((user_a = v_me and user_b = p_blocked_id) or (user_b = v_me and user_a = p_blocked_id));
+
+  -- 相手にブロックが分からないよう、どちらの提案も「期限切れ」にする
+  update public.proposals
+  set status = 'expired'
+  where status = 'pending'
+    and ((user_id = v_me and counterpart_id = p_blocked_id)
+      or (user_id = p_blocked_id and counterpart_id = v_me));
+
+  delete from public.agent_sessions
+  where status = 'queued'
+    and least(user_a, user_b) = least(v_me, p_blocked_id)
+    and greatest(user_a, user_b) = greatest(v_me, p_blocked_id);
+end;
+$$;
+
+-- -----------------------------------------------------------------------------
+-- 利用停止（運営）：status を banned にし、マッチを終了、提案を期限切れ、未実行の会話を取り消す
+-- -----------------------------------------------------------------------------
+create or replace function public.suspend_user(p_user_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.profiles set status = 'banned' where user_id = p_user_id and status <> 'deleted';
+  if not found then
+    raise exception 'profile not found' using errcode = 'P0002';
+  end if;
+
+  update public.matches
+  set status = 'closed', closed_at = now()
+  where status = 'active' and p_user_id in (user_a, user_b);
+
+  update public.proposals
+  set status = 'expired'
+  where status = 'pending' and p_user_id in (user_id, counterpart_id);
+
+  delete from public.agent_sessions
+  where status = 'queued' and p_user_id in (user_a, user_b);
+end;
+$$;
+
+-- -----------------------------------------------------------------------------
 -- 実行権限
 -- -----------------------------------------------------------------------------
 revoke all on function public.list_matching_candidates() from public, anon, authenticated;
@@ -382,6 +465,7 @@ revoke all on function public.complete_agent_session(uuid, jsonb, jsonb, jsonb, 
 revoke all on function public.tokens_used_on(date) from public, anon, authenticated;
 revoke all on function public.expire_proposals() from public, anon, authenticated;
 revoke all on function public.respond_to_proposal(uuid, uuid, boolean, smallint) from public, anon, authenticated;
+revoke all on function public.suspend_user(uuid) from public, anon, authenticated;
 grant execute on function public.list_matching_candidates() to service_role;
 grant execute on function public.list_excluded_pairs() to service_role;
 grant execute on function public.create_agent_sessions(jsonb) to service_role;
@@ -389,12 +473,15 @@ grant execute on function public.complete_agent_session(uuid, jsonb, jsonb, json
 grant execute on function public.tokens_used_on(date) to service_role;
 grant execute on function public.expire_proposals() to service_role;
 grant execute on function public.respond_to_proposal(uuid, uuid, boolean, smallint) to service_role;
+grant execute on function public.suspend_user(uuid) to service_role;
 
 revoke all on function public.get_proposal_counterpart(uuid) from public, anon;
 revoke all on function public.list_my_matches() from public, anon;
 revoke all on function public.get_match_detail(uuid) from public, anon;
 revoke all on function public.mark_match_read(uuid) from public, anon;
+revoke all on function public.block_user(uuid) from public, anon;
 grant execute on function public.get_proposal_counterpart(uuid) to authenticated, service_role;
 grant execute on function public.list_my_matches() to authenticated, service_role;
 grant execute on function public.get_match_detail(uuid) to authenticated, service_role;
 grant execute on function public.mark_match_read(uuid) to authenticated, service_role;
+grant execute on function public.block_user(uuid) to authenticated;

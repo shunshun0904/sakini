@@ -1,50 +1,397 @@
-"""日次バッチ run_daily_matching の入口（Cloud Scheduler が毎晩 Cloud Run Jobs として起動する）。
+"""日次バッチ run_daily_matching（Cloud Scheduler が毎晩 Cloud Run Jobs として起動する）。
 
   python -m sakini_worker.batch
 
-M1 では対象者の数を数えるだけ（読み取りのみ）。
-M3 で次の流れを実装する（設計書「マッチング処理フロー」）。
-  1. 対象者を抽出（提供エリア内で、年齢確認済みの利用者）
-  2. 候補ペアを選定（性別・年齢・地域・譲れない条件、ブロックと過去のペアを除外、1人K件まで）
-  3. エージェント同士が会話（最大Tターン。日次のトークン上限に達したら翌日へ）
-  4. 連絡先の検出で問題があればセッションを破棄
-  5. 双方 OK なら提案を両者に作成し通知
-途中で止まっても、完了済みのペアを二重実行しない（agent_sessions のペア一意制約と status で判定）。
+設計書「マッチング処理フロー」の順に進める。
+  1. 期限切れの提案を閉じる
+  2. 対象者を抽出（提供エリア内で、年齢確認済みの利用中の利用者。DB 関数 list_matching_candidates）
+  3. 候補ペアを選定（双方向の条件、ブロックと過去のペアを除外、1人K件まで。matching.select_pairs）
+  4. エージェント同士が会話（最大Tターン）。日次のトークン上限に届きそうなら残りは翌日へ回す
+  5. 連絡先が含まれていた会話は破棄する
+  6. 双方 OK なら両者に提案を作り、メールで知らせる
+
+途中で止まっても、完了済みのペアを二重に実行しない（ペアの一意制約と status で判定）。
+失敗した会話は queued に戻して翌日以降にもう一度試し、BATCH_MAX_ATTEMPTS 回で諦める。
 """
 
+from __future__ import annotations
+
+import json
 import logging
 import sys
+from collections import Counter, deque
+from collections.abc import Callable, Mapping
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from dataclasses import asdict, dataclass, field
+from datetime import date, datetime, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
 
-from sakini_worker.config import get_settings
-from sakini_worker.repository import SupabaseRepository
+from sakini_worker.config import Settings, get_settings
+from sakini_worker.engine import ConversationEngine, EngineConfig, PersonaInput, SessionResult
+from sakini_worker.matching import Candidate, pair_key, select_pairs
+from sakini_worker.notify import Notifier
+from sakini_worker.repository import Repository
+from sakini_worker.services import UnsafeConversationError, persona_input, run_session_safely
 
 logger = logging.getLogger("sakini_worker.batch")
 
+JST = ZoneInfo("Asia/Tokyo")
+DEFAULT_PLAN = {"daily_sessions": 3, "max_turns": 12, "proposal_ttl_hours": 72}
 
-def run_daily_matching() -> int:
-    settings = get_settings()
-    repo = SupabaseRepository(settings.supabase_url, settings.supabase_secret_key)
-    try:
-        targets = repo.count_matching_targets()
-        plan = repo.get_plan_limits("free") or {}
-        token_limit = repo.get_setting("daily_token_limit")
-        logger.info(
-            "run_daily_matching: targets=%s K=%s T=%s daily_token_limit=%s engine=%s",
-            targets,
-            plan.get("daily_sessions"),
-            plan.get("max_turns"),
-            token_limit,
-            settings.conversation_engine,
+
+@dataclass
+class BatchReport:
+    run_date: str
+    engine: str
+    expired_proposals: int = 0
+    stale_sessions: int = 0
+    candidates: int = 0
+    created_sessions: int = 0
+    queued_sessions: int = 0
+    removed_sessions: int = 0  # 対象から外れた人を含む未実行の会話（取り消し）
+    completed: int = 0
+    matched_pairs: int = 0  # 双方 OK で提案を作った会話
+    discarded: int = 0  # 連絡先などを含んでいたため破棄
+    retry_later: int = 0
+    failed: int = 0
+    deferred: int = 0  # トークン上限のため翌日へ回した
+    tokens_used: int = 0
+    token_limit: int | None = None
+    notified_users: int = 0
+    errors: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class _Outcome:
+    kind: str  # completed / discarded / retry / failed / skipped
+    tokens: int = 0
+    proposals: tuple[dict[str, Any], ...] = ()
+    matched: bool = False
+
+
+def total_tokens(usage: Mapping[str, Any]) -> int:
+    if isinstance(usage.get("total_tokens"), int | float):
+        return int(usage["total_tokens"])
+    return int(usage.get("input_tokens") or 0) + int(usage.get("output_tokens") or 0)
+
+
+def _judgment_rows(result: SessionResult) -> list[dict[str, Any]]:
+    return [
+        {"side": side, "decision": j.decision, "score": j.score, "reasons": list(j.reasons)}
+        for side, j in (("a", result.judgment_a), ("b", result.judgment_b))
+    ]
+
+
+class DailyMatchingBatch:
+    def __init__(
+        self,
+        repo: Repository,
+        engine: ConversationEngine,
+        notifier: Notifier,
+        settings: Settings,
+        now: Callable[[], datetime] | None = None,
+    ) -> None:
+        self._repo = repo
+        self._engine = engine
+        self._notifier = notifier
+        self._settings = settings
+        self._now = now or (lambda: datetime.now(JST))
+
+    # ------------------------------------------------------------------ 全体
+
+    def run(self) -> BatchReport:
+        now = self._now()
+        run_date = now.astimezone(JST).date()
+        report = BatchReport(
+            run_date=run_date.isoformat(), engine=f"{self._engine.name}/{self._engine.version}"
         )
-        logger.info("候補選定・会話・判定・提案の作成は M3 で実装します（現在は対象者の確認のみ）")
-        return 0
+        repo = self._repo
+
+        report.stale_sessions = repo.reset_stale_sessions(
+            now - timedelta(minutes=self._settings.batch_stale_minutes),
+            self._settings.batch_max_attempts,
+        )
+        report.expired_proposals = repo.expire_proposals()
+
+        candidates = [Candidate.from_row(row) for row in repo.list_matching_candidates()]
+        by_id = {c.user_id: c for c in candidates}
+        report.candidates = len(candidates)
+        plans = self._plans({c.plan for c in candidates})
+
+        # 候補ペアを選び、queued の会話として作る
+        load = Counter[str]()
+        for row in repo.list_session_load(run_date):
+            load[row["user_a"]] += 1
+            load[row["user_b"]] += 1
+        quota = {
+            c.user_id: int(plans[c.plan]["daily_sessions"]) - load[c.user_id] for c in candidates
+        }
+        excluded = {pair_key(x, y) for x, y in repo.list_excluded_pairs()}
+        pairs = select_pairs(candidates, excluded, quota, run_date)
+        report.created_sessions = repo.create_agent_sessions(
+            [
+                {
+                    "user_a": p.a.user_id,
+                    "user_b": p.b.user_id,
+                    "persona_a_id": p.a.persona_id,
+                    "persona_b_id": p.b.persona_id,
+                    "engine_name": self._engine.name,
+                    "engine_version": self._engine.version,
+                    "run_date": run_date.isoformat(),
+                }
+                for p in pairs
+            ]
+        )
+
+        # 未実行の会話（前日からの持ち越しを含む）を古い順に実行する
+        queued = repo.list_queued_sessions()
+        runnable = [s for s in queued if s["user_a"] in by_id and s["user_b"] in by_id]
+        removed = [s["id"] for s in queued if s["user_a"] not in by_id or s["user_b"] not in by_id]
+        if removed:
+            repo.delete_queued_sessions(removed)
+        report.queued_sessions = len(runnable)
+        report.removed_sessions = len(removed)
+
+        limit = repo.get_setting("daily_token_limit")
+        report.token_limit = int(limit) if limit is not None else None
+        threshold = float(repo.get_setting("judgment_score_threshold") or 0.6)
+        used = repo.tokens_used_on(run_date)
+        proposals: list[dict[str, Any]] = []
+        used = self._run_sessions(
+            runnable, by_id, plans, threshold, run_date, used, report, proposals
+        )
+        report.tokens_used = used
+
+        report.notified_users = self._notify_proposals(proposals, plans)
+        self._alert_operator_if_needed(report)
+        return report
+
+    # ------------------------------------------------------------------ 会話の実行
+
+    def _plans(self, names: set[str]) -> dict[str, dict[str, Any]]:
+        plans: dict[str, dict[str, Any]] = {}
+        for name in names | {"free"}:
+            row = self._repo.get_plan_limits(name) or {}
+            plans[name] = {**DEFAULT_PLAN, **{k: v for k, v in row.items() if v is not None}}
+        return plans
+
+    def _run_sessions(
+        self,
+        sessions: list[dict[str, Any]],
+        by_id: dict[str, Candidate],
+        plans: dict[str, dict[str, Any]],
+        threshold: float,
+        run_date: date,
+        used: int,
+        report: BatchReport,
+        proposals: list[dict[str, Any]],
+    ) -> int:
+        limit = report.token_limit
+        estimate = max(0, self._settings.batch_session_token_estimate)
+        concurrency = max(1, self._settings.batch_concurrency)
+        pending = deque(sessions)
+        in_flight: dict[Future[_Outcome], dict[str, Any]] = {}
+
+        def fits_budget() -> bool:
+            # 実行中の会話は見込みのトークン数を確保しておき、上限を越えないようにする
+            return limit is None or used + (len(in_flight) + 1) * estimate <= limit
+
+        with ThreadPoolExecutor(max_workers=concurrency) as pool:
+            while pending or in_flight:
+                while pending and len(in_flight) < concurrency and fits_budget():
+                    session = pending.popleft()
+                    a, b = by_id[session["user_a"]], by_id[session["user_b"]]
+                    plan_a, plan_b = plans[a.plan], plans[b.plan]
+                    # 2人のプランが違うときは、控えめな方（ターン数と期限の短い方）に合わせる
+                    cfg = EngineConfig(
+                        max_turns=min(int(plan_a["max_turns"]), int(plan_b["max_turns"])),
+                        score_threshold=threshold,
+                    )
+                    ttl = min(int(plan_a["proposal_ttl_hours"]), int(plan_b["proposal_ttl_hours"]))
+                    future = pool.submit(self._run_one, session, a, b, cfg, ttl, run_date)
+                    in_flight[future] = session
+                if not in_flight:
+                    break  # 上限に届いたので、残りは翌日へ
+                done, _ = wait(in_flight, return_when=FIRST_COMPLETED)
+                for future in done:
+                    session = in_flight.pop(future)
+                    try:
+                        outcome = future.result()
+                    except Exception as exc:  # _run_one の中で処理しきれなかったもの
+                        logger.exception("session %s crashed", session["id"])
+                        report.errors.append(f"{session['id']}: {exc}")
+                        report.failed += 1
+                        continue
+                    used += outcome.tokens
+                    self._count(outcome, report)
+                    proposals.extend(outcome.proposals)
+        report.deferred = len(pending)
+        return used
+
+    def _count(self, outcome: _Outcome, report: BatchReport) -> None:
+        if outcome.kind == "completed":
+            report.completed += 1
+            report.matched_pairs += 1 if outcome.matched else 0
+        elif outcome.kind == "discarded":
+            report.discarded += 1
+        elif outcome.kind == "retry":
+            report.retry_later += 1
+        elif outcome.kind == "failed":
+            report.failed += 1
+
+    def _run_one(
+        self,
+        session: dict[str, Any],
+        a: Candidate,
+        b: Candidate,
+        cfg: EngineConfig,
+        ttl_hours: int,
+        run_date: date,
+    ) -> _Outcome:
+        repo = self._repo
+        attempt = int(session.get("attempt") or 0) + 1
+        claimed = repo.claim_session(
+            session["id"],
+            attempt,
+            run_date,
+            a.persona_id,
+            b.persona_id,
+            self._engine.name,
+            self._engine.version,
+        )
+        if not claimed:
+            return _Outcome("skipped")
+
+        persona_a = self._persona_input(a, run_date)
+        persona_b = self._persona_input(b, run_date)
+        try:
+            result = run_session_safely(self._engine, persona_a, persona_b, cfg)
+        except UnsafeConversationError as exc:
+            logger.warning("session %s discarded: contact information", session["id"])
+            repo.release_session(session["id"], "failed", "unsafe_content", exc.token_usage)
+            return _Outcome("discarded", tokens=total_tokens(exc.token_usage))
+        except Exception as exc:
+            logger.exception("session %s failed (attempt %s)", session["id"], attempt)
+            give_up = attempt >= self._settings.batch_max_attempts
+            repo.release_session(
+                session["id"], "failed" if give_up else "queued", f"{type(exc).__name__}: {exc}"
+            )
+            return _Outcome("failed" if give_up else "retry")
+
+        both_ok = result.judgment_a.decision == "ok" and result.judgment_b.decision == "ok"
+        usage = dict(result.token_usage)
+        usage.setdefault("total_tokens", total_tokens(usage))
+        try:
+            rows = repo.complete_agent_session(
+                session["id"],
+                [
+                    {"turn": m.turn, "speaker": m.speaker, "content": m.content}
+                    for m in result.messages
+                ],
+                _judgment_rows(result),
+                usage,
+                both_ok,
+                ttl_hours,
+            )
+        except Exception as exc:
+            logger.exception("session %s could not be saved", session["id"])
+            give_up = attempt >= self._settings.batch_max_attempts
+            repo.release_session(
+                session["id"],
+                "failed" if give_up else "queued",
+                f"save failed: {type(exc).__name__}: {exc}",
+                usage,
+            )
+            return _Outcome("failed" if give_up else "retry", tokens=total_tokens(usage))
+        return _Outcome(
+            "completed", tokens=total_tokens(usage), proposals=tuple(rows), matched=both_ok
+        )
+
+    @staticmethod
+    def _persona_input(c: Candidate, run_date: date) -> PersonaInput:
+        # 譲れない条件は、ペルソナの値に実行日時点のプロフィール（性別・年齢・居住地）を重ねて渡す
+        facts = c.facts(run_date)
+        row = {"persona_text": c.persona_text, "hard_constraints": facts, "style": dict(c.style)}
+        return persona_input(c.user_id, c.display_name, row, facts["age"], c.prefecture)
+
+    # ------------------------------------------------------------------ 通知
+
+    def _notify_proposals(
+        self, proposals: list[dict[str, Any]], plans: dict[str, dict[str, Any]]
+    ) -> int:
+        """提案が届いた人にメールで知らせる（1人1通。通知をオフにした人には送らない）。"""
+        counts = Counter(row["user_id"] for row in proposals)
+        if not counts:
+            return 0
+        try:
+            targets = self._repo.get_notification_targets(list(counts))
+        except Exception:
+            logger.exception("failed to load notification targets")
+            return 0
+        site = self._settings.site_url.rstrip("/")
+        sent = 0
+        for target in targets:
+            count = counts[target.user_id]
+            name = f"{target.display_name}さん" if target.display_name else "こんにちは"
+            text = (
+                f"{name}\n\n"
+                "あなたのエージェントが、相性のよさそうな方と会話しました。\n"
+                f"新しい提案が{count}件あります。会話の記録を読んで、会ってみたいかどうか答えてください。\n\n"
+                f"{site}/home\n\n"
+                "回答には期限があります。期限を過ぎた提案は表示されなくなります。\n"
+                f"メールの通知は設定から止められます：{site}/settings\n\n"
+                "サキニ"
+            )
+            if self._notifier.send(target.email, "サキニ：新しい提案が届きました", text):
+                sent += 1
+        return sent
+
+    def _alert_operator_if_needed(self, report: BatchReport) -> None:
+        to = self._settings.mail_operator_to
+        limit = report.token_limit
+        if not to or not limit:
+            return
+        ratio = float(self._repo.get_setting("token_alert_ratio") or 0.8)
+        if report.tokens_used < ratio * limit and report.deferred == 0:
+            return
+        text = (
+            f"日次バッチ（{report.run_date}）のトークン使用量が上限に近づいています。\n\n"
+            f"使用量：{report.tokens_used:,} / 上限 {limit:,}（{report.tokens_used / limit:.0%}）\n"
+            f"翌日へ回した会話：{report.deferred}件\n"
+            f"会話エンジン：{report.engine}\n\n"
+            "上限は service_settings の daily_token_limit で変えられます。"
+        )
+        self._notifier.send(to, "【サキニ運営】日次トークン上限の警告", text)
+
+
+def run_daily_matching(settings: Settings | None = None) -> BatchReport:
+    from sakini_worker.engine.registry import get_engine
+    from sakini_worker.notify import build_notifier
+    from sakini_worker.repository import SupabaseRepository
+
+    settings = settings or get_settings()
+    repo = SupabaseRepository(
+        settings.supabase_url, settings.supabase_secret_key, settings.request_timeout_seconds
+    )
+    try:
+        engine = get_engine(settings.conversation_engine, settings)
+        batch = DailyMatchingBatch(repo, engine, build_notifier(settings), settings)
+        return batch.run()
     finally:
         repo.close()
 
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
-    sys.exit(run_daily_matching())
+    try:
+        report = run_daily_matching()
+    except Exception:
+        logger.exception("run_daily_matching failed")
+        sys.exit(1)
+    logger.info("run_daily_matching finished: %s", json.dumps(asdict(report), ensure_ascii=False))
+    print(json.dumps(asdict(report), ensure_ascii=False))
+    sys.exit(0)
 
 
 if __name__ == "__main__":

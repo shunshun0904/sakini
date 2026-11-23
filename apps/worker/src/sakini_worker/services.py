@@ -21,7 +21,11 @@ class PreconditionError(Exception):
 
 
 class UnsafeConversationError(Exception):
-    """会話に連絡先などが含まれていたため破棄した。"""
+    """会話に連絡先などが含まれていたため破棄した（使ったトークン数は記録に残す）。"""
+
+    def __init__(self, message: str, token_usage: dict[str, Any] | None = None) -> None:
+        super().__init__(message)
+        self.token_usage = dict(token_usage or {})
 
 
 def age_on(birth_date: str | None, today: date | None = None) -> int | None:
@@ -151,7 +155,9 @@ def run_session_safely(
     """会話を実行し、連絡先などが含まれていたら破棄する（設計書「安全対策」）。"""
     result = engine.run(a, b, cfg)
     if find_contact_info_in_messages(m.content for m in result.messages):
-        raise UnsafeConversationError("conversation contains contact information")
+        raise UnsafeConversationError(
+            "conversation contains contact information", result.token_usage
+        )
     return result
 
 
