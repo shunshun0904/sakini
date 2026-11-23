@@ -38,6 +38,8 @@ logger = logging.getLogger("sakini_worker.batch")
 
 JST = ZoneInfo("Asia/Tokyo")
 DEFAULT_PLAN = {"daily_sessions": 3, "max_turns": 12, "proposal_ttl_hours": 72}
+# 友だち紹介の特典（女性）：期間中は毎晩のAIの会話が増える
+REFERRAL_AI_BONUS_SESSIONS = 1
 
 
 @dataclass
@@ -124,8 +126,12 @@ class DailyMatchingBatch:
         for row in repo.list_session_load(run_date):
             load[row["user_a"]] += 1
             load[row["user_b"]] += 1
+        bonus = self._ai_bonus_users(now)
         quota = {
-            c.user_id: int(plans[c.plan]["daily_sessions"]) - load[c.user_id] for c in candidates
+            c.user_id: int(plans[c.plan]["daily_sessions"])
+            + (REFERRAL_AI_BONUS_SESSIONS if c.user_id in bonus else 0)
+            - load[c.user_id]
+            for c in candidates
         }
         excluded = {pair_key(x, y) for x, y in repo.list_excluded_pairs()}
         pairs = select_pairs(candidates, excluded, quota, run_date)
@@ -168,6 +174,14 @@ class DailyMatchingBatch:
         return report
 
     # ------------------------------------------------------------------ 会話の実行
+
+    def _ai_bonus_users(self, now: datetime) -> set[str]:
+        """友だち紹介の特典で会話が増える人。読めなくても、特典なしでバッチは続ける。"""
+        try:
+            return self._repo.list_ai_bonus_users(now)
+        except Exception:
+            logger.exception("failed to load referral AI bonuses")
+            return set()
 
     def _plans(self, names: set[str]) -> dict[str, dict[str, Any]]:
         plans: dict[str, dict[str, Any]] = {}

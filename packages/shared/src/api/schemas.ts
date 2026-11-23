@@ -3,6 +3,7 @@ import { isAdult } from "../age";
 import { DOCUMENT_TYPE_VALUES } from "../constants/labels";
 import { TERMS_VERSION } from "../constants/legal";
 import { PREFECTURE_CODES, type PrefectureCode } from "../constants/prefectures";
+import { normalizeReferralCode } from "../referral";
 
 /**
  * 利用者向けAPI（設計書「API一覧」の Next.js 側）のリクエストとレスポンス。
@@ -29,6 +30,15 @@ export const consentRequestSchema = z.object({
     conversation_log_sharing: z.literal(true, { error: "会話ログの保存と表示への同意が必要です" }),
     llm_data_transfer: z.literal(true, { error: "LLM事業者への送信への同意が必要です" }),
   }),
+  /** 友だちからの招待コード（任意。招待リンクから来たときは画面に入っている） */
+  inviteCode: z
+    .string()
+    .trim()
+    .max(20)
+    .optional()
+    .refine((v) => !v || normalizeReferralCode(v) !== null, {
+      error: "招待コードは英数字8文字です",
+    }),
 });
 export type ConsentRequest = z.infer<typeof consentRequestSchema>;
 
@@ -36,6 +46,11 @@ export const consentResponseSchema = z.object({
   consentedAt: z.string(),
   termsVersion: z.string(),
   next: z.string(),
+  /** 招待コードを使った結果（使わなかったときは null） */
+  referral: z
+    .enum(["claimed", "already", "invalid", "self", "too_late", "unavailable"])
+    .nullable()
+    .optional(),
 });
 export type ConsentResponse = z.infer<typeof consentResponseSchema>;
 
@@ -228,6 +243,22 @@ export type BillingCheckoutRequest = z.infer<typeof billingCheckoutRequestSchema
 /** 決済サービスの画面（Stripe Checkout・カスタマーポータル）の URL */
 export const billingSessionResponseSchema = z.object({ url: z.url() });
 export type BillingSessionResponse = z.infer<typeof billingSessionResponseSchema>;
+
+// GET /api/referrals/me ---------------------------------------------------------
+export const referralSummarySchema = z.object({
+  code: z.string(),
+  url: z.url(),
+  /** 紹介した友だち：成立した人数と、登録の手続き中の人数 */
+  invited: z.object({ qualified: z.number().int(), pending: z.number().int() }),
+  /** 今月、紹介した人として受け取った特典の数と上限 */
+  rewardedThisMonth: z.number().int(),
+  monthlyLimit: z.number().int(),
+  /** 1か月無料の特典：まだ使っていない数と、使った数 */
+  freeMonths: z.object({ pending: z.number().int(), applied: z.number().int() }),
+  /** AIの会話が増える特典の期限（なければ null） */
+  aiBonusUntil: z.string().nullable(),
+});
+export type ReferralSummary = z.infer<typeof referralSummarySchema>;
 
 // 共通：成功だけを返すレスポンス ---------------------------------------------------
 export const okResponseSchema = z.object({ ok: z.literal(true) });

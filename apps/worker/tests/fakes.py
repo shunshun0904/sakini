@@ -158,6 +158,7 @@ class FakeBatchRepository(FakeRepository):
         self.notifications_off: set[str] = set()
         self.expired = 0
         self.fail_complete: set[str] = set()
+        self.ai_bonus: set[str] = set()
         self._clock = 0
 
     # ---- テストの準備
@@ -211,6 +212,9 @@ class FakeBatchRepository(FakeRepository):
         pairs = {tuple(sorted(b)) for b in self.blocks}
         pairs |= {tuple(sorted((s["user_a"], s["user_b"]))) for s in self.sessions}
         return [(x, y) for x, y in pairs]
+
+    def list_ai_bonus_users(self, now: Any) -> set[str]:
+        return set(self.ai_bonus)
 
     def list_session_load(self, run_date: Any) -> list[dict[str, Any]]:
         day = run_date.isoformat()

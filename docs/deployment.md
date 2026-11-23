@@ -28,7 +28,7 @@ CLI の版が違うときは `--help` で確かめてから実行してくださ
 ## 2. Supabase
 
 本番のプロジェクト（東京）は作成済みで、最初の3つのマイグレーション（foundation、tables、rls）を適用済みです。
-残り（functions、storage、matching、matching_ui、billing、nationwide_area）を CLI で適用します。
+残り（functions、storage、matching、matching_ui、billing、nationwide_area、referrals）を CLI で適用します。
 
 ```bash
 pnpm exec supabase login
@@ -191,6 +191,7 @@ gcloud scheduler jobs create http sakini-daily-matching --location="$REGION" \
 
 有料会員の状態は Webhook を受けたサーバーだけが `subscriptions` に書きます。画面の金額は `@sakini/shared` の `MEMBERSHIP_MONTHLY_YEN`（2,980円）から出します。料金を変えるときは、新しい Price を作って `STRIPE_PRICE_ID` を差し替え、同時にこの定数も変えます（既存の会員の価格は Stripe で別に移行します）。
 退会すると定期購読は直ちに解約されます。
+友だち紹介の「1か月無料」は、有料会員中の人には Stripe の顧客の残高（次の請求から差し引く値引き）として入り、まだ有料会員でない人には申し込み時の無料期間（30日×特典の数）になります。Stripe 側で追加の設定はいりません。
 
 ## 6. 運営者を作る
 

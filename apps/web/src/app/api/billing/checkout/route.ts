@@ -1,6 +1,8 @@
 import { billingCheckoutRequestSchema, type BillingSessionResponse } from "@sakini/shared";
 import { requireRequestAuth } from "@/lib/auth";
 import { getStripe, verifiedMembershipPriceId } from "@/lib/billing";
+import { freeMonthsForCheckout, reserveFreeMonths } from "@/lib/referral-rewards";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { publicEnv } from "@/lib/env";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { safeNextPath } from "@/lib/redirect";
@@ -10,6 +12,7 @@ import { serverEnv } from "@/lib/server-env";
  * POST /api/billing/checkout：有料会員（月額）の申し込み。Stripe Checkout の URL を返す。
  * 女性は無料なので申し込めない。有料会員の状態は、支払いの後に Webhook で記録する。
  * Stripe の Price が画面の料金（月額 2,980円・税込み）と違えば、申し込みを止める。
+ * 友だち紹介の「1か月無料」が残っていれば、その分を無料期間にする（申し込みが完了したら使ったことにする）。
  */
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
@@ -52,17 +55,24 @@ export const POST = withErrorHandling(async (request: Request) => {
   const back = (status: string) =>
     `${publicEnv.siteUrl}${returnTo}${returnTo.includes("?") ? "&" : "?"}billing=${status}`;
   const customerId = subscriptionResult.data?.customer_id;
+  // 本人の認証と状態を確かめた後に、特典の確認と予約のため service role を使う
+  const admin = createSupabaseAdminClient();
+  const freeMonths = await freeMonthsForCheckout(admin, user.id);
   const session = await stripe.checkout.sessions.create({
     mode: "subscription",
     line_items: [{ price: priceId, quantity: 1 }],
     ...(customerId ? { customer: customerId } : user.email ? { customer_email: user.email } : {}),
     client_reference_id: user.id,
     metadata: { user_id: user.id },
-    subscription_data: { metadata: { user_id: user.id } },
+    subscription_data: {
+      metadata: { user_id: user.id },
+      ...(freeMonths.trialDays > 0 ? { trial_period_days: freeMonths.trialDays } : {}),
+    },
     locale: "ja",
     success_url: back("success"),
     cancel_url: back("canceled"),
   });
   if (!session.url) throw new HttpError("internal_error");
+  await reserveFreeMonths(admin, freeMonths.ids, session.id);
   return jsonResponse<BillingSessionResponse>({ url: session.url });
 });

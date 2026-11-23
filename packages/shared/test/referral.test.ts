@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import {
+  REFERRAL_BENEFITS,
+  normalizeReferralCode,
+  referralPath,
+  referralRewardKind,
+  referralShareText,
+} from "../src/referral";
+
+describe("招待コード", () => {
+  it("空白・ハイフンを除き、大文字にそろえる", () => {
+    expect(normalizeReferralCode("abcd-2345")).toBe("ABCD2345");
+    expect(normalizeReferralCode(" ABCD 2345 ")).toBe("ABCD2345");
+  });
+
+  it("8文字の英数字でなければ null", () => {
+    expect(normalizeReferralCode("ABC")).toBeNull();
+    expect(normalizeReferralCode("ABCD23456")).toBeNull();
+    expect(normalizeReferralCode("ABCD234!")).toBeNull();
+    expect(normalizeReferralCode("")).toBeNull();
+    expect(normalizeReferralCode(null)).toBeNull();
+  });
+
+  it("招待リンクのパス", () => {
+    expect(referralPath("ABCD2345")).toBe("/invite/ABCD2345");
+  });
+});
+
+describe("紹介の特典", () => {
+  it("女性はAIの会話が増える、それ以外は有料会員が1か月無料", () => {
+    expect(referralRewardKind("female")).toBe("ai_bonus");
+    expect(referralRewardKind("male")).toBe("free_month");
+    expect(referralRewardKind("other")).toBe("free_month");
+    expect(referralRewardKind(null)).toBe("free_month");
+  });
+
+  it("特典の説明に、料金と日数が入っている", () => {
+    expect(REFERRAL_BENEFITS.free_month.body).toContain("月額 2,980円（税込）");
+    expect(REFERRAL_BENEFITS.ai_bonus.title).toContain("30日間");
+  });
+
+  it("送る文には、紹介した人にも特典があることを書く（ステルスマーケティングにならないように）", () => {
+    const text = referralShareText("https://sakini.example/invite/ABCD2345");
+    expect(text).toContain("https://sakini.example/invite/ABCD2345");
+    expect(text).toContain("紹介した私にも特典があります");
+  });
+});

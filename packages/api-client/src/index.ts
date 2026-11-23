@@ -11,6 +11,7 @@ import {
   okResponseSchema,
   proposalRespondResponseSchema,
   questionnaireSaveResponseSchema,
+  referralSummarySchema,
   settingsResponseSchema,
   type AccountDeleteRequest,
   type AdminAreasRequest,
@@ -35,6 +36,7 @@ import {
   type ProposalRespondResponse,
   type QuestionnaireSaveRequest,
   type QuestionnaireSaveResponse,
+  type ReferralSummary,
   type ReportRequest,
   type SettingsResponse,
   type SettingsUpdateRequest,
@@ -193,6 +195,12 @@ export function createApiClient(options: ApiClientOptions = {}) {
       /** お支払い方法の変更・解約（Stripe のカスタマーポータルの URL を返す） */
       portal: (): Promise<BillingSessionResponse> =>
         request("POST", "/api/billing/portal", billingSessionResponseSchema, {}),
+    },
+
+    referrals: {
+      /** 自分の招待コードと紹介の状況（コードがなければ作る） */
+      me: (): Promise<ReferralSummary> =>
+        request("GET", "/api/referrals/me", referralSummarySchema),
     },
 
     /** 問い合わせ */

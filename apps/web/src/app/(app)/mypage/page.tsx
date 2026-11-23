@@ -6,16 +6,19 @@ import {
   PATHS,
   calculateAge,
   prefectureName,
+  referralRewardKind,
   todayInJapan,
 } from "@sakini/shared";
 import { Avatar } from "@/components/avatar";
 import { ChatIcon, ChevronRightIcon, HeartIcon, SparkleIcon, UserIcon } from "@/components/icons";
+import { InviteCard } from "@/components/invite-card";
 import { MembershipButton } from "@/components/membership-button";
 import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
 import { requirePageAccess } from "@/lib/onboarding";
 import { firstPhotoUrls } from "@/lib/photos";
+import { loadReferralSummary } from "@/lib/referral-rewards";
 
 export const metadata: Metadata = { title: "マイページ" };
 
@@ -59,9 +62,14 @@ export default async function MyPage(props: PageProps<"/mypage">) {
   const { supabase, user, state } = await requirePageAccess(PATHS.mypage);
   const params = await props.searchParams;
   const profile = state.profileRow;
-  const [photos, accessResult] = await Promise.all([
+  const [photos, accessResult, referral] = await Promise.all([
     firstPhotoUrls(supabase, [user.id], { approvedOnly: false }),
     supabase.rpc("messaging_access"),
+    // 友だち紹介の状況は、読めなくてもマイページは出す
+    loadReferralSummary(supabase, user.id).catch((error: unknown) => {
+      console.error("[mypage] failed to load the referral summary", error);
+      return null;
+    }),
   ]);
   const access = accessResult.data?.[0];
   const name = profile.display_name ?? "あなた";
@@ -132,6 +140,14 @@ export default async function MyPage(props: PageProps<"/mypage">) {
           </Link>
         </p>
       </section>
+
+      {referral ? (
+        <InviteCard
+          summary={referral}
+          myKind={referralRewardKind(profile.gender)}
+          aiBonusUntilLabel={referral.aiBonusUntil ? formatDate(referral.aiBonusUntil) : null}
+        />
+      ) : null}
 
       <MenuList
         label="あなたのAIとお相手"

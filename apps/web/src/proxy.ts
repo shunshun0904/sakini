@@ -1,5 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { REFERRAL_COOKIE, normalizeReferralCode } from "@sakini/shared";
 import { updateSession } from "@/lib/supabase/proxy";
+
+/** 招待リンク（/invite/<コード>）を開いたら、登録の同意の画面まで招待コードを覚えておく（30日） */
+const INVITE_PATH = /^\/invite\/([^/]+)\/?$/;
+const INVITE_MAX_AGE = 30 * 24 * 60 * 60;
 
 /** ログインが必要な画面。未ログインならログイン画面へ送る（楽観的な判定。最終判断は各ページ） */
 const PROTECTED_PREFIXES = [
@@ -27,6 +32,18 @@ export async function proxy(request: NextRequest) {
     // セッション更新で書かれた Cookie（サインアウトの削除など）を引き継ぐ
     for (const cookie of response.cookies.getAll()) redirect.cookies.set(cookie);
     return redirect;
+  }
+
+  const invite = INVITE_PATH.exec(pathname);
+  const inviteCode = invite ? normalizeReferralCode(decodeURIComponent(invite[1] ?? "")) : null;
+  if (inviteCode) {
+    response.cookies.set(REFERRAL_COOKIE, inviteCode, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: request.nextUrl.protocol === "https:",
+      path: "/",
+      maxAge: INVITE_MAX_AGE,
+    });
   }
 
   return response;

@@ -154,6 +154,17 @@ def test_daily_quota_counts_sessions_already_made_today(repo: FakeBatchRepositor
     assert sum(1 for s in repo.sessions if "b" in (s["user_a"], s["user_b"])) == 3
 
 
+def test_referral_ai_bonus_adds_one_conversation_per_night(repo: FakeBatchRepository) -> None:
+    add_man(repo, "b")
+    for i in range(6):
+        repo.add_candidate(f"a{i}")
+    repo.ai_bonus.add("b")  # 友だち紹介の特典の期間中
+
+    batch_run(repo)
+
+    assert sum(1 for s in repo.sessions if "b" in (s["user_a"], s["user_b"])) == 4  # K=3 に1回足す
+
+
 def batch_run(repo: FakeBatchRepository, **settings):
     batch, _, _ = make_batch(repo, **settings)
     return batch.run()
