@@ -291,6 +291,8 @@ export type Database = {
       };
       matches: {
         Row: {
+          a_last_read_at: string | null;
+          b_last_read_at: string | null;
           closed_at: string | null;
           created_at: string;
           id: string;
@@ -301,6 +303,8 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          a_last_read_at?: string | null;
+          b_last_read_at?: string | null;
           closed_at?: string | null;
           created_at?: string;
           id?: string;
@@ -310,6 +314,8 @@ export type Database = {
           user_b: string;
         };
         Update: {
+          a_last_read_at?: string | null;
+          b_last_read_at?: string | null;
           closed_at?: string | null;
           created_at?: string;
           id?: string;
@@ -696,10 +702,26 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      complete_agent_session: {
+        Args: {
+          p_create_proposals: boolean;
+          p_judgments: Json;
+          p_messages: Json;
+          p_session_id: string;
+          p_token_usage: Json;
+          p_ttl_hours: number;
+        };
+        Returns: {
+          counterpart_id: string;
+          proposal_id: string;
+          user_id: string;
+        }[];
+      };
       consume_rate_limit: {
         Args: { p_key: string; p_limit: number; p_window_seconds: number };
         Returns: boolean;
       };
+      create_agent_sessions: { Args: { p_rows: Json }; Returns: number };
       create_persona_version: {
         Args: {
           p_generator_name: string;
@@ -728,6 +750,29 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      expire_proposals: { Args: Record<PropertyKey, never>; Returns: number };
+      get_match_detail: {
+        Args: { p_match_id: string };
+        Returns: {
+          counterpart_id: string;
+          counterpart_name: string;
+          created_at: string;
+          match_id: string;
+          session_id: string;
+          status: Database["public"]["Enums"]["match_status"];
+        }[];
+      };
+      get_proposal_counterpart: {
+        Args: { p_proposal_id: string };
+        Returns: {
+          age: number;
+          counterpart_id: string;
+          display_name: string;
+          my_side: Database["public"]["Enums"]["session_side"];
+          persona_text: string;
+          prefecture: string;
+        }[];
+      };
       get_service_area_prefectures: { Args: Record<PropertyKey, never>; Returns: string[] };
       get_user_emails: {
         Args: { p_user_ids: string[] };
@@ -737,11 +782,61 @@ export type Database = {
         }[];
       };
       is_operator: { Args: Record<PropertyKey, never>; Returns: boolean };
+      list_excluded_pairs: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          user_x: string;
+          user_y: string;
+        }[];
+      };
+      list_matching_candidates: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          birth_date: string;
+          display_name: string;
+          gender: Database["public"]["Enums"]["gender"];
+          hard_constraints: Json;
+          persona_id: string;
+          persona_text: string;
+          plan: string;
+          prefecture: string;
+          seeking_gender: Database["public"]["Enums"]["gender"];
+          style: Json;
+          user_id: string;
+        }[];
+      };
+      list_my_matches: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          counterpart_id: string;
+          counterpart_name: string;
+          created_at: string;
+          last_message: string;
+          last_message_at: string;
+          match_id: string;
+          status: Database["public"]["Enums"]["match_status"];
+          unread_count: number;
+        }[];
+      };
+      mark_match_read: { Args: { p_match_id: string }; Returns: undefined };
       purge_user_data: {
         Args: { p_user_id: string };
         Returns: {
           bucket: string;
           path: string;
+        }[];
+      };
+      respond_to_proposal: {
+        Args: {
+          p_accept: boolean;
+          p_likeness_rating: number;
+          p_proposal_id: string;
+          p_user_id: string;
+        };
+        Returns: {
+          counterpart_id: string;
+          match_id: string;
+          status: Database["public"]["Enums"]["proposal_status"];
         }[];
       };
       review_age_verification: {
@@ -756,6 +851,7 @@ export type Database = {
           user_id: string;
         }[];
       };
+      tokens_used_on: { Args: { p_run_date: string }; Returns: number };
     };
     Enums: {
       document_type: "drivers_license" | "my_number_card" | "passport" | "residence_card";
