@@ -59,7 +59,10 @@ export function RespondForm({
               value={String(value)}
               label={`${value}：${LIKENESS_RATING_LABELS[value]}`}
               checked={rating === value}
-              onChange={() => setRating(value)}
+              onChange={() => {
+                setRating(value);
+                setError(null);
+              }}
             />
           ))}
         </div>

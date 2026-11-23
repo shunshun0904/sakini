@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { devices, expect, test } from "@playwright/test";
+import { devices, expect, test, type Page } from "@playwright/test";
 import { TERMS_VERSION } from "@sakini/shared";
 import {
   adminClient,
@@ -20,6 +21,14 @@ const OPERATOR_EMAIL = "ops-e2e@example.com";
 const WORKER_DIR = fileURLToPath(new URL("../../worker", import.meta.url));
 
 type Member = { id: string; email: string; name: string };
+
+/** SCREENSHOTS_DIR を付けて実行したときだけ、主要画面のスクリーンショットを撮る */
+async function snap(page: Page, name: string): Promise<void> {
+  const dir = process.env.SCREENSHOTS_DIR;
+  if (!dir) return;
+  mkdirSync(dir, { recursive: true });
+  await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
+}
 
 async function prepareMember(name: string, birthDate: string): Promise<Member> {
   const admin = adminClient();
@@ -146,6 +155,8 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
     // 2. あおい：提案を読み、本人らしさを付けて「会ってみたい」
     await loginWithEmail(page, a.email);
     await page.goto("/home");
+    await expect(page.getByRole("link", { name: /かなたさんとの提案/ })).toBeVisible();
+    await snap(page, "m3-01-home");
     await page.getByRole("link", { name: /かなたさんとの提案/ }).click();
     await expect(page.getByRole("heading", { name: "かなたさんとの提案" })).toBeVisible();
     await expect(
@@ -155,6 +166,7 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
     await page.getByRole("button", { name: "会ってみたい" }).click();
     await expect(page.getByText("先に、エージェントの本人らしさを選んでください。")).toBeVisible();
     await choose(page, /あなたらしかったですか/, "4：わりと自分らしい");
+    await snap(page, "m3-02-proposal");
     await page.getByRole("button", { name: "会ってみたい" }).click();
     await expect(page.getByText("「会ってみたい」と回答しました")).toBeVisible();
 
@@ -167,6 +179,7 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
     await choose(bPage, /あなたらしかったですか/, "5：とても自分らしい");
     await bPage.getByRole("button", { name: "会ってみたい" }).click();
     await expect(bPage.getByText("マッチが成立しました")).toBeVisible();
+    await snap(bPage, "m3-03-matched");
     await waitForMail(a.email, "マッチが成立しました");
 
     // 4. かなたがメッセージを送り、あおいの一覧に未読が出る
@@ -178,6 +191,7 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
 
     await page.goto("/messages");
     await expect(page.getByLabel("未読1件")).toBeVisible();
+    await snap(page, "m3-04-messages");
     await page.getByRole("link", { name: /かなたさん/ }).click();
     await expect(page.getByText("はじめまして、かなたです。")).toBeVisible();
 
@@ -185,6 +199,7 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
     await page.getByLabel("メッセージを入力").fill("あおいです。よろしくお願いします！");
     await page.getByRole("button", { name: "送信" }).click();
     await expect(bPage.getByText("あおいです。よろしくお願いします！")).toBeVisible();
+    await snap(bPage, "m3-05-chat");
 
     // 6. あおいが通報（同時にブロック）→ マッチは終了し、運営にメールが届く
     await page.getByRole("button", { name: "通報する" }).click();
@@ -209,6 +224,7 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
       .click();
     await expect(operator.getByText(b.id)).toBeVisible();
     await expect(operator.getByText("あおいです。よろしくお願いします！")).toBeVisible();
+    await snap(operator, "m3-06-admin-report");
     await operator.getByRole("button", { name: "利用停止にする" }).click();
     await operator.getByRole("button", { name: "利用停止にして対応済みにする" }).click();
     await expect(operator.getByText("対応済み", { exact: true })).toBeVisible();
@@ -219,6 +235,7 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
     await expect(bPage).toHaveURL(/\/unavailable$/);
     await operator.goto("/admin/sessions");
     await expect(operator.getByText(/あおい × かなた|かなた × あおい/).first()).toBeVisible();
+    await snap(operator, "m3-07-admin-sessions");
 
     await operatorContext.close();
     await bContext.close();
