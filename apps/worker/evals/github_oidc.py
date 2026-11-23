@@ -6,7 +6,7 @@ GitHub のトークンは約5分で切れ、使い回せないことがあるた
 ジョブに必要なもの：
   permissions: id-token: write
     （ACTIONS_ID_TOKEN_REQUEST_URL と ACTIONS_ID_TOKEN_REQUEST_TOKEN が入る）
-  環境変数（リポジトリのシークレットから渡す。公開リポジトリなので、ワークフローに直接書かない）
+  環境変数（.github/workflows/anthropic-wif-test.yml に書いてある。鍵ではない）
     ANTHROPIC_FEDERATION_RULE_ID   フェデレーションのルール（fdrl_...）
     ANTHROPIC_ORGANIZATION_ID      組織の ID（UUID）
     ANTHROPIC_SERVICE_ACCOUNT_ID   サービスアカウント（svac_...、任意）

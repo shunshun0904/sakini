@@ -36,16 +36,14 @@ Workload Identity Federation で認証します）。Actions → Anthropic WIF t
 結果は、実行の画面の要約と、成果物 `eval-conversation-<variant>-<実行番号>`（`report.html`、`baseline/results.jsonl`、
 `baseline/traces/` の会話の記録）で見ます。
 
-### 準備（1回だけ）
+### 準備（済み）
 
-1. Claude Console で、GitHub Actions の発行元（`https://token.actions.githubusercontent.com`）と、フェデレーションのルール、
-   サービスアカウントを作る。ルールの audience は `https://api.anthropic.com`。公開リポジトリなので、ルールは
-   `repo:shunshun0904/sakini:ref:refs/heads/main` のように main ブランチだけを許す（フォークからの実行を防ぐ）
-2. GitHub のリポジトリの Settings → Secrets and variables → Actions に、次のシークレットを入れる
-   - `ANTHROPIC_FEDERATION_RULE_ID`（`fdrl_...`）
-   - `ANTHROPIC_ORGANIZATION_ID`（組織の UUID）
-   - `ANTHROPIC_SERVICE_ACCOUNT_ID`（`svac_...`）
-   - `ANTHROPIC_WORKSPACE_ID`（`wrkspc_...`）
+- Claude Console に、GitHub Actions の発行元（`https://token.actions.githubusercontent.com`）、フェデレーションのルール、
+  サービスアカウントを作ってある。ルールの audience は `https://api.anthropic.com`、受け付けるのは
+  `repo:shunshun0904/sakini:ref:refs/heads/main`（このリポジトリの main ブランチ）だけ
+- ルール・組織・サービスアカウント・ワークスペースの ID は鍵ではないので、ワークフローに直接書いてある
+  （ID を知られても、ほかのリポジトリやフォーク、ほかのブランチからは認証できない）。
+  ルールを作り直したら、ワークフローの `env` を書き換える
 
 ### 手元での確認（LLM を使わない）
 

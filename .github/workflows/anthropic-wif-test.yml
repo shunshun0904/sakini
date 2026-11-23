@@ -4,8 +4,9 @@ name: Anthropic WIF test
 # 手動で起動する（Actions → Anthropic WIF test → Run workflow）。
 #   smoke：短い呼び出しで、認証と接続を確かめる（費用はごくわずか）
 #   eval ：毎晩の会話と相性の判定の評価セットを動かす（費用がかかる。apps/worker/evals/README.md）
-# リポジトリのシークレットに、ANTHROPIC_FEDERATION_RULE_ID・ANTHROPIC_ORGANIZATION_ID・
-# ANTHROPIC_SERVICE_ACCOUNT_ID・ANTHROPIC_WORKSPACE_ID を入れておく（公開リポジトリなので、値はここに書かない）。
+# 認証の ID（ルール・組織・サービスアカウント・ワークスペース）は鍵ではないので、ここに直接書く
+# （Anthropic のドキュメントの例と同じ。オーナーの判断）。ルールはこのリポジトリの main ブランチからの
+# 実行だけを受け付けるため、ID を知られても、ほかのリポジトリやフォーク、ほかのブランチからは認証できない。
 # GitHub の OIDC トークンは約5分で切れるため、Claude のトークンに交換するたびに取り直す（evals/github_oidc.py）。
 
 on:
@@ -48,10 +49,10 @@ jobs:
       contents: read
       id-token: write # GitHub の OIDC トークンを取り、Claude のトークンに交換する
     env:
-      ANTHROPIC_FEDERATION_RULE_ID: ${{ secrets.ANTHROPIC_FEDERATION_RULE_ID }}
-      ANTHROPIC_ORGANIZATION_ID: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
-      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ secrets.ANTHROPIC_SERVICE_ACCOUNT_ID }}
-      ANTHROPIC_WORKSPACE_ID: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
+      ANTHROPIC_FEDERATION_RULE_ID: fdrl_01TZnMhVUhNLwrHpg8Fbfv9a
+      ANTHROPIC_ORGANIZATION_ID: 577cb975-33ae-4f7e-9aa1-ae322d244efb
+      ANTHROPIC_SERVICE_ACCOUNT_ID: svac_01PCuP6FQMBW4EPEQV4ZEWhW
+      ANTHROPIC_WORKSPACE_ID: wrkspc_019TnGQyqTkkyiMBdvn65DSu
     steps:
       - uses: actions/checkout@v6
       - run: |
