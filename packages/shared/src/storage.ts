@@ -1,5 +1,5 @@
 /**
- * Storage のバケットとファイルの制約。値はマイグレーション（20261123000005_storage.sql）と合わせる。
+ * Storage のバケットとファイルの制約。値はマイグレーション（20261123132100_storage.sql）と合わせる。
  */
 export const STORAGE_BUCKETS = {
   idDocuments: "id-documents",
