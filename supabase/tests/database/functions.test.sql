@@ -19,7 +19,7 @@ where user_id = '11111111-1111-1111-1111-111111111111';
 -- 17歳（今日から数えて18年に1日足りない）
 update public.profiles
 set consented_at = now(), terms_version = '2026-11-23', prefecture = '13',
-    birth_date = (current_date - interval '18 years' + interval '1 day')::date
+    birth_date = ((now() at time zone 'Asia/Tokyo')::date - interval '18 years' + interval '1 day')::date
 where user_id = '44444444-4444-4444-4444-444444444444';
 
 insert into public.age_verifications (id, user_id, document_type, storage_path) values

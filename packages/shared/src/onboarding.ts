@@ -1,0 +1,123 @@
+import { TERMS_VERSION } from "./constants/legal";
+import type { ProfileStatus, ReviewStatus } from "./constants/labels";
+
+/**
+ * 画面のパス。設計書「画面一覧」に対応する。
+ */
+export const PATHS = {
+  top: "/",
+  login: "/login",
+  onboarding: "/onboarding",
+  consent: "/onboarding/consent",
+  area: "/onboarding/area",
+  waitlist: "/waitlist",
+  age: "/onboarding/age",
+  profile: "/onboarding/profile",
+  agent: "/onboarding/agent",
+  home: "/home",
+  messages: "/messages",
+  settings: "/settings",
+  terms: "/terms",
+  privacy: "/privacy",
+  about: "/about",
+  contact: "/contact",
+  admin: "/admin",
+  unavailable: "/unavailable",
+} as const;
+
+export type AppPath = (typeof PATHS)[keyof typeof PATHS];
+
+export type OnboardingProfile = {
+  status: ProfileStatus;
+  consented_at: string | null;
+  terms_version: string | null;
+  prefecture: string | null;
+  age_verified_at: string | null;
+  questionnaire_completed_at: string | null;
+};
+
+export type OnboardingState = {
+  profile: OnboardingProfile;
+  /** 最新の年齢確認の審査状態。未申請なら null */
+  latestAgeVerificationStatus: ReviewStatus | null;
+  /** 有効なペルソナ（エージェント）があるか */
+  hasActivePersona: boolean;
+};
+
+/** 利用できない状態（利用停止・退会済み） */
+export function isBlockedStatus(status: ProfileStatus): boolean {
+  return status === "banned" || status === "deleted";
+}
+
+/** 現行の規約に同意済みか */
+export function hasCurrentConsent(profile: OnboardingProfile): boolean {
+  return profile.consented_at !== null && profile.terms_version === TERMS_VERSION;
+}
+
+/** 提供エリア内として手続きを進められるか（居住地を登録済みで、待機リストでない） */
+export function isInServiceFlow(profile: OnboardingProfile): boolean {
+  return (
+    hasCurrentConsent(profile) && profile.prefecture !== null && profile.status !== "waitlisted"
+  );
+}
+
+/** 年齢確認の申請が必要か（未申請、または却下されて未承認） */
+export function needsAgeVerificationSubmission(state: OnboardingState): boolean {
+  if (state.profile.age_verified_at !== null) return false;
+  return state.latestAgeVerificationStatus === null || state.latestAgeVerificationStatus === "rejected";
+}
+
+/**
+ * 利用者が次に進むべき画面を返す。
+ * 順序：同意 → 居住地 →（エリア外なら待機リスト）→ 年齢確認の申請 → 質問票 → エージェント確認 →
+ *       （承認待ちなら年齢確認の審査状況）→ ホーム
+ * 年齢確認の審査を待つ間も、質問票とエージェント確認は進められる。
+ */
+export function resolveNextPath(state: OnboardingState): AppPath {
+  const { profile } = state;
+
+  if (isBlockedStatus(profile.status)) return PATHS.unavailable;
+  if (!hasCurrentConsent(profile)) return PATHS.consent;
+  if (profile.prefecture === null) return PATHS.area;
+  if (profile.status === "waitlisted") return PATHS.waitlist;
+  if (needsAgeVerificationSubmission(state)) return PATHS.age;
+  if (profile.questionnaire_completed_at === null) return PATHS.profile;
+  if (!state.hasActivePersona) return PATHS.agent;
+  if (profile.age_verified_at === null) return PATHS.age;
+  return PATHS.home;
+}
+
+/**
+ * 画面ごとのアクセス条件（設計書「画面一覧」のアクセス条件列）。
+ * 条件を満たさないときは resolveNextPath の画面へ移す。
+ */
+export function canAccess(path: AppPath, state: OnboardingState): boolean {
+  const { profile } = state;
+  if (isBlockedStatus(profile.status)) return path === PATHS.unavailable;
+
+  switch (path) {
+    case PATHS.consent:
+      return true;
+    case PATHS.area:
+      return hasCurrentConsent(profile);
+    case PATHS.waitlist:
+      return hasCurrentConsent(profile) && profile.status === "waitlisted";
+    case PATHS.age:
+    case PATHS.profile:
+      return isInServiceFlow(profile);
+    case PATHS.agent:
+      return isInServiceFlow(profile) && profile.questionnaire_completed_at !== null;
+    case PATHS.home:
+    case PATHS.messages:
+      return (
+        isInServiceFlow(profile) &&
+        profile.age_verified_at !== null &&
+        profile.questionnaire_completed_at !== null &&
+        state.hasActivePersona
+      );
+    case PATHS.settings:
+      return true;
+    default:
+      return true;
+  }
+}

@@ -171,8 +171,8 @@ begin
     if v_profile.birth_date is null then
       raise exception 'birth date is missing' using errcode = '22023';
     end if;
-    -- 18歳未満は承認できない
-    if v_profile.birth_date > (current_date - interval '18 years')::date then
+    -- 18歳未満は承認できない（日本時間の今日で判定する。誕生日当日に1つ年を取る）
+    if v_profile.birth_date > ((now() at time zone 'Asia/Tokyo')::date - interval '18 years')::date then
       raise exception 'user is under 18' using errcode = '22023';
     end if;
     update public.profiles p set age_verified_at = now() where p.user_id = v_row.user_id;
