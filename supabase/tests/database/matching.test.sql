@@ -9,6 +9,10 @@ update public.profiles set status = 'paused' where status = 'active';
 delete from public.agent_sessions;
 delete from public.blocks;
 delete from public.reports;
+-- 提供エリアの外の人を対象にしないことを確かめるため、このトランザクションの中だけ一都三県に絞る
+-- （初期値は全国。運営が管理画面で絞ったときの動き）
+update public.service_settings set value = '["11", "12", "13", "14"]'
+where key = 'service_area_prefectures';
 
 -- 利用者：A（女性、東京）、B（男性、神奈川）、C（男性、東京、年齢確認前）、D（男性、大阪＝エリア外）
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
