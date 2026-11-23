@@ -43,7 +43,7 @@ export function ResolveButtons({
         <div className="space-y-2 rounded-2xl border border-danger/40 p-4">
           <p className="text-sm">
             {reportedName}
-            さんを利用停止にします。成立中のマッチは終了し、回答前の提案は期限切れになります。本人にはメールで知らせます。
+            さんを利用停止にします。成立中の本マッチングは終了し、回答前のAIマッチングは期限切れになります。本人にはメールで知らせます。
           </p>
           <Button
             type="button"

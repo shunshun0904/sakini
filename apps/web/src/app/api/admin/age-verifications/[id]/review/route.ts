@@ -70,7 +70,7 @@ export const POST = withErrorHandling(
         text: approved
           ? [
               "年齢確認が完了しました。",
-              "今夜から、あなたのAIがお相手探しを始めます。",
+              "登録の手続きが済んでいれば、今夜からAIマッチングが始まります（女性は、顔写真の確認が済んでから始まります）。",
               "",
               `${publicEnv.siteUrl}/home`,
             ].join("\n")

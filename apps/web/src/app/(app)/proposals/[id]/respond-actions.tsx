@@ -15,8 +15,8 @@ const RATINGS = [5, 4, 3, 2, 1] as const;
 type Decision = "accepted" | "declined";
 
 /**
- * 画面下の「見送る／いいね」と、送る前の本人らしさの評価（エージェントの改善に使う指標）。
- * 双方が「いいね」したらマッチング成立の画面を出す。
+ * 画面下の「見送る／いいね」と、送る前の本人らしさの評価（あなたのAIの改善に使う指標）。
+ * 双方が「いいね」したら本マッチング成立の画面を出す。
  */
 export function RespondActions({
   proposalId,

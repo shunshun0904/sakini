@@ -1,24 +1,27 @@
 import { MINIMUM_AGE, PATHS, formatServiceArea } from "@sakini/shared";
-import { ChatIcon, HeartIcon, SparkleIcon } from "@/components/icons";
+import { ChatIcon, HeartIcon, SparkleIcon, UserIcon } from "@/components/icons";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getServiceArea } from "@/lib/service-area";
 
 const STEPS = [
   {
-    icon: SparkleIcon,
+    icon: UserIcon,
+    label: "はじめに",
     title: "質問に答えて、あなたのAIをつくる",
     body: "好きなことや大切にしていること、話し方を答えると、あなたらしく話す「あなたのAI」ができます。",
   },
   {
-    icon: HeartIcon,
+    icon: SparkleIcon,
+    label: "STEP 1　AIマッチング",
     title: "AIどうしが、先に話してみる",
-    body: "毎晩、あなたのAIがお相手のAIとおしゃべり。相性がよさそうなお相手だけを、会話と一緒にお届けします。",
+    body: "毎晩、あなたのAIがお相手のAIとおしゃべり。お互いのAIが「相性がよさそう」と判断したら、AIマッチング。会話と一緒にお相手を紹介します。",
   },
   {
-    icon: ChatIcon,
+    icon: HeartIcon,
+    label: "STEP 2　本マッチング",
     title: "お互いに「いいね」で、メッセージ",
-    body: "会話を読んで気になったら「いいね」。お互いの気持ちが合えば、本人どうしでメッセージできます。",
+    body: "会話を読んで気になったら「いいね」。お互いに「いいね」したら本マッチング。本人どうしでメッセージできます。",
   },
 ];
 
@@ -54,14 +57,19 @@ export default async function TopPage() {
 
         <div className="mt-8 space-y-3">
           <ButtonLink href={PATHS.login}>無料で登録する</ButtonLink>
-          <p className="text-sm text-muted">登録したら、あとはお相手の紹介を待つだけです。</p>
+          <p className="text-sm text-muted">登録したら、あとはAIマッチングを待つだけです。</p>
         </div>
       </section>
 
       <section aria-labelledby="how" className="space-y-4">
-        <h2 id="how" className="text-xl font-bold">
-          サキニのしくみ
-        </h2>
+        <div>
+          <h2 id="how" className="text-xl font-bold">
+            二段階のマッチング
+          </h2>
+          <p className="mt-1 text-sm text-muted">
+            AIが先に話す「AIマッチング」と、本人どうしがつながる「本マッチング」。
+          </p>
+        </div>
         <ol className="space-y-3">
           {STEPS.map((step) => {
             const Icon = step.icon;
@@ -72,6 +80,7 @@ export default async function TopPage() {
                     <Icon width={22} height={22} />
                   </span>
                   <div>
+                    <p className="text-xs font-bold tracking-wider text-brand">{step.label}</p>
                     <h3 className="font-bold">{step.title}</h3>
                     <p className="mt-1 text-sm text-muted">{step.body}</p>
                   </div>
@@ -80,6 +89,35 @@ export default async function TopPage() {
             );
           })}
         </ol>
+      </section>
+
+      <section aria-labelledby="price" className="space-y-3">
+        <h2 id="price" className="text-xl font-bold">
+          料金
+        </h2>
+        <Card className="space-y-3 text-sm">
+          <div className="flex items-start gap-3">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
+              <HeartIcon width={18} height={18} />
+            </span>
+            <p>
+              <span className="block font-bold">AIマッチング・本マッチング</span>
+              どなたも無料です。
+            </p>
+          </div>
+          <div className="flex items-start gap-3">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
+              <ChatIcon width={18} height={18} />
+            </span>
+            <p>
+              <span className="block font-bold">本マッチング後のメッセージ</span>
+              女性は無料。男性・その他の方は有料会員（月額）でご利用いただけます。
+            </p>
+          </div>
+        </Card>
+        <ButtonLink href={PATHS.pricing} variant="secondary">
+          料金プランを見る
+        </ButtonLink>
       </section>
 
       <section aria-labelledby="safe" className="space-y-3">

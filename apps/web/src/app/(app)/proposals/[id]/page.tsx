@@ -128,8 +128,9 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
       )}
 
       <section className="space-y-2">
-        <span className="inline-block rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand-strong">
-          相性がよさそう
+        <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand-strong">
+          <SparkleIcon width={13} height={13} />
+          AIマッチング
         </span>
         <h1 className="text-2xl font-extrabold leading-tight">
           {name}
@@ -163,24 +164,24 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
       {view === "awaiting_partner" ? (
         <Alert tone="ok" title="いいねしました！">
           {name}
-          さんの返事を待っています。お互いに「いいね」したら、メールとアプリでお知らせします（期限：
+          さんの返事を待っています。お互いに「いいね」したら本マッチング。メールとアプリでお知らせします（期限：
           {formatDateTime(proposal.expires_at)}）。
         </Alert>
       ) : null}
       {view === "matched" && matchId ? (
         <div className="space-y-3">
-          <Alert tone="ok" title="マッチングしました！">
+          <Alert tone="ok" title="本マッチングしました！">
             {name}さんも、あなたに「いいね」しました。
           </Alert>
           <ButtonLink href={`${PATHS.messages}/${matchId}`}>メッセージを送る</ButtonLink>
         </div>
       ) : null}
       {view === "not_matched" ? (
-        <Alert title="今回はマッチングしませんでした">
+        <Alert title="今回は本マッチングしませんでした">
           あなたのAIが、また新しいお相手と話してみます。
         </Alert>
       ) : null}
-      {view === "ended" ? <Alert title="このマッチングは終了しました" /> : null}
+      {view === "ended" ? <Alert title="この本マッチングは終了しました" /> : null}
       {view === "declined" ? <Alert title="このお相手は見送りました" /> : null}
       {view === "expired" ? <Alert title="回答の期限が過ぎました" /> : null}
 

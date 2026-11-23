@@ -95,7 +95,7 @@ export default async function MyPage(props: PageProps<"/mypage">) {
       <section className="space-y-3 rounded-[var(--radius-card)] border border-line bg-surface p-5">
         <h2 className="font-bold">メッセージのご利用</h2>
         {access?.reason === "female" ? (
-          <p className="text-sm">女性は、マッチング後のメッセージも無料でご利用いただけます。</p>
+          <p className="text-sm">女性は、本マッチング後のメッセージも無料でご利用いただけます。</p>
         ) : access?.reason === "subscribed" ? (
           <>
             <p className="text-sm">
@@ -113,15 +113,20 @@ export default async function MyPage(props: PageProps<"/mypage">) {
         ) : (
           <>
             <p className="text-sm">
-              マッチング後のメッセージを読む・送るには、有料会員への登録が必要です。AIどうしの会話、お相手の紹介、いいね、マッチングは無料です。
+              本マッチング後のメッセージを読む・送るには、有料会員への登録が必要です。AIマッチングと本マッチングは無料です。
               {priceLabel ? <span className="mt-1 block font-bold">{priceLabel}</span> : null}
             </p>
             <MembershipButton mode="checkout" label="有料会員になる" />
           </>
         )}
-        <Link href={PATHS.commerce} className="inline-block text-xs text-muted underline">
-          特定商取引法に基づく表記
-        </Link>
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+          <Link href={PATHS.pricing} className="underline">
+            料金プランを見る
+          </Link>
+          <Link href={PATHS.commerce} className="underline">
+            特定商取引法に基づく表記
+          </Link>
+        </p>
       </section>
 
       <MenuList
@@ -147,6 +152,7 @@ export default async function MyPage(props: PageProps<"/mypage">) {
             note: "メール通知・お休み・ログアウト・退会",
             icon: UserIcon,
           },
+          { href: PATHS.pricing, label: "料金プラン" },
           { href: PATHS.contact, label: "お問い合わせ" },
           { href: PATHS.commerce, label: "特定商取引法に基づく表記" },
           { href: PATHS.terms, label: "利用規約" },

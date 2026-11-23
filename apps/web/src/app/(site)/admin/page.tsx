@@ -82,9 +82,6 @@ export default async function AdminDashboard() {
           )}
         </p>
       </Card>
-      <p className="text-xs text-muted">
-        通報対応、エージェント会話ログ、バッチ実行状況、LLM費用の画面は、マッチング機能（M3）と合わせて追加します。
-      </p>
     </div>
   );
 }

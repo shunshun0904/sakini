@@ -83,7 +83,7 @@ export default async function AgeVerificationPage() {
       ) : null}
       {!approved ? (
         <Alert tone="info">
-          承認されるまでは、AIの会話・お相手の紹介・メッセージは使えません。
+          承認されるまでは、AIマッチング・本マッチング・メッセージは使えません。
         </Alert>
       ) : null}
       {next !== PATHS.age ? (

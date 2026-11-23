@@ -91,7 +91,7 @@ export default async function ReportDetailPage(props: PageProps<"/admin/reports/
 
       {report.match_id ? (
         <Card className="space-y-3">
-          <p className="font-bold">通報に付けられたマッチのメッセージ</p>
+          <p className="font-bold">通報に付けられた本マッチングのメッセージ</p>
           {(messagesResult.data ?? []).length === 0 ? (
             <p className="text-sm text-muted">メッセージはありません。</p>
           ) : (

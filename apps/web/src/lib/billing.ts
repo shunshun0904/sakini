@@ -1,6 +1,9 @@
 import "server-only";
 import Stripe from "stripe";
+import type { MonthlyPrice } from "@/lib/price";
 import { serverEnv } from "@/lib/server-env";
+
+export { formatMonthlyPrice, formatYen, type MonthlyPrice } from "@/lib/price";
 
 /**
  * 決済（Stripe）。有料会員（女性以外のメッセージ）の月額課金に使う。
@@ -18,8 +21,6 @@ export function getStripe(): Stripe | null {
 export function billingReady(): boolean {
   return getStripe() !== null && serverEnv.stripePriceId !== "";
 }
-
-export type MonthlyPrice = { amount: number; currency: string };
 
 let priceCache: { value: MonthlyPrice | null; expiresAt: number } | undefined;
 
@@ -41,11 +42,4 @@ export async function getMonthlyPrice(now: number = Date.now()): Promise<Monthly
   }
   priceCache = { value, expiresAt: now + 10 * 60 * 1000 };
   return value;
-}
-
-/** 例：「月額 3,980円（税込）」。日本円は最小単位が1円 */
-export function formatMonthlyPrice(price: MonthlyPrice | null): string | null {
-  if (!price) return null;
-  if (price.currency.toLowerCase() !== "jpy") return null;
-  return `月額 ${price.amount.toLocaleString("ja-JP")}円（税込）`;
 }

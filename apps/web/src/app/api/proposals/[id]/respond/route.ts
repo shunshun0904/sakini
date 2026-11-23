@@ -1,4 +1,5 @@
 import {
+  PATHS,
   messagingIsFree,
   proposalRespondRequestSchema,
   type ProposalRespondResponse,
@@ -17,7 +18,7 @@ const idSchema = z.uuid();
 
 /**
  * POST /api/proposals/{id}/respond：お相手への回答（いいね／見送る）と本人らしさの評価。
- * 双方が「いいね」したらマッチングが成立し、先に答えていた相手へメールで知らせる。
+ * 双方が「いいね」したら本マッチングが成立し、先に答えていた相手へメールで知らせる。
  * 相手の回答は返さない（見送られたことが分からないようにする）。
  */
 export const POST = withErrorHandling(
@@ -49,9 +50,9 @@ export const POST = withErrorHandling(
     });
     if (error) {
       if (error.code === "55000") {
-        throw new HttpError("conflict", "この提案にはすでに回答しています。");
+        throw new HttpError("conflict", "このお相手には、すでに回答しています。");
       }
-      if (error.code === "P0002") throw new HttpError("not_found", "提案が見つかりません。");
+      if (error.code === "P0002") throw new HttpError("not_found", "お相手が見つかりません。");
       if (error.code === "22023") {
         throw new HttpError("validation_error", "本人らしさを選んでください。");
       }
@@ -74,14 +75,17 @@ export const POST = withErrorHandling(
         !messagingIsFree(counterpart?.gender) &&
         !(subscription && ENTITLED_STATUSES.has(subscription.status));
       await notifyUsers(admin, [result.counterpart_id], ({ displayName }) => ({
-        subject: "【サキニ】マッチングしました！",
+        subject: "【サキニ】本マッチングしました！",
         text: [
           displayName ? `${displayName}さん` : "こんにちは",
           "",
-          "あなたが「いいね」したお相手も、あなたに「いいね」しました。",
-          needsMembership
-            ? "メッセージを読む・送るには、有料会員への登録が必要です（マイページから登録できます）。"
-            : "メッセージを送ってみましょう。",
+          "あなたが「いいね」したお相手も、あなたに「いいね」しました。本マッチングです。",
+          ...(needsMembership
+            ? [
+                "メッセージを読む・送るには、有料会員への登録が必要です（マイページから登録できます）。",
+                `料金プラン：${publicEnv.siteUrl}${PATHS.pricing}`,
+              ]
+            : ["メッセージを送ってみましょう。"]),
           "",
           `${publicEnv.siteUrl}/messages/${matchId}`,
           "",

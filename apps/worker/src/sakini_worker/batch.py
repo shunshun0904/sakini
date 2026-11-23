@@ -320,7 +320,7 @@ class DailyMatchingBatch:
     def _notify_proposals(
         self, proposals: list[dict[str, Any]], plans: dict[str, dict[str, Any]]
     ) -> int:
-        """提案が届いた人にメールで知らせる（1人1通。通知をオフにした人には送らない）。"""
+        """AIマッチングした人にメールで知らせる（1人1通。通知をオフにした人には送らない）。"""
         counts = Counter(row["user_id"] for row in proposals)
         if not counts:
             return 0
@@ -336,17 +336,15 @@ class DailyMatchingBatch:
             name = f"{target.display_name}さん" if target.display_name else "こんにちは"
             text = (
                 f"{name}\n\n"
-                "あなたのAIが、相性のよさそうなお相手と先に話しておきました。\n"
-                f"新しいお相手が{count}人います。AIどうしの会話を読んで、"
-                "気になったら「いいね」しましょう。\n\n"
+                "あなたのAIが、お相手のAIと先に話しておきました。\n"
+                f"AIマッチングしたお相手が{count}人います。AIどうしの会話を読んで、"
+                "気になったら「いいね」しましょう。お互いに「いいね」すると本マッチングです。\n\n"
                 f"{site}/home\n\n"
-                "回答には期限があります。期限を過ぎたお相手は表示されなくなります。\n"
+                "回答には期限があります。期限を過ぎると「いいね」できなくなります。\n"
                 f"メールの通知は設定から止められます：{site}/settings\n\n"
                 "サキニ"
             )
-            if self._notifier.send(
-                target.email, "【サキニ】相性のよさそうなお相手が見つかりました", text
-            ):
+            if self._notifier.send(target.email, "【サキニ】AIマッチングしました", text):
                 sent += 1
         return sent
 

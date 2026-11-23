@@ -10,7 +10,7 @@
           "id": "display_name",
           "type": "text",
           "label": "ニックネーム",
-          "help": "マッチ提案の相手に表示されます。本名や連絡先は入れないでください。",
+          "help": "AIマッチングしたお相手に表示されます。本名や連絡先は入れないでください。",
           "required": true,
           "minLength": 1,
           "maxLength": 20,

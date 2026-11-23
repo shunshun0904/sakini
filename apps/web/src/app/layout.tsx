@@ -8,7 +8,7 @@ export const metadata: Metadata = {
     template: "%s | サキニ",
   },
   description:
-    "あなたのAIが、あなたの代わりにお相手のAIと先に話し、相性がよさそうなお相手だけを紹介するマッチングアプリです。",
+    "あなたのAIがお相手のAIと先に話す「AIマッチング」と、お互いに「いいね」で本人どうしがつながる「本マッチング」。二段階で出会うマッチングアプリです。",
   robots: { index: false, follow: false },
 };
 

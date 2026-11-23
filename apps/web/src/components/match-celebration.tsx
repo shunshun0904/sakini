@@ -5,7 +5,7 @@ import { PATHS } from "@sakini/shared";
 import { Avatar } from "@/components/avatar";
 import { HeartIcon } from "@/components/icons";
 
-/** マッチング成立のお祝いの画面（いいねした直後に出す） */
+/** 本マッチング成立のお祝いの画面（いいねした直後に出す） */
 export function MatchCelebration({
   matchId,
   myName,
@@ -41,7 +41,7 @@ export function MatchCelebration({
         />
       </div>
       <h2 id="matched-title" className="mt-8 text-3xl font-extrabold">
-        マッチングしました！
+        本マッチングしました！
       </h2>
       <p className="mt-3 leading-relaxed text-white/90">
         {counterpartName}さんも、あなたに「いいね」しました。

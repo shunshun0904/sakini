@@ -10,7 +10,7 @@ import { ChatRoom } from "./chat-room";
 
 export const metadata: Metadata = { title: "メッセージ" };
 
-/** メッセージ詳細（設計書「画面一覧：メッセージ詳細」）。マッチングの当事者だけが開ける（RLS） */
+/** メッセージ詳細（設計書「画面一覧：メッセージ詳細」）。本マッチングの当事者だけが開ける（RLS） */
 export default async function MatchMessagesPage(props: PageProps<"/messages/[matchId]">) {
   const { matchId } = await props.params;
   const { supabase, user, state } = await requirePageAccess(PATHS.messages, `/messages/${matchId}`);
