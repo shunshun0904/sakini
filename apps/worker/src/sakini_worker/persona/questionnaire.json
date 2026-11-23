@@ -312,7 +312,7 @@
           "id": "partner_prefectures",
           "type": "prefectures",
           "label": "お相手の居住地",
-          "help": "提供エリアの中から選べます。",
+          "help": "お相手が住んでいる都道府県です。広げるほど、お相手の候補が増えます。",
           "required": true,
           "hardConstraint": true
         },

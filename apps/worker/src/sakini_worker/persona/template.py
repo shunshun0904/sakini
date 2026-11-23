@@ -7,7 +7,7 @@ from typing import Any
 
 from sakini_worker.persona.base import GeneratedPersona, ProfileFacts
 from sakini_worker.persona.questions import option_label, option_labels
-from sakini_worker.prefectures import prefecture_label
+from sakini_worker.prefectures import describe_prefectures
 
 
 def _text(answers: dict[str, Any], key: str) -> str:
@@ -34,7 +34,7 @@ class TemplatePersonaGenerator:
         priorities = option_labels("life_priorities", answers.get("life_priorities"))
 
         age_range = answers.get("partner_age_range") or {}
-        partner_prefs = [prefecture_label(c) for c in answers.get("partner_prefectures") or []]
+        partner_prefs = describe_prefectures(answers.get("partner_prefectures") or [])
         partner_smoking = option_label("partner_smoking", answers.get("partner_smoking"))
 
         lines = [
@@ -69,7 +69,7 @@ class TemplatePersonaGenerator:
         if isinstance(age_range, dict) and "min" in age_range and "max" in age_range:
             partner.append(f"{age_range['min']}〜{age_range['max']}歳")
         if partner_prefs:
-            partner.append("・".join(partner_prefs))
+            partner.append(partner_prefs)
         if partner_smoking:
             partner.append(f"たばこ：{partner_smoking}")
         if answers.get("children_dealbreaker") is True:

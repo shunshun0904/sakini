@@ -134,6 +134,11 @@ async function pauseLeftoverMembers(keep: string[]): Promise<void> {
   }
 }
 
+/** days 日前の日時（ISO 形式） */
+function daysAgo(days: number): string {
+  return new Date(Date.now() - days * 86_400_000).toISOString();
+}
+
 /** 日次バッチを1回動かし、最後に出力される集計（JSON）を返す */
 function runDailyBatch(): Record<string, unknown> {
   const stdout = execFileSync("uv", ["run", "python", "-m", "sakini_worker.batch"], {
@@ -362,5 +367,55 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
 
     await operatorContext.close();
     await bContext.close();
+  });
+});
+
+test.describe("お相手の地域を広げる案内", () => {
+  test("しばらくAIマッチングがない人には、ホームで地域を広げる案内を出す", async ({ page }) => {
+    const member = await prepareMember("れん", "1990-06-06", "male");
+    const admin = adminClient();
+    try {
+      // 8日前にお相手探しの対象になり、お相手の居住地は東京都だけ。AIマッチングはまだない
+      await admin
+        .from("profiles")
+        .update({ age_verified_at: daysAgo(8), questionnaire_completed_at: daysAgo(8) })
+        .eq("user_id", member.id);
+      const { error } = await admin.from("questionnaire_answers").insert({
+        user_id: member.id,
+        question_id: "partner_prefectures",
+        answer: ["13"],
+        updated_at: daysAgo(8),
+      });
+      if (error) throw error;
+
+      await loginWithEmail(page, member.email);
+      await page.goto("/home");
+      await expect(page.getByText("お相手の地域を広げてみませんか？")).toBeVisible();
+      await snap(page, "m3-14-widen-area", { full: false });
+
+      // 押すと、質問票の居住地の質問に直接移る
+      await page.getByRole("link", { name: "お相手の地域を広げる" }).click();
+      await expect(page).toHaveURL(/\/onboarding\/profile\?step=partner-area$/);
+      await expect(page.getByRole("heading", { name: "希望条件" })).toBeVisible();
+      const partnerArea = page.getByRole("group", { name: /^お相手の居住地/ });
+      await expect(partnerArea.getByRole("button", { name: "東京都だけ" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await expect(partnerArea.getByRole("button", { name: "となりまで" })).toBeInViewport();
+      await snap(page, "m3-15-partner-area", { full: false });
+
+      // 居住地の設定を保存した直後は、効果が出るまで案内しない
+      await admin
+        .from("questionnaire_answers")
+        .update({ answer: ["11", "12", "13", "14", "19"] })
+        .eq("user_id", member.id)
+        .eq("question_id", "partner_prefectures");
+      await page.goto("/home");
+      await expect(page.getByRole("heading", { name: /今夜もAIがお相手と話します/ })).toBeVisible();
+      await expect(page.getByText("お相手の地域を広げてみませんか？")).toHaveCount(0);
+    } finally {
+      await admin.from("profiles").update({ status: "paused" }).eq("user_id", member.id);
+    }
   });
 });

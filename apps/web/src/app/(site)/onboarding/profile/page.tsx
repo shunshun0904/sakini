@@ -59,7 +59,10 @@ export default async function ProfilePage(props: PageProps<"/onboarding/profile"
         serviceArea={serviceArea}
         photos={photos}
         alreadyCompleted={alreadyCompleted}
-        startAtPhotos={step === "photos" && alreadyCompleted}
+        homePrefecture={state.profile.prefecture}
+        {...(alreadyCompleted && (step === "photos" || step === "partner-area")
+          ? { start: step }
+          : {})}
       />
     </div>
   );

@@ -1,6 +1,6 @@
 "use client";
 
-import { prefectureName, type AnswerValue, type Question, type RangeAnswer } from "@sakini/shared";
+import { type AnswerValue, type Question, type RangeAnswer } from "@sakini/shared";
 import {
   ChoiceFieldset,
   ChoiceOption,
@@ -9,17 +9,27 @@ import {
   TextArea,
   TextInput,
 } from "@/components/ui/field";
+import { PrefecturePicker } from "./prefecture-picker";
 
 type Props = {
   question: Question;
   value: AnswerValue | undefined;
   error?: string;
   serviceArea: readonly string[];
+  /** 住んでいる都道府県（お相手の居住地を「となりまで」などでまとめて選ぶときの起点） */
+  homePrefecture?: string | null;
   onChange: (value: AnswerValue) => void;
 };
 
 /** 設問の種類ごとの入力欄 */
-export function QuestionInput({ question, value, error, serviceArea, onChange }: Props) {
+export function QuestionInput({
+  question,
+  value,
+  error,
+  serviceArea,
+  homePrefecture,
+  onChange,
+}: Props) {
   const id = `q-${question.id}`;
 
   switch (question.type) {
@@ -210,28 +220,19 @@ export function QuestionInput({ question, value, error, serviceArea, onChange }:
     case "prefectures": {
       const selected = Array.isArray(value) ? value : [];
       return (
-        <ChoiceFieldset
-          legend={question.label}
-          help={question.help}
-          error={error}
-          required={question.required}
-        >
-          <div className="grid grid-cols-2 gap-2">
-            {serviceArea.map((code) => (
-              <ChoiceOption
-                key={code}
-                type="checkbox"
-                name={question.id}
-                value={code}
-                label={prefectureName(code) ?? code}
-                checked={selected.includes(code)}
-                onChange={(isChecked) =>
-                  onChange(isChecked ? [...selected, code] : selected.filter((v) => v !== code))
-                }
-              />
-            ))}
-          </div>
-        </ChoiceFieldset>
+        <div id={id} className="scroll-mt-20">
+          <PrefecturePicker
+            name={question.id}
+            legend={question.label}
+            {...(question.help ? { help: question.help } : {})}
+            {...(error ? { error } : {})}
+            required={question.required}
+            selected={selected}
+            serviceArea={serviceArea}
+            homePrefecture={homePrefecture}
+            onChange={onChange}
+          />
+        </div>
       );
     }
   }

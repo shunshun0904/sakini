@@ -1,5 +1,7 @@
 """都道府県コード（JIS X 0401）と名前。packages/shared/src/constants/prefectures.ts と同じ。"""
 
+from collections.abc import Iterable
+
 PREFECTURE_NAMES: dict[str, str] = {
     "01": "北海道",
     "02": "青森県",
@@ -55,3 +57,17 @@ def prefecture_label(code: str | None) -> str:
     if not code:
         return "未設定"
     return PREFECTURE_NAMES.get(code, code)
+
+
+def describe_prefectures(codes: Iterable[str], limit: int = 6) -> str:
+    """お相手の居住地の短い説明（packages/shared の describePrefectures と同じ書き方）。
+
+    47都道府県がそろっていれば「全国」、少なければ名前を並べ、多ければ「ほか◯件」にまとめる。
+    """
+    unique = sorted({c for c in codes if isinstance(c, str)})
+    if all(code in unique for code in PREFECTURE_NAMES):
+        return "全国"
+    names = [PREFECTURE_NAMES[c] for c in unique if c in PREFECTURE_NAMES]
+    if len(names) <= limit:
+        return "・".join(names)
+    return f"{'・'.join(names[:limit])} ほか{len(names) - limit}件"

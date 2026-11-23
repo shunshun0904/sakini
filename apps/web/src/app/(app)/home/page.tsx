@@ -8,7 +8,9 @@ import { Alert } from "@/components/ui/alert";
 import { formatChatListTime } from "@/lib/format";
 import { interestLabels, toReasons } from "@/lib/interests";
 import { requirePageAccess } from "@/lib/onboarding";
+import { NO_AI_MATCH_DAYS, shouldSuggestWiderArea } from "@/lib/partner-area-nudge";
 import { firstPhotoUrls } from "@/lib/photos";
+import { getServiceArea } from "@/lib/service-area";
 import { greetingFor } from "@/lib/time";
 
 export const metadata: Metadata = { title: "ホーム" };
@@ -16,11 +18,19 @@ export const metadata: Metadata = { title: "ホーム" };
 export default async function HomePage() {
   const { supabase, user, state } = await requirePageAccess(PATHS.home);
 
-  const [proposalsResult, matchesResult, myPhotosResult] = await Promise.all([
-    supabase.rpc("list_my_proposals"),
-    supabase.rpc("list_my_matches"),
-    supabase.from("photos").select("review_status").eq("user_id", user.id),
-  ]);
+  const [proposalsResult, matchesResult, myPhotosResult, partnerAreaResult, serviceArea] =
+    await Promise.all([
+      supabase.rpc("list_my_proposals"),
+      supabase.rpc("list_my_matches"),
+      supabase.from("photos").select("review_status, reviewed_at").eq("user_id", user.id),
+      supabase
+        .from("questionnaire_answers")
+        .select("answer, updated_at")
+        .eq("user_id", user.id)
+        .eq("question_id", "partner_prefectures")
+        .maybeSingle(),
+      getServiceArea(),
+    ]);
   if (proposalsResult.error) throw proposalsResult.error;
   if (matchesResult.error) throw matchesResult.error;
 
@@ -53,6 +63,29 @@ export default async function HomePage() {
     : null;
   const name = state.profileRow.display_name ?? "あなた";
 
+  // しばらくAIマッチングがない人には、お相手の地域を広げる案内を出す
+  const partnerArea = partnerAreaResult.data?.answer;
+  const approvedPhotoAt = myPhotos
+    .filter((p) => p.review_status === "approved" && p.reviewed_at)
+    .map((p) => p.reviewed_at as string)
+    .sort()[0];
+  const suggestWiderArea =
+    !paused &&
+    photoGate === null &&
+    fresh.length === 0 &&
+    shouldSuggestWiderArea({
+      now: new Date(),
+      eligibleSince: [
+        state.profileRow.age_verified_at,
+        state.profileRow.questionnaire_completed_at,
+        ...(photoRequired(state.profileRow.gender) ? [approvedPhotoAt] : []),
+      ],
+      aiMatchedAt: (proposalsResult.data ?? []).map((p) => p.created_at),
+      partnerPrefectures: Array.isArray(partnerArea) ? (partnerArea as string[]) : [],
+      partnerAreaSavedAt: partnerAreaResult.data?.updated_at ?? null,
+      serviceArea,
+    });
+
   return (
     <div className="space-y-8">
       <header>
@@ -84,6 +117,19 @@ export default async function HomePage() {
           女性は顔写真の登録が必要です。承認されるまで、AIマッチングは始まりません。
           <Link href={`${PATHS.profile}?step=photos`} className="ml-1 font-bold underline">
             写真を登録する
+          </Link>
+        </Alert>
+      ) : null}
+
+      {suggestWiderArea ? (
+        <Alert title="お相手の地域を広げてみませんか？">
+          この{NO_AI_MATCH_DAYS}
+          日間、新しいAIマッチングがありませんでした。お相手の居住地を「となり」や「同じ地方」まで広げると、お相手の候補が増えます。
+          <Link
+            href={`${PATHS.profile}?step=partner-area`}
+            className="mt-2 block font-bold text-brand-strong underline"
+          >
+            お相手の地域を広げる
           </Link>
         </Alert>
       ) : null}
