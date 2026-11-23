@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { PATHS } from "@sakini/shared";
-import { formatMonthlyPrice, getMonthlyPrice } from "@/lib/billing";
+import { MEMBERSHIP_PRICE_LABEL, PATHS } from "@sakini/shared";
 import { toReasons } from "@/lib/interests";
 import { requirePageAccess } from "@/lib/onboarding";
 import { firstPhotoUrls } from "@/lib/photos";
@@ -10,7 +9,7 @@ import { ChatRoom } from "./chat-room";
 
 export const metadata: Metadata = { title: "メッセージ" };
 
-/** メッセージ詳細（設計書「画面一覧：メッセージ詳細」）。マッチングの当事者だけが開ける（RLS） */
+/** メッセージ詳細（設計書「画面一覧：メッセージ詳細」）。本マッチングの当事者だけが開ける（RLS） */
 export default async function MatchMessagesPage(props: PageProps<"/messages/[matchId]">) {
   const { matchId } = await props.params;
   const { supabase, user, state } = await requirePageAccess(PATHS.messages, `/messages/${matchId}`);
@@ -31,7 +30,7 @@ export default async function MatchMessagesPage(props: PageProps<"/messages/[mat
   const locked = !(accessResult.data?.[0]?.allowed ?? false);
   const unread =
     (matchListResult.data ?? []).find((m) => m.match_id === matchId)?.unread_count ?? 0;
-  const priceLabel = locked ? formatMonthlyPrice(await getMonthlyPrice()) : null;
+  const priceLabel = locked ? MEMBERSHIP_PRICE_LABEL : null;
 
   const [latestResult, proposalResult, judgmentResult, photos] = await Promise.all([
     supabase

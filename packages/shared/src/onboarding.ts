@@ -24,6 +24,7 @@ export const PATHS = {
   about: "/about",
   contact: "/contact",
   commerce: "/commerce",
+  pricing: "/pricing",
   admin: "/admin",
   unavailable: "/unavailable",
 } as const;

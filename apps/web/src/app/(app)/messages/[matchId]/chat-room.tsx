@@ -27,7 +27,7 @@ function firstMessageIdeas(myName: string, counterpartName: string): string[] {
 }
 
 /**
- * マッチング後のメッセージ（普通のマッチングアプリのやりとり）。
+ * 本マッチング後のメッセージ（普通のマッチングアプリのやりとり）。
  * 送信は RLS 付きで messages に直接書き、お相手の送信は Realtime で受け取る。開いている間に届いたものは既読にする。
  */
 export function ChatRoom({
@@ -195,7 +195,7 @@ export function ChatRoom({
         insertError.hint === "rate_limited"
           ? "続けて送信しています。少し時間をおいてから送ってください。"
           : insertError.code === "42501"
-            ? "このマッチングは終了しているため、メッセージを送れません。"
+            ? "この本マッチングは終了しているため、メッセージを送れません。"
             : "送信できませんでした。通信状態を確認して、もう一度お試しください。",
       );
     } else if (data) {
@@ -267,7 +267,7 @@ export function ChatRoom({
               <HeartIcon filled width={18} height={18} />
             </span>
           </div>
-          <p className="text-lg font-extrabold">{counterpartName}さんとマッチングしました！</p>
+          <p className="text-lg font-extrabold">{counterpartName}さんと本マッチングしました！</p>
           {lockedUnread > 0 ? (
             <p className="rounded-2xl bg-surface px-4 py-3 font-bold text-brand-strong">
               {counterpartName}さんからメッセージが{lockedUnread}件届いています
@@ -284,8 +284,11 @@ export function ChatRoom({
               returnTo={`${PATHS.messages}/${matchId}`}
             />
           ) : null}
-          <p className="text-xs text-muted">
-            AIどうしの会話、お相手の紹介、いいね、マッチングは無料です。
+          <p className="text-xs text-muted">AIマッチングと本マッチングは、どなたも無料です。</p>
+          <p className="flex justify-center gap-4 text-xs text-muted">
+            <Link href={PATHS.pricing} className="underline">
+              料金プラン
+            </Link>
             <Link href={PATHS.commerce} className="underline">
               特定商取引法に基づく表記
             </Link>
@@ -300,7 +303,7 @@ export function ChatRoom({
             </span>
           </div>
           <div>
-            <p className="text-lg font-extrabold">{counterpartName}さんとマッチングしました！</p>
+            <p className="text-lg font-extrabold">{counterpartName}さんと本マッチングしました！</p>
             <p className="mt-1 text-sm text-muted">ここからは、本人どうしのメッセージです。</p>
           </div>
           {topics.length > 0 ? (
@@ -397,7 +400,7 @@ export function ChatRoom({
       {error ? <Alert tone="danger">{error}</Alert> : null}
 
       {closed ? (
-        <Alert title="このマッチングは終了しました">メッセージは送れません。</Alert>
+        <Alert title="この本マッチングは終了しました">メッセージは送れません。</Alert>
       ) : locked ? null : (
         <form
           onSubmit={send}

@@ -75,8 +75,8 @@ export default async function SessionsPage(props: PageProps<"/admin/sessions">) 
                   <Stat label="完了" value={row.done} />
                   <Stat label="失敗" value={row.failed} />
                   <Stat label="待ち" value={row.queued + row.running} />
-                  <Stat label="提案" value={row.proposal_pairs} />
-                  <Stat label="マッチ" value={row.matches} />
+                  <Stat label="AIマッチング" value={row.proposal_pairs} />
+                  <Stat label="本マッチング" value={row.matches} />
                   <Stat
                     label="トークン"
                     value={row.total_tokens.toLocaleString("ja-JP")}

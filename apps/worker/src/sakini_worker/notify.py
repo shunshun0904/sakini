@@ -1,4 +1,7 @@
-"""通知メール（マッチ提案、運営への警告）。Next.js と同じく SMTP に送り、console ならログに出す。"""
+"""通知メール（AIマッチングのお知らせ、運営への警告）。
+
+Next.js と同じく SMTP に送り、console ならログに出す。
+"""
 
 from __future__ import annotations
 

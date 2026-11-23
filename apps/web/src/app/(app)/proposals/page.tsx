@@ -26,7 +26,7 @@ const PILL: Record<ProposalView, string> = {
   expired: "bg-canvas text-muted",
 };
 
-/** お相手の紹介の一覧（新着と、これまでのお相手） */
+/** AIマッチングしたお相手の一覧（新着と、これまでのお相手） */
 export default async function ProposalsPage() {
   const { supabase } = await requirePageAccess(PATHS.proposals);
   const { data, error } = await supabase.rpc("list_my_proposals");
@@ -50,17 +50,20 @@ export default async function ProposalsPage() {
 
   return (
     <div className="space-y-8">
-      <PageTitle title="お相手" lead="あなたのAIが話してみて、相性がよさそうだったお相手です。" />
+      <PageTitle
+        title="お相手"
+        lead="AIマッチングしたお相手です。お互いに「いいね」すると本マッチングです。"
+      />
 
       {proposals.length === 0 ? (
         <p className="rounded-[var(--radius-card)] bg-surface p-6 text-center text-sm text-muted">
-          まだお相手の紹介はありません。毎晩、あなたのAIがお相手と話してみます。
+          まだAIマッチングしたお相手はいません。毎晩、あなたのAIがお相手と話してみます。
         </p>
       ) : null}
 
       {fresh.length > 0 ? (
         <section className="space-y-3">
-          <h2 className="text-lg font-bold">新着</h2>
+          <h2 className="text-lg font-bold">新しいAIマッチング</h2>
           <ul className="space-y-5">
             {fresh.map((p) => (
               <li key={p.proposal_id}>

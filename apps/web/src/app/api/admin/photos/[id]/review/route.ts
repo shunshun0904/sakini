@@ -51,7 +51,7 @@ export const POST = withErrorHandling(
             `理由：${body.rejectReason ?? "プロフィール写真として不適切"}`,
             "",
             female
-              ? "女性は顔写真の登録が必要です。顔がはっきり写ったご本人の写真を登録し直してください。承認されるまで、お相手探しは止まります。"
+              ? "女性は顔写真の登録が必要です。顔がはっきり写ったご本人の写真を登録し直してください。承認されるまで、AIマッチングは止まります。"
               : "別の写真を登録し直せます。",
             `${publicEnv.siteUrl}${PATHS.profile}?step=photos`,
           ].join("\n"),

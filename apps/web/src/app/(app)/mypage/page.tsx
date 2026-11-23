@@ -1,13 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { ComponentType, SVGProps } from "react";
-import { PATHS, calculateAge, prefectureName, todayInJapan } from "@sakini/shared";
+import {
+  MEMBERSHIP_PRICE_LABEL,
+  PATHS,
+  calculateAge,
+  prefectureName,
+  todayInJapan,
+} from "@sakini/shared";
 import { Avatar } from "@/components/avatar";
 import { ChatIcon, ChevronRightIcon, HeartIcon, SparkleIcon, UserIcon } from "@/components/icons";
 import { MembershipButton } from "@/components/membership-button";
 import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
-import { formatMonthlyPrice, getMonthlyPrice } from "@/lib/billing";
 import { formatDate } from "@/lib/format";
 import { requirePageAccess } from "@/lib/onboarding";
 import { firstPhotoUrls } from "@/lib/photos";
@@ -59,7 +64,6 @@ export default async function MyPage(props: PageProps<"/mypage">) {
     supabase.rpc("messaging_access"),
   ]);
   const access = accessResult.data?.[0];
-  const priceLabel = access?.reason === "none" ? formatMonthlyPrice(await getMonthlyPrice()) : null;
   const name = profile.display_name ?? "あなた";
   const age = profile.birth_date ? calculateAge(profile.birth_date, todayInJapan()) : null;
   const paused = profile.status === "paused";
@@ -95,7 +99,7 @@ export default async function MyPage(props: PageProps<"/mypage">) {
       <section className="space-y-3 rounded-[var(--radius-card)] border border-line bg-surface p-5">
         <h2 className="font-bold">メッセージのご利用</h2>
         {access?.reason === "female" ? (
-          <p className="text-sm">女性は、マッチング後のメッセージも無料でご利用いただけます。</p>
+          <p className="text-sm">女性は、本マッチング後のメッセージも無料でご利用いただけます。</p>
         ) : access?.reason === "subscribed" ? (
           <>
             <p className="text-sm">
@@ -113,15 +117,20 @@ export default async function MyPage(props: PageProps<"/mypage">) {
         ) : (
           <>
             <p className="text-sm">
-              マッチング後のメッセージを読む・送るには、有料会員への登録が必要です。AIどうしの会話、お相手の紹介、いいね、マッチングは無料です。
-              {priceLabel ? <span className="mt-1 block font-bold">{priceLabel}</span> : null}
+              本マッチング後のメッセージを読む・送るには、有料会員への登録が必要です。AIマッチングと本マッチングは無料です。
+              <span className="mt-1 block font-bold">{MEMBERSHIP_PRICE_LABEL}</span>
             </p>
             <MembershipButton mode="checkout" label="有料会員になる" />
           </>
         )}
-        <Link href={PATHS.commerce} className="inline-block text-xs text-muted underline">
-          特定商取引法に基づく表記
-        </Link>
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+          <Link href={PATHS.pricing} className="underline">
+            料金プランを見る
+          </Link>
+          <Link href={PATHS.commerce} className="underline">
+            特定商取引法に基づく表記
+          </Link>
+        </p>
       </section>
 
       <MenuList
@@ -147,6 +156,7 @@ export default async function MyPage(props: PageProps<"/mypage">) {
             note: "メール通知・お休み・ログアウト・退会",
             icon: UserIcon,
           },
+          { href: PATHS.pricing, label: "料金プラン" },
           { href: PATHS.contact, label: "お問い合わせ" },
           { href: PATHS.commerce, label: "特定商取引法に基づく表記" },
           { href: PATHS.terms, label: "利用規約" },

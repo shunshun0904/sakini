@@ -47,6 +47,7 @@ export function SiteFooter() {
       <div className="mx-auto max-w-md space-y-3 px-4 py-8 text-sm text-muted">
         <p className="font-bold text-ink">{MINIMUM_AGE}歳未満の方はご利用いただけません。</p>
         <nav className="flex flex-wrap gap-x-4 gap-y-2">
+          <Link href={PATHS.pricing}>料金プラン</Link>
           <Link href={PATHS.terms}>利用規約</Link>
           <Link href={PATHS.privacy}>プライバシーポリシー</Link>
           <Link href={PATHS.about}>運営者情報</Link>

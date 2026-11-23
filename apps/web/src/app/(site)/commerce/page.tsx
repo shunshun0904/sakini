@@ -1,14 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PATHS, TERMS_VERSION } from "@sakini/shared";
+import { MEMBERSHIP_PRICE_LABEL, PATHS, TERMS_VERSION } from "@sakini/shared";
 import { LegalPage } from "@/components/legal-page";
-import { formatMonthlyPrice, getMonthlyPrice } from "@/lib/billing";
 
 export const metadata: Metadata = { title: "特定商取引法に基づく表記" };
 
 /** 特定商取引法に基づく表記（有料会員の販売条件）。事業者の情報は公開前に記入する */
-export default async function CommercePage() {
-  const price = formatMonthlyPrice(await getMonthlyPrice());
+export default function CommercePage() {
   const rows: [string, React.ReactNode][] = [
     ["販売事業者", "（公開前に記入）"],
     ["運営統括責任者", "（公開前に記入）"],
@@ -23,9 +21,13 @@ export default async function CommercePage() {
     [
       "販売価格",
       <>
-        有料会員（月額）：{price ?? "お申し込みの画面に表示します（税込）"}
+        有料会員：{MEMBERSHIP_PRICE_LABEL}
         <br />
-        女性はメッセージを含めて無料です。AIによる会話、お相手の紹介、いいね、マッチングは誰でも無料です。
+        AIマッチングと本マッチングは、どなたも無料です。女性は、本マッチング後のメッセージも無料です。詳しくは
+        <Link href={PATHS.pricing} className="underline">
+          料金プラン
+        </Link>
+        をご覧ください。
       </>,
     ],
     ["商品代金以外に必要な料金", "インターネットの接続料金・通信料金はお客様のご負担です。"],

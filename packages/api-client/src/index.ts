@@ -162,11 +162,11 @@ export function createApiClient(options: ApiClientOptions = {}) {
     previewAgent: (): Promise<AgentPreviewResponse> =>
       request("POST", "/api/agent/preview", agentPreviewResponseSchema, {}),
 
-    /** 通知設定とエージェントの一時停止 */
+    /** 通知設定とお相手探しのお休み */
     updateSettings: (body: SettingsUpdateRequest): Promise<SettingsResponse> =>
       request("PATCH", "/api/settings", settingsResponseSchema, body),
 
-    /** マッチ提案への回答（会ってみたい／見送る と、本人らしさの5段階評価） */
+    /** AIマッチングしたお相手への回答（いいね／見送る と、本人らしさの5段階評価） */
     respondToProposal: (
       proposalId: string,
       body: ProposalRespondRequest,

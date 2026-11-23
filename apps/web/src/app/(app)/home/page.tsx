@@ -76,12 +76,12 @@ export default async function HomePage() {
 
       {photoGate === "reviewing" ? (
         <Alert title="顔写真を確認しています">
-          運営の確認が終わると、あなたのAIがお相手探しを始めます。
+          運営の確認が終わると、AIマッチングが始まります。
         </Alert>
       ) : null}
       {photoGate === "missing" ? (
         <Alert tone="warn" title="顔写真を登録してください">
-          女性は顔写真の登録が必要です。承認されるまで、お相手探しは始まりません。
+          女性は顔写真の登録が必要です。承認されるまで、AIマッチングは始まりません。
           <Link href={`${PATHS.profile}?step=photos`} className="ml-1 font-bold underline">
             写真を登録する
           </Link>
@@ -89,10 +89,15 @@ export default async function HomePage() {
       ) : null}
 
       {fresh.length > 0 ? (
-        <section className="space-y-3" aria-label="新しいお相手">
-          <p className="text-sm text-muted">
-            あなたのAIが話してみて、相性がよさそうだったお相手です。会話を読んで「いいね」するか決めましょう。
-          </p>
+        <section className="space-y-3" aria-labelledby="ai-matched">
+          <div>
+            <h2 id="ai-matched" className="text-lg font-bold">
+              AIマッチングしたお相手
+            </h2>
+            <p className="mt-1 text-sm text-muted">
+              あなたのAIが話してみて、相性がよさそうだったお相手です。会話を読んで、気になったら「いいね」。お互いに「いいね」で本マッチングです。
+            </p>
+          </div>
           <ul className="space-y-5">
             {fresh.map((p) => (
               <li key={p.proposal_id}>
@@ -117,14 +122,14 @@ export default async function HomePage() {
           </span>
           <p className="mt-3 font-bold">あなたのAIが、毎晩お相手と話してみます</p>
           <p className="mt-1 text-sm text-muted">
-            相性がよさそうなお相手が見つかったら、こことメールでお知らせします。あなたは待っているだけで大丈夫です。
+            AIマッチングしたら、こことメールでお知らせします。あなたは待っているだけで大丈夫です。
           </p>
         </section>
       )}
 
       {newMatches.length > 0 ? (
         <section className="space-y-3">
-          <h2 className="text-lg font-bold">新しいマッチング</h2>
+          <h2 className="text-lg font-bold">新しい本マッチング</h2>
           <ul className="-mx-4 flex gap-4 overflow-x-auto px-4 pb-1">
             {newMatches.map((m) => (
               <li key={m.match_id} className="shrink-0">

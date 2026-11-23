@@ -1,0 +1,40 @@
+import { expect, test } from "@playwright/test";
+
+/**
+ * 料金プランのページ（ログインしていなくても見られる）。
+ * ログインしているときの「あなたのプラン」は matching.spec.ts で、無料会員の男性と女性について確かめている。
+ */
+test("トップから料金プランを開くと、二段階のマッチングと料金が分かる", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "二段階のマッチング" })).toBeVisible();
+  await expect(page.getByText("STEP 1　AIマッチング")).toBeVisible();
+  await expect(page.getByText("STEP 2　本マッチング")).toBeVisible();
+  await page.getByRole("link", { name: "料金プランを見る" }).click();
+  await expect(page).toHaveURL(/\/pricing$/);
+  await expect(page.getByRole("heading", { level: 1, name: "料金プラン" })).toBeVisible();
+
+  // 二段階の流れ：AIマッチング → 本マッチング → メッセージ
+  for (const name of ["AIマッチング", "本マッチング", "メッセージ"]) {
+    await expect(page.getByRole("heading", { level: 3, name, exact: true })).toBeVisible();
+  }
+
+  // 比較の表：マッチングは全員が使え、メッセージを読む・送るのは女性と有料会員だけ
+  const table = page.getByRole("table");
+  const cells = (label: string) => table.locator("tr", { hasText: label }).getByRole("cell");
+  await expect(cells("いいね・本マッチング")).toHaveText([/使える/, /使える/, /使える/]);
+  await expect(cells("メッセージを読む・送る")).toHaveText([/使える/, /使えない/, /使える/]);
+  await expect(cells("顔写真")).toHaveText(["必須", "任意", "任意"]);
+  await expect(cells("料金")).toHaveText(["無料", "無料", /月額\s*2,980円\s*（税込）/]);
+  await expect(page.getByText("月額 2,980円（税込）")).toBeVisible();
+
+  // よくある質問は開いて読める
+  await page.getByText("有料会員にならないと、マッチングできませんか？").click();
+  await expect(page.getByText(/AIマッチングも本マッチングも、どなたも無料です/)).toBeVisible();
+
+  // ログインしていなければ、自分のプランは出さず、登録へ案内する。フッターからも開ける
+  await expect(page.getByRole("region", { name: /あなたのプラン/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "無料で登録する" })).toBeVisible();
+  await expect(
+    page.getByRole("contentinfo").getByRole("link", { name: "料金プラン", exact: true }),
+  ).toBeVisible();
+});

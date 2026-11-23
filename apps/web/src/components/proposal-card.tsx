@@ -37,8 +37,9 @@ export function ProposalCard({
         ) : (
           <PhotoPlaceholder name={name} className="h-full w-full" />
         )}
-        <span className="absolute left-3 top-3 rounded-full bg-surface/95 px-3 py-1 text-xs font-bold text-brand-strong">
-          相性がよさそう
+        <span className="absolute left-3 top-3 flex items-center gap-1 rounded-full bg-surface/95 px-3 py-1 text-xs font-bold text-brand-strong">
+          <SparkleIcon width={13} height={13} />
+          AIマッチング
         </span>
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/75 to-transparent px-4 pb-3 pt-12 text-white">
           <p className="text-2xl font-extrabold leading-tight">

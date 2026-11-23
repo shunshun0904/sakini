@@ -9,7 +9,7 @@ import { firstPhotoUrls } from "@/lib/photos";
 
 export const metadata: Metadata = { title: "メッセージ" };
 
-/** メッセージ一覧（設計書「画面一覧：メッセージ一覧」）：新しいマッチングと、やりとり中のお相手 */
+/** メッセージ一覧（設計書「画面一覧：メッセージ一覧」）：新しい本マッチングと、やりとり中のお相手 */
 export default async function MessagesPage() {
   const { supabase } = await requirePageAccess(PATHS.messages);
   const { data, error } = await supabase.rpc("list_my_matches");
@@ -29,13 +29,13 @@ export default async function MessagesPage() {
 
       {matches.length === 0 ? (
         <p className="rounded-[var(--radius-card)] bg-surface p-6 text-center text-sm text-muted">
-          まだマッチングしたお相手はいません。お相手に「いいね」して、お互いの気持ちが合うと、ここでメッセージできるようになります。
+          まだ本マッチングしたお相手はいません。AIマッチングしたお相手とお互いに「いいね」すると本マッチング。ここでメッセージできるようになります。
         </p>
       ) : null}
 
       {fresh.length > 0 ? (
         <section className="space-y-3">
-          <h2 className="text-lg font-bold">新しいマッチング</h2>
+          <h2 className="text-lg font-bold">新しい本マッチング</h2>
           <ul className="-mx-4 flex gap-4 overflow-x-auto px-4 pb-1">
             {fresh.map((m) => (
               <li key={m.match_id} className="shrink-0">

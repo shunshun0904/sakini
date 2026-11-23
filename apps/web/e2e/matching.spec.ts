@@ -13,7 +13,7 @@ import {
 } from "./helpers";
 
 /**
- * M3：日次バッチ → 提案 → 双方の回答でマッチ成立 → メッセージ（Realtime）→ 通報とブロック → 運営の対応。
+ * M3：日次バッチ → AIマッチング → 双方の「いいね」で本マッチング → メッセージ（Realtime）→ 通報とブロック → 運営の対応。
  * 年齢確認までの手続きは onboarding.spec.ts で確かめているので、ここでは DB に直接用意する。
  */
 
@@ -145,7 +145,7 @@ function runDailyBatch(): Record<string, unknown> {
   return JSON.parse(last) as Record<string, unknown>;
 }
 
-test.describe("M3：日次バッチから提案・マッチ・メッセージ・通報まで", () => {
+test.describe("M3：日次バッチから AIマッチング・本マッチング・メッセージ・通報まで", () => {
   let a: Member;
   let b: Member;
 
@@ -165,18 +165,18 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
       .eq("status", "active");
   });
 
-  test("バッチの紹介に双方が「いいね」するとメッセージでき、通報で運営が利用停止にできる", async ({
+  test("AIマッチングしたお相手と双方が「いいね」すると本マッチングになり、通報で運営が利用停止にできる", async ({
     page,
     browser,
   }) => {
     test.setTimeout(240_000);
 
-    // 1. 日次バッチ：2人のAIが会話し、双方 OK なのでお互いに紹介が届く
+    // 1. 日次バッチ：2人のAIが会話し、双方 OK なので AIマッチング（お互いに紹介が届く）
     const report = runDailyBatch();
     expect(report.created_sessions).toBeGreaterThanOrEqual(1);
     expect(report.matched_pairs).toBeGreaterThanOrEqual(1);
-    await waitForMail(a.email, "相性のよさそうなお相手が見つかりました");
-    await waitForMail(b.email, "相性のよさそうなお相手が見つかりました");
+    await waitForMail(a.email, "AIマッチングしました");
+    await waitForMail(b.email, "AIマッチングしました");
 
     // 2. あおい：ホームのカードからプロフィールを開き、会話を読んで「いいね」
     await loginWithEmail(page, a.email);
@@ -206,7 +206,7 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
     await sheet.getByRole("button", { name: "いいねを送る" }).click();
     await expect(page.getByText("いいねしました！")).toBeVisible();
 
-    // 3. かなた：別の端末で「いいね」→ マッチング成立。先にいいねしたあおいにメールが届く
+    // 3. かなた：別の端末で「いいね」→ 本マッチング成立。先にいいねしたあおいにメールが届く
     const bContext = await browser.newContext({ ...devices["Pixel 7"] });
     const bPage = await bContext.newPage();
     await loginWithEmail(bPage, b.email);
@@ -215,25 +215,37 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
     await bPage.getByRole("button", { name: "いいね", exact: true }).click();
     await choose(bPage, /あなたらしかったですか/, "5：とても自分らしい");
     await bPage.getByRole("button", { name: "いいねを送る" }).click();
-    await expect(bPage.getByRole("heading", { name: "マッチングしました！" })).toBeVisible();
+    await expect(bPage.getByRole("heading", { name: "本マッチングしました！" })).toBeVisible();
     await snap(bPage, "m3-04-matched", { full: false });
-    await waitForMail(a.email, "マッチングしました");
+    await waitForMail(a.email, "本マッチングしました");
 
-    // 4. かなた（男性・無料会員）：マッチング後のメッセージは有料会員から。申し込みは決済の準備中
+    // 4. かなた（男性・無料会員）：本マッチング後のメッセージは有料会員から。申し込みは決済の準備中
     await bPage.getByRole("link", { name: "メッセージを送る" }).click();
     await expect(bPage).toHaveURL(/\/messages\/[0-9a-f-]{36}$/);
     await expect(
       bPage.getByText("メッセージを読む・送るには、有料会員への登録が必要です。"),
     ).toBeVisible();
+    await expect(bPage.getByText("月額 2,980円（税込）")).toBeVisible();
     await expect(bPage.getByLabel("メッセージを入力")).toHaveCount(0);
     await bPage.getByRole("button", { name: "有料会員になってメッセージする" }).click();
     await expect(bPage.getByText("有料会員の申し込みは準備中です")).toBeVisible();
     await snap(bPage, "m3-05-locked");
+    // 料金プランのページ：無料会員として、自分の列と申し込みのボタンが出る
+    const bChatUrl = bPage.url();
+    await bPage.getByRole("link", { name: "料金プラン", exact: true }).click();
+    await expect(bPage.getByRole("heading", { level: 1, name: "料金プラン" })).toBeVisible();
+    const bPlan = bPage.getByRole("region", { name: /あなたのプラン/ });
+    await expect(bPlan.getByText("無料会員", { exact: true })).toBeVisible();
+    await expect(bPlan.getByRole("button", { name: "有料会員になる" })).toBeVisible();
+    await expect(bPlan.getByText("月額 2,980円（税込）")).toBeVisible();
+    await expect(bPage.getByRole("cell", { name: /2,980円/ })).toBeVisible();
+    await snap(bPage, "m3-05b-pricing-free");
+    await bPage.goto(bChatUrl);
 
     // 5. あおい（女性・無料）：最初のメッセージを送る（例文をタップすると入力欄に入る）
     await page.goto("/messages");
     await page.getByRole("link", { name: /かなた/ }).click();
-    await expect(page.getByText("かなたさんとマッチングしました！")).toBeVisible();
+    await expect(page.getByText("かなたさんと本マッチングしました！")).toBeVisible();
     await snap(page, "m3-06-first-message");
     await page.getByRole("button", { name: /AIどうしの会話を読んで/ }).click();
     await expect(page.getByLabel("メッセージを入力")).toHaveValue(/はじめまして、あおいです！/);
@@ -292,7 +304,7 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
     await expect(page.getByText("週末はカフェ巡りをしています！")).toBeVisible();
     await snap(page, "m3-09-chat");
 
-    // 10. あおいが通報（同時にブロック）→ マッチングは終了し、運営にメールが届く
+    // 10. あおいが通報（同時にブロック）→ 本マッチングは終了し、運営にメールが届く
     await page.getByRole("button", { name: "メニュー" }).click();
     await page.getByRole("button", { name: "通報する" }).click();
     await page.getByLabel(/通報する理由/).fill("E2E テスト：不適切な発言がありました");
@@ -300,12 +312,12 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
     await expect(page.getByText("通報を受け付け、ブロックしました。")).toBeVisible();
     await waitForMail(process.env.MAIL_OPERATOR_TO ?? "ops@sakini.local", "通報がありました");
     await page.reload();
-    await expect(page.getByText("このマッチングは終了しました")).toBeVisible();
+    await expect(page.getByText("この本マッチングは終了しました")).toBeVisible();
     await bPage.reload();
-    await expect(bPage.getByText("このマッチングは終了しました")).toBeVisible();
+    await expect(bPage.getByText("この本マッチングは終了しました")).toBeVisible();
     await expect(bPage.getByLabel("メッセージを入力")).toHaveCount(0);
 
-    // 11. 運営：通報に付いたマッチングのメッセージを確かめ、かなたを利用停止にする
+    // 11. 運営：通報に付いた本マッチングのメッセージを確かめ、かなたを利用停止にする
     const operatorContext = await browser.newContext();
     const operator = await operatorContext.newPage();
     await loginWithEmail(operator, OPERATOR_EMAIL);
@@ -338,9 +350,15 @@ test.describe("M3：日次バッチから提案・マッチ・メッセージ・
     await page.goto("/mypage");
     await expect(page.getByRole("heading", { name: "あおい" })).toBeVisible();
     await expect(
-      page.getByText("女性は、マッチング後のメッセージも無料でご利用いただけます。"),
+      page.getByText("女性は、本マッチング後のメッセージも無料でご利用いただけます。"),
     ).toBeVisible();
     await snap(page, "m3-12-mypage");
+    // 女性は料金プランのページでも「女性」の列で、申し込みのボタンは出ない
+    await page.getByRole("link", { name: "料金プランを見る" }).click();
+    const aPlan = page.getByRole("region", { name: /あなたのプラン/ });
+    await expect(aPlan.getByText("女性", { exact: true })).toBeVisible();
+    await expect(aPlan.getByRole("button")).toHaveCount(0);
+    await snap(page, "m3-13-pricing-female");
 
     await operatorContext.close();
     await bContext.close();
