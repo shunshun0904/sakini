@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PATHS, photoRequired, prefectureName, proposalView } from "@sakini/shared";
+import { PATHS, prefectureName, proposalView } from "@sakini/shared";
 import { Avatar } from "@/components/avatar";
 import { ChatIcon, ChevronRightIcon, SparkleIcon, UserIcon } from "@/components/icons";
+import { ProfileCompletenessNudge } from "@/components/profile-completeness";
 import { ProposalCard } from "@/components/proposal-card";
 import { Alert } from "@/components/ui/alert";
 import { formatChatListTime } from "@/lib/format";
@@ -10,6 +11,7 @@ import { interestLabels, toReasons } from "@/lib/interests";
 import { requirePageAccess } from "@/lib/onboarding";
 import { NO_AI_MATCH_DAYS, shouldSuggestWiderArea } from "@/lib/partner-area-nudge";
 import { firstPhotoUrls } from "@/lib/photos";
+import { loadProfileCompleteness } from "@/lib/profile-completeness";
 import { getServiceArea } from "@/lib/service-area";
 import { getServicePhase } from "@/lib/service-phase";
 import { greetingFor } from "@/lib/time";
@@ -19,11 +21,11 @@ export const metadata: Metadata = { title: "ホーム" };
 export default async function HomePage() {
   const { supabase, user, state } = await requirePageAccess(PATHS.home);
 
-  const [proposalsResult, matchesResult, myPhotosResult, partnerAreaResult, serviceArea, phase] =
+  const [proposalsResult, matchesResult, completeness, partnerAreaResult, serviceArea, phase] =
     await Promise.all([
       supabase.rpc("list_my_proposals"),
       supabase.rpc("list_my_matches"),
-      supabase.from("photos").select("review_status, reviewed_at").eq("user_id", user.id),
+      loadProfileCompleteness(supabase, user.id),
       supabase
         .from("questionnaire_answers")
         .select("answer, updated_at")
@@ -54,36 +56,21 @@ export default async function HomePage() {
   ]);
 
   const paused = state.profile.status === "paused";
-  // 女性は、顔写真が承認されるまでお相手探しが始まらない
-  const myPhotos = myPhotosResult.data ?? [];
-  const photoGate = photoRequired(state.profileRow.gender)
-    ? myPhotos.some((p) => p.review_status === "approved")
-      ? null
-      : myPhotos.some((p) => p.review_status === "pending")
-        ? "reviewing"
-        : "missing"
-    : null;
   const name = state.profileRow.display_name ?? "あなた";
   // 事前登録の間は、AIマッチングはまだ始まらない（β版の公開から）
   const prelaunch = phase === "prelaunch";
 
   // しばらくAIマッチングがない人には、お相手の地域を広げる案内を出す
   const partnerArea = partnerAreaResult.data?.answer;
-  const approvedPhotoAt = myPhotos
-    .filter((p) => p.review_status === "approved" && p.reviewed_at)
-    .map((p) => p.reviewed_at as string)
-    .sort()[0];
   const suggestWiderArea =
     !prelaunch &&
     !paused &&
-    photoGate === null &&
     fresh.length === 0 &&
     shouldSuggestWiderArea({
       now: new Date(),
       eligibleSince: [
         state.profileRow.age_verified_at,
         state.profileRow.questionnaire_completed_at,
-        ...(photoRequired(state.profileRow.gender) ? [approvedPhotoAt] : []),
       ],
       aiMatchedAt: (proposalsResult.data ?? []).map((p) => p.created_at),
       partnerPrefectures: Array.isArray(partnerArea) ? (partnerArea as string[]) : [],
@@ -118,20 +105,6 @@ export default async function HomePage() {
         </Alert>
       ) : null}
 
-      {photoGate === "reviewing" ? (
-        <Alert title="顔写真を確認しています">
-          運営の確認が終わると、AIマッチングが始まります。
-        </Alert>
-      ) : null}
-      {photoGate === "missing" ? (
-        <Alert tone="warn" title="顔写真を登録してください">
-          女性は顔写真の登録が必要です。承認されるまで、AIマッチングは始まりません。
-          <Link href={`${PATHS.profile}?step=photos`} className="ml-1 font-bold underline">
-            写真を登録する
-          </Link>
-        </Alert>
-      ) : null}
-
       {suggestWiderArea ? (
         <Alert title="お相手の地域を広げてみませんか？">
           この{NO_AI_MATCH_DAYS}
@@ -144,6 +117,8 @@ export default async function HomePage() {
           </Link>
         </Alert>
       ) : null}
+
+      {fresh.length === 0 ? <ProfileCompletenessNudge completeness={completeness} /> : null}
 
       {fresh.length > 0 ? (
         <section className="space-y-3" aria-labelledby="ai-matched">
@@ -174,7 +149,7 @@ export default async function HomePage() {
         </section>
       ) : prelaunch ? (
         <PrelaunchCard emailNotifications={state.profileRow.email_notifications} />
-      ) : paused || photoGate ? null : (
+      ) : paused ? null : (
         <section className="rounded-[var(--radius-card)] bg-gradient-to-br from-brand-soft to-surface p-6 text-center">
           <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-surface text-brand shadow-sm">
             <SparkleIcon width={28} height={28} />
@@ -185,6 +160,8 @@ export default async function HomePage() {
           </p>
         </section>
       )}
+
+      {fresh.length > 0 ? <ProfileCompletenessNudge completeness={completeness} /> : null}
 
       {newMatches.length > 0 ? (
         <section className="space-y-3">

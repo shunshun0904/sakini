@@ -1,9 +1,8 @@
-import { PATHS, adminReviewRequestSchema, photoRequired, type OkResponse } from "@sakini/shared";
+import { PATHS, adminReviewRequestSchema, type OkResponse } from "@sakini/shared";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireOperator } from "@/lib/auth";
 import { publicEnv } from "@/lib/env";
-import { applyFreeMonthsAsCredit, referralParties } from "@/lib/referral-rewards";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { sendMailSafely } from "@/lib/mailer";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -35,14 +34,12 @@ export const POST = withErrorHandling(
       throw new HttpError("conflict", "この写真はすでに審査済みか、削除されています。");
     }
 
-    // 却下したら本人に知らせる。女性は顔写真が承認されるまでお相手探しが止まるため、その旨も書く
+    // 却下したら本人に知らせる（写真は男女とも任意。登録し直すと、充実度にも数えられる）
     const reviewed = data[0];
     if (body.decision === "rejected" && reviewed) {
-      const [{ data: profile }, { data: emails }] = await Promise.all([
-        admin.from("profiles").select("gender").eq("user_id", reviewed.user_id).maybeSingle(),
-        admin.rpc("get_user_emails", { p_user_ids: [reviewed.user_id] }),
-      ]);
-      const female = photoRequired(profile?.gender);
+      const { data: emails } = await admin.rpc("get_user_emails", {
+        p_user_ids: [reviewed.user_id],
+      });
       for (const { email } of emails ?? []) {
         await sendMailSafely({
           to: email,
@@ -51,18 +48,11 @@ export const POST = withErrorHandling(
             "ご登録いただいた写真を確認しましたが、承認できませんでした。",
             `理由：${body.rejectReason ?? "プロフィール写真として不適切"}`,
             "",
-            female
-              ? "女性は顔写真の登録が必要です。顔がはっきり写ったご本人の写真を登録し直してください。承認されるまで、AIマッチングは止まります。"
-              : "別の写真を登録し直せます。",
+            "別の写真を登録し直せます。AIマッチングしたお相手は、写真とプロフィールを見て「いいね」を決めます。1枚目は、顔がわかるご本人の写真がおすすめです。",
             `${publicEnv.siteUrl}${PATHS.profile}?step=photos`,
           ].join("\n"),
         });
       }
-    }
-
-    // 女性の顔写真の承認で友だち紹介が成立したら、有料会員中の人には値引きを入れる
-    if (body.decision === "approved" && reviewed) {
-      await applyFreeMonthsAsCredit(admin, await referralParties(admin, reviewed.user_id));
     }
 
     return jsonResponse<OkResponse>({ ok: true });

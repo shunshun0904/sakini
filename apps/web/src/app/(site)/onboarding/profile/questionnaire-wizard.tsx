@@ -6,13 +6,12 @@ import { ApiError } from "@sakini/api-client";
 import {
   PATHS,
   QUESTIONNAIRE,
+  RICH_PHOTO_COUNT,
   answerSchema,
   isEmptyAnswer,
   partnerAreaFor,
   type AnswerValue,
   type Answers,
-  photoRequired,
-  type Gender,
 } from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -24,13 +23,26 @@ import { QuestionInput } from "./question-input";
 const PHOTO_STEP = QUESTIONNAIRE.length;
 const TOTAL_STEPS = QUESTIONNAIRE.length + 1;
 const PARTNER_AREA_ID = "partner_prefectures";
-const PARTNER_AREA_STEP = Math.max(
-  0,
-  QUESTIONNAIRE.findIndex((s) => s.questions.some((q) => q.id === PARTNER_AREA_ID)),
-);
 
-/** 途中から始める（ホームの「顔写真を登録する」「お相手の地域を広げる」から来たとき） */
-export type WizardStart = "photos" | "partner-area";
+/**
+ * 途中から始める：写真の画面（"photos"）か、設問の id（ホームやマイページの案内から来たとき）。
+ * "partner-area" は、お相手の居住地の設問（ホームの「お相手の地域を広げる」から来たとき）。
+ */
+export type WizardStart = string;
+
+function startQuestionId(start: WizardStart | undefined): string | null {
+  if (!start || start === "photos") return null;
+  return start === "partner-area" ? PARTNER_AREA_ID : start;
+}
+
+function startStepIndex(start: WizardStart | undefined): number {
+  if (start === "photos") return PHOTO_STEP;
+  const questionId = startQuestionId(start);
+  const index = questionId
+    ? QUESTIONNAIRE.findIndex((s) => s.questions.some((q) => q.id === questionId))
+    : -1;
+  return Math.max(0, index);
+}
 
 export function QuestionnaireWizard({
   userId,
@@ -51,9 +63,7 @@ export function QuestionnaireWizard({
   start?: WizardStart;
 }) {
   const router = useRouter();
-  const [stepIndex, setStepIndex] = useState(
-    start === "photos" ? PHOTO_STEP : start === "partner-area" ? PARTNER_AREA_STEP : 0,
-  );
+  const [stepIndex, setStepIndex] = useState(() => startStepIndex(start));
   const [usablePhotos, setUsablePhotos] = useState(
     photos.filter((p) => p.reviewStatus !== "rejected").length,
   );
@@ -73,16 +83,13 @@ export function QuestionnaireWizard({
 
   const step = QUESTIONNAIRE[stepIndex];
 
-  // 「お相手の地域を広げる」から来たときは、居住地の質問まで画面を送る
+  // 案内から来たときは、その質問まで画面を送る
   useEffect(() => {
-    if (start === "partner-area") {
-      document.getElementById(`q-${PARTNER_AREA_ID}`)?.scrollIntoView({ block: "start" });
+    const questionId = startQuestionId(start);
+    if (questionId) {
+      document.getElementById(`q-${questionId}`)?.scrollIntoView({ block: "start" });
     }
   }, [start]);
-  const facePhotoRequired = photoRequired(
-    typeof answers.gender === "string" ? (answers.gender as Gender) : null,
-  );
-  const needsFacePhoto = facePhotoRequired && usablePhotos === 0;
 
   function setAnswer(id: string, value: AnswerValue) {
     setAnswers((prev) => ({ ...prev, [id]: value }));
@@ -191,15 +198,21 @@ export function QuestionnaireWizard({
       {stepIndex === PHOTO_STEP ? (
         <>
           <header>
-            <h2 className="text-xl font-bold">
-              {facePhotoRequired ? "顔写真（必須）" : "プロフィール写真（任意）"}
+            <h2 className="flex items-center gap-2 text-xl font-bold">
+              プロフィール写真
+              <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-xs text-brand-strong">
+                任意・おすすめ
+              </span>
             </h2>
             <p className="mt-1 text-sm text-muted">
-              {facePhotoRequired
-                ? "女性は無料でご利用いただける代わりに、顔がはっきり写ったご本人の写真が必要です。運営が確認してから、AIマッチングが始まります。"
-                : "運営の確認を通った写真だけを、AIマッチングしたお相手に表示します。あとからマイページでも追加できます。"}
+              AIマッチングしたお相手は、あなたの写真とプロフィールを見て「いいね」を決めます。
             </p>
           </header>
+          <ul className="space-y-1.5 rounded-2xl bg-brand-soft/60 px-4 py-3 text-sm">
+            <li>・1枚目は、顔がわかる写真がおすすめです</li>
+            <li>・趣味や休日の様子がわかる写真は、会話のきっかけになります</li>
+            <li>・運営の確認を通った写真だけを、お相手に表示します</li>
+          </ul>
           <Card>
             <PhotoManager
               userId={userId}
@@ -209,11 +222,16 @@ export function QuestionnaireWizard({
               }
             />
           </Card>
+          <p className="text-center text-sm">
+            <span className="font-bold">写真 {usablePhotos}枚</span>
+            <span className="text-muted">
+              {usablePhotos >= RICH_PHOTO_COUNT
+                ? "（おすすめの枚数です）"
+                : `（おすすめは${RICH_PHOTO_COUNT}枚以上。あとからマイページでも追加できます）`}
+            </span>
+          </p>
           <div className="space-y-3">
-            {needsFacePhoto ? (
-              <p className="text-sm text-brand-strong">顔写真を1枚以上登録すると、次へ進めます。</p>
-            ) : null}
-            <Button type="button" onClick={finish} disabled={needsFacePhoto}>
+            <Button type="button" onClick={finish}>
               {alreadyCompleted ? "保存して戻る" : "あなたのAIを作る"}
             </Button>
             <Button type="button" variant="ghost" onClick={() => setStepIndex((i) => i - 1)}>

@@ -6,7 +6,6 @@ import {
   PLAN_ROWS,
   formatYen,
   messagingIsFree,
-  photoRequired,
   planColumnFor,
   toMessagingAccessReason,
 } from "../src/billing";
@@ -23,12 +22,6 @@ describe("料金のきまり", () => {
     expect(messagingIsFree("male")).toBe(false);
     expect(messagingIsFree("other")).toBe(false);
     expect(messagingIsFree(null)).toBe(false);
-  });
-
-  it("顔写真が必須なのは女性だけ", () => {
-    expect(photoRequired("female")).toBe(true);
-    expect(photoRequired("male")).toBe(false);
-    expect(photoRequired("other")).toBe(false);
   });
 });
 
@@ -53,10 +46,8 @@ describe("料金プランの比較の表", () => {
     });
   });
 
-  it("顔写真の行は、女性だけ必須", () => {
-    const cells = row("face_photo").cells;
-    expect(cells.female).toBe(photoRequired("female") ? "必須" : "任意");
-    expect(cells.free).toBe(photoRequired("male") ? "必須" : "任意");
+  it("写真は男女とも任意なので、比較の表には出さない", () => {
+    expect(PLAN_ROWS.map((r) => r.label)).not.toContain("顔写真");
   });
 });
 

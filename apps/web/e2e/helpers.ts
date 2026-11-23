@@ -106,7 +106,7 @@ export async function setServicePhase(phase: ServicePhase): Promise<void> {
   if (error) throw error;
 }
 
-/** 利用中の会員にする（年齢確認・質問票・あなたのAIまで済んだ状態。女性は承認済みの顔写真も） */
+/** 利用中の会員にする（年齢確認・質問票・あなたのAIまで済んだ状態。女性には承認済みの写真も1枚付ける） */
 export async function completeMember(
   id: string,
   name: string,

@@ -90,7 +90,7 @@ export default async function InvitePage(props: PageProps<"/invite/[code]">) {
           </div>
         </Card>
         <p className="text-xs text-muted">
-          特典は、登録の手続き（年齢確認。女性は顔写真の確認も）が済むと受け取れます。招待した方にも特典があります。招待コード：
+          特典は、登録の手続き（年齢確認）が済むと受け取れます。招待した方にも特典があります。招待コード：
           <span className="font-bold tracking-wider">{code}</span>
         </p>
       </section>

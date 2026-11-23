@@ -14,12 +14,14 @@ import { Avatar } from "@/components/avatar";
 import { FreePeriodNotice } from "@/components/free-period-notice";
 import { ChatIcon, ChevronRightIcon, HeartIcon, SparkleIcon, UserIcon } from "@/components/icons";
 import { InviteCard } from "@/components/invite-card";
+import { ProfileCompletenessCard } from "@/components/profile-completeness";
 import { MembershipButton } from "@/components/membership-button";
 import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
 import { requirePageAccess } from "@/lib/onboarding";
 import { firstPhotoUrls } from "@/lib/photos";
+import { loadProfileCompleteness } from "@/lib/profile-completeness";
 import { loadReferralSummary } from "@/lib/referral-rewards";
 import { getServicePhase } from "@/lib/service-phase";
 
@@ -65,7 +67,7 @@ export default async function MyPage(props: PageProps<"/mypage">) {
   const { supabase, user, state } = await requirePageAccess(PATHS.mypage);
   const params = await props.searchParams;
   const profile = state.profileRow;
-  const [photos, accessResult, referral, phase] = await Promise.all([
+  const [photos, accessResult, referral, phase, completeness] = await Promise.all([
     firstPhotoUrls(supabase, [user.id], { approvedOnly: false }),
     supabase.rpc("messaging_access"),
     // 友だち紹介の状況は、読めなくてもマイページは出す
@@ -74,6 +76,7 @@ export default async function MyPage(props: PageProps<"/mypage">) {
       return null;
     }),
     getServicePhase(),
+    loadProfileCompleteness(supabase, user.id),
   ]);
   const access = accessResult.data?.[0];
   const name = profile.display_name ?? "あなた";
@@ -101,6 +104,8 @@ export default async function MyPage(props: PageProps<"/mypage">) {
           </ButtonLink>
         </div>
       </section>
+
+      <ProfileCompletenessCard completeness={completeness} />
 
       {params.billing === "success" ? (
         <Alert tone="ok" title="お申し込みありがとうございます">

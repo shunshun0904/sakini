@@ -98,7 +98,7 @@ async function prepareMember(
     p_generator_version: "0.1.0",
   });
   if (personaError) throw personaError;
-  // 女性は顔写真が必須。運営が承認済みの写真を用意する（承認前の人はお相手探しの対象にならない）
+  // お相手の画面に出す写真として、運営が承認済みの写真を用意する（写真は男女とも任意）
   if (gender === "female") {
     const path = `${id}/face.jpg`;
     const { error: uploadError } = await admin.storage

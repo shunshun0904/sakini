@@ -18,7 +18,7 @@ export function phaseAnnouncementMail({
   const greeting = displayName ? `${displayName}さん` : "こんにちは";
   const footer = ["", `メールの通知は設定から止められます：${siteUrl}${PATHS.settings}`];
   const startsTonight =
-    "今夜から、あなたのAIがお相手のAIと話し始めます（女性は、顔写真の確認が済んでから始まります）。AIマッチングしたら、メールでお知らせします。";
+    "今夜から、あなたのAIがお相手のAIと話し始めます。AIマッチングしたら、メールでお知らせします。";
 
   if (kind === "beta_started") {
     return {
