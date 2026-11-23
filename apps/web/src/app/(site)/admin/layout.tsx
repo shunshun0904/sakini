@@ -12,6 +12,7 @@ const LINKS = [
   { href: "/admin/reports", label: "通報" },
   { href: "/admin/sessions", label: "バッチと費用" },
   { href: "/admin/areas", label: "提供エリア" },
+  { href: "/admin/phase", label: "サービスの段階" },
 ];
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {

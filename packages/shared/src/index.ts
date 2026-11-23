@@ -7,6 +7,7 @@ export * from "./constants/legal";
 export * from "./constants/prefectures";
 export * from "./onboarding";
 export * from "./partner-area";
+export * from "./phase";
 export * from "./proposals";
 export * from "./referral";
 export * from "./questionnaire/definition";

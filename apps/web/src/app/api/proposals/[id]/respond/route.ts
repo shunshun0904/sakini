@@ -12,6 +12,7 @@ import { publicEnv } from "@/lib/env";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { notifyUsers } from "@/lib/notifications";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { getServicePhase } from "@/lib/service-phase";
 import { ENTITLED_STATUSES } from "@/lib/subscription-row";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -64,15 +65,18 @@ export const POST = withErrorHandling(
 
     const matchId = result.match_id ?? null;
     if (matchId) {
-      const [{ data: counterpart }, { data: subscription }] = await Promise.all([
+      const [{ data: counterpart }, { data: subscription }, phase] = await Promise.all([
         admin.from("profiles").select("gender").eq("user_id", result.counterpart_id).maybeSingle(),
         admin
           .from("subscriptions")
           .select("status")
           .eq("user_id", result.counterpart_id)
           .maybeSingle(),
+        getServicePhase(),
       ]);
+      // 事前登録・β版の間は、全員がメッセージまで無料
       const needsMembership =
+        phase === "live" &&
         !messagingIsFree(counterpart?.gender) &&
         !(subscription && ENTITLED_STATUSES.has(subscription.status));
       await notifyUsers(admin, [result.counterpart_id], ({ displayName }) => ({

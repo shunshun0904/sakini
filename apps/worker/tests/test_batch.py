@@ -154,6 +154,29 @@ def test_daily_quota_counts_sessions_already_made_today(repo: FakeBatchRepositor
     assert sum(1 for s in repo.sessions if "b" in (s["user_a"], s["user_b"])) == 3
 
 
+def test_no_ai_matching_during_prelaunch(repo: FakeBatchRepository) -> None:
+    add_man(repo, "b")
+    repo.add_candidate("a")
+    repo.settings["service_phase"] = "prelaunch"  # 事前登録のあいだ
+
+    report = batch_run(repo)
+
+    assert report.phase == "prelaunch"
+    assert report.created_sessions == 0
+    assert repo.sessions == []
+
+
+def test_ai_matching_runs_during_beta(repo: FakeBatchRepository) -> None:
+    add_man(repo, "b")
+    repo.add_candidate("a")
+    repo.settings["service_phase"] = "beta"
+
+    report = batch_run(repo)
+
+    assert report.phase == "beta"
+    assert report.created_sessions == 1
+
+
 def test_referral_ai_bonus_adds_one_conversation_per_night(repo: FakeBatchRepository) -> None:
     add_man(repo, "b")
     for i in range(6):

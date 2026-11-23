@@ -6,6 +6,7 @@ import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib
 import { sendMailSafely } from "@/lib/mailer";
 import { publicEnv } from "@/lib/env";
 import { applyFreeMonthsAsCredit, referralParties } from "@/lib/referral-rewards";
+import { getServicePhase } from "@/lib/service-phase";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const idSchema = z.uuid();
@@ -63,6 +64,8 @@ export const POST = withErrorHandling(
     const to = emails?.[0]?.email;
     if (to) {
       const approved = body.decision === "approved";
+      // 事前登録の間は、AIマッチングはβ版の公開から始まる
+      const prelaunch = approved && (await getServicePhase()) === "prelaunch";
       await sendMailSafely({
         to,
         subject: approved
@@ -71,7 +74,9 @@ export const POST = withErrorHandling(
         text: approved
           ? [
               "年齢確認が完了しました。",
-              "登録の手続きが済んでいれば、今夜からAIマッチングが始まります（女性は、顔写真の確認が済んでから始まります）。",
+              prelaunch
+                ? "登録の手続きが済んでいれば、β版の公開の日からAIマッチングが始まります（女性は、顔写真の確認も済んでいることが必要です）。β版を公開したら、メールでお知らせします。"
+                : "登録の手続きが済んでいれば、今夜からAIマッチングが始まります（女性は、顔写真の確認が済んでから始まります）。",
               "",
               `${publicEnv.siteUrl}/home`,
             ].join("\n")

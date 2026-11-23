@@ -3,21 +3,28 @@ import Link from "next/link";
 import type { ComponentType, SVGProps } from "react";
 import {
   MEMBERSHIP_MONTHLY_YEN,
+  MEMBERSHIP_PRICE_INLINE,
   MEMBERSHIP_PRICE_LABEL,
   PATHS,
   PLAN_COLUMNS,
   PLAN_ROWS,
+  SERVICE_PHASE_LABELS,
   formatYen,
+  isFreePhase,
   planColumnFor,
+  toMessagingAccessReason,
   type MessagingAccessReason,
   type PlanCell,
   type PlanColumn,
+  type ServicePhase,
 } from "@sakini/shared";
+import { FreePeriodNotice } from "@/components/free-period-notice";
 import { ChatIcon, CheckIcon, HeartIcon, SparkleIcon } from "@/components/icons";
 import { MembershipButton } from "@/components/membership-button";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, PageTitle } from "@/components/ui/card";
 import { formatDate } from "@/lib/format";
+import { getServicePhase } from "@/lib/service-phase";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
@@ -28,13 +35,15 @@ export const metadata: Metadata = {
 
 type Price = { label: string; free: boolean };
 
-const STAGES: {
+type Stage = {
   step: string;
   name: string;
   icon: ComponentType<SVGProps<SVGSVGElement>>;
   prices: Price[];
   body: string;
-}[] = [
+};
+
+const STAGES: Stage[] = [
   {
     step: "STEP 1",
     name: "AIマッチング",
@@ -61,7 +70,43 @@ const STAGES: {
   },
 ];
 
-const FAQ: { q: string; a: string }[] = [
+/** β版までは、メッセージも全員が無料（正式公開の後の料金は、説明に書き添える） */
+function stagesFor(phase: ServicePhase): Stage[] {
+  if (!isFreePhase(phase)) return STAGES;
+  return STAGES.map((stage) =>
+    stage.name === "メッセージ"
+      ? {
+          ...stage,
+          prices: [{ label: "β版の期間中は全員無料", free: true }],
+          body: "本人どうしで、メッセージのやりとりを始めます。正式公開の後は、女性は無料、男性・その他の方は有料会員です。",
+        }
+      : stage,
+  );
+}
+
+type Faq = { q: string; a: string };
+
+/** β版までのよくある質問（料金の質問の前に出す） */
+const FREE_PHASE_FAQ: Record<"prelaunch" | "beta", Faq[]> = {
+  prelaunch: [
+    {
+      q: "事前登録とは何ですか？",
+      a: "β版の公開の前に、登録とあなたのAIの準備を済ませておけます。β版を公開したら、その日からあなたのAIがお相手と話し始めます。",
+    },
+  ],
+  beta: [],
+};
+const FREE_PERIOD_FAQ: Faq = {
+  q: "β版の期間中も、料金はかかりますか？",
+  a: "かかりません。β版の期間中は、本マッチング後のメッセージを含め、すべての機能をどなたも無料でご利用いただけます。正式公開で料金が始まるときは、このページとメールでお知らせします。",
+};
+
+function faqFor(phase: ServicePhase): Faq[] {
+  if (phase === "live") return FAQ;
+  return [...FREE_PHASE_FAQ[phase], FREE_PERIOD_FAQ, ...FAQ];
+}
+
+const FAQ: Faq[] = [
   {
     q: "有料会員にならないと、マッチングできませんか？",
     a: "いいえ。AIマッチングも本マッチングも、どなたも無料です。有料会員が必要なのは、男性・その他の方が本マッチング後のメッセージを読む・送るときだけです。",
@@ -114,7 +159,7 @@ async function loadMyPlan(): Promise<MyPlan> {
   if (!access || (status !== "active" && status !== "paused")) return { kind: "registering" };
   return {
     kind: "signed_in",
-    reason: access.reason === "female" || access.reason === "subscribed" ? access.reason : "none",
+    reason: toMessagingAccessReason(access.reason),
     periodEnd: access.current_period_end,
     cancelAtPeriodEnd: access.cancel_at_period_end,
   };
@@ -154,7 +199,7 @@ function Cell({ value }: { value: PlanCell }) {
   return <span className="font-bold">{value}</span>;
 }
 
-function MyPlanCard({ plan }: { plan: MyPlan }) {
+function MyPlanCard({ plan, phase }: { plan: MyPlan; phase: ServicePhase }) {
   if (plan.kind === "guest") return null;
   if (plan.kind === "registering") {
     return (
@@ -166,6 +211,8 @@ function MyPlanCard({ plan }: { plan: MyPlan }) {
   }
 
   const column = planColumnFor(plan.reason);
+  // β版までは申し込みを受け付けない（有料会員中の人は、お支払い・解約の管理だけ出す）
+  const free = isFreePhase(phase) && column === "free";
   return (
     <section
       aria-labelledby="my-plan"
@@ -174,7 +221,13 @@ function MyPlanCard({ plan }: { plan: MyPlan }) {
       <h2 id="my-plan" className="flex items-center gap-2 font-bold">
         あなたのプラン
         <span className="rounded-full bg-brand px-2.5 py-0.5 text-xs text-white">
-          {column === "female" ? "女性" : column === "member" ? "有料会員" : "無料会員"}
+          {column === "female"
+            ? "女性"
+            : column === "member"
+              ? "有料会員"
+              : free
+                ? SERVICE_PHASE_LABELS[phase].title
+                : "無料会員"}
         </span>
       </h2>
       {column === "female" ? (
@@ -195,6 +248,14 @@ function MyPlanCard({ plan }: { plan: MyPlan }) {
           </p>
           <MembershipButton mode="portal" label="お支払い・解約の管理" variant="secondary" />
         </>
+      ) : free ? (
+        <p className="text-sm">
+          β版の期間中は、本マッチング後のメッセージを含め、すべての機能を無料でご利用いただけます。
+          <span className="mt-1 block text-muted">
+            正式公開の後は、メッセージを読む・送るのに有料会員（{MEMBERSHIP_PRICE_INLINE}
+            ）が必要です。申し込みは正式公開の後に始まります。
+          </span>
+        </p>
       ) : (
         <>
           <p className="text-sm">
@@ -210,8 +271,10 @@ function MyPlanCard({ plan }: { plan: MyPlan }) {
 
 /** 料金プラン（二段階のマッチングと、本マッチング後のメッセージの料金）。ログインしていなくても見られる */
 export default async function PricingPage() {
-  const plan = await loadMyPlan();
+  const [plan, phase] = await Promise.all([loadMyPlan(), getServicePhase()]);
   const mine: PlanColumn | null = plan.kind === "signed_in" ? planColumnFor(plan.reason) : null;
+  // 事前登録・β版の間は、料金は「正式公開の後」のものとして見せる
+  const free = isFreePhase(phase);
 
   return (
     <div className="space-y-10">
@@ -220,14 +283,16 @@ export default async function PricingPage() {
         lead="サキニのマッチングは二段階。AIマッチングと本マッチングは、どなたも無料です。"
       />
 
-      <MyPlanCard plan={plan} />
+      <FreePeriodNotice phase={phase} />
+
+      <MyPlanCard plan={plan} phase={phase} />
 
       <section aria-labelledby="stages" className="space-y-4">
         <h2 id="stages" className="text-xl font-bold">
           二段階のマッチング
         </h2>
         <ol className="space-y-3">
-          {STAGES.map((stage, i) => {
+          {stagesFor(phase).map((stage, i) => {
             const Icon = stage.icon;
             return (
               <li key={stage.name} className="relative flex gap-4">
@@ -258,8 +323,13 @@ export default async function PricingPage() {
 
       <section aria-labelledby="compare" className="space-y-4">
         <h2 id="compare" className="text-xl font-bold">
-          プランの比較
+          {free ? "正式公開後のプランの比較" : "プランの比較"}
         </h2>
+        {free ? (
+          <p className="text-sm text-muted">
+            β版の期間中は、この表にかかわらず、すべての機能をどなたも無料でご利用いただけます。
+          </p>
+        ) : null}
         <div className="overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface">
           <table className="w-full table-fixed text-center text-sm">
             <caption className="sr-only">
@@ -347,7 +417,7 @@ export default async function PricingPage() {
 
       <section aria-labelledby="membership" className="space-y-3">
         <h2 id="membership" className="text-xl font-bold">
-          有料会員について
+          {free ? "有料会員について（正式公開後）" : "有料会員について"}
         </h2>
         <dl className="divide-y divide-line overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface text-sm">
           {(
@@ -355,6 +425,9 @@ export default async function PricingPage() {
               ["対象", "男性・その他の方（女性は無料です）"],
               ["できること", "本マッチングしたお相手とのメッセージ（読む・送る）"],
               ["料金", MEMBERSHIP_PRICE_LABEL],
+              ...(free
+                ? ([["申し込み", "正式公開の後に始まります（β版の期間中は不要です）"]] as const)
+                : []),
               ["お支払い", "クレジットカード（決済サービス Stripe を利用します）"],
               ["更新", "1か月ごとに自動で更新します"],
               [
@@ -386,7 +459,7 @@ export default async function PricingPage() {
           よくある質問
         </h2>
         <ul className="divide-y divide-line overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface">
-          {FAQ.map((item) => (
+          {faqFor(phase).map((item) => (
             <li key={item.q}>
               <details className="group px-4 py-3">
                 <summary className="flex cursor-pointer list-none items-start justify-between gap-3 font-bold [&::-webkit-details-marker]:hidden">
@@ -413,8 +486,14 @@ export default async function PricingPage() {
 
       {plan.kind === "guest" ? (
         <section className="space-y-3 text-center">
-          <ButtonLink href={PATHS.login}>無料で登録する</ButtonLink>
-          <p className="text-sm text-muted">登録したら、あとはAIマッチングを待つだけです。</p>
+          <ButtonLink href={PATHS.login}>
+            {phase === "prelaunch" ? "無料で事前登録する" : "無料で登録する"}
+          </ButtonLink>
+          <p className="text-sm text-muted">
+            {phase === "prelaunch"
+              ? "β版の公開の日から、あなたのAIがお相手と話し始めます。"
+              : "登録したら、あとはAIマッチングを待つだけです。"}
+          </p>
         </section>
       ) : null}
     </div>

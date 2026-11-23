@@ -8,6 +8,7 @@ import {
   messagingIsFree,
   photoRequired,
   planColumnFor,
+  toMessagingAccessReason,
 } from "../src/billing";
 
 const row = (id: (typeof PLAN_ROWS)[number]["id"]) => {
@@ -73,10 +74,21 @@ describe("有料会員の料金", () => {
   });
 });
 
+describe("toMessagingAccessReason", () => {
+  it("messaging_access() の理由をそろえる（知らない値は none）", () => {
+    expect(toMessagingAccessReason("beta")).toBe("beta");
+    expect(toMessagingAccessReason("female")).toBe("female");
+    expect(toMessagingAccessReason("unknown")).toBe("none");
+    expect(toMessagingAccessReason(undefined)).toBe("none");
+  });
+});
+
 describe("planColumnFor", () => {
   it("messaging_access() の理由から、本人の列を選ぶ", () => {
     expect(planColumnFor("female")).toBe("female");
     expect(planColumnFor("subscribed")).toBe("member");
     expect(planColumnFor("none")).toBe("free");
+    // β版の期間中は、正式公開の後に当てはまる列（無料会員）を示す
+    expect(planColumnFor("beta")).toBe("free");
   });
 });

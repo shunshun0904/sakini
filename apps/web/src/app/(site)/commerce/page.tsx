@@ -23,7 +23,9 @@ export default function CommercePage() {
       <>
         有料会員：{MEMBERSHIP_PRICE_LABEL}
         <br />
-        AIマッチングと本マッチングは、どなたも無料です。女性は、本マッチング後のメッセージも無料です。詳しくは
+        AIマッチングと本マッチングは、どなたも無料です。女性は、本マッチング後のメッセージも無料です。
+        <br />
+        事前登録とβ版の期間中は、すべての機能を無料で提供します（有料会員の販売は、正式公開の日から始めます）。詳しくは
         <Link href={PATHS.pricing} className="underline">
           料金プラン
         </Link>

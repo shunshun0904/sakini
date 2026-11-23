@@ -3,6 +3,7 @@ import { isAdult } from "../age";
 import { DOCUMENT_TYPE_VALUES } from "../constants/labels";
 import { TERMS_VERSION } from "../constants/legal";
 import { PREFECTURE_CODES, type PrefectureCode } from "../constants/prefectures";
+import { SERVICE_PHASES } from "../phase";
 import { normalizeReferralCode } from "../referral";
 
 /**
@@ -289,6 +290,20 @@ export const adminAreasResponseSchema = z.object({
   notifiedWaitlistUsers: z.number().int(),
 });
 export type AdminAreasResponse = z.infer<typeof adminAreasResponseSchema>;
+
+export const adminPhaseRequestSchema = z.object({
+  phase: z.enum(SERVICE_PHASES, { error: "段階を選んでください" }),
+  /** 登録している利用者にメールで知らせる（β版の開始と正式公開のとき） */
+  notify: z.boolean(),
+});
+export type AdminPhaseRequest = z.infer<typeof adminPhaseRequestSchema>;
+
+export const adminPhaseResponseSchema = z.object({
+  phase: z.enum(SERVICE_PHASES),
+  previous: z.enum(SERVICE_PHASES),
+  notifiedUsers: z.number().int(),
+});
+export type AdminPhaseResponse = z.infer<typeof adminPhaseResponseSchema>;
 
 export const adminReportResolveRequestSchema = z
   .object({

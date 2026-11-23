@@ -207,7 +207,7 @@ reset role;
 
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"99999999-9999-9999-9999-999999999999","role":"authenticated","app_metadata":{"role":"operator"}}';
-select is((select count(*) from public.service_settings), 5::bigint, '運営者は service_settings を読める');
+select is((select count(*) from public.service_settings), 6::bigint, '運営者は service_settings を読める');
 reset role;
 
 -- -----------------------------------------------------------------------------

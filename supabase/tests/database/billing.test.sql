@@ -5,6 +5,8 @@ select no_plan();
 
 -- ローカルに E2E などのデータが残っていても結果が変わらないよう、このトランザクションの中だけ外す
 update public.profiles set status = 'paused' where status = 'active';
+-- 料金のきまりを確かめるため、このトランザクションの中だけ正式公開（料金あり）にする
+update public.service_settings set value = '"live"' where key = 'service_phase';
 
 -- 利用者：F（女性）、M（男性）。どちらも年齢確認済みで東京、エージェントあり
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,

@@ -15,8 +15,17 @@ export function photoRequired(gender: Gender | null | undefined): boolean {
   return gender === "female";
 }
 
-/** messaging_access() の理由 */
-export type MessagingAccessReason = "female" | "subscribed" | "none";
+/** messaging_access() の理由（beta は、事前登録・β版の期間中で全員が無料） */
+export type MessagingAccessReason = "female" | "subscribed" | "beta" | "none";
+
+const MESSAGING_ACCESS_REASONS: readonly string[] = ["female", "subscribed", "beta", "none"];
+
+/** messaging_access() の理由をそろえる（知らない値は none） */
+export function toMessagingAccessReason(value: unknown): MessagingAccessReason {
+  return typeof value === "string" && MESSAGING_ACCESS_REASONS.includes(value)
+    ? (value as MessagingAccessReason)
+    : "none";
+}
 
 /**
  * 有料会員の月額（円・税込み）。画面・メール・特定商取引法の表記はこの金額を出す。
@@ -31,6 +40,8 @@ export function formatYen(amount: number): string {
 
 /** 有料会員の料金の表示（「月額 2,980円（税込）」） */
 export const MEMBERSHIP_PRICE_LABEL = `月額 ${formatYen(MEMBERSHIP_MONTHLY_YEN)}（税込）`;
+/** 文の中のかっこに入れるときの料金（例：有料会員（月額 2,980円・税込）） */
+export const MEMBERSHIP_PRICE_INLINE = `月額 ${formatYen(MEMBERSHIP_MONTHLY_YEN)}・税込`;
 
 /** 料金プランの比較の列（女性／男性・その他の無料会員／男性・その他の有料会員） */
 export type PlanColumn = "female" | "free" | "member";
@@ -79,7 +90,10 @@ export const PLAN_ROWS: readonly {
   },
 ];
 
-/** 本人のプラン（料金プランのページで「あなたのプラン」を示す） */
+/**
+ * 本人のプラン（料金プランのページで「あなたのプラン」を示す）。
+ * β版の期間中（beta）は、正式公開の後に当てはまる列（無料会員）を示す。
+ */
 export function planColumnFor(reason: MessagingAccessReason): PlanColumn {
   if (reason === "female") return "female";
   return reason === "subscribed" ? "member" : "free";

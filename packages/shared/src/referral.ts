@@ -1,5 +1,6 @@
 import { MEMBERSHIP_PRICE_LABEL, messagingIsFree } from "./billing";
 import type { Gender } from "./constants/labels";
+import type { ServicePhase } from "./phase";
 
 /**
  * 友だち紹介（Web と Expo で共通）。
@@ -51,6 +52,21 @@ export const REFERRAL_BENEFITS: Record<ReferralRewardKind, { title: string; body
     body: `女性は、${REFERRAL_AI_BONUS_DAYS}日間、毎晩のAIの会話が1回増えます。AIマッチングの機会が増えます。`,
   },
 };
+
+/**
+ * 段階による特典の補足（正式公開の後は null）。
+ *   1か月無料：β版までは全員が無料なので、正式公開の後の申し込みで使う
+ *   AIの会話：事前登録の間はAIマッチングがないので、β版の公開の日から数える（DB の set_service_phase() が数え直す）
+ */
+export function referralPhaseNote(kind: ReferralRewardKind, phase: ServicePhase): string | null {
+  if (phase === "live") return null;
+  if (kind === "free_month") {
+    return "β版の期間中は、メッセージを含めてすべて無料です。1か月無料は、正式公開の後に有料会員を申し込むときに使えます。";
+  }
+  return phase === "prelaunch"
+    ? "事前登録の間に受け取った特典は、β版の公開の日から数えます。"
+    : null;
+}
 
 /** 招待リンクを送るときの文（紹介した人にも特典があることを書く。ステルスマーケティングにならないように） */
 export function referralShareText(url: string): string {
