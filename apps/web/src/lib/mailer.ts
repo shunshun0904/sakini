@@ -1,4 +1,5 @@
 import "server-only";
+import * as Sentry from "@sentry/nextjs";
 import nodemailer, { type Transporter } from "nodemailer";
 import { serverEnv } from "@/lib/server-env";
 
@@ -44,6 +45,8 @@ export async function sendMailSafely(mail: Mail): Promise<boolean> {
     return true;
   } catch (error) {
     console.error("[mail] failed to send", { to: mail.to, subject: mail.subject, error });
+    // 宛先は送らない（件名だけを付ける）
+    Sentry.captureException(error, { tags: { area: "mail" }, extra: { subject: mail.subject } });
     return false;
   }
 }

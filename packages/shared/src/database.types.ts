@@ -467,6 +467,7 @@ export type Database = {
       profiles: {
         Row: {
           age_verified_at: string | null;
+          answers_updated_at: string | null;
           birth_date: string | null;
           consented_at: string | null;
           created_at: string;
@@ -486,6 +487,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           age_verified_at?: string | null;
+          answers_updated_at?: string | null;
           birth_date?: string | null;
           consented_at?: string | null;
           created_at?: string;
@@ -504,6 +506,7 @@ export type Database = {
         };
         Update: {
           age_verified_at?: string | null;
+          answers_updated_at?: string | null;
           birth_date?: string | null;
           consented_at?: string | null;
           created_at?: string;
@@ -1059,6 +1062,12 @@ export type Database = {
           status: Database["public"]["Enums"]["proposal_status"];
         }[];
       };
+      list_stale_personas: {
+        Args: { p_limit?: number };
+        Returns: {
+          user_id: string;
+        }[];
+      };
       mark_match_read: { Args: { p_match_id: string }; Returns: undefined };
       messaging_access: {
         Args: Record<PropertyKey, never>;
@@ -1072,6 +1081,7 @@ export type Database = {
       };
       my_referral_code: { Args: Record<PropertyKey, never>; Returns: string };
       persona_interests: { Args: { p_persona_id: string; p_user_id: string }; Returns: string[] };
+      persona_is_stale: { Args: { p_user_id: string }; Returns: boolean };
       purge_user_data: {
         Args: { p_user_id: string };
         Returns: {

@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { choose, ensureOperator, findUserId, loginWithEmail, uniqueEmail } from "./helpers";
+import {
+  SAMPLE_ANSWERS,
+  choose,
+  ensureOperator,
+  findUserId,
+  loginAsOperator,
+  loginWithEmail,
+  uniqueEmail,
+} from "./helpers";
 
 /**
  * 主要画面のスクリーンショット（資料・レビュー用）。通常のテストでは動かさない。
@@ -34,36 +42,7 @@ test.describe("スクリーンショット", () => {
     await shot("05-questionnaire");
 
     // 質問票は API で埋める（画面の操作は onboarding.spec.ts で確かめている）
-    const answers = {
-      display_name: "ひより",
-      gender: "female",
-      seeking_gender: "male",
-      occupation: "employee",
-      marital_history: "never",
-      has_children: "none",
-      smoking: "never",
-      drinking: "sometimes",
-      holidays: "weekends",
-      interests: ["travel", "gourmet", "art"],
-      self_intro:
-        "都内でデザインの仕事をしています。休日はカフェ巡りや美術館に行くことが多いです。",
-      partner_age_range: { min: 28, max: 40 },
-      partner_prefectures: ["13", "14"],
-      partner_smoking: "prefer_non_smoker",
-      wants_children: "yes",
-      children_dealbreaker: false,
-      marriage_intent: "within_3_years",
-      life_priorities: ["family", "work"],
-      money_style: "balanced",
-      weekend_style: "both",
-      contact_frequency: "few_days",
-      housework: "discuss",
-      relationship_pace: "normal",
-      tone: "polite",
-      message_length: "medium",
-      emoji: "sometimes",
-      humor: "medium",
-    };
+    const answers = SAMPLE_ANSWERS;
     const saved = await page.request.put("/api/questionnaire", { data: { answers } });
     expect(saved.status()).toBe(200);
 
@@ -79,7 +58,7 @@ test.describe("スクリーンショット", () => {
     const userId = await findUserId(email);
     const operatorContext = await browser.newContext();
     const operator = await operatorContext.newPage();
-    await loginWithEmail(operator, "ops-e2e@example.com");
+    await loginAsOperator(operator);
     await operator.goto("/admin");
     await operator.screenshot({ path: `${dir}/08-admin.png`, fullPage: true });
     await operator.goto("/admin/age-verifications");

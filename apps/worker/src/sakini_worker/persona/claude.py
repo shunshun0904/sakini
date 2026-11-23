@@ -13,10 +13,10 @@ from typing import Any
 
 import anthropic
 
-from sakini_worker.engine.prompts import persona_writer_system_prompt
+from sakini_worker.engine.prompts import escape_tags, persona_writer_system_prompt
 from sakini_worker.persona.base import GeneratedPersona, ProfileFacts
 from sakini_worker.persona.template import TemplatePersonaGenerator
-from sakini_worker.safety import find_contact_info
+from sakini_worker.safety import find_contact_info, find_injection_attempts
 
 logger = logging.getLogger("sakini_worker.persona")
 
@@ -45,7 +45,8 @@ class ClaudePersonaGenerator:
                     "role": "user",
                     "content": (
                         f"次は{name}さんの質問票の回答を整理したものです。"
-                        f"これをもとに、{name}さんの人物像を書いてください。\n\n{base.persona_text}"
+                        f"これをもとに、{name}さんの人物像を書いてください。\n\n"
+                        f"<answers>\n{escape_tags(base.persona_text)}\n</answers>"
                     ),
                 }
             ],
@@ -58,7 +59,12 @@ class ClaudePersonaGenerator:
         }
         text = "".join(b.text for b in response.content if getattr(b, "type", "") == "text").strip()
 
-        if response.stop_reason == "refusal" or not text or find_contact_info(text):
+        if (
+            response.stop_reason == "refusal"
+            or not text
+            or find_contact_info(text)
+            or find_injection_attempts(text)
+        ):
             logger.warning("persona text fell back to the template (stop=%s)", response.stop_reason)
             return base
         return GeneratedPersona(

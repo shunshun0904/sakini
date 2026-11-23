@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "uv run uvicorn sakini_worker.api:app --reload --port 8000",
     "test": "uv run pytest -q",
-    "lint": "uv run ruff check src tests && uv run ruff format --check src tests",
-    "batch": "uv run python -m sakini_worker.batch"
+    "lint": "uv run ruff check src tests evals && uv run ruff format --check src tests evals",
+    "batch": "uv run python -m sakini_worker.batch",
+    "eval": "uv run python evals/conversation/run.py"
   }
 }

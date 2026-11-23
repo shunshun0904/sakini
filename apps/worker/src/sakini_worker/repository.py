@@ -59,6 +59,8 @@ class Repository(Protocol):
 
     def list_ai_bonus_users(self, now: datetime) -> set[str]: ...
 
+    def list_stale_personas(self, limit: int) -> list[str]: ...
+
     def create_agent_sessions(self, rows: list[dict[str, Any]]) -> int: ...
 
     def list_queued_sessions(self, limit: int = 5000) -> list[dict[str, Any]]: ...
@@ -250,6 +252,11 @@ class SupabaseRepository:
                 "or": f"(run_date.eq.{run_date.isoformat()},status.eq.queued)",
             },
         )
+
+    def list_stale_personas(self, limit: int) -> list[str]:
+        """質問票を直したあと、あなたのAI（ペルソナ）がまだ作り直されていない利用中の人（古い順）。"""
+        rows = self._rpc("list_stale_personas", {"p_limit": limit}) or []
+        return [row["user_id"] for row in rows]
 
     def list_ai_bonus_users(self, now: datetime) -> set[str]:
         """友だち紹介の特典（女性）で、今夜のAIの会話が1回増える人。"""

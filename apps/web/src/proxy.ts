@@ -15,6 +15,7 @@ const PROTECTED_PREFIXES = [
   "/messages",
   "/settings",
   "/admin",
+  "/operator",
 ];
 
 export async function proxy(request: NextRequest) {

@@ -42,3 +42,6 @@ blob-report/
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# 評価の結果（GitHub Actions の成果物で見る。ケースと採点のコードは apps/worker/evals にある）
+.claude/hillclimb/

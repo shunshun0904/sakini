@@ -1,4 +1,5 @@
 import "server-only";
+import * as Sentry from "@sentry/nextjs";
 import {
   API_ERROR_STATUS,
   DEFAULT_ERROR_MESSAGES,
@@ -83,6 +84,8 @@ export function withErrorHandling<Args extends unknown[]>(
         return errorResponse(error.code, error.message, error.details);
       }
       console.error("[api] unexpected error", error);
+      // 想定外のエラーは Sentry に送る（HttpError は想定どおりの応答なので送らない）
+      Sentry.captureException(error);
       return errorResponse("internal_error");
     }
   };

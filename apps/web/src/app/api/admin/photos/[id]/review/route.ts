@@ -5,11 +5,15 @@ import { requireOperator } from "@/lib/auth";
 import { publicEnv } from "@/lib/env";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { sendMailSafely } from "@/lib/mailer";
+import { stripStoredPhotoMetadata } from "@/lib/photo-metadata";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const idSchema = z.uuid();
 
-/** POST /api/admin/photos/{id}/review：写真の承認または却下。承認されるまで相手には表示しない */
+/**
+ * POST /api/admin/photos/{id}/review：写真の承認または却下。承認されるまで相手には表示しない。
+ * 承認するときは、先に写真の位置情報などのメタデータを消す（消せなければ承認しない）。
+ */
 export const POST = withErrorHandling(
   async (request: NextRequest, ctx: RouteContext<"/api/admin/photos/[id]/review">) => {
     const { user: operator } = await requireOperator(request);
@@ -18,6 +22,27 @@ export const POST = withErrorHandling(
     const body = await parseJsonBody(request, adminReviewRequestSchema);
 
     const admin = createSupabaseAdminClient();
+    if (body.decision === "approved") {
+      const { data: pending, error: pendingError } = await admin
+        .from("photos")
+        .select("storage_path")
+        .eq("id", id)
+        .eq("review_status", "pending")
+        .maybeSingle();
+      if (pendingError) throw pendingError;
+      if (!pending) {
+        throw new HttpError("conflict", "この写真はすでに審査済みか、削除されています。");
+      }
+      try {
+        await stripStoredPhotoMetadata(admin, pending.storage_path);
+      } catch (stripError) {
+        console.error("[admin/photo-review] failed to strip metadata", stripError);
+        throw new HttpError(
+          "internal_error",
+          "写真の位置情報を消せなかったため、承認できませんでした。もう一度お試しください。",
+        );
+      }
+    }
     const { data, error } = await admin
       .from("photos")
       .update({

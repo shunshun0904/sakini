@@ -79,6 +79,7 @@ export function QuestionnaireWizard({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   const [nextPath, setNextPath] = useState<string>(PATHS.agent);
 
   const step = QUESTIONNAIRE[stepIndex];
@@ -151,7 +152,17 @@ export function QuestionnaireWizard({
     }
   }
 
-  function finish() {
+  async function finish() {
+    // 質問票を直したときは、あなたのAIを作り直す（変わっていなければ何もしない）。
+    // 失敗しても、日次バッチが会話の前に作り直すので、画面は先へ進める
+    if (alreadyCompleted) {
+      setFinishing(true);
+      try {
+        await api.refreshAgent();
+      } catch {
+        // 日次バッチに任せる
+      }
+    }
     router.push(nextPath === PATHS.profile ? PATHS.onboarding : nextPath);
     router.refresh();
   }
@@ -231,9 +242,16 @@ export function QuestionnaireWizard({
             </span>
           </p>
           <div className="space-y-3">
-            <Button type="button" onClick={finish}>
+            <Button type="button" onClick={finish} loading={finishing}>
               {alreadyCompleted ? "保存して戻る" : "あなたのAIを作る"}
             </Button>
+            {alreadyCompleted ? (
+              <p className="text-center text-xs text-muted">
+                {finishing
+                  ? "あなたのAIに、直した内容を反映しています…"
+                  : "直した内容は、あなたのAIにも反映します"}
+              </p>
+            ) : null}
             <Button type="button" variant="ghost" onClick={() => setStepIndex((i) => i - 1)}>
               戻る
             </Button>

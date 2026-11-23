@@ -16,19 +16,20 @@ CLI の版が違うときは `--help` で確かめてから実行してくださ
 
 リポジトリには入れません（`.env` と `.env.local` は git の対象外）。
 
-| 値                                                    | 置く場所                                     | 作り方                                                      |
-| ----------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------- |
-| Supabase の secret キー                               | Vercel、Cloud Run（Secret Manager）          | Supabase のダッシュボード（Project Settings → API Keys）    |
-| Supabase の publishable キー（公開）                  | Vercel                                       | 同上                                                        |
-| `WORKER_SHARED_SECRET`                                | Vercel と Cloud Run に同じ値                 | `openssl rand -hex 32`                                      |
-| `ANTHROPIC_API_KEY`                                   | Cloud Run（Secret Manager）だけ              | Claude Console で発行                                       |
-| SMTP の接続先（`MAIL_SMTP_URL`）                      | Vercel、Cloud Run、Supabase Auth の SMTP設定 | メール配信サービスで発行（`smtps://user:pass@host:465` 等） |
-| Stripe のシークレットキー・Webhook の署名シークレット | Vercel                                       | Stripe のダッシュボード（開発はテストモード）               |
+| 値                                                      | 置く場所                                     | 作り方                                                      |
+| ------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------- |
+| Supabase の secret キー                                 | Vercel、Cloud Run（Secret Manager）          | Supabase のダッシュボード（Project Settings → API Keys）    |
+| Supabase の publishable キー（公開）                    | Vercel                                       | 同上                                                        |
+| `WORKER_SHARED_SECRET`                                  | Vercel と Cloud Run に同じ値                 | `openssl rand -hex 32`                                      |
+| `ANTHROPIC_API_KEY`                                     | Cloud Run（Secret Manager）だけ              | Claude Console で発行                                       |
+| SMTP の接続先（`MAIL_SMTP_URL`）                        | Vercel、Cloud Run、Supabase Auth の SMTP設定 | メール配信サービスで発行（`smtps://user:pass@host:465` 等） |
+| Stripe のシークレットキー・Webhook の署名シークレット   | Vercel                                       | Stripe のダッシュボード（開発はテストモード）               |
+| Sentry の DSN（`NEXT_PUBLIC_SENTRY_DSN`・`SENTRY_DSN`） | Vercel、Cloud Run                            | Sentry のプロジェクトの設定（公開されても問題ない値）       |
 
 ## 2. Supabase
 
 本番のプロジェクト（東京）は作成済みで、最初の3つのマイグレーション（foundation、tables、rls）を適用済みです。
-残り（functions、storage、matching、matching_ui、billing、nationwide_area、referrals、service_phase、face_check、photo_optional）を CLI で適用します。
+残り（functions、storage、matching、matching_ui、billing、nationwide_area、referrals、service_phase、face_check、photo_optional、persona_refresh、operator_mfa）を CLI で適用します。
 
 ```bash
 pnpm exec supabase login
@@ -51,6 +52,7 @@ pnpm exec supabase db push --remote
 | メールのワンタイムコード   | 桁数を 6 にする（ログイン画面は6桁のコードを前提にしている）                                                                    |
 | SMTP Settings              | 独自の SMTP を設定する（Supabase 標準のメール送信は送信数の上限が小さく、本番向けではない）                                     |
 | Rate Limits                | 認証メールの送信上限を、見込みの登録数に合わせる                                                                                |
+| Multi-Factor               | 認証アプリ（TOTP）を有効にする（運営者の管理画面で必須）。                                                                      |
 | Providers → Google（任意） | Google ログインを使うときだけ有効にし、Vercel の `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED` を `true` にする                             |
 
 メール配信サービスのリンクの書き換え（クリック計測）は止めてください。ログイン用のリンクが使えなくなることがあります。
@@ -193,6 +195,18 @@ gcloud scheduler jobs create http sakini-daily-matching --location="$REGION" \
 退会すると定期購読は直ちに解約されます。
 友だち紹介の「1か月無料」は、有料会員中の人には Stripe の顧客の残高（次の請求から差し引く値引き）として入り、まだ有料会員でない人には申し込み時の無料期間（30日×特典の数）になります。Stripe 側で追加の設定はいりません。
 
+## 5.5 Sentry（エラー監視）
+
+DSN を入れたときだけ送ります（入れなければ何も送りません）。個人情報は送らない設定にしてあります（`docs/architecture.md` の51）。
+
+1. Sentry で、Web（Next.js）とワーカー（Python）のプロジェクトを作り、それぞれの DSN を控える
+2. Vercel：`NEXT_PUBLIC_SENTRY_DSN` と `NEXT_PUBLIC_SENTRY_ENVIRONMENT=production`
+3. Cloud Run（内部APIのサービスと日次バッチのジョブの両方）：`SENTRY_DSN` と `SENTRY_ENVIRONMENT=production`。
+   ジョブには `BATCH_CRON` も入れる（Cloud Scheduler と同じ時刻。日本時間の crontab。既定は `0 21 * * *`）
+4. 日次バッチの監視（Crons の `sakini-daily-matching`）は、最初の実行で自動で作られる。始まらない・4時間で終わらない・失敗したときに通知される
+5. 通知の設定で、新しいエラーと Crons の失敗をメールで受け取るようにする
+6. 死活監視：`https://<本番のドメイン>/api/health` とワーカーの `/healthz` を、Google Cloud の稼働時間チェック（Uptime checks）などで定期的に呼ぶ
+
 ## 6. 運営者を作る
 
 運営者は Auth の `app_metadata.role = "operator"` で表します。本番の値を環境変数で渡して実行します。
@@ -205,12 +219,18 @@ NEXT_PUBLIC_SUPABASE_URL=https://<プロジェクトの ref>.supabase.co SUPABAS
 
 シェルの履歴に secret キーを残さないよう、実行後に履歴から消すか、`read -rs` で変数に入れてから渡してください。
 
+運営者が初めて管理画面を開くと、二要素認証の画面（`/operator/mfa`）で認証アプリ（Google Authenticator など）の登録を求められます。
+2回目からは、ログインのたびに認証アプリの6桁のコードを入れます。スマートフォンを替えるときは、Supabase のダッシュボードで
+その運営者の MFA の登録（factor）を消してから、もう一度登録します。
+
 ## 7. 公開前の確認
 
 設計書の「公開前チェックリスト」（届出、規約、審査体制など）とは別に、動作を確かめる手順です。
 
 1. ログイン：メールのリンクと6桁のコードの両方で入れる
 2. 年齢確認：書類と、指定のポーズの自撮り（顔認証）を申請 → 管理画面で書類と自撮りを見比べて承認 → 承認メールが届き、書類と自撮りの画像が消えている
+   - 運営者は、初めて管理画面を開いたときに認証アプリを登録し、6桁のコードで入れる
+   - 写真を承認すると、位置情報（EXIF）が消えている
 3. あなたのAIの確認：サンプル会話が Claude で生成される（「仮の会話エンジン」の表示が出ない）
 4. 日次バッチ：テスト用の2人を用意し、`gcloud run jobs execute` で動かすと AIマッチングのメールが届く。管理画面の「バッチと費用」に会話とトークン数が出る
 5. AIマッチング（お相手の紹介）→ 双方「いいね」→ 本マッチング → 女性が最初のメッセージ → 男性には有料会員の案内が出る

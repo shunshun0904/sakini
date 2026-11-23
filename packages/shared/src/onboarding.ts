@@ -26,6 +26,8 @@ export const PATHS = {
   commerce: "/commerce",
   pricing: "/pricing",
   admin: "/admin",
+  /** 運営者の二要素認証（管理画面に入る前に通る） */
+  operatorMfa: "/operator/mfa",
   unavailable: "/unavailable",
 } as const;
 

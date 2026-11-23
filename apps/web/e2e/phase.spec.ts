@@ -3,6 +3,7 @@ import {
   adminClient,
   completeMember,
   ensureOperator,
+  loginAsOperator,
   loginWithEmail,
   setServicePhase,
   uniqueEmail,
@@ -78,7 +79,7 @@ test.describe("サービスの段階", () => {
     // 4. 運営者：β版に切り替え、登録している利用者にメールで知らせる
     const opsContext = await browser.newContext();
     const ops = await opsContext.newPage();
-    await loginWithEmail(ops, OPERATOR_EMAIL);
+    await loginAsOperator(ops);
     await ops.goto("/admin/phase");
     await expect(ops.getByRole("heading", { level: 1, name: "サービスの段階" })).toBeVisible();
     await ops.getByRole("radio", { name: /β版（全員無料）/ }).check();

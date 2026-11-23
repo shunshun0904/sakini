@@ -26,6 +26,8 @@ LLM を呼ぶ処理（会話エンジン、ペルソナ生成）と日次バッ�
 - 全セッションに engine_name、engine_version、トークン数を記録する
 - 実物の Claude を呼ぶテストは、費用がかかるため明示したときだけ動く：
   `RUN_LIVE_LLM_TESTS=1 ANTHROPIC_API_KEY=... uv run pytest tests/test_live_claude.py -s`
+- 会話と相性の判定の評価セット（20組）は `evals/`。Claude を使う実行は GitHub Actions の
+  「Anthropic WIF test」から動かす（`evals/README.md`）
 
 ## 日次バッチ
 
