@@ -4,11 +4,11 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "サキニ — あなたのAIが、先に話しておきました",
+    default: "サキニ — 次世代マッチングアプリ",
     template: "%s | サキニ",
   },
   description:
-    "あなたのAIがお相手のAIと先に話す「AIマッチング」と、お互いに「いいね」で本人どうしがつながる「本マッチング」。二段階で出会うマッチングアプリです。",
+    "次世代マッチングアプリ「サキニ」。出会う前に、あなたのAIとお相手のAIが先に話します。お互いのAIが「相性がよさそう」と判断した人とだけ、やり取りが始まります。",
   robots: { index: false, follow: false },
 };
 

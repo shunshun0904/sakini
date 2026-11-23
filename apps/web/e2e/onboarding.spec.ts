@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { PREFECTURE_CODES } from "@sakini/shared";
 import {
   adminClient,
   choose,
@@ -10,6 +11,15 @@ import {
 } from "./helpers";
 
 const OPERATOR_EMAIL = "ops-e2e@example.com";
+
+/** 提供エリアを DB に直接設定する（初期値は全国） */
+async function setServiceArea(codes: readonly string[]) {
+  const { error } = await adminClient()
+    .from("service_settings")
+    .update({ value: [...codes] })
+    .eq("key", "service_area_prefectures");
+  if (error) throw error;
+}
 
 async function consentAndArea(page: Page, prefectureLabel: string) {
   await expect(page).toHaveURL(/\/onboarding\/consent$/);
@@ -186,35 +196,38 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     page,
     browser,
   }) => {
-    const email = uniqueEmail("waitlist");
-    await loginWithEmail(page, email);
-    await consentAndArea(page, "大阪府");
-    await expect(page).toHaveURL(/\/waitlist$/);
-    await expect(page.getByRole("heading", { name: "待機リストに登録しました" })).toBeVisible();
+    // 初期値は全国。運営が大阪府を外して提供エリアを絞った状態から始める
+    await setServiceArea(PREFECTURE_CODES.filter((code) => code !== "27"));
+    try {
+      const email = uniqueEmail("waitlist");
+      await loginWithEmail(page, email);
+      await consentAndArea(page, "大阪府");
+      await expect(page).toHaveURL(/\/waitlist$/);
+      await expect(page.getByRole("heading", { name: "待機リストに登録しました" })).toBeVisible();
 
-    // 待機中は年齢確認へ進めない
-    await page.goto("/onboarding/age");
-    await expect(page).toHaveURL(/\/waitlist$/);
+      // 待機中は年齢確認へ進めない
+      await page.goto("/onboarding/age");
+      await expect(page).toHaveURL(/\/waitlist$/);
 
-    const operatorContext = await browser.newContext();
-    const operator = await operatorContext.newPage();
-    await loginWithEmail(operator, OPERATOR_EMAIL);
-    await operator.goto("/admin/areas");
-    await operator.getByLabel("大阪府", { exact: true }).check();
-    await operator.getByRole("button", { name: "提供エリアを保存する" }).click();
-    await expect(
-      operator.getByText(/保存しました。待機リストの \d+ 人に通知しました。/),
-    ).toBeVisible();
+      // 運営が大阪府を加える（全国に戻る）と、待機リストの人にメールで知らせる
+      const operatorContext = await browser.newContext();
+      const operator = await operatorContext.newPage();
+      await loginWithEmail(operator, OPERATOR_EMAIL);
+      await operator.goto("/admin/areas");
+      await operator.getByLabel("大阪府", { exact: true }).check();
+      await operator.getByRole("button", { name: "提供エリアを保存する" }).click();
+      await expect(
+        operator.getByText(/保存しました。待機リストの \d+ 人に通知しました。/),
+      ).toBeVisible();
+      await operatorContext.close();
 
-    await waitForMail(email, "お住まいの地域で提供を始めました");
-    await page.goto("/onboarding");
-    await expect(page).toHaveURL(/\/onboarding\/age$/);
-
-    // 後片付け：提供エリアを一都三県に戻す
-    await operator.getByLabel("大阪府", { exact: true }).uncheck();
-    await operator.getByRole("button", { name: "提供エリアを保存する" }).click();
-    await expect(operator.getByText(/保存しました。/)).toBeVisible();
-    await operatorContext.close();
+      await waitForMail(email, "お住まいの地域で提供を始めました");
+      await page.goto("/onboarding");
+      await expect(page).toHaveURL(/\/onboarding\/age$/);
+    } finally {
+      // 後片付け：提供エリアを全国に戻す
+      await setServiceArea(PREFECTURE_CODES);
+    }
   });
 
   test("退会するとデータが消え、ログインできなくなる", async ({ page }) => {

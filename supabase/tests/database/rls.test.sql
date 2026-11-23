@@ -67,8 +67,8 @@ select throws_ok(
 );
 select is(
   public.get_service_area_prefectures(),
-  array['11', '12', '13', '14'],
-  'anon でも提供エリア（一都三県）は取得できる'
+  (select array_agg(lpad(n::text, 2, '0') order by n) from generate_series(1, 47) as n),
+  'anon でも提供エリア（初期値は全国の47都道府県）は取得できる'
 );
 reset role;
 

@@ -68,13 +68,20 @@ export function prefectureName(code: string | null | undefined): string | undefi
 }
 
 /**
- * 初回リリースの提供エリア（一都三県）。実際の提供エリアは service_settings の
- * service_area_prefectures が正で、これは初期値と表示のフォールバックに使う。
+ * 提供エリアの初期値（全国）。実際の提供エリアは service_settings の
+ * service_area_prefectures が正で、これは表示のフォールバックに使う。
  */
-export const DEFAULT_SERVICE_AREA: readonly PrefectureCode[] = ["11", "12", "13", "14"];
+export const DEFAULT_SERVICE_AREA: readonly PrefectureCode[] = PREFECTURE_CODES;
 
-/** 提供エリアを「東京都・神奈川県・千葉県・埼玉県」のような表示用の文字列にする */
+/** 47都道府県がすべて入っていれば全国 */
+export function isNationwide(codes: readonly string[]): boolean {
+  const set = new Set(codes);
+  return PREFECTURES.every((p) => set.has(p.code));
+}
+
+/** 提供エリアを「全国」や「東京都・神奈川県」のような表示用の文字列にする */
 export function formatServiceArea(codes: readonly string[]): string {
+  if (isNationwide(codes)) return "全国";
   return codes
     .map((code) => prefectureName(code))
     .filter((name): name is string => Boolean(name))

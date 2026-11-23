@@ -28,7 +28,7 @@ CLI の版が違うときは `--help` で確かめてから実行してくださ
 ## 2. Supabase
 
 本番のプロジェクト（東京）は作成済みで、最初の3つのマイグレーション（foundation、tables、rls）を適用済みです。
-残り（functions、storage、matching、matching_ui、billing）を CLI で適用します。
+残り（functions、storage、matching、matching_ui、billing、nationwide_area）を CLI で適用します。
 
 ```bash
 pnpm exec supabase login
@@ -39,7 +39,7 @@ pnpm exec supabase db push --remote
 
 - Supabase CLI 3.x の `db push` は、何も付けないとローカルの DB が対象です。本番には `--remote` を付けます
 - 適用後、ダッシュボードの Advisors（Security・Performance）で指摘がないことを確かめます
-- `plan_limits` と `service_settings` の初期値はマイグレーションで入ります（K=3、T=12、提案の期限72時間、提供エリアは一都三県、日次のトークン上限1000万など）
+- `plan_limits` と `service_settings` の初期値はマイグレーションで入ります（K=3、T=12、提案の期限72時間、提供エリアは全国、日次のトークン上限1000万など）
 
 `supabase/config.toml` はローカル開発用です（サイトURLが localhost など）。**そのまま `supabase config push` しないでください**。
 認証まわりはダッシュボードで設定します。

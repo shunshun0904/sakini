@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { PATHS, formatServiceArea } from "@sakini/shared";
+import { PATHS, formatServiceArea, isNationwide } from "@sakini/shared";
 import { OnboardingSteps } from "@/components/onboarding-steps";
 import { PageTitle } from "@/components/ui/card";
 import { requirePageAccess } from "@/lib/onboarding";
@@ -17,7 +17,11 @@ export default async function AreaPage() {
       <OnboardingSteps current="area" />
       <PageTitle
         title="お住まいの都道府県"
-        lead={`現在の提供エリアは${formatServiceArea(serviceArea)}です。エリア外の方は待機リストでお待ちいただき、提供を始めたらメールでお知らせします。`}
+        lead={
+          isNationwide(serviceArea)
+            ? "全国どこにお住まいでもご利用いただけます。お住まいの都道府県は、お相手に表示し、お相手探しの条件にも使います。"
+            : `現在の提供エリアは${formatServiceArea(serviceArea)}です。エリア外の方は待機リストでお待ちいただき、提供を始めたらメールでお知らせします。`
+        }
       />
       <AreaForm initial={state.profile.prefecture} />
     </div>
