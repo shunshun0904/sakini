@@ -4,6 +4,7 @@ import {
   calculateAge,
   documentTypeLabel,
   prefectureName,
+  selfiePoseOf,
 } from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
 import { Card, PageTitle } from "@/components/ui/card";
@@ -18,7 +19,7 @@ export default async function AgeVerificationQueue() {
 
   const { data: rows, error } = await admin
     .from("age_verifications")
-    .select("id, user_id, document_type, storage_path, created_at")
+    .select("id, user_id, document_type, storage_path, selfie_path, selfie_pose, created_at")
     .eq("status", "pending")
     .order("created_at")
     .limit(20);
@@ -34,7 +35,9 @@ export default async function AgeVerificationQueue() {
       : { data: [] };
   const profileById = new Map((profiles ?? []).map((p) => [p.user_id, p]));
 
-  const paths = (rows ?? []).map((r) => r.storage_path).filter((p): p is string => Boolean(p));
+  const paths = (rows ?? [])
+    .flatMap((r) => [r.storage_path, r.selfie_path])
+    .filter((p): p is string => Boolean(p));
   const { data: signed } =
     paths.length > 0
       ? await admin.storage
@@ -47,7 +50,7 @@ export default async function AgeVerificationQueue() {
     <div className="space-y-6">
       <PageTitle
         title="年齢確認の審査"
-        lead={`書類の生年月日と申告の生年月日が一致し、${MINIMUM_AGE}歳以上であることを確かめてください。審査が済むと画像は削除されます。`}
+        lead={`次の3つを確かめてください。①書類の生年月日と申告の生年月日が一致し、${MINIMUM_AGE}歳以上である ②自撮りの顔が、書類の写真と同じ人である ③自撮りが、指定したポーズになっている。審査が済むと、書類と自撮りの画像は削除されます。`}
       />
       {(rows ?? []).length === 0 ? (
         <Alert tone="ok">審査待ちはありません。</Alert>
@@ -56,6 +59,8 @@ export default async function AgeVerificationQueue() {
           {(rows ?? []).map((row) => {
             const profile = profileById.get(row.user_id);
             const url = row.storage_path ? urlByPath.get(row.storage_path) : undefined;
+            const selfieUrl = row.selfie_path ? urlByPath.get(row.selfie_path) : undefined;
+            const pose = selfiePoseOf(row.selfie_pose);
             const age = profile?.birth_date ? calculateAge(profile.birth_date) : null;
             return (
               <li key={row.id}>
@@ -86,19 +91,23 @@ export default async function AgeVerificationQueue() {
                       申告の生年月日では{MINIMUM_AGE}歳未満です。承認できません。
                     </Alert>
                   ) : null}
-                  {url ? (
-                    <a href={url} target="_blank" rel="noreferrer" className="block">
-                      {/* 署名URLの画像は最適化サーバーを通さない */}
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={url}
-                        alt="提出された書類"
-                        className="max-h-80 w-full rounded-xl bg-line object-contain"
-                      />
-                    </a>
-                  ) : (
-                    <Alert tone="warn">画像が見つかりません。</Alert>
-                  )}
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <ReviewImage url={url} alt="提出された書類" caption="書類" />
+                    <ReviewImage
+                      url={selfieUrl}
+                      alt="顔認証の自撮り"
+                      caption={
+                        pose
+                          ? `自撮り（指定したポーズ：${pose.mark} ${pose.label}）`
+                          : "自撮り（ポーズの指定なし）"
+                      }
+                    />
+                  </div>
+                  {!row.selfie_path ? (
+                    <Alert tone="warn">
+                      顔認証の自撮りがない申請です（顔認証を始める前の申請）。書類だけで審査してください。
+                    </Alert>
+                  ) : null}
                   <ReviewButtons kind="age" id={row.id} />
                 </Card>
               </li>
@@ -107,5 +116,23 @@ export default async function AgeVerificationQueue() {
         </ul>
       )}
     </div>
+  );
+}
+
+/** 審査する画像（署名URL）。押すと別のタブで大きく開く */
+function ReviewImage({ url, alt, caption }: { url?: string | null; alt: string; caption: string }) {
+  return (
+    <figure className="space-y-1">
+      {url ? (
+        <a href={url} target="_blank" rel="noreferrer" className="block">
+          {/* 署名URLの画像は最適化サーバーを通さない */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={url} alt={alt} className="max-h-80 w-full rounded-xl bg-line object-contain" />
+        </a>
+      ) : (
+        <Alert tone="warn">画像が見つかりません。</Alert>
+      )}
+      <figcaption className="text-sm font-bold">{caption}</figcaption>
+    </figure>
   );
 }

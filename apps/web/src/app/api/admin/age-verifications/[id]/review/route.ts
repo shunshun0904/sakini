@@ -1,10 +1,11 @@
-import { STORAGE_BUCKETS, adminReviewRequestSchema, type OkResponse } from "@sakini/shared";
+import { adminReviewRequestSchema, type OkResponse } from "@sakini/shared";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireOperator } from "@/lib/auth";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { sendMailSafely } from "@/lib/mailer";
 import { publicEnv } from "@/lib/env";
+import { removeIdDocumentImages } from "@/lib/id-documents";
 import { applyFreeMonthsAsCredit, referralParties } from "@/lib/referral-rewards";
 import { getServicePhase } from "@/lib/service-phase";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -45,19 +46,17 @@ export const POST = withErrorHandling(
     const reviewed = data?.[0];
     if (!reviewed) throw new HttpError("not_found");
 
-    // 審査が済んだら画像を削除する
-    if (reviewed.storage_path) {
-      const { error: removeError } = await admin.storage
-        .from(STORAGE_BUCKETS.idDocuments)
-        .remove([reviewed.storage_path]);
-      if (removeError) {
-        console.error("[admin/age-review] failed to remove image", removeError);
-      } else {
-        await admin
-          .from("age_verifications")
-          .update({ storage_path: null, image_deleted_at: new Date().toISOString() })
-          .eq("id", id);
-      }
+    // 審査が済んだら、書類と顔認証の自撮りの画像を削除する（途中で失敗した申請の画像も一緒に消す）
+    const reviewedAt = new Date();
+    if (await removeIdDocumentImages(admin, reviewed.user_id, reviewedAt)) {
+      await admin
+        .from("age_verifications")
+        .update({
+          storage_path: null,
+          selfie_path: null,
+          image_deleted_at: reviewedAt.toISOString(),
+        })
+        .eq("id", id);
     }
 
     const { data: emails } = await admin.rpc("get_user_emails", { p_user_ids: [reviewed.user_id] });
@@ -81,10 +80,10 @@ export const POST = withErrorHandling(
               `${publicEnv.siteUrl}/home`,
             ].join("\n")
           : [
-              "提出いただいた書類では年齢を確認できませんでした。",
+              "提出いただいた書類と自撮りでは、年齢とご本人の確認ができませんでした。",
               `理由：${body.rejectReason ?? ""}`,
               "",
-              "お手数ですが、次のページから書類を提出し直してください。",
+              "お手数ですが、次のページから書類と自撮りを提出し直してください（自撮りのポーズは新しく指定します）。",
               `${publicEnv.siteUrl}/onboarding/age`,
             ].join("\n"),
       });

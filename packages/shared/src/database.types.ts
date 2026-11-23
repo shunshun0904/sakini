@@ -12,6 +12,8 @@ export type Database = {
           reject_reason: string | null;
           reviewed_at: string | null;
           reviewed_by: string | null;
+          selfie_path: string | null;
+          selfie_pose: string | null;
           status: Database["public"]["Enums"]["review_status"];
           storage_path: string | null;
           user_id: string;
@@ -25,6 +27,8 @@ export type Database = {
           reject_reason?: string | null;
           reviewed_at?: string | null;
           reviewed_by?: string | null;
+          selfie_path?: string | null;
+          selfie_pose?: string | null;
           status?: Database["public"]["Enums"]["review_status"];
           storage_path?: string | null;
           user_id: string;
@@ -37,6 +41,8 @@ export type Database = {
           reject_reason?: string | null;
           reviewed_at?: string | null;
           reviewed_by?: string | null;
+          selfie_path?: string | null;
+          selfie_pose?: string | null;
           status?: Database["public"]["Enums"]["review_status"];
           storage_path?: string | null;
           user_id?: string;
@@ -796,6 +802,33 @@ export type Database = {
           },
         ];
       };
+      selfie_challenges: {
+        Row: {
+          issued_at: string;
+          pose: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          issued_at?: string;
+          pose: string;
+          user_id: string;
+        };
+        Update: {
+          issued_at?: string;
+          pose?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "selfie_challenges_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
       service_settings: {
         Row: {
           description: string | null;
@@ -972,6 +1005,7 @@ export type Database = {
         }[];
       };
       is_operator: { Args: Record<PropertyKey, never>; Returns: boolean };
+      issue_selfie_pose: { Args: Record<PropertyKey, never>; Returns: string };
       list_excluded_pairs: {
         Args: Record<PropertyKey, never>;
         Returns: {

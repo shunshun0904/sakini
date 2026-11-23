@@ -5,6 +5,7 @@ export * from "./billing";
 export * from "./constants/labels";
 export * from "./constants/legal";
 export * from "./constants/prefectures";
+export * from "./face-check";
 export * from "./onboarding";
 export * from "./partner-area";
 export * from "./phase";

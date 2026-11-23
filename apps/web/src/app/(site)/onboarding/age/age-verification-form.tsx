@@ -8,11 +8,15 @@ import {
   ID_DOCUMENT_MIME_TYPES,
   MAX_UPLOAD_BYTES,
   MINIMUM_AGE,
+  PHOTO_MIME_TYPES,
+  SELFIE_TIPS,
   STORAGE_BUCKETS,
   buildUserObjectPath,
   isAdult,
+  selfiePoseOf,
   todayInJapan,
   type DocumentType,
+  type SelfiePose,
 } from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -27,44 +31,62 @@ function maxBirthDate(): string {
   return `${year}${today.slice(4)}`;
 }
 
+/** 選んだ画像を確かめる（形式と大きさ）。問題があればメッセージを返す */
+function checkImage(selected: File, mimeTypes: readonly string[], formats: string): string | null {
+  if (!mimeTypes.includes(selected.type)) return `${formats} の画像を選んでください。`;
+  if (selected.size > MAX_UPLOAD_BYTES) return "画像が大きすぎます（10MBまで）。";
+  return null;
+}
+
 export function AgeVerificationForm({
   userId,
   initialBirthDate,
+  pose,
 }: {
   userId: string;
   initialBirthDate: string | null;
+  /** 顔認証の自撮りで指定するポーズ（サーバーが選ぶ） */
+  pose: SelfiePose;
 }) {
   const router = useRouter();
   const [documentType, setDocumentType] = useState<DocumentType | "">("");
   const [birthDate, setBirthDate] = useState(initialBirthDate ?? "");
   const [file, setFile] = useState<File | null>(null);
+  const [selfie, setSelfie] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   const selectedDocument = DOCUMENT_TYPES.find((d) => d.value === documentType);
+  const poseInfo = selfiePoseOf(pose);
 
   function onFileChange(selected: File | null) {
     setError(null);
-    if (!selected) {
-      setFile(null);
-      return;
-    }
-    if (!(ID_DOCUMENT_MIME_TYPES as readonly string[]).includes(selected.type)) {
-      setError("JPEG・PNG・WebP・HEIC の画像を選んでください。");
-      setFile(null);
-      return;
-    }
-    if (selected.size > MAX_UPLOAD_BYTES) {
-      setError("画像が大きすぎます（10MBまで）。");
-      setFile(null);
-      return;
-    }
-    setFile(selected);
+    const problem = selected
+      ? checkImage(selected, ID_DOCUMENT_MIME_TYPES, "JPEG・PNG・WebP・HEIC")
+      : null;
+    if (problem) setError(problem);
+    setFile(selected && !problem ? selected : null);
+  }
+
+  function onSelfieChange(selected: File | null) {
+    setError(null);
+    const problem = selected ? checkImage(selected, PHOTO_MIME_TYPES, "JPEG・PNG・WebP") : null;
+    if (problem) setError(problem);
+    setSelfie(selected && !problem ? selected : null);
+  }
+
+  /** 本人フォルダへアップロードし、パスを返す（失敗したら null） */
+  async function upload(image: File): Promise<string | null> {
+    const path = buildUserObjectPath(userId, crypto.randomUUID(), image.type);
+    const { error: uploadError } = await getSupabaseBrowserClient()
+      .storage.from(STORAGE_BUCKETS.idDocuments)
+      .upload(path, image, { contentType: image.type, upsert: false });
+    return uploadError ? null : path;
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!documentType || !file || !birthDate) return;
+    if (!documentType || !file || !selfie || !birthDate) return;
     if (!isAdult(birthDate)) {
       setError(`${MINIMUM_AGE}歳未満の方はご利用いただけません。`);
       return;
@@ -73,12 +95,8 @@ export function AgeVerificationForm({
     setError(null);
 
     try {
-      const path = buildUserObjectPath(userId, crypto.randomUUID(), file.type);
-      const supabase = getSupabaseBrowserClient();
-      const { error: uploadError } = await supabase.storage
-        .from(STORAGE_BUCKETS.idDocuments)
-        .upload(path, file, { contentType: file.type, upsert: false });
-      if (uploadError) {
+      const [path, selfiePath] = await Promise.all([upload(file), upload(selfie)]);
+      if (!path || !selfiePath) {
         setError(
           "画像をアップロードできませんでした。通信環境を確かめて、もう一度お試しください。",
         );
@@ -89,6 +107,7 @@ export function AgeVerificationForm({
       const result = await api.submitAgeVerification({
         documentType,
         storagePath: path,
+        selfiePath,
         birthDate,
       });
       router.push(result.next);
@@ -159,8 +178,59 @@ export function AgeVerificationForm({
         </Card>
       </Field>
 
+      <Field
+        id="selfie"
+        label="顔認証の自撮り"
+        help="書類の写真と同じ方かどうかを、運営が目視で確かめます。画像は審査が終わりしだい削除します。"
+        required
+      >
+        <Card className="space-y-4 p-4">
+          <div
+            role="note"
+            aria-label="自撮りのポーズ"
+            className="flex items-center gap-4 rounded-2xl bg-brand-soft p-4"
+          >
+            <span aria-hidden="true" className="text-5xl leading-none">
+              {poseInfo?.mark}
+            </span>
+            <p>
+              <span className="block text-xs font-bold text-brand-strong">
+                このポーズで撮影してください
+              </span>
+              <span className="block text-lg font-extrabold [word-break:auto-phrase]">
+                {poseInfo?.label}
+              </span>
+            </p>
+          </div>
+          <ul className="space-y-1 text-sm text-muted">
+            {SELFIE_TIPS.map((tip) => (
+              <li key={tip}>・{tip}</li>
+            ))}
+          </ul>
+          <label className="flex min-h-12 cursor-pointer items-center justify-center rounded-full border border-dashed border-brand px-4 font-bold text-brand-strong focus-within:outline focus-within:outline-2 focus-within:outline-brand">
+            {selfie ? "撮り直す" : "自撮りを撮影する"}
+            <input
+              id="selfie"
+              name="selfie"
+              type="file"
+              accept={PHOTO_MIME_TYPES.join(",")}
+              capture="user"
+              onChange={(e) => onSelfieChange(e.target.files?.[0] ?? null)}
+              className="sr-only"
+            />
+          </label>
+          <p className="text-center text-sm text-muted">
+            {selfie ? `選択中：${selfie.name}` : "JPEG・PNG・WebP、10MBまで"}
+          </p>
+        </Card>
+      </Field>
+
       {error ? <Alert tone="danger">{error}</Alert> : null}
-      <Button type="submit" loading={pending} disabled={!documentType || !file || !birthDate}>
+      <Button
+        type="submit"
+        loading={pending}
+        disabled={!documentType || !file || !selfie || !birthDate}
+      >
         提出する
       </Button>
     </form>

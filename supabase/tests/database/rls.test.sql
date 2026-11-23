@@ -42,8 +42,8 @@ select is(
 
 select is(
   (select count(*) from pg_tables where schemaname = 'public'),
-  19::bigint,
-  'public のテーブルは設計書の15個と、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）の19個'
+  20::bigint,
+  'public のテーブルは設計書の15個と、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）の20個'
 );
 
 -- A と B は同意済み・提供エリア内（東京・神奈川）
@@ -119,14 +119,63 @@ select is(
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
 
-select lives_ok(
-  $$ insert into public.age_verifications (user_id, document_type, storage_path)
-     values ('11111111-1111-1111-1111-111111111111', 'drivers_license', '11111111-1111-1111-1111-111111111111/doc.jpg') $$,
-  'A は自分のフォルダの画像で年齢確認を申請できる'
-);
+-- 顔認証：自撮りと、サーバーが指定したポーズがないと申請できない
 select throws_ok(
   $$ insert into public.age_verifications (user_id, document_type, storage_path)
-     values ('11111111-1111-1111-1111-111111111111', 'passport', '11111111-1111-1111-1111-111111111111/doc2.jpg') $$,
+     values ('11111111-1111-1111-1111-111111111111', 'drivers_license', '11111111-1111-1111-1111-111111111111/doc.jpg') $$,
+  '42501', null,
+  'A は自撮りなしでは年齢確認を申請できない'
+);
+select throws_ok(
+  $$ insert into public.age_verifications (user_id, document_type, storage_path, selfie_path)
+     values ('11111111-1111-1111-1111-111111111111', 'drivers_license',
+             '11111111-1111-1111-1111-111111111111/doc.jpg', '11111111-1111-1111-1111-111111111111/selfie.jpg') $$,
+  '42501', null,
+  'A はポーズの指定を受ける前には申請できない'
+);
+select set_config('test.pose', public.issue_selfie_pose(), true);
+select ok(
+  current_setting('test.pose') in ('peace', 'thumbs_up', 'open_palm', 'index_up', 'point_cheek'),
+  'ポーズはサーバーが決まった種類から選ぶ'
+);
+select is(public.issue_selfie_pose(), current_setting('test.pose'), '申請するまでは同じポーズのまま（選び直せない）');
+select throws_ok(
+  $$ insert into public.selfie_challenges (user_id, pose)
+     values ('11111111-1111-1111-1111-111111111111', 'peace') $$,
+  '42501', null,
+  'A はポーズを自分で決められない'
+);
+select throws_ok(
+  $$ insert into public.age_verifications (user_id, document_type, storage_path, selfie_path)
+     values ('11111111-1111-1111-1111-111111111111', 'drivers_license',
+             '11111111-1111-1111-1111-111111111111/doc.jpg', '22222222-2222-2222-2222-222222222222/selfie.jpg') $$,
+  '42501', null,
+  'A は他人のフォルダの自撮りで申請できない'
+);
+select throws_ok(
+  $$ insert into public.age_verifications (user_id, document_type, storage_path, selfie_path)
+     values ('11111111-1111-1111-1111-111111111111', 'drivers_license',
+             '11111111-1111-1111-1111-111111111111/doc.jpg', '11111111-1111-1111-1111-111111111111/doc.jpg') $$,
+  '42501', null,
+  'A は書類と同じ画像を自撮りとして出せない'
+);
+select lives_ok(
+  $$ insert into public.age_verifications (user_id, document_type, storage_path, selfie_path)
+     values ('11111111-1111-1111-1111-111111111111', 'drivers_license',
+             '11111111-1111-1111-1111-111111111111/doc.jpg', '11111111-1111-1111-1111-111111111111/selfie.jpg') $$,
+  'A は自分のフォルダの書類と、指定のポーズの自撮りで年齢確認を申請できる'
+);
+select is(
+  (select selfie_pose from public.age_verifications where user_id = '11111111-1111-1111-1111-111111111111'),
+  current_setting('test.pose'),
+  '申請には、指定したポーズが記録される'
+);
+select is((select count(*) from public.selfie_challenges), 0::bigint, '申請すると、ポーズの指定は消える');
+select isnt(public.issue_selfie_pose(), null, '出し直すときは、新しくポーズを指定する');
+select throws_ok(
+  $$ insert into public.age_verifications (user_id, document_type, storage_path, selfie_path)
+     values ('11111111-1111-1111-1111-111111111111', 'passport',
+             '11111111-1111-1111-1111-111111111111/doc2.jpg', '11111111-1111-1111-1111-111111111111/selfie2.jpg') $$,
   '23505', null,
   '審査待ちは1人1件まで'
 );
@@ -160,6 +209,15 @@ select throws_ok(
   'B は A のフォルダの画像で申請できない'
 );
 select is((select count(*) from public.age_verifications), 0::bigint, 'B から A の申請は見えない');
+select is((select count(*) from public.selfie_challenges), 0::bigint, 'B から A のポーズの指定は見えない');
+reset role;
+
+set local role anon;
+select throws_ok(
+  $$ select public.issue_selfie_pose() $$,
+  '42501', null,
+  '未ログインではポーズの指定を受けられない'
+);
 reset role;
 
 -- 同意していない C は申請できない

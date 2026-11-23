@@ -22,11 +22,11 @@ set consented_at = now(), terms_version = '2026-11-23', prefecture = '13',
     birth_date = ((now() at time zone 'Asia/Tokyo')::date - interval '18 years' + interval '1 day')::date
 where user_id = '44444444-4444-4444-4444-444444444444';
 
-insert into public.age_verifications (id, user_id, document_type, storage_path) values
+insert into public.age_verifications (id, user_id, document_type, storage_path, selfie_path) values
   ('dddddddd-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111', 'drivers_license',
-   '11111111-1111-1111-1111-111111111111/doc.jpg'),
+   '11111111-1111-1111-1111-111111111111/doc.jpg', '11111111-1111-1111-1111-111111111111/selfie.jpg'),
   ('dddddddd-0000-0000-0000-000000000002', '44444444-4444-4444-4444-444444444444', 'passport',
-   '44444444-4444-4444-4444-444444444444/doc.jpg');
+   '44444444-4444-4444-4444-444444444444/doc.jpg', '44444444-4444-4444-4444-444444444444/selfie.jpg');
 
 -- -----------------------------------------------------------------------------
 -- 年齢確認の審査
@@ -121,8 +121,9 @@ select is(
   (select array_agg(bucket || ':' || path order by bucket, path)
    from public.purge_user_data('11111111-1111-1111-1111-111111111111')),
   array['id-documents:11111111-1111-1111-1111-111111111111/doc.jpg',
+        'id-documents:11111111-1111-1111-1111-111111111111/selfie.jpg',
         'photos:11111111-1111-1111-1111-111111111111/p1.jpg'],
-  '退会で削除すべき Storage のオブジェクトが返る'
+  '退会で削除すべき Storage のオブジェクト（書類・顔認証の自撮り・写真）が返る'
 );
 select is(
   (select count(*) from public.questionnaire_answers where user_id = '11111111-1111-1111-1111-111111111111'),
@@ -151,9 +152,10 @@ select is(
 );
 select is(
   (select count(*) from public.age_verifications
-   where user_id = '11111111-1111-1111-1111-111111111111' and storage_path is null and reviewed_by is not null),
+   where user_id = '11111111-1111-1111-1111-111111111111' and storage_path is null and selfie_path is null
+     and reviewed_by is not null),
   1::bigint,
-  '退会後も審査記録（審査者・日時）は残り、画像のパスは消える'
+  '退会後も審査記録（審査者・日時）は残り、書類と自撮りの画像のパスは消える'
 );
 
 select * from finish();

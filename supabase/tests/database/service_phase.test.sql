@@ -10,9 +10,10 @@ values ('00000000-0000-0000-0000-000000000000', 'd1000000-0000-0000-0000-0000000
 update public.profiles set display_name = 'とおる', gender = 'male', status = 'active', age_verified_at = now()
 where user_id = 'd1000000-0000-0000-0000-000000000001';
 
--- 初期値は事前登録
+-- 事前登録（マイグレーションの初期値。E2E の後でも流せるよう、ここで事前登録にそろえる）
+update public.service_settings set value = '"prelaunch"' where key = 'service_phase';
 set local role anon;
-select is(public.service_phase(), 'prelaunch', '初期値は事前登録（未ログインでも読める）');
+select is(public.service_phase(), 'prelaunch', '未ログインでも段階を読める（事前登録）');
 reset role;
 
 -- 事前登録・β版：有料会員でない男性も、メッセージの権利がある

@@ -28,7 +28,7 @@ CLI の版が違うときは `--help` で確かめてから実行してくださ
 ## 2. Supabase
 
 本番のプロジェクト（東京）は作成済みで、最初の3つのマイグレーション（foundation、tables、rls）を適用済みです。
-残り（functions、storage、matching、matching_ui、billing、nationwide_area、referrals、service_phase）を CLI で適用します。
+残り（functions、storage、matching、matching_ui、billing、nationwide_area、referrals、service_phase、face_check）を CLI で適用します。
 
 ```bash
 pnpm exec supabase login
@@ -210,7 +210,7 @@ NEXT_PUBLIC_SUPABASE_URL=https://<プロジェクトの ref>.supabase.co SUPABAS
 設計書の「公開前チェックリスト」（届出、規約、審査体制など）とは別に、動作を確かめる手順です。
 
 1. ログイン：メールのリンクと6桁のコードの両方で入れる
-2. 年齢確認：申請 → 管理画面で承認 → 承認メールが届き、身分証の画像が消えている
+2. 年齢確認：書類と、指定のポーズの自撮り（顔認証）を申請 → 管理画面で書類と自撮りを見比べて承認 → 承認メールが届き、書類と自撮りの画像が消えている
 3. あなたのAIの確認：サンプル会話が Claude で生成される（「仮の会話エンジン」の表示が出ない）
 4. 日次バッチ：テスト用の2人を用意し、`gcloud run jobs execute` で動かすと AIマッチングのメールが届く。管理画面の「バッチと費用」に会話とトークン数が出る
 5. AIマッチング（お相手の紹介）→ 双方「いいね」→ 本マッチング → 女性が最初のメッセージ → 男性には有料会員の案内が出る
