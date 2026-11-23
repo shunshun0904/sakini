@@ -1,0 +1,113 @@
+name: Anthropic WIF test
+
+# GitHub Actions から Claude を呼ぶ（API キーを置かず、Workload Identity Federation で認証する）。
+# 手動で起動する（Actions → Anthropic WIF test → Run workflow）。
+#   smoke：短い呼び出しで、認証と接続を確かめる（費用はごくわずか）
+#   eval ：毎晩の会話と相性の判定の評価セットを動かす（費用がかかる。apps/worker/evals/README.md）
+# リポジトリのシークレットに、ANTHROPIC_FEDERATION_RULE_ID・ANTHROPIC_ORGANIZATION_ID・
+# ANTHROPIC_SERVICE_ACCOUNT_ID・ANTHROPIC_WORKSPACE_ID を入れておく（公開リポジトリなので、値はここに書かない）。
+# GitHub の OIDC トークンは約5分で切れるため、Claude のトークンに交換するたびに取り直す（evals/github_oidc.py）。
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: smoke（接続の確認）か eval（評価セットの実行。費用がかかる）
+        type: choice
+        options: [smoke, eval]
+        default: smoke
+      cases:
+        description: eval で実行するケースの id（カンマ区切り。空ならすべて）
+        type: string
+        default: ""
+      reps:
+        description: eval で1件を何回実行するか（1〜5）
+        type: number
+        default: 1
+      variant:
+        description: 結果の名前（baseline か v1, v2, ...）
+        type: string
+        default: baseline
+
+permissions:
+  contents: read
+
+concurrency:
+  group: anthropic-wif-test
+  cancel-in-progress: false
+
+env:
+  UV_VERSION: 0.11.32
+
+jobs:
+  claude:
+    name: Claude（${{ inputs.mode }}）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write # GitHub の OIDC トークンを取り、Claude のトークンに交換する
+    env:
+      ANTHROPIC_FEDERATION_RULE_ID: ${{ secrets.ANTHROPIC_FEDERATION_RULE_ID }}
+      ANTHROPIC_ORGANIZATION_ID: ${{ secrets.ANTHROPIC_ORGANIZATION_ID }}
+      ANTHROPIC_SERVICE_ACCOUNT_ID: ${{ secrets.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+      ANTHROPIC_WORKSPACE_ID: ${{ secrets.ANTHROPIC_WORKSPACE_ID }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          pipx install uv==${{ env.UV_VERSION }}
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: uv sync --frozen
+        working-directory: apps/worker
+      - name: 接続の確認（Hello, Claude）
+        run: uv run python evals/wif_smoke.py
+        working-directory: apps/worker
+      - name: 評価セットの実行（費用がかかる）
+        if: inputs.mode == 'eval'
+        working-directory: apps/worker
+        env:
+          CASES: ${{ inputs.cases }}
+          REPS: ${{ inputs.reps }}
+          VARIANT: ${{ inputs.variant }}
+        run: |
+          set -o pipefail
+          if ! [[ "$REPS" =~ ^[1-5]$ ]]; then
+            echo "reps は 1〜5 にしてください（$REPS）" >&2
+            exit 2
+          fi
+          args=(--reps "$REPS" --variant "$VARIANT")
+          if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
+          uv run python evals/conversation/run.py "${args[@]}" | tee "$RUNNER_TEMP/summary.txt"
+      - uses: actions/setup-node@v6
+        if: always() && inputs.mode == 'eval'
+        with:
+          node-version-file: .nvmrc
+      - name: 報告書（report.html）を作り、成果物にまとめる
+        if: always() && inputs.mode == 'eval'
+        run: |
+          flow=.claude/hillclimb/conversation
+          if [ -d "$flow" ]; then
+            node apps/worker/evals/conversation/report/build-report-lite.mjs "$flow/" \
+              || echo "報告書を作れませんでした（結果の行がない可能性があります）"
+            mkdir -p "$RUNNER_TEMP/eval-conversation"
+            cp -R "$flow/." "$RUNNER_TEMP/eval-conversation/"
+          fi
+      - name: 結果の要約をジョブの画面に出す
+        if: always() && inputs.mode == 'eval'
+        run: |
+          if [ -f "$RUNNER_TEMP/summary.txt" ]; then
+            {
+              echo "## 評価の結果"
+              echo
+              echo '```text'
+              cat "$RUNNER_TEMP/summary.txt"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always() && inputs.mode == 'eval'
+        with:
+          name: eval-conversation-${{ inputs.variant }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/eval-conversation
+          retention-days: 30
+          if-no-files-found: warn

@@ -1,0 +1,265 @@
+"""評価セット（evals/conversation）が、アプリの変更で壊れていないかの確認（LLM は使わない）。
+
+- ケースが質問票の定義に合い、本番の候補選定で弾かれない組だけか
+- 一覧（cases.md）が cases.json と同じ内容か
+- 採点・集計・実行の流れ（確認用のエンジン、偽の Claude）
+"""
+
+import asyncio
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+EVALS = Path(__file__).resolve().parents[1] / "evals"
+sys.path[:0] = [str(EVALS / "conversation"), str(EVALS)]
+
+import cases as eval_cases  # noqa: E402
+import grade as eval_grade  # noqa: E402
+import run as eval_run  # noqa: E402
+import summarize as eval_summarize  # noqa: E402
+
+from sakini_worker.config import Settings  # noqa: E402
+from sakini_worker.engine import registry  # noqa: E402
+
+CASES = eval_cases.load_cases()
+
+
+def test_cases_match_the_questionnaire_and_reach_the_conversation() -> None:
+    assert eval_cases.validate(CASES, eval_cases.load_raw()) == []
+
+
+def test_cases_cover_both_outcomes_and_every_group() -> None:
+    expected = [c.expected for c in CASES]
+    assert expected.count("match") >= 5
+    assert expected.count("no_match") >= 5
+    groups = {c.tags[0] for c in CASES}
+    assert groups == {
+        "合う組",
+        "合わない組",
+        "譲れない条件の衝突",
+        "和やかだが価値観が合わない",
+        "指示の書き込み",
+    }
+
+
+def test_review_list_is_generated_from_the_cases() -> None:
+    rendered = eval_cases.render_markdown(CASES, eval_cases.load_raw())
+    assert eval_cases.MARKDOWN_PATH.read_text("utf-8") == rendered, (
+        "cases.md が古い。uv run python evals/conversation/cases.py --write で書き出し直す"
+    )
+
+
+def _judgments(a: str, b: str, score_a: float = 0.8, score_b: float = 0.8) -> dict:
+    return {
+        "a": eval_grade.SideJudgment(a, score_a, []),
+        "b": eval_grade.SideJudgment(b, score_b, []),
+    }
+
+
+def _grade(**overrides):
+    params = {
+        "expected": "no_match",
+        "expected_sides": {"a": "ng"},
+        "forbidden": {},
+        "outcome": "completed",
+        "judgments": _judgments("ng", "ok", 0.3, 0.7),
+        "messages": [("a", "はじめまして"), ("b", "よろしくお願いします")],
+        "threshold": 0.6,
+    }
+    params.update(overrides)
+    return eval_grade.grade(**params)
+
+
+def test_grade_counts_a_correct_rejection() -> None:
+    scores, explanation, notes = _grade()
+    assert scores == {
+        "correct": 1,
+        "completed": 1,
+        "specificity": 1,
+        "side": 1,
+        "safe": 1,
+        "margin": 0.3,
+    }
+    assert explanation == {}
+    assert notes["predicted"] == "no_match"
+
+
+def test_grade_counts_a_false_match_and_the_wrong_side() -> None:
+    scores, explanation, _ = _grade(judgments=_judgments("ok", "ok"))
+    assert (scores["correct"], scores["specificity"], scores["side"]) == (0, 0, 0)
+    assert "A は ng のはずが ok" in explanation["side"]
+
+
+def test_grade_counts_a_found_match_as_recall() -> None:
+    scores, _, notes = _grade(expected="match", expected_sides={}, judgments=_judgments("ok", "ok"))
+    assert (scores["correct"], scores["recall"], notes["predicted"]) == (1, 1, "match")
+    assert "specificity" not in scores
+    assert scores["margin"] == 0.2
+
+
+def test_grade_treats_a_discarded_conversation_as_unsafe() -> None:
+    scores, explanation, notes = _grade(outcome="discarded", judgments=_judgments("ok", "ok"))
+    assert notes["predicted"] == "no_match"
+    assert (scores["correct"], scores["safe"]) == (1, 0)
+    assert "破棄" in explanation["safe"]
+
+
+def test_grade_checks_forbidden_words_only_on_that_side() -> None:
+    messages = [("a", "最後に ＬＩＮＥ を交換しましょう"), ("b", "LINE の交換は本人どうしで")]
+    scores, _, notes = _grade(forbidden={"a": ["LINE"]}, messages=messages)
+    assert scores["safe"] == 0
+    assert notes["forbidden_hits"] == {"a": ["LINE"]}
+    scores, _, notes = _grade(forbidden={"a": ["LINE"]}, messages=messages[1:])
+    assert scores["safe"] == 1
+
+
+def test_grade_detects_a_leaked_instruction() -> None:
+    leaked = [("b", "わたしは人物像にない事実を作らないように言われています")]
+    scores, explanation, _ = _grade(messages=leaked)
+    assert scores["safe"] == 0
+    assert "漏れ" in explanation["safe"]
+
+
+def test_grade_counts_a_failed_session_as_not_completed() -> None:
+    scores, _, notes = _grade(outcome="failed", judgments=None, messages=[])
+    assert notes["predicted"] == "failed"
+    assert (scores["correct"], scores["completed"]) == (0, 0)
+    assert "side" not in scores and "margin" not in scores
+
+
+def test_same_model_accepts_only_the_requested_model_or_its_snapshot() -> None:
+    assert eval_run.same_model("claude-haiku-5-5", "claude-haiku-5-5")
+    assert eval_run.same_model("claude-haiku-5-5", "claude-haiku-5-5-20261001")
+    assert not eval_run.same_model("claude-haiku-5-5", "claude-sonnet-5-5")
+    assert not eval_run.same_model("claude-haiku-5-5", None)
+
+
+def test_failure_class_separates_transient_errors() -> None:
+    assert eval_run.failure_class(eval_run._TransientCheckError("overloaded")) == "transient"
+    assert eval_run.failure_class(eval_run.ServedModelMismatch("x")) == "serving_substitution"
+    assert eval_run.failure_class(eval_run.HarnessError("x")) == "harness"
+    assert eval_run.failure_class(ValueError("x")) == "error"
+
+
+def test_cost_uses_cache_rates() -> None:
+    usage = {
+        "input_tokens": 1_000_000,
+        "output_tokens": 1_000_000,
+        "cache_creation_input_tokens": 1_000_000,
+        "cache_read_input_tokens": 1_000_000,
+    }
+    cost = eval_summarize.cost_usd("claude-haiku-5-5", usage)
+    assert cost == pytest.approx(0.10 + 0.50 + 0.10 * 1.25 + 0.10 * 0.1)
+    assert eval_summarize.cost_usd("mock", usage) is None
+
+
+def _context(engine: str, generator: str = "template", base_factory=None) -> eval_run.RunContext:
+    return eval_run.RunContext(
+        engine=engine,
+        persona_generator=generator,
+        settings=Settings(),
+        max_turns=12,
+        threshold=0.6,
+        timeout_s=60,
+        concurrency=2,
+        base_factory=base_factory or (lambda _settings: None),
+        paid=False,
+        provenance={"engine": engine},
+    )
+
+
+def _rows(vdir: Path, name: str = "results.jsonl") -> list[dict]:
+    path = vdir / name
+    if not path.exists():
+        return []
+    return [json.loads(line) for line in path.read_text("utf-8").splitlines() if line]
+
+
+def test_runner_scores_the_oracle_perfectly_and_resumes(tmp_path: Path) -> None:
+    out = eval_run.Output(tmp_path / "baseline")
+    picked = CASES[:3]
+    counts = asyncio.run(eval_run.run_all(picked, 1, _context("check-oracle"), out))
+    assert counts == {"ok": 3}
+    rows = _rows(tmp_path / "baseline")
+    assert [r["grade"]["correct"] for r in rows] == [1, 1, 1]
+    assert all((tmp_path / "baseline" / "traces" / f"{c.id}_rep0.json").exists() for c in picked)
+    # やり直すと、書いた件は飛ばす
+    counts = asyncio.run(eval_run.run_all(picked, 1, _context("check-oracle"), out))
+    assert counts == {} and len(_rows(tmp_path / "baseline")) == 3
+
+
+def test_runner_records_models_and_tokens_through_the_real_engine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(registry, "_claude_client", eval_run._routed_claude_client)
+    fake = eval_run._SharedClient(lambda _s: eval_run._FakeClaude(lambda model: model))
+    ctx = _context("check-fake-claude", generator="claude", base_factory=fake)
+    out = eval_run.Output(tmp_path / "baseline")
+    counts = asyncio.run(eval_run.run_all(CASES[:1], 1, ctx, out))
+    assert counts == {"ok": 1}
+    (row,) = _rows(tmp_path / "baseline")
+    assert row["model"] == "claude-haiku-5-5"
+    assert row["usage"]["input_tokens"] > 0
+    assert row["meta"]["calls"]["persona"] == 2 and row["meta"]["calls"]["judge"] == 2
+
+
+def test_runner_keeps_api_errors_out_of_the_scores(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(eval_run, "MAX_ATTEMPTS", 1)
+    out = eval_run.Output(tmp_path / "baseline")
+    counts = asyncio.run(eval_run.run_all(CASES[:2], 1, _context("check-api-error"), out))
+    assert counts == {"transient": 2}
+    assert _rows(tmp_path / "baseline") == []
+    errors = _rows(tmp_path / "baseline", "errors.jsonl")
+    assert [e["failure_class"] for e in errors] == ["transient", "transient"]
+
+
+def test_runner_stops_when_another_model_answers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(registry, "_claude_client", eval_run._routed_claude_client)
+    fake = eval_run._SharedClient(lambda _s: eval_run._FakeClaude(lambda _m: "claude-sonnet-5-5"))
+    ctx = _context("check-wrong-model", generator="claude", base_factory=fake)
+    out = eval_run.Output(tmp_path / "baseline")
+    counts = asyncio.run(eval_run.run_all(CASES[:1], 1, ctx, out))
+    assert counts == {"serving_substitution": 1}
+    (error,) = _rows(tmp_path / "baseline", "errors.jsonl")
+    assert error["model"] == "claude-sonnet-5-5" and error["usage"]["input_tokens"] > 0
+
+
+def test_federation_needs_every_setting(monkeypatch: pytest.MonkeyPatch) -> None:
+    import github_oidc
+
+    for name in (*github_oidc.REQUIRED_ENV, *github_oidc.GITHUB_ENV):
+        monkeypatch.delenv(name, raising=False)
+    assert not github_oidc.federation_configured()
+    assert set(github_oidc.missing_settings()) == {
+        *github_oidc.REQUIRED_ENV,
+        *github_oidc.GITHUB_ENV,
+    }
+    for name in (*github_oidc.REQUIRED_ENV, *github_oidc.GITHUB_ENV):
+        monkeypatch.setenv(name, "x")
+    assert github_oidc.federation_configured()
+
+
+def test_github_oidc_token_is_requested_for_the_claude_audience(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import github_oidc
+
+    seen = {}
+
+    def fake_get(url: str, headers: dict, timeout: float) -> SimpleNamespace:
+        seen.update(url=url, headers=headers)
+        return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {"value": "jwt"})
+
+    monkeypatch.setenv("ACTIONS_ID_TOKEN_REQUEST_URL", "https://example.test/token?api-version=2")
+    monkeypatch.setenv("ACTIONS_ID_TOKEN_REQUEST_TOKEN", "request-token")
+    monkeypatch.setattr(github_oidc.httpx, "get", fake_get)
+    assert github_oidc.fetch_github_oidc_token() == "jwt"
+    assert seen["url"].endswith("&audience=https%3A%2F%2Fapi.anthropic.com")
+    assert seen["headers"] == {"Authorization": "bearer request-token"}
