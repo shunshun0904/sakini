@@ -13,6 +13,7 @@ import { PageTitle } from "@/components/ui/card";
 import { interestLabels, toReasons } from "@/lib/interests";
 import { requirePageAccess } from "@/lib/onboarding";
 import { firstPhotoUrls } from "@/lib/photos";
+import { getServicePhase } from "@/lib/service-phase";
 
 export const metadata: Metadata = { title: "お相手" };
 
@@ -29,7 +30,10 @@ const PILL: Record<ProposalView, string> = {
 /** AIマッチングしたお相手の一覧（新着と、これまでのお相手） */
 export default async function ProposalsPage() {
   const { supabase } = await requirePageAccess(PATHS.proposals);
-  const { data, error } = await supabase.rpc("list_my_proposals");
+  const [{ data, error }, phase] = await Promise.all([
+    supabase.rpc("list_my_proposals"),
+    getServicePhase(),
+  ]);
   if (error) throw error;
 
   const proposals = (data ?? []).map((p) => ({
@@ -57,7 +61,10 @@ export default async function ProposalsPage() {
 
       {proposals.length === 0 ? (
         <p className="rounded-[var(--radius-card)] bg-surface p-6 text-center text-sm text-muted">
-          まだAIマッチングしたお相手はいません。毎晩、あなたのAIがお相手と話してみます。
+          まだAIマッチングしたお相手はいません。
+          {phase === "prelaunch"
+            ? "β版の公開から、あなたのAIがお相手と話し始めます。"
+            : "毎晩、あなたのAIがお相手と話してみます。"}
         </p>
       ) : null}
 

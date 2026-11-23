@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { formatServiceArea } from "@sakini/shared";
+import { SERVICE_PHASE_LABELS, formatServiceArea, toServicePhase } from "@sakini/shared";
 import { Card, PageTitle } from "@/components/ui/card";
 import { requireOperatorPage } from "@/lib/admin-page";
 import { hoursSince } from "@/lib/time";
@@ -7,7 +7,7 @@ import { hoursSince } from "@/lib/time";
 export default async function AdminDashboard() {
   const { admin } = await requireOperatorPage();
 
-  const [pendingAge, oldestAge, pendingPhotos, openReports, waitlisted, active, areas] =
+  const [pendingAge, oldestAge, pendingPhotos, openReports, waitlisted, active, areas, phase] =
     await Promise.all([
       admin
         .from("age_verifications")
@@ -39,6 +39,7 @@ export default async function AdminDashboard() {
         .select("value")
         .eq("key", "service_area_prefectures")
         .maybeSingle(),
+      admin.from("service_settings").select("value").eq("key", "service_phase").maybeSingle(),
     ]);
 
   const oldestHours = oldestAge.data ? hoursSince(oldestAge.data.created_at) : null;
@@ -74,6 +75,14 @@ export default async function AdminDashboard() {
           );
         })}
       </div>
+      <Link href="/admin/phase" className="block">
+        <Card>
+          <p className="text-sm text-muted">サービスの段階</p>
+          <p className="mt-1 font-bold">
+            {SERVICE_PHASE_LABELS[toServicePhase(phase.data?.value)].title}
+          </p>
+        </Card>
+      </Link>
       <Card>
         <p className="text-sm text-muted">提供エリア</p>
         <p className="mt-1 font-bold">

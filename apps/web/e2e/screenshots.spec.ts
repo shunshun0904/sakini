@@ -27,6 +27,7 @@ test.describe("スクリーンショット", () => {
     await choose(page, /^書類の種類/, "運転免許証");
     await page.getByLabel(/^生年月日/).fill("1995-04-01");
     await page.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
+    await page.getByLabel(/^顔認証の自撮り/).setInputFiles("e2e/fixtures/sample-photo.jpg");
     await shot("04-age");
     await page.getByRole("button", { name: "提出する" }).click();
     await expect(page).toHaveURL(/\/onboarding\/profile$/);
@@ -34,7 +35,7 @@ test.describe("スクリーンショット", () => {
 
     // 質問票は API で埋める（画面の操作は onboarding.spec.ts で確かめている）
     const answers = {
-      display_name: "さくら",
+      display_name: "ひより",
       gender: "female",
       seeking_gender: "male",
       occupation: "employee",

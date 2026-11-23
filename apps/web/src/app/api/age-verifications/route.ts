@@ -14,9 +14,10 @@ import { enforceRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 /**
- * POST /api/age-verifications：年齢確認を申請する。
- *   1. 画像は事前にブラウザ（またはアプリ）から非公開バケット id-documents の本人フォルダへアップロード済み
- *   2. ここでは画像の存在を確かめ、生年月日を保存し、審査待ちとして登録する
+ * POST /api/age-verifications：年齢確認を申請する（顔認証の自撮りも一緒に出す）。
+ *   1. 書類と自撮りの画像は、事前にブラウザ（またはアプリ）から非公開バケット id-documents の本人フォルダへアップロード済み
+ *   2. ここでは画像の存在とポーズの指定を確かめ、生年月日を保存し、審査待ちとして登録する
+ *      （指定したポーズは、DB のトリガーが申請に写す。利用者は選べない）
  */
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
@@ -31,28 +32,43 @@ export const POST = withErrorHandling(async (request: Request) => {
   if (!needsAgeVerificationSubmission(state)) {
     throw new HttpError("conflict", "年齢確認はすでに申請済みです。");
   }
-  if (!isOwnObjectPath(user.id, body.storagePath)) {
-    throw new HttpError("validation_error", "画像の指定が正しくありません。", {
-      storagePath: "画像をアップロードし直してください",
-    });
+  for (const field of ["storagePath", "selfiePath"] as const) {
+    if (!isOwnObjectPath(user.id, body[field])) {
+      throw new HttpError("validation_error", "画像の指定が正しくありません。", {
+        [field]: "画像をアップロードし直してください",
+      });
+    }
+  }
+
+  // 自撮りのポーズは、画面を開いたときにサーバーが指定している
+  const { data: challenge, error: challengeError } = await supabase
+    .from("selfie_challenges")
+    .select("pose")
+    .maybeSingle();
+  if (challengeError) throw challengeError;
+  if (!challenge) {
+    throw new HttpError(
+      "precondition_failed",
+      "自撮りのポーズの指定が見つかりません。ページを開き直して、表示されたポーズで撮影してください。",
+    );
   }
 
   const admin = createSupabaseAdminClient();
 
-  // アップロード済みの画像があるか確かめる
-  const [folder, fileName] = body.storagePath.split("/");
-  const { data: objects, error: listError } = await admin.storage
-    .from(STORAGE_BUCKETS.idDocuments)
-    .list(folder, { search: fileName, limit: 1 });
-  if (listError) throw listError;
-  if (!objects?.some((o) => o.name === fileName)) {
-    throw new HttpError(
-      "validation_error",
-      "画像が見つかりません。アップロードし直してください。",
-      {
-        storagePath: "画像が見つかりません",
-      },
-    );
+  // アップロード済みの画像（書類と自撮り）があるか確かめる
+  for (const field of ["storagePath", "selfiePath"] as const) {
+    const [folder, fileName] = body[field].split("/");
+    const { data: objects, error: listError } = await admin.storage
+      .from(STORAGE_BUCKETS.idDocuments)
+      .list(folder, { search: fileName, limit: 1 });
+    if (listError) throw listError;
+    if (!objects?.some((o) => o.name === fileName)) {
+      throw new HttpError(
+        "validation_error",
+        "画像が見つかりません。アップロードし直してください。",
+        { [field]: "画像が見つかりません" },
+      );
+    }
   }
 
   // 生年月日は運営が書類と照合する。承認後は変更できない
@@ -66,7 +82,12 @@ export const POST = withErrorHandling(async (request: Request) => {
   // 申請の登録は利用者の権限で行う（RLS が本人・審査待ち・本人フォルダを強制する）
   const { data: inserted, error: insertError } = await supabase
     .from("age_verifications")
-    .insert({ user_id: user.id, document_type: body.documentType, storage_path: body.storagePath })
+    .insert({
+      user_id: user.id,
+      document_type: body.documentType,
+      storage_path: body.storagePath,
+      selfie_path: body.selfiePath,
+    })
     .select("id, status")
     .single();
   if (insertError) {

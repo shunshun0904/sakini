@@ -8,7 +8,7 @@ from .fakes import complete_answers
 
 PROFILE = ProfileFacts(
     user_id="11111111-1111-1111-1111-111111111111",
-    display_name="さくら",
+    display_name="ひより",
     gender="female",
     seeking_gender="male",
     birth_date="1995-04-01",
@@ -18,7 +18,7 @@ PROFILE = ProfileFacts(
 
 def test_uses_the_written_text_and_keeps_structured_fields() -> None:
     text = (
-        "さくらさんは、都内でデザインの仕事をしている会社員です。休日はカフェ巡りを楽しんでいます。"
+        "ひよりさんは、都内でデザインの仕事をしている会社員です。休日はカフェ巡りを楽しんでいます。"
     )
     messages = FakeMessages(reply=lambda n, _k: text_response(text))
     persona = ClaudePersonaGenerator(client=FakeAnthropic(messages)).generate(
@@ -40,11 +40,11 @@ def test_falls_back_to_the_template_on_refusal() -> None:
     persona = ClaudePersonaGenerator(client=FakeAnthropic(messages)).generate(
         PROFILE, complete_answers()
     )
-    assert persona.persona_text.startswith("さくらさんの代わりに話すAIです。")
+    assert persona.persona_text.startswith("ひよりさんの代わりに話すAIです。")
 
 
 def test_falls_back_when_contact_information_appears() -> None:
-    leaked = "さくらさんの連絡先は sakura@example.com です。"
+    leaked = "ひよりさんの連絡先は sakura@example.com です。"
     messages = FakeMessages(reply=lambda n, _k: text_response(leaked))
     persona = ClaudePersonaGenerator(client=FakeAnthropic(messages)).generate(
         PROFILE, complete_answers()

@@ -1,63 +1,15 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
-import { TERMS_VERSION } from "@sakini/shared";
-import { adminClient, findUserId, loginWithEmail, uniqueEmail } from "./helpers";
+import { adminClient, completeMember, findUserId, loginWithEmail, uniqueEmail } from "./helpers";
 
 /**
  * 友だち紹介：マイページの招待コード → 招待リンク → 同意の画面に招待コード → 年齢確認で成立 → 両方に特典。
  * 年齢確認までの画面の手続きは onboarding.spec.ts で確かめているので、成立のところは DB に直接記録する。
  */
 
-const PHOTO_FIXTURE = fileURLToPath(new URL("./fixtures/sample-photo.jpg", import.meta.url));
-
 /** SCREENSHOTS_DIR を付けて実行したときだけ、画面を撮る */
 async function snap(page: Page, name: string): Promise<void> {
   const dir = process.env.SCREENSHOTS_DIR;
   if (dir) await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
-}
-
-/** 利用中の会員にする（年齢確認・質問票・あなたのAIまで済んだ状態。女性は承認済みの顔写真も） */
-async function completeMember(id: string, name: string, gender: "female" | "male"): Promise<void> {
-  const admin = adminClient();
-  const now = new Date().toISOString();
-  const seeking = gender === "female" ? "male" : "female";
-  if (gender === "female") {
-    const path = `${id}/face.jpg`;
-    const { error: uploadError } = await admin.storage
-      .from("photos")
-      .upload(path, readFileSync(PHOTO_FIXTURE), { contentType: "image/jpeg", upsert: true });
-    if (uploadError) throw uploadError;
-    const { error: photoError } = await admin
-      .from("photos")
-      .insert({ user_id: id, storage_path: path, review_status: "approved" });
-    if (photoError) throw photoError;
-  }
-  const { error } = await admin
-    .from("profiles")
-    .update({
-      display_name: name,
-      gender,
-      seeking_gender: seeking,
-      birth_date: "1993-03-03",
-      prefecture: "13",
-      status: "active",
-      consented_at: now,
-      terms_version: TERMS_VERSION,
-      questionnaire_completed_at: now,
-      age_verified_at: now,
-    })
-    .eq("user_id", id);
-  if (error) throw error;
-  const { error: personaError } = await admin.rpc("create_persona_version", {
-    p_user_id: id,
-    p_persona_text: `${name}さんの代わりに話すAIです。`,
-    p_hard_constraints: { gender, seeking_gender: seeking, prefectures: ["13"] },
-    p_style: { tone: "polite", interests: ["travel"] },
-    p_generator_name: "template",
-    p_generator_version: "0.1.0",
-  });
-  if (personaError) throw personaError;
 }
 
 test("招待リンクから登録すると、年齢確認が済んだときに紹介した人と招待された人の両方に特典がある", async ({

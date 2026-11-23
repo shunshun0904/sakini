@@ -36,13 +36,28 @@ describe("API スキーマ", () => {
   });
 
   it("年齢確認は18歳未満の生年月日を受け付けない", () => {
-    const base = { documentType: "drivers_license", storagePath: "u/a.jpg" };
+    const base = { documentType: "drivers_license", storagePath: "u/a.jpg", selfiePath: "u/b.jpg" };
     expect(
       ageVerificationRequestSchema.safeParse({ ...base, birthDate: "1990-01-01" }).success,
     ).toBe(true);
     const minor = ageVerificationRequestSchema.safeParse({ ...base, birthDate: "2020-01-01" });
     expect(minor.success).toBe(false);
     expect(minor.error?.issues[0]?.message).toBe("18歳未満の方はご利用いただけません");
+  });
+
+  it("年齢確認には、書類とは別の自撮り（顔認証）が要る", () => {
+    const base = {
+      documentType: "drivers_license",
+      storagePath: "u/a.jpg",
+      birthDate: "1990-01-01",
+    };
+    expect(ageVerificationRequestSchema.safeParse(base).success).toBe(false);
+    const same = ageVerificationRequestSchema.safeParse({ ...base, selfiePath: "u/a.jpg" });
+    expect(same.success).toBe(false);
+    expect(same.error?.issues[0]?.path).toEqual(["selfiePath"]);
+    expect(ageVerificationRequestSchema.safeParse({ ...base, selfiePath: "u/b.jpg" }).success).toBe(
+      true,
+    );
   });
 
   it("却下には理由が必要", () => {

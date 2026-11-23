@@ -119,7 +119,7 @@ describe("吹き出しの配置", () => {
 
 describe("ニックネームを伏せる", () => {
   it("本文の中の名前を「○○」にする", () => {
-    expect(maskNickname("はじめまして。さくらの代わりにお話しします。", "さくら")).toBe(
+    expect(maskNickname("はじめまして。ひよりの代わりにお話しします。", "ひより")).toBe(
       "はじめまして。○○の代わりにお話しします。",
     );
   });
@@ -137,8 +137,8 @@ describe("ニックネームを伏せる", () => {
 
 describe("表示", () => {
   it("ニックネームを載せるかどうか", () => {
-    expect(myAiLabel("さくら", true)).toBe("さくらのAI");
-    expect(myAiLabel("さくら", false)).toBe("わたしのAI");
+    expect(myAiLabel("ひより", true)).toBe("ひよりのAI");
+    expect(myAiLabel("ひより", false)).toBe("わたしのAI");
     expect(myAiLabel(null, true)).toBe("わたしのAI");
   });
 

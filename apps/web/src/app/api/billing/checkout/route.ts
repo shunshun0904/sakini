@@ -1,4 +1,8 @@
-import { billingCheckoutRequestSchema, type BillingSessionResponse } from "@sakini/shared";
+import {
+  billingCheckoutRequestSchema,
+  isFreePhase,
+  type BillingSessionResponse,
+} from "@sakini/shared";
 import { requireRequestAuth } from "@/lib/auth";
 import { getStripe, verifiedMembershipPriceId } from "@/lib/billing";
 import { freeMonthsForCheckout, reserveFreeMonths } from "@/lib/referral-rewards";
@@ -7,16 +11,25 @@ import { publicEnv } from "@/lib/env";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { safeNextPath } from "@/lib/redirect";
 import { serverEnv } from "@/lib/server-env";
+import { getServicePhase } from "@/lib/service-phase";
 
 /**
  * POST /api/billing/checkout：有料会員（月額）の申し込み。Stripe Checkout の URL を返す。
  * 女性は無料なので申し込めない。有料会員の状態は、支払いの後に Webhook で記録する。
  * Stripe の Price が画面の料金（月額 2,980円・税込み）と違えば、申し込みを止める。
  * 友だち紹介の「1か月無料」が残っていれば、その分を無料期間にする（申し込みが完了したら使ったことにする）。
+ * 事前登録・β版の間は、全員がすべての機能を無料で使えるので、申し込みを受け付けない。
  */
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, billingCheckoutRequestSchema);
+
+  if (isFreePhase(await getServicePhase())) {
+    throw new HttpError(
+      "conflict",
+      "正式公開までは、すべての機能を無料でご利用いただけます。有料会員の申し込みは、正式公開の後に始まります。",
+    );
+  }
 
   const stripe = getStripe();
   if (!stripe || !serverEnv.stripePriceId) {

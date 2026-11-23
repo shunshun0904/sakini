@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PATHS, photoRequired, prefectureName, proposalView } from "@sakini/shared";
 import { Avatar } from "@/components/avatar";
-import { ChevronRightIcon, SparkleIcon } from "@/components/icons";
+import { ChatIcon, ChevronRightIcon, SparkleIcon, UserIcon } from "@/components/icons";
 import { ProposalCard } from "@/components/proposal-card";
 import { Alert } from "@/components/ui/alert";
 import { formatChatListTime } from "@/lib/format";
@@ -11,6 +11,7 @@ import { requirePageAccess } from "@/lib/onboarding";
 import { NO_AI_MATCH_DAYS, shouldSuggestWiderArea } from "@/lib/partner-area-nudge";
 import { firstPhotoUrls } from "@/lib/photos";
 import { getServiceArea } from "@/lib/service-area";
+import { getServicePhase } from "@/lib/service-phase";
 import { greetingFor } from "@/lib/time";
 
 export const metadata: Metadata = { title: "ホーム" };
@@ -18,7 +19,7 @@ export const metadata: Metadata = { title: "ホーム" };
 export default async function HomePage() {
   const { supabase, user, state } = await requirePageAccess(PATHS.home);
 
-  const [proposalsResult, matchesResult, myPhotosResult, partnerAreaResult, serviceArea] =
+  const [proposalsResult, matchesResult, myPhotosResult, partnerAreaResult, serviceArea, phase] =
     await Promise.all([
       supabase.rpc("list_my_proposals"),
       supabase.rpc("list_my_matches"),
@@ -30,6 +31,7 @@ export default async function HomePage() {
         .eq("question_id", "partner_prefectures")
         .maybeSingle(),
       getServiceArea(),
+      getServicePhase(),
     ]);
   if (proposalsResult.error) throw proposalsResult.error;
   if (matchesResult.error) throw matchesResult.error;
@@ -62,6 +64,8 @@ export default async function HomePage() {
         : "missing"
     : null;
   const name = state.profileRow.display_name ?? "あなた";
+  // 事前登録の間は、AIマッチングはまだ始まらない（β版の公開から）
+  const prelaunch = phase === "prelaunch";
 
   // しばらくAIマッチングがない人には、お相手の地域を広げる案内を出す
   const partnerArea = partnerAreaResult.data?.answer;
@@ -70,6 +74,7 @@ export default async function HomePage() {
     .map((p) => p.reviewed_at as string)
     .sort()[0];
   const suggestWiderArea =
+    !prelaunch &&
     !paused &&
     photoGate === null &&
     fresh.length === 0 &&
@@ -93,13 +98,19 @@ export default async function HomePage() {
           {greetingFor()}、{name}さん
         </p>
         <h1 className="mt-0.5 text-2xl font-extrabold leading-snug">
-          {fresh.length > 0 ? "AIが先に話しておきました" : "今夜もAIがお相手と話します"}
+          {fresh.length > 0
+            ? "AIが先に話しておきました"
+            : prelaunch
+              ? "事前登録ありがとうございます"
+              : "今夜もAIがお相手と話します"}
         </h1>
       </header>
 
       {paused ? (
         <Alert tone="warn" title="お相手探しはお休み中です">
-          再開すると、今夜からあなたのAIがお相手と話します。
+          {prelaunch
+            ? "再開すると、β版の公開からあなたのAIがお相手と話します。"
+            : "再開すると、今夜からあなたのAIがお相手と話します。"}
           <Link href={PATHS.settings} className="underline">
             設定
           </Link>
@@ -161,6 +172,8 @@ export default async function HomePage() {
             ))}
           </ul>
         </section>
+      ) : prelaunch ? (
+        <PrelaunchCard emailNotifications={state.profileRow.email_notifications} />
       ) : paused || photoGate ? null : (
         <section className="rounded-[var(--radius-card)] bg-gradient-to-br from-brand-soft to-surface p-6 text-center">
           <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-surface text-brand shadow-sm">
@@ -239,5 +252,66 @@ export default async function HomePage() {
         </section>
       ) : null}
     </div>
+  );
+}
+
+/** 事前登録の間のホーム：β版の公開を待つ間にできること */
+function PrelaunchCard({ emailNotifications }: { emailNotifications: boolean }) {
+  const links = [
+    {
+      href: PATHS.agent,
+      icon: ChatIcon,
+      label: "あなたのAIのサンプル会話を見る",
+      note: "会話を画像にして、SNSでシェアすることもできます",
+    },
+    {
+      href: `${PATHS.mypage}#invite`,
+      icon: UserIcon,
+      label: "友だちを招待する",
+      note: "招待した友だちが登録すると、あなたと友だちの両方に特典があります",
+    },
+  ];
+  return (
+    <section
+      aria-labelledby="prelaunch"
+      className="space-y-4 rounded-[var(--radius-card)] bg-gradient-to-br from-brand-soft to-surface p-6"
+    >
+      <div className="text-center">
+        <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-surface text-brand shadow-sm">
+          <SparkleIcon width={28} height={28} />
+        </span>
+        <h2 id="prelaunch" className="mt-3 text-balance font-bold [word-break:auto-phrase]">
+          β版の公開から、あなたのAIがお相手と話し始めます
+        </h2>
+        <p className="mt-1 text-balance text-sm text-muted [word-break:auto-phrase]">
+          {emailNotifications
+            ? "公開したら、メールでお知らせします。"
+            : "公開したら、ここでお知らせします。"}
+          事前登録とβ版の期間中は、すべての機能が無料です。
+        </p>
+      </div>
+      <ul className="space-y-2">
+        {links.map((link) => {
+          const Icon = link.icon;
+          return (
+            <li key={link.label}>
+              <Link
+                href={link.href}
+                className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3"
+              >
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
+                  <Icon width={18} height={18} />
+                </span>
+                <span className="min-w-0 flex-1 [word-break:auto-phrase]">
+                  <span className="block font-bold">{link.label}</span>
+                  <span className="block text-xs text-muted">{link.note}</span>
+                </span>
+                <ChevronRightIcon width={18} height={18} className="shrink-0 text-muted" />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

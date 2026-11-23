@@ -34,7 +34,7 @@ def persona(user_id: str, name: str, **hard: object) -> PersonaInput:
     )
 
 
-A = persona("a", "さくら")
+A = persona("a", "ひより")
 B = persona("b", "みなと", gender="male", seeking_gender="female", age=33, prefecture="14")
 
 OK = JudgmentOutput(
@@ -79,7 +79,7 @@ def test_each_agent_sees_its_own_side_and_requests_are_cacheable() -> None:
     assert first["model"] == "claude-haiku-5-5"
     assert first["thinking"] == {"type": "disabled"}
     assert first["cache_control"] == {"type": "ephemeral"}
-    assert "さくらさん本人の代わりに" in first["system"]
+    assert "ひよりさん本人の代わりに" in first["system"]
     assert "個人を特定できる情報は話さない" in first["system"]
     assert [m["role"] for m in first["messages"]] == ["user"]
 
@@ -108,7 +108,7 @@ def test_end_marker_stops_the_conversation_early() -> None:
 
 
 def test_hard_constraint_conflict_forces_ng_even_if_the_model_says_ok() -> None:
-    picky = persona("a", "さくら", partner_smoking="non_smoker_only")
+    picky = persona("a", "ひより", partner_smoking="non_smoker_only")
     smoker = persona("b", "みなと", gender="male", seeking_gender="female", smoking="often")
     messages = FakeMessages(judgments=[OK, OK])
     result = engine_with(messages).run(picky, smoker, EngineConfig(max_turns=2))
@@ -134,7 +134,7 @@ def test_judge_prompt_states_the_penalties_and_threshold() -> None:
     assert call["output_format"] is JudgmentOutput
     assert "同調しすぎない" in call["system"]
     assert "0.70以上" in call["system"]
-    assert "あなた側（さくらさんのAI）：発言0です。" in call["messages"][0]["content"]
+    assert "あなた側（ひよりさんのAI）：発言0です。" in call["messages"][0]["content"]
 
 
 def test_refusal_stops_the_session() -> None:

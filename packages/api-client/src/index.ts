@@ -1,6 +1,7 @@
 import {
   DEFAULT_ERROR_MESSAGES,
   adminAreasResponseSchema,
+  adminPhaseResponseSchema,
   billingSessionResponseSchema,
   ageVerificationResponseSchema,
   agentGenerateResponseSchema,
@@ -16,6 +17,8 @@ import {
   type AccountDeleteRequest,
   type AdminAreasRequest,
   type AdminAreasResponse,
+  type AdminPhaseRequest,
+  type AdminPhaseResponse,
   type AdminReportResolveRequest,
   type AdminReviewRequest,
   type AgeVerificationRequest,
@@ -228,6 +231,9 @@ export function createApiClient(options: ApiClientOptions = {}) {
         ),
       updateAreas: (body: AdminAreasRequest): Promise<AdminAreasResponse> =>
         request("PUT", "/api/admin/areas", adminAreasResponseSchema, body),
+      /** サービスの段階（事前登録・β版・正式公開）を切り替える */
+      updatePhase: (body: AdminPhaseRequest): Promise<AdminPhaseResponse> =>
+        request("PUT", "/api/admin/phase", adminPhaseResponseSchema, body),
       resolveReport: (id: string, body: AdminReportResolveRequest): Promise<OkResponse> =>
         request(
           "POST",

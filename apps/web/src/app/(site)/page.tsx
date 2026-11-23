@@ -6,10 +6,12 @@ import {
   formatYen,
   isNationwide,
 } from "@sakini/shared";
+import { FreePeriodNotice } from "@/components/free-period-notice";
 import { ChatIcon, CheckIcon, HeartIcon, SparkleIcon, UserIcon } from "@/components/icons";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getServiceArea } from "@/lib/service-area";
+import { getServicePhase } from "@/lib/service-phase";
 
 const STEPS = [
   {
@@ -57,7 +59,8 @@ const FEATURES = [
 ];
 
 export default async function TopPage() {
-  const area = await getServiceArea();
+  const [area, phase] = await Promise.all([getServiceArea(), getServicePhase()]);
+  const signUpLabel = phase === "prelaunch" ? "無料で事前登録する" : "無料で登録する";
 
   return (
     <div className="space-y-10">
@@ -85,8 +88,12 @@ export default async function TopPage() {
         </div>
 
         <div className="mt-8 space-y-3">
-          <ButtonLink href={PATHS.login}>無料で登録する</ButtonLink>
-          <p className="text-sm text-muted">登録したら、あとはAIマッチングを待つだけです。</p>
+          <ButtonLink href={PATHS.login}>{signUpLabel}</ButtonLink>
+          <p className="text-sm text-muted">
+            {phase === "prelaunch"
+              ? "いま登録すると、β版の公開の日から、あなたのAIがお相手と話し始めます。"
+              : "登録したら、あとはAIマッチングを待つだけです。"}
+          </p>
         </div>
       </section>
 
@@ -149,6 +156,7 @@ export default async function TopPage() {
         <h2 id="price" className="text-xl font-bold">
           料金
         </h2>
+        <FreePeriodNotice phase={phase} />
         <Card className="space-y-3 text-sm">
           <div className="flex items-start gap-3">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
@@ -165,6 +173,7 @@ export default async function TopPage() {
             </span>
             <p>
               <span className="block font-bold">本マッチング後のメッセージ</span>
+              {phase === "live" ? null : "正式公開の後は、"}
               女性は無料。男性・その他の方は、有料会員（月額 {formatYen(MEMBERSHIP_MONTHLY_YEN)}
               ・税込）でご利用いただけます。
             </p>

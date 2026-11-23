@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PATHS, REFERRAL_BENEFITS, normalizeReferralCode } from "@sakini/shared";
+import { PATHS, REFERRAL_BENEFITS, normalizeReferralCode, referralPhaseNote } from "@sakini/shared";
+import { FreePeriodNotice } from "@/components/free-period-notice";
 import { ChatIcon, SparkleIcon } from "@/components/icons";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { getServicePhase } from "@/lib/service-phase";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "友だちからの招待" };
@@ -16,9 +18,16 @@ export default async function InvitePage(props: PageProps<"/invite/[code]">) {
   const { code: raw } = await props.params;
   const code = normalizeReferralCode(decodeURIComponent(raw));
   const supabase = await createSupabaseServerClient();
-  const valid = code
-    ? (await supabase.rpc("referral_code_is_valid", { p_code: code })).data === true
-    : false;
+  const [valid, phase] = await Promise.all([
+    code
+      ? supabase.rpc("referral_code_is_valid", { p_code: code }).then(({ data }) => data === true)
+      : Promise.resolve(false),
+    getServicePhase(),
+  ]);
+  const notes = {
+    ai_bonus: referralPhaseNote("ai_bonus", phase),
+    free_month: referralPhaseNote("free_month", phase),
+  };
 
   if (!valid) {
     return (
@@ -60,6 +69,9 @@ export default async function InvitePage(props: PageProps<"/invite/[code]">) {
             <p>
               <span className="block font-bold">女性：{REFERRAL_BENEFITS.ai_bonus.title}</span>
               {REFERRAL_BENEFITS.ai_bonus.body}
+              {notes.ai_bonus ? (
+                <span className="mt-1 block text-muted">{notes.ai_bonus}</span>
+              ) : null}
             </p>
           </div>
           <div className="flex items-start gap-3">
@@ -71,6 +83,9 @@ export default async function InvitePage(props: PageProps<"/invite/[code]">) {
                 男性・その他：{REFERRAL_BENEFITS.free_month.title}
               </span>
               {REFERRAL_BENEFITS.free_month.body}
+              {notes.free_month ? (
+                <span className="mt-1 block text-muted">{notes.free_month}</span>
+              ) : null}
             </p>
           </div>
         </Card>
@@ -80,8 +95,12 @@ export default async function InvitePage(props: PageProps<"/invite/[code]">) {
         </p>
       </section>
 
+      <FreePeriodNotice phase={phase} />
+
       <section className="space-y-3 text-center">
-        <ButtonLink href={PATHS.login}>招待を受けて無料で登録する</ButtonLink>
+        <ButtonLink href={PATHS.login}>
+          {phase === "prelaunch" ? "招待を受けて無料で事前登録する" : "招待を受けて無料で登録する"}
+        </ButtonLink>
         <p className="flex justify-center gap-4 text-sm">
           <Link href={PATHS.top} className="text-brand-strong underline">
             サキニのしくみ

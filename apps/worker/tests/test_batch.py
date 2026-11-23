@@ -85,7 +85,7 @@ def add_man(repo: FakeBatchRepository, user_id: str, **overrides) -> None:
 
 
 def test_both_ok_creates_proposals_and_notifies(repo: FakeBatchRepository) -> None:
-    repo.add_candidate("a", display_name="さくら")
+    repo.add_candidate("a", display_name="ひより")
     add_man(repo, "b", display_name="みなと")
     batch, engine, notifier = make_batch(repo)
 
@@ -106,7 +106,7 @@ def test_both_ok_creates_proposals_and_notifies(repo: FakeBatchRepository) -> No
     _, subject, text = next(m for m in notifier.sent if m[0] == "a@example.com")
     assert subject == "【サキニ】AIマッチングしました"
     assert "AIマッチングしたお相手が1人います" in text
-    assert "さくらさん" in text and "https://sakini.example/home" in text
+    assert "ひよりさん" in text and "https://sakini.example/home" in text
     assert "みなと" not in text  # 相手の名前はメールに書かない
     assert report.notified_users == 2
 
@@ -152,6 +152,29 @@ def test_daily_quota_counts_sessions_already_made_today(repo: FakeBatchRepositor
 
     assert report.created_sessions == 2  # K=3 から、今日すでに1件
     assert sum(1 for s in repo.sessions if "b" in (s["user_a"], s["user_b"])) == 3
+
+
+def test_no_ai_matching_during_prelaunch(repo: FakeBatchRepository) -> None:
+    add_man(repo, "b")
+    repo.add_candidate("a")
+    repo.settings["service_phase"] = "prelaunch"  # 事前登録のあいだ
+
+    report = batch_run(repo)
+
+    assert report.phase == "prelaunch"
+    assert report.created_sessions == 0
+    assert repo.sessions == []
+
+
+def test_ai_matching_runs_during_beta(repo: FakeBatchRepository) -> None:
+    add_man(repo, "b")
+    repo.add_candidate("a")
+    repo.settings["service_phase"] = "beta"
+
+    report = batch_run(repo)
+
+    assert report.phase == "beta"
+    assert report.created_sessions == 1
 
 
 def test_referral_ai_bonus_adds_one_conversation_per_night(repo: FakeBatchRepository) -> None:

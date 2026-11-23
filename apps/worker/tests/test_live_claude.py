@@ -23,12 +23,12 @@ pytestmark = pytest.mark.skipif(
 
 
 def test_persona_and_sample_conversation_with_claude() -> None:
-    profile = ProfileFacts("live-user", "さくら", "female", "male", "1995-04-01", "13")
+    profile = ProfileFacts("live-user", "ひより", "female", "male", "1995-04-01", "13")
     generated = ClaudePersonaGenerator().generate(profile, complete_answers())
     print("\n--- persona ---\n" + generated.persona_text)
     me = persona_input(
         "live-user",
-        "さくら",
+        "ひより",
         {
             "persona_text": generated.persona_text,
             "hard_constraints": generated.hard_constraints,

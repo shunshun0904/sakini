@@ -10,7 +10,7 @@ import {
 /** すべての必須設問に答えた回答 */
 export function completeAnswers(): Record<string, unknown> {
   return {
-    display_name: "さくら",
+    display_name: "ひより",
     gender: "female",
     seeking_gender: "male",
     occupation: "employee",

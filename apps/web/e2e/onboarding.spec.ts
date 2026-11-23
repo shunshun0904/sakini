@@ -1,5 +1,6 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { PREFECTURE_CODES } from "@sakini/shared";
+import { PREFECTURE_CODES, selfiePoseOf } from "@sakini/shared";
 import {
   adminClient,
   choose,
@@ -33,7 +34,7 @@ async function consentAndArea(page: Page, prefectureLabel: string) {
 
 async function fillQuestionnaire(page: Page) {
   // 1. 基本情報
-  await page.getByLabel(/^ニックネーム/).fill("さくら");
+  await page.getByLabel(/^ニックネーム/).fill("ひより");
   await choose(page, /^あなたの性別/, "女性");
   await choose(page, /^お相手に希望する性別/, "男性");
   await choose(page, /^お仕事/, "会社員");
@@ -115,11 +116,25 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     // 同意 → 居住地（東京都）
     await consentAndArea(page, "東京都");
 
-    // 年齢確認（書類の画像を本人フォルダへアップロードして申請）
+    // 年齢確認（書類の画像と、指定のポーズの自撮りを本人フォルダへアップロードして申請）
     await expect(page).toHaveURL(/\/onboarding\/age$/);
+    const userId = await findUserId(email);
+    const { data: challenge } = await adminClient()
+      .from("selfie_challenges")
+      .select("pose")
+      .eq("user_id", userId)
+      .single();
+    const pose = selfiePoseOf(challenge?.pose);
+    expect(pose).not.toBeNull();
+    await expect(page.getByRole("note", { name: "自撮りのポーズ" })).toContainText(
+      pose?.label ?? "",
+    );
     await choose(page, /^書類の種類/, "運転免許証");
     await page.getByLabel(/^生年月日/).fill("1995-04-01");
     await page.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
+    // 自撮りがないと提出できない
+    await expect(page.getByRole("button", { name: "提出する" })).toBeDisabled();
+    await page.getByLabel(/^顔認証の自撮り/).setInputFiles("e2e/fixtures/sample-photo.jpg");
     await page.getByRole("button", { name: "提出する" }).click();
 
     // 審査待ちの間に質問票へ進める
@@ -136,7 +151,7 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     // あなたのAIの確認（仮の会話エンジンでサンプル会話）
     await expect(page).toHaveURL(/\/onboarding\/agent$/);
     await page.getByRole("button", { name: "あなたのAIを作る" }).click();
-    await expect(page.getByText("さくらさんの代わりに話すAIです。")).toBeVisible();
+    await expect(page.getByText("ひよりさんの代わりに話すAIです。")).toBeVisible();
     await expect(page.getByText("テスト相手：ミナト")).toBeVisible();
     await expect(page.getByText(/あなたのAIの判定：/)).toBeVisible();
 
@@ -159,7 +174,7 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     }
     await shareDialog.getByRole("button", { name: "投稿向け（4:5）" }).click();
     await expect.poll(imageSize).toBe("1080x1350");
-    await shareDialog.getByLabel(/ニックネーム（さくら）を載せる/).uncheck();
+    await shareDialog.getByLabel(/ニックネーム（ひより）を載せる/).uncheck();
     if (process.env.SCREENSHOTS_DIR) {
       const postDownload = page.waitForEvent("download");
       await shareDialog.getByRole("link", { name: "画像を保存" }).click();
@@ -176,8 +191,15 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await page.goto("/home");
     await expect(page).toHaveURL(/\/onboarding\/age$/);
 
-    // 運営者が管理画面で承認する
-    const userId = await findUserId(email);
+    // 申請に使われなかった画像（途中で失敗した申請の分）も、審査が済んだら消える
+    const { error: orphanError } = await adminClient()
+      .storage.from("id-documents")
+      .upload(`${userId}/unused.jpg`, readFileSync("e2e/fixtures/sample-id.jpg"), {
+        contentType: "image/jpeg",
+      });
+    if (orphanError) throw orphanError;
+
+    // 運営者が管理画面で、書類と自撮り（指定のポーズ）を見比べて承認する
     const operatorContext = await browser.newContext();
     const operator = await operatorContext.newPage();
     await loginWithEmail(operator, OPERATOR_EMAIL);
@@ -185,6 +207,8 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     const card = operator.locator("section", { hasText: userId });
     await expect(card.getByText("1995-04-01")).toBeVisible();
     await expect(card.getByRole("img", { name: "提出された書類" })).toBeVisible();
+    await expect(card.getByRole("img", { name: "顔認証の自撮り" })).toBeVisible();
+    await expect(card.getByText(`指定したポーズ：${pose?.mark} ${pose?.label}`)).toBeVisible();
     await card.getByRole("button", { name: "承認" }).click();
     await expect(operator.locator("section", { hasText: userId })).toHaveCount(0);
     await operatorContext.close();
@@ -196,19 +220,21 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await expect(page.getByRole("heading", { name: "今夜もAIがお相手と話します" })).toBeVisible();
     // 女性は顔写真が承認されるまでお相手探しが始まらない
     await expect(page.getByText("顔写真を確認しています")).toBeVisible();
-    await expect(page.getByText(/、さくらさん$/)).toBeVisible();
+    await expect(page.getByText(/、ひよりさん$/)).toBeVisible();
     // 画面下のタブ
     await expect(page.getByRole("navigation", { name: "メイン" })).toBeVisible();
 
-    // 審査が済んだ身分証の画像は削除され、審査記録は残る
+    // 審査が済んだ身分証と自撮りの画像は削除され、審査記録（指定したポーズを含む）は残る
     const admin = adminClient();
     const { data: verification } = await admin
       .from("age_verifications")
-      .select("status, storage_path, reviewed_by, image_deleted_at")
+      .select("status, storage_path, selfie_path, selfie_pose, reviewed_by, image_deleted_at")
       .eq("user_id", userId)
       .single();
     expect(verification?.status).toBe("approved");
     expect(verification?.storage_path).toBeNull();
+    expect(verification?.selfie_path).toBeNull();
+    expect(verification?.selfie_pose).toBe(pose?.value);
     expect(verification?.image_deleted_at).not.toBeNull();
     const { data: objects } = await admin.storage.from("id-documents").list(userId);
     expect(objects ?? []).toHaveLength(0);
@@ -220,7 +246,7 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
       .single();
     expect(profile).toMatchObject({
       status: "active",
-      display_name: "さくら",
+      display_name: "ひより",
       gender: "female",
       seeking_gender: "male",
       birth_date: "1995-04-01",

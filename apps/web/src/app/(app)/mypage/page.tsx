@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ComponentType, SVGProps } from "react";
 import {
+  MEMBERSHIP_PRICE_INLINE,
   MEMBERSHIP_PRICE_LABEL,
   PATHS,
   calculateAge,
@@ -10,6 +11,7 @@ import {
   todayInJapan,
 } from "@sakini/shared";
 import { Avatar } from "@/components/avatar";
+import { FreePeriodNotice } from "@/components/free-period-notice";
 import { ChatIcon, ChevronRightIcon, HeartIcon, SparkleIcon, UserIcon } from "@/components/icons";
 import { InviteCard } from "@/components/invite-card";
 import { MembershipButton } from "@/components/membership-button";
@@ -19,6 +21,7 @@ import { formatDate } from "@/lib/format";
 import { requirePageAccess } from "@/lib/onboarding";
 import { firstPhotoUrls } from "@/lib/photos";
 import { loadReferralSummary } from "@/lib/referral-rewards";
+import { getServicePhase } from "@/lib/service-phase";
 
 export const metadata: Metadata = { title: "マイページ" };
 
@@ -62,7 +65,7 @@ export default async function MyPage(props: PageProps<"/mypage">) {
   const { supabase, user, state } = await requirePageAccess(PATHS.mypage);
   const params = await props.searchParams;
   const profile = state.profileRow;
-  const [photos, accessResult, referral] = await Promise.all([
+  const [photos, accessResult, referral, phase] = await Promise.all([
     firstPhotoUrls(supabase, [user.id], { approvedOnly: false }),
     supabase.rpc("messaging_access"),
     // 友だち紹介の状況は、読めなくてもマイページは出す
@@ -70,6 +73,7 @@ export default async function MyPage(props: PageProps<"/mypage">) {
       console.error("[mypage] failed to load the referral summary", error);
       return null;
     }),
+    getServicePhase(),
   ]);
   const access = accessResult.data?.[0];
   const name = profile.display_name ?? "あなた";
@@ -122,6 +126,14 @@ export default async function MyPage(props: PageProps<"/mypage">) {
             </p>
             <MembershipButton mode="portal" label="お支払い・解約の管理" variant="secondary" />
           </>
+        ) : access?.reason === "beta" ? (
+          <>
+            <FreePeriodNotice phase={phase} />
+            <p className="text-sm text-muted">
+              正式公開の後は、本マッチング後のメッセージを読む・送るのに有料会員（
+              {MEMBERSHIP_PRICE_INLINE}）が必要です。申し込みは正式公開の後に始まります。
+            </p>
+          </>
         ) : (
           <>
             <p className="text-sm">
@@ -146,6 +158,7 @@ export default async function MyPage(props: PageProps<"/mypage">) {
           summary={referral}
           myKind={referralRewardKind(profile.gender)}
           aiBonusUntilLabel={referral.aiBonusUntil ? formatDate(referral.aiBonusUntil) : null}
+          phase={phase}
         />
       ) : null}
 

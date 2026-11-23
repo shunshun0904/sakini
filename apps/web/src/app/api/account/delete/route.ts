@@ -1,6 +1,7 @@
 import { accountDeleteRequestSchema, type OkResponse } from "@sakini/shared";
 import { requireRequestAuth } from "@/lib/auth";
 import { getStripe } from "@/lib/billing";
+import { removeIdDocumentImages } from "@/lib/id-documents";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -32,6 +33,8 @@ export const POST = withErrorHandling(async (request: Request) => {
     const { error } = await admin.storage.from(bucket).remove(paths);
     if (error) console.error("[account/delete] failed to remove objects", bucket, error);
   }
+  // 申請に使われなかった書類・自撮りの画像（途中で失敗した申請の分）も消す
+  await removeIdDocumentImages(admin, user.id);
 
   const { error: deleteError } = await admin.auth.admin.deleteUser(user.id, true);
   if (deleteError) throw deleteError;

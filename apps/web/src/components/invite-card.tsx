@@ -3,9 +3,11 @@
 import { useState } from "react";
 import {
   REFERRAL_BENEFITS,
+  referralPhaseNote,
   referralShareText,
   type ReferralRewardKind,
   type ReferralSummary,
+  type ServicePhase,
 } from "@sakini/shared";
 import { Button } from "@/components/ui/button";
 
@@ -14,11 +16,14 @@ export function InviteCard({
   summary,
   myKind,
   aiBonusUntilLabel,
+  phase,
 }: {
   summary: ReferralSummary;
   /** 自分が受け取る特典の種類（女性は AIの会話、それ以外は1か月無料） */
   myKind: ReferralRewardKind;
   aiBonusUntilLabel: string | null;
+  /** サービスの段階（β版までは特典の使い方の補足を出す） */
+  phase: ServicePhase;
 }) {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -49,6 +54,7 @@ export function InviteCard({
   }
 
   const benefit = REFERRAL_BENEFITS[myKind];
+  const phaseNote = referralPhaseNote(myKind, phase);
   return (
     <section
       aria-labelledby="invite"
@@ -61,6 +67,7 @@ export function InviteCard({
         <p className="mt-1 text-sm text-muted">
           招待リンクから友だちが登録し、年齢確認が済むと、あなたと友だちの両方に特典があります。
         </p>
+        {phaseNote ? <p className="mt-2 text-sm font-bold text-brand-strong">{phaseNote}</p> : null}
       </div>
 
       <div className="rounded-2xl bg-canvas px-4 py-3 text-center">
@@ -105,7 +112,11 @@ export function InviteCard({
             <dt className="text-muted">1か月無料</dt>
             <dd className="text-right">
               <span className="font-bold">{summary.freeMonths.pending}か月分</span>
-              <span className="block text-xs text-muted">有料会員の申し込みで使われます</span>
+              <span className="block text-xs text-muted">
+                {phase === "live"
+                  ? "有料会員の申し込みで使われます"
+                  : "正式公開の後、有料会員の申し込みで使われます"}
+              </span>
             </dd>
           </div>
         ) : null}
@@ -118,7 +129,9 @@ export function InviteCard({
         {aiBonusUntilLabel ? (
           <div className="flex justify-between gap-3 px-4 py-2.5">
             <dt className="text-muted">AIの会話が1回多い</dt>
-            <dd className="text-right font-bold">{aiBonusUntilLabel}まで</dd>
+            <dd className="text-right font-bold">
+              {phase === "prelaunch" ? "β版の公開の日から数えます" : `${aiBonusUntilLabel}まで`}
+            </dd>
           </div>
         ) : null}
       </dl>

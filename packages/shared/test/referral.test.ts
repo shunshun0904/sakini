@@ -3,6 +3,7 @@ import {
   REFERRAL_BENEFITS,
   normalizeReferralCode,
   referralPath,
+  referralPhaseNote,
   referralRewardKind,
   referralShareText,
 } from "../src/referral";
@@ -43,5 +44,19 @@ describe("紹介の特典", () => {
     const text = referralShareText("https://sakini.example/invite/ABCD2345");
     expect(text).toContain("https://sakini.example/invite/ABCD2345");
     expect(text).toContain("紹介した私にも特典があります");
+  });
+});
+
+describe("段階による特典の補足", () => {
+  it("β版までは、1か月無料は正式公開の後に使うと伝える", () => {
+    expect(referralPhaseNote("free_month", "prelaunch")).toMatch(/正式公開の後/);
+    expect(referralPhaseNote("free_month", "beta")).toMatch(/正式公開の後/);
+    expect(referralPhaseNote("free_month", "live")).toBeNull();
+  });
+
+  it("事前登録の間のAIの会話の特典は、β版の公開の日から数えると伝える", () => {
+    expect(referralPhaseNote("ai_bonus", "prelaunch")).toMatch(/β版の公開の日から/);
+    expect(referralPhaseNote("ai_bonus", "beta")).toBeNull();
+    expect(referralPhaseNote("ai_bonus", "live")).toBeNull();
   });
 });

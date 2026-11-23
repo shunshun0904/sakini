@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import {
   PATHS,
   documentTypeLabel,
+  isSelfiePose,
   needsAgeVerificationSubmission,
   resolveNextPath,
 } from "@sakini/shared";
@@ -34,23 +35,31 @@ export default async function AgeVerificationPage() {
     .maybeSingle();
 
   if (needsAgeVerificationSubmission(state)) {
+    // 顔認証の自撮りのポーズ（サーバーが選ぶ。申請するまでは同じポーズ）
+    const { data: pose, error: poseError } = await supabase.rpc("issue_selfie_pose");
+    if (poseError) throw poseError;
+    if (!isSelfiePose(pose)) throw new Error(`unknown selfie pose: ${String(pose)}`);
     return (
       <div>
         <OnboardingSteps current="age" />
         <PageTitle
           title="年齢確認"
-          lead="法律により、18歳以上であることの確認が必要です。年齢と生年月日がわかる書類の画像を提出してください。運営が目視で確認します。"
+          lead="法律により、18歳以上であることの確認が必要です。年齢と生年月日がわかる書類の画像と、ご本人の確認のための自撮り（顔認証）を提出してください。運営が目視で確認します。"
         />
         {latest?.status === "rejected" ? (
           <div className="mb-4">
-            <Alert tone="danger" title="提出いただいた書類では確認できませんでした">
+            <Alert tone="danger" title="提出いただいた書類・自撮りでは確認できませんでした">
               理由：{latest.reject_reason}
               <br />
               お手数ですが、もう一度提出してください。
             </Alert>
           </div>
         ) : null}
-        <AgeVerificationForm userId={user.id} initialBirthDate={state.profileRow.birth_date} />
+        <AgeVerificationForm
+          userId={user.id}
+          initialBirthDate={state.profileRow.birth_date}
+          pose={pose}
+        />
       </div>
     );
   }

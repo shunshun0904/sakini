@@ -3,6 +3,7 @@ import { isAdult } from "../age";
 import { DOCUMENT_TYPE_VALUES } from "../constants/labels";
 import { TERMS_VERSION } from "../constants/legal";
 import { PREFECTURE_CODES, type PrefectureCode } from "../constants/prefectures";
+import { SERVICE_PHASES } from "../phase";
 import { normalizeReferralCode } from "../referral";
 
 /**
@@ -68,15 +69,22 @@ export const areaResponseSchema = z.object({
 export type AreaResponse = z.infer<typeof areaResponseSchema>;
 
 // POST /api/age-verifications --------------------------------------------------
-export const ageVerificationRequestSchema = z.object({
-  documentType: z.enum(DOCUMENT_TYPE_VALUES, { error: "書類の種類を選んでください" }),
-  /** 非公開バケット id-documents にアップロード済みのパス（"<user_id>/<file>"） */
-  storagePath: z.string().min(1).max(200),
-  /** 書類に記載の生年月日（運営が書類と照合する） */
-  birthDate: z.iso
-    .date({ error: "生年月日を入力してください" })
-    .refine((v) => isAdult(v), { error: "18歳未満の方はご利用いただけません" }),
-});
+export const ageVerificationRequestSchema = z
+  .object({
+    documentType: z.enum(DOCUMENT_TYPE_VALUES, { error: "書類の種類を選んでください" }),
+    /** 非公開バケット id-documents にアップロード済みのパス（"<user_id>/<file>"） */
+    storagePath: z.string().min(1).max(200),
+    /** 顔認証の自撮り（指定のポーズ）。書類と同じバケットの本人フォルダにアップロード済みのパス */
+    selfiePath: z.string().min(1, { error: "自撮りを撮影してください" }).max(200),
+    /** 書類に記載の生年月日（運営が書類と照合する） */
+    birthDate: z.iso
+      .date({ error: "生年月日を入力してください" })
+      .refine((v) => isAdult(v), { error: "18歳未満の方はご利用いただけません" }),
+  })
+  .refine((v) => v.selfiePath !== v.storagePath, {
+    error: "書類とは別に、自撮りを撮影してください",
+    path: ["selfiePath"],
+  });
 export type AgeVerificationRequest = z.infer<typeof ageVerificationRequestSchema>;
 
 export const ageVerificationResponseSchema = z.object({
@@ -289,6 +297,20 @@ export const adminAreasResponseSchema = z.object({
   notifiedWaitlistUsers: z.number().int(),
 });
 export type AdminAreasResponse = z.infer<typeof adminAreasResponseSchema>;
+
+export const adminPhaseRequestSchema = z.object({
+  phase: z.enum(SERVICE_PHASES, { error: "段階を選んでください" }),
+  /** 登録している利用者にメールで知らせる（β版の開始と正式公開のとき） */
+  notify: z.boolean(),
+});
+export type AdminPhaseRequest = z.infer<typeof adminPhaseRequestSchema>;
+
+export const adminPhaseResponseSchema = z.object({
+  phase: z.enum(SERVICE_PHASES),
+  previous: z.enum(SERVICE_PHASES),
+  notifiedUsers: z.number().int(),
+});
+export type AdminPhaseResponse = z.infer<typeof adminPhaseResponseSchema>;
 
 export const adminReportResolveRequestSchema = z
   .object({

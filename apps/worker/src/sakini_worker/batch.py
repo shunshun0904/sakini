@@ -46,6 +46,7 @@ REFERRAL_AI_BONUS_SESSIONS = 1
 class BatchReport:
     run_date: str
     engine: str
+    phase: str = "live"  # サービスの段階（prelaunch のあいだは会話を作らない）
     expired_proposals: int = 0
     stale_sessions: int = 0
     candidates: int = 0
@@ -109,6 +110,12 @@ class DailyMatchingBatch:
             run_date=run_date.isoformat(), engine=f"{self._engine.name}/{self._engine.version}"
         )
         repo = self._repo
+
+        # 事前登録のあいだは、AIマッチングを始めない（β版から始める）
+        report.phase = self._service_phase()
+        if report.phase == "prelaunch":
+            logger.info("service phase is prelaunch: AI matching has not started yet")
+            return report
 
         report.stale_sessions = repo.reset_stale_sessions(
             now - timedelta(minutes=self._settings.batch_stale_minutes),
@@ -174,6 +181,15 @@ class DailyMatchingBatch:
         return report
 
     # ------------------------------------------------------------------ 会話の実行
+
+    def _service_phase(self) -> str:
+        """サービスの段階。読めない・知らない値のときは、ふだんどおり動かす（live）。"""
+        try:
+            value = self._repo.get_setting("service_phase")
+        except Exception:
+            logger.exception("failed to load the service phase")
+            return "live"
+        return value if value in ("prelaunch", "beta", "live") else "live"
 
     def _ai_bonus_users(self, now: datetime) -> set[str]:
         """友だち紹介の特典で会話が増える人。読めなくても、特典なしでバッチは続ける。"""
