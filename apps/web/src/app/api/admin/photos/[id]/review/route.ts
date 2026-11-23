@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireOperator } from "@/lib/auth";
 import { publicEnv } from "@/lib/env";
+import { applyFreeMonthsAsCredit, referralParties } from "@/lib/referral-rewards";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { sendMailSafely } from "@/lib/mailer";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -57,6 +58,11 @@ export const POST = withErrorHandling(
           ].join("\n"),
         });
       }
+    }
+
+    // 女性の顔写真の承認で友だち紹介が成立したら、有料会員中の人には値引きを入れる
+    if (body.decision === "approved" && reviewed) {
+      await applyFreeMonthsAsCredit(admin, await referralParties(admin, reviewed.user_id));
     }
 
     return jsonResponse<OkResponse>({ ok: true });

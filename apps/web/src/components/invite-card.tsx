@@ -1,0 +1,131 @@
+"use client";
+
+import { useState } from "react";
+import {
+  REFERRAL_BENEFITS,
+  referralShareText,
+  type ReferralRewardKind,
+  type ReferralSummary,
+} from "@sakini/shared";
+import { Button } from "@/components/ui/button";
+
+/** マイページの「友だちを招待」：招待リンクのコピーと共有、紹介と特典の状況 */
+export function InviteCard({
+  summary,
+  myKind,
+  aiBonusUntilLabel,
+}: {
+  summary: ReferralSummary;
+  /** 自分が受け取る特典の種類（女性は AIの会話、それ以外は1か月無料） */
+  myKind: ReferralRewardKind;
+  aiBonusUntilLabel: string | null;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const text = referralShareText(summary.url);
+
+  async function copy() {
+    setError(null);
+    try {
+      await navigator.clipboard.writeText(summary.url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setError("コピーできませんでした。招待コードを伝えてください。");
+    }
+  }
+
+  async function share() {
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ text });
+        return;
+      } catch {
+        // 共有をやめたときは何もしない
+        return;
+      }
+    }
+    await copy();
+  }
+
+  const benefit = REFERRAL_BENEFITS[myKind];
+  return (
+    <section
+      aria-labelledby="invite"
+      className="space-y-4 rounded-[var(--radius-card)] border border-line bg-surface p-5"
+    >
+      <div>
+        <h2 id="invite" className="font-bold">
+          友だちを招待
+        </h2>
+        <p className="mt-1 text-sm text-muted">
+          招待リンクから友だちが登録し、年齢確認が済むと、あなたと友だちの両方に特典があります。
+        </p>
+      </div>
+
+      <div className="rounded-2xl bg-canvas px-4 py-3 text-center">
+        <p className="text-xs text-muted">あなたの招待コード</p>
+        <p className="mt-0.5 text-2xl font-extrabold tracking-[0.2em]">{summary.code}</p>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <Button type="button" variant="secondary" onClick={copy}>
+          {copied ? "コピーしました" : "リンクをコピー"}
+        </Button>
+        <Button type="button" onClick={share}>
+          友だちに送る
+        </Button>
+      </div>
+      {error ? <p className="text-sm text-danger">{error}</p> : null}
+
+      <dl className="divide-y divide-line rounded-2xl border border-line text-sm">
+        <div className="flex justify-between gap-3 px-4 py-2.5">
+          <dt className="text-muted">あなたの特典</dt>
+          <dd className="text-right font-bold">{benefit.title}</dd>
+        </div>
+        <div className="flex justify-between gap-3 px-4 py-2.5">
+          <dt className="text-muted">登録した友だち</dt>
+          <dd className="text-right">
+            <span className="font-bold">{summary.invited.qualified}人</span>
+            {summary.invited.pending > 0 ? (
+              <span className="block text-xs text-muted">
+                ほかに{summary.invited.pending}人が手続き中
+              </span>
+            ) : null}
+          </dd>
+        </div>
+        <div className="flex justify-between gap-3 px-4 py-2.5">
+          <dt className="text-muted">今月の特典</dt>
+          <dd className="text-right">
+            {summary.rewardedThisMonth}/{summary.monthlyLimit}人分
+          </dd>
+        </div>
+        {summary.freeMonths.pending > 0 ? (
+          <div className="flex justify-between gap-3 px-4 py-2.5">
+            <dt className="text-muted">1か月無料</dt>
+            <dd className="text-right">
+              <span className="font-bold">{summary.freeMonths.pending}か月分</span>
+              <span className="block text-xs text-muted">有料会員の申し込みで使われます</span>
+            </dd>
+          </div>
+        ) : null}
+        {summary.freeMonths.applied > 0 ? (
+          <div className="flex justify-between gap-3 px-4 py-2.5">
+            <dt className="text-muted">使った1か月無料</dt>
+            <dd className="text-right">{summary.freeMonths.applied}か月分</dd>
+          </div>
+        ) : null}
+        {aiBonusUntilLabel ? (
+          <div className="flex justify-between gap-3 px-4 py-2.5">
+            <dt className="text-muted">AIの会話が1回多い</dt>
+            <dd className="text-right font-bold">{aiBonusUntilLabel}まで</dd>
+          </div>
+        ) : null}
+      </dl>
+      <p className="text-xs text-muted">
+        特典を受け取れるのは、1か月に{summary.monthlyLimit}人分までです。SNS
+        などに招待リンクを載せるときは、特典があることが分かるように書いてください。
+      </p>
+    </section>
+  );
+}

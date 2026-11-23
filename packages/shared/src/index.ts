@@ -8,6 +8,7 @@ export * from "./constants/prefectures";
 export * from "./onboarding";
 export * from "./partner-area";
 export * from "./proposals";
+export * from "./referral";
 export * from "./questionnaire/definition";
 export * from "./questionnaire/validate";
 export * from "./storage";

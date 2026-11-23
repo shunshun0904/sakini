@@ -613,6 +613,130 @@ export type Database = {
           },
         ];
       };
+      referral_codes: {
+        Row: {
+          code: string;
+          created_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          code: string;
+          created_at?: string;
+          user_id: string;
+        };
+        Update: {
+          code?: string;
+          created_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "referral_codes_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      referral_rewards: {
+        Row: {
+          ai_bonus_until: string | null;
+          applied_at: string | null;
+          checkout_session_id: string | null;
+          created_at: string;
+          id: string;
+          invitee_id: string;
+          kind: string;
+          reserved_at: string | null;
+          role: string;
+          status: string;
+          stripe_reference: string | null;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          ai_bonus_until?: string | null;
+          applied_at?: string | null;
+          checkout_session_id?: string | null;
+          created_at?: string;
+          id?: string;
+          invitee_id: string;
+          kind: string;
+          reserved_at?: string | null;
+          role: string;
+          status?: string;
+          stripe_reference?: string | null;
+          user_id: string;
+        };
+        Update: {
+          ai_bonus_until?: string | null;
+          applied_at?: string | null;
+          checkout_session_id?: string | null;
+          created_at?: string;
+          id?: string;
+          invitee_id?: string;
+          kind?: string;
+          reserved_at?: string | null;
+          role?: string;
+          status?: string;
+          stripe_reference?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "referral_rewards_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      referrals: {
+        Row: {
+          created_at: string;
+          invitee_id: string;
+          inviter_id: string;
+          inviter_rewarded: boolean | null;
+          qualified_at: string | null;
+          status: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          invitee_id: string;
+          inviter_id: string;
+          inviter_rewarded?: boolean | null;
+          qualified_at?: string | null;
+          status?: string;
+        };
+        Update: {
+          created_at?: string;
+          invitee_id?: string;
+          inviter_id?: string;
+          inviter_rewarded?: boolean | null;
+          qualified_at?: string | null;
+          status?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "referrals_invitee_id_fkey";
+            columns: ["invitee_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "referrals_inviter_id_fkey";
+            columns: ["inviter_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
       reports: {
         Row: {
           created_at: string;
@@ -766,6 +890,7 @@ export type Database = {
       };
       block_user: { Args: { p_blocked_id: string }; Returns: undefined };
       can_message: { Args: Record<PropertyKey, never>; Returns: boolean };
+      claim_referral: { Args: { p_code: string }; Returns: string };
       complete_agent_session: {
         Args: {
           p_create_proposals: boolean;
@@ -911,6 +1036,7 @@ export type Database = {
           subscription_status: string;
         }[];
       };
+      my_referral_code: { Args: Record<PropertyKey, never>; Returns: string };
       persona_interests: { Args: { p_persona_id: string; p_user_id: string }; Returns: string[] };
       purge_user_data: {
         Args: { p_user_id: string };
@@ -919,6 +1045,7 @@ export type Database = {
           path: string;
         }[];
       };
+      referral_code_is_valid: { Args: { p_code: string }; Returns: boolean };
       respond_to_proposal: {
         Args: {
           p_accept: boolean;

@@ -57,6 +57,8 @@ class Repository(Protocol):
 
     def list_session_load(self, run_date: date) -> list[dict[str, Any]]: ...
 
+    def list_ai_bonus_users(self, now: datetime) -> set[str]: ...
+
     def create_agent_sessions(self, rows: list[dict[str, Any]]) -> int: ...
 
     def list_queued_sessions(self, limit: int = 5000) -> list[dict[str, Any]]: ...
@@ -248,6 +250,19 @@ class SupabaseRepository:
                 "or": f"(run_date.eq.{run_date.isoformat()},status.eq.queued)",
             },
         )
+
+    def list_ai_bonus_users(self, now: datetime) -> set[str]:
+        """友だち紹介の特典（女性）で、今夜のAIの会話が1回増える人。"""
+        rows = self._get(
+            "/referral_rewards",
+            {
+                "select": "user_id",
+                "kind": "eq.ai_bonus",
+                "status": "eq.applied",
+                "ai_bonus_until": f"gt.{now.isoformat()}",
+            },
+        )
+        return {row["user_id"] for row in rows}
 
     def create_agent_sessions(self, rows: list[dict[str, Any]]) -> int:
         if not rows:

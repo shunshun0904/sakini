@@ -42,8 +42,8 @@ select is(
 
 select is(
   (select count(*) from pg_tables where schemaname = 'public'),
-  16::bigint,
-  'public のテーブルは設計書の15個と、有料会員（subscriptions）の16個'
+  19::bigint,
+  'public のテーブルは設計書の15個と、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）の19個'
 );
 
 -- A と B は同意済み・提供エリア内（東京・神奈川）

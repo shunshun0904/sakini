@@ -5,6 +5,7 @@ import { requireOperator } from "@/lib/auth";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { sendMailSafely } from "@/lib/mailer";
 import { publicEnv } from "@/lib/env";
+import { applyFreeMonthsAsCredit, referralParties } from "@/lib/referral-rewards";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const idSchema = z.uuid();
@@ -82,6 +83,11 @@ export const POST = withErrorHandling(
               `${publicEnv.siteUrl}/onboarding/age`,
             ].join("\n"),
       });
+    }
+
+    // 友だち紹介が成立したら（特典は DB のトリガーで作られる）、有料会員中の人には値引きを入れる
+    if (body.decision === "approved") {
+      await applyFreeMonthsAsCredit(admin, await referralParties(admin, reviewed.user_id));
     }
 
     return jsonResponse<OkResponse>({ ok: true });
