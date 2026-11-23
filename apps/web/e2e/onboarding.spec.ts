@@ -53,8 +53,22 @@ async function fillQuestionnaire(page: Page) {
   await expect(page.getByRole("heading", { name: "希望条件" })).toBeVisible();
   await page.getByLabel("お相手の年齢（下限）").selectOption("28");
   await page.getByLabel("お相手の年齢（上限）").selectOption("40");
-  await choose(page, /^お相手の居住地/, "東京都");
+  // お相手の居住地：住んでいる東京都と、となりの都道府県を選んだ状態から始まり、まとめて切り替えられる
+  const partnerArea = page.getByRole("group", { name: /^お相手の居住地/ });
+  await expect(partnerArea.getByRole("button", { name: "となりまで" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(partnerArea.getByText("5都道府県", { exact: true })).toBeVisible();
+  await expect(partnerArea.getByLabel("山梨県", { exact: true })).toBeChecked();
+  await partnerArea.getByRole("button", { name: "関東まで" }).click();
+  await expect(partnerArea.getByText("7都道府県", { exact: true })).toBeVisible();
+  await partnerArea.getByRole("button", { name: "全国" }).click();
+  await expect(partnerArea.getByText("47都道府県", { exact: true })).toBeVisible();
+  await partnerArea.getByRole("button", { name: "東京都だけ" }).click();
+  await expect(partnerArea.getByText("1都道府県", { exact: true })).toBeVisible();
   await choose(page, /^お相手の居住地/, "神奈川県");
+  await expect(partnerArea.getByText("2都道府県", { exact: true })).toBeVisible();
   await choose(page, /^お相手のたばこ/, "気にしない");
   await choose(page, /^将来、子どもは欲しいですか/, "欲しい");
   await choose(page, /^子どもについての考えが違う相手/, "相手次第");

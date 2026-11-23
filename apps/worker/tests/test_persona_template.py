@@ -39,3 +39,19 @@ def test_required_questions_come_from_shared_definition() -> None:
     assert "dealbreakers_note" not in required
     assert missing_required(complete_answers()) == []
     assert missing_required(complete_answers(tone="", interests=[])) == ["interests", "tone"]
+
+
+def test_partner_prefectures_are_summarized() -> None:
+    every = [f"{n:02d}" for n in range(1, 48)]
+    nationwide = TemplatePersonaGenerator().generate(
+        PROFILE, complete_answers(partner_prefectures=every)
+    )
+    assert "お相手の希望：" in nationwide.persona_text
+    assert "全国" in nationwide.persona_text
+    assert "北海道" not in nationwide.persona_text
+
+    kanto_and_yamanashi = ["08", "09", "10", "11", "12", "13", "14", "19"]
+    many = TemplatePersonaGenerator().generate(
+        PROFILE, complete_answers(partner_prefectures=kanto_and_yamanashi)
+    )
+    assert "茨城県・栃木県・群馬県・埼玉県・千葉県・東京都 ほか2件" in many.persona_text

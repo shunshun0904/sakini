@@ -1,13 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ApiError } from "@sakini/api-client";
 import {
   PATHS,
   QUESTIONNAIRE,
   answerSchema,
   isEmptyAnswer,
+  partnerAreaFor,
   type AnswerValue,
   type Answers,
   photoRequired,
@@ -22,6 +23,14 @@ import { QuestionInput } from "./question-input";
 
 const PHOTO_STEP = QUESTIONNAIRE.length;
 const TOTAL_STEPS = QUESTIONNAIRE.length + 1;
+const PARTNER_AREA_ID = "partner_prefectures";
+const PARTNER_AREA_STEP = Math.max(
+  0,
+  QUESTIONNAIRE.findIndex((s) => s.questions.some((q) => q.id === PARTNER_AREA_ID)),
+);
+
+/** 途中から始める（ホームの「顔写真を登録する」「お相手の地域を広げる」から来たとき） */
+export type WizardStart = "photos" | "partner-area";
 
 export function QuestionnaireWizard({
   userId,
@@ -29,28 +38,47 @@ export function QuestionnaireWizard({
   serviceArea,
   photos,
   alreadyCompleted,
-  startAtPhotos = false,
+  homePrefecture,
+  start,
 }: {
   userId: string;
   initialAnswers: Answers;
   serviceArea: readonly string[];
   photos: OwnPhoto[];
   alreadyCompleted: boolean;
-  /** 写真の手順から始める（ホームの「顔写真を登録する」から来たとき） */
-  startAtPhotos?: boolean;
+  /** 住んでいる都道府県（お相手の居住地の初期値と、まとめて選ぶときの起点） */
+  homePrefecture: string | null;
+  start?: WizardStart;
 }) {
   const router = useRouter();
-  const [stepIndex, setStepIndex] = useState(startAtPhotos ? PHOTO_STEP : 0);
+  const [stepIndex, setStepIndex] = useState(
+    start === "photos" ? PHOTO_STEP : start === "partner-area" ? PARTNER_AREA_STEP : 0,
+  );
   const [usablePhotos, setUsablePhotos] = useState(
     photos.filter((p) => p.reviewStatus !== "rejected").length,
   );
-  const [answers, setAnswers] = useState<Answers>(initialAnswers);
+  // お相手の居住地を初めて答えるときは、住んでいる都道府県と、となりの都道府県を選んだ状態から始める
+  const [answers, setAnswers] = useState<Answers>(() =>
+    initialAnswers[PARTNER_AREA_ID] === undefined && homePrefecture
+      ? {
+          ...initialAnswers,
+          [PARTNER_AREA_ID]: partnerAreaFor("nearby", homePrefecture, serviceArea),
+        }
+      : initialAnswers,
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [nextPath, setNextPath] = useState<string>(PATHS.agent);
 
   const step = QUESTIONNAIRE[stepIndex];
+
+  // 「お相手の地域を広げる」から来たときは、居住地の質問まで画面を送る
+  useEffect(() => {
+    if (start === "partner-area") {
+      document.getElementById(`q-${PARTNER_AREA_ID}`)?.scrollIntoView({ block: "start" });
+    }
+  }, [start]);
   const facePhotoRequired = photoRequired(
     typeof answers.gender === "string" ? (answers.gender as Gender) : null,
   );
@@ -141,6 +169,7 @@ export function QuestionnaireWizard({
                 value={answers[question.id]}
                 error={errors[question.id]}
                 serviceArea={serviceArea}
+                homePrefecture={homePrefecture}
                 onChange={(value) => setAnswer(question.id, value)}
               />
             ))}
