@@ -263,3 +263,71 @@ def test_github_oidc_token_is_requested_for_the_claude_audience(
     assert github_oidc.fetch_github_oidc_token() == "jwt"
     assert seen["url"].endswith("&audience=https%3A%2F%2Fapi.anthropic.com")
     assert seen["headers"] == {"Authorization": "bearer request-token"}
+
+
+def _fake_jwt(claims: dict) -> str:
+    import base64
+
+    def part(data: dict) -> str:
+        raw = json.dumps(data).encode()
+        return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+    return f"{part({'alg': 'RS256'})}.{part(claims)}.c2lnbmF0dXJl"
+
+
+GITHUB_CLAIMS = {
+    "iss": "https://token.actions.githubusercontent.com",
+    "aud": "https://api.anthropic.com",
+    "sub": "repo:owner/repo:ref:refs/heads/main",
+    "ref": "refs/heads/main",
+    "job_workflow_ref": "owner/repo/.github/workflows/anthropic-wif-test.yml@refs/heads/main",
+    "actor": "someone",
+    "jti": "unique-id",
+    "iat": 1_000,
+    "exp": 1_300,
+}
+
+
+def test_identity_token_description_shows_only_the_matching_claims() -> None:
+    import github_oidc
+
+    token = _fake_jwt(GITHUB_CLAIMS)
+    shown = github_oidc.describe_identity_token(token)
+    assert shown["sub"] == "repo:owner/repo:ref:refs/heads/main"
+    assert shown["aud"] == "https://api.anthropic.com"
+    assert (shown["lifetime_s"], shown["has_jti"]) == (300, True)
+    assert "actor" not in shown and "jti" not in shown
+    assert token not in json.dumps(shown) and "c2lnbmF0dXJl" not in json.dumps(shown)
+    assert github_oidc.describe_identity_token("not-a-jwt") == {"error": "トークンの形が正しくない"}
+
+
+def test_smoke_explains_a_failed_token_exchange(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    import anthropic
+    import github_oidc
+    import wif_smoke
+
+    token = _fake_jwt(GITHUB_CLAIMS)
+
+    def refuse(**_kwargs: object) -> None:
+        raise anthropic.WorkloadIdentityError(
+            "Token exchange failed (HTTP 401)",
+            status_code=401,
+            body={"error": {"type": "authentication_error"}},
+            request_id="req_test",
+        )
+
+    for name in (*github_oidc.REQUIRED_ENV, *github_oidc.GITHUB_ENV):
+        monkeypatch.setenv(name, "x")
+    monkeypatch.setattr(wif_smoke, "fetch_github_oidc_token", lambda: token)
+    monkeypatch.setattr(
+        wif_smoke,
+        "federated_client",
+        lambda: SimpleNamespace(messages=SimpleNamespace(create=refuse)),
+    )
+    assert wif_smoke.main() == 1
+    out, err = capsys.readouterr()
+    assert "sub: repo:owner/repo:ref:refs/heads/main" in out
+    assert token not in out and token not in err
+    assert "request_id req_test" in err and "Workload identity" in err
