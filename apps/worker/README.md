@@ -27,6 +27,23 @@ LLM を呼ぶ処理（会話エンジン、ペルソナ生成）と日次バッ�
 - 実物の Claude を呼ぶテストは、費用がかかるため明示したときだけ動く：
   `RUN_LIVE_LLM_TESTS=1 ANTHROPIC_API_KEY=... uv run pytest tests/test_live_claude.py -s`
 
+## 日次バッチ
+
+`python -m sakini_worker.batch`（`batch.py`）。対象者の抽出 → 候補ペアの選定（`matching.py`）→ 会話 → 判定 →
+双方 OK なら提案の作成とメール通知、の順に進め、最後に集計を JSON で標準出力に出します。
+
+| 設定 | 既定 | 内容 |
+| --- | --- | --- |
+| `BATCH_CONCURRENCY` | 4 | 同時に走らせる会話の数 |
+| `BATCH_MAX_ATTEMPTS` | 3 | 失敗した会話を翌日以降に試す回数の上限 |
+| `BATCH_SESSION_TOKEN_ESTIMATE` | 32000 | 実行中の会話1回に見込むトークン数（日次上限の手前で止めるため） |
+| `MAIL_OPERATOR_TO` | | トークン上限の警告を送る運営の宛先 |
+
+- 日次のトークン上限（`service_settings` の `daily_token_limit`）に届きそうなら、残りの会話は翌日へ回す。0 にすると会話を止める
+- 使用量が `token_alert_ratio`（既定 0.8）を超えるか、翌日へ回した会話があれば、運営にメールで知らせる
+- 失敗した会話は queued に戻して翌日以降にもう一度試す。連絡先を含んだ会話は破棄する（トークン数は記録する）
+- 途中で止まっても、完了した組は二重に実行しない。running のまま残った会話は次の実行で戻す
+
 ## 開発
 
 ```bash
