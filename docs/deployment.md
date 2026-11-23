@@ -151,7 +151,7 @@ gcloud scheduler jobs create http sakini-daily-matching --location="$REGION" \
 1. GitHub のリポジトリを読み込んでプロジェクトを作り、Root Directory を `apps/web` にする
 2. Root Directory の設定にある「Include source files outside of the Root Directory in the Build Step」を有効にする
    （`packages/shared` と `packages/api-client` をビルドで使うため）
-3. 関数のリージョンを東京（`hnd1`）にする（Supabase と同じ地域にして、往復を短くする）
+3. 関数のリージョンを東京にする（プロジェクトの設定の Functions で選ぶ）（Supabase と同じ地域にして、往復を短くする）
 4. 環境変数（Production）を入れる
 
 | 変数                                   | 値                                              |
