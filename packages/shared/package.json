@@ -12,13 +12,15 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "lint": "tsc --noEmit"
+    "lint": "tsc --noEmit",
+    "export:questionnaire": "UPDATE_QUESTIONNAIRE_EXPORT=1 vitest run test/questionnaire-export.test.ts"
   },
   "dependencies": {
     "zod": "catalog:"
   },
   "devDependencies": {
     "typescript": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "@types/node": "catalog:"
   }
 }
