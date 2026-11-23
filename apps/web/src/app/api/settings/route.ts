@@ -4,7 +4,7 @@ import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 /**
- * PATCH /api/settings：通知設定とエージェントの一時停止（設計書「画面一覧：設定」）。
+ * PATCH /api/settings：通知設定とお相手探しのお休み（設計書「画面一覧：設定」）。
  * status は運営（サーバー）だけが変えられるため、一時停止はこの API で行う。
  */
 export const PATCH = withErrorHandling(async (request: Request) => {
@@ -31,7 +31,7 @@ export const PATCH = withErrorHandling(async (request: Request) => {
     if (profile.status !== "active" && profile.status !== "paused") {
       throw new HttpError(
         "precondition_failed",
-        "エージェントの一時停止は、登録が終わってから使えます。",
+        "お相手探しのお休みは、登録が終わってから使えます。",
       );
     }
     status = body.agentPaused ? "paused" : "active";

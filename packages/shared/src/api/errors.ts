@@ -44,7 +44,7 @@ export const DEFAULT_ERROR_MESSAGES: Record<ApiErrorCode, string> = {
   conflict: "すでに処理されています。画面を更新してください。",
   precondition_failed: "この操作を行う前に必要な手続きがあります。",
   rate_limited: "操作が続いたため、少し時間をおいてからお試しください。",
-  worker_unavailable: "エージェントの準備ができませんでした。時間をおいてお試しください。",
+  worker_unavailable: "AIの準備ができませんでした。時間をおいてお試しください。",
   internal_error: "エラーが発生しました。時間をおいてお試しください。",
 };
 

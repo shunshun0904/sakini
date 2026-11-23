@@ -1,0 +1,168 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { PATHS, prefectureName, proposalView } from "@sakini/shared";
+import { Avatar } from "@/components/avatar";
+import { ChevronRightIcon, SparkleIcon } from "@/components/icons";
+import { ProposalCard } from "@/components/proposal-card";
+import { Alert } from "@/components/ui/alert";
+import { formatChatListTime } from "@/lib/format";
+import { interestLabels, toReasons } from "@/lib/interests";
+import { requirePageAccess } from "@/lib/onboarding";
+import { firstPhotoUrls } from "@/lib/photos";
+import { greetingFor } from "@/lib/time";
+
+export const metadata: Metadata = { title: "ホーム" };
+
+export default async function HomePage() {
+  const { supabase, state } = await requirePageAccess(PATHS.home);
+
+  const [proposalsResult, matchesResult] = await Promise.all([
+    supabase.rpc("list_my_proposals"),
+    supabase.rpc("list_my_matches"),
+  ]);
+  if (proposalsResult.error) throw proposalsResult.error;
+  if (matchesResult.error) throw matchesResult.error;
+
+  const fresh = (proposalsResult.data ?? []).filter(
+    (p) =>
+      proposalView({
+        status: p.status,
+        expiresAt: p.expires_at,
+        matchId: p.match_id,
+        matchStatus: p.match_status,
+      }) === "awaiting_you",
+  );
+  const matches = matchesResult.data ?? [];
+  const newMatches = matches.filter((m) => m.status === "active" && !m.last_message);
+  const talks = matches.filter((m) => m.last_message).slice(0, 3);
+  const photos = await firstPhotoUrls(supabase, [
+    ...fresh.map((p) => p.counterpart_id),
+    ...matches.map((m) => m.counterpart_id),
+  ]);
+
+  const paused = state.profile.status === "paused";
+  const name = state.profileRow.display_name ?? "あなた";
+
+  return (
+    <div className="space-y-8">
+      <header>
+        <p className="text-sm text-muted">
+          {greetingFor()}、{name}さん
+        </p>
+        <h1 className="mt-0.5 text-2xl font-extrabold leading-snug">
+          {fresh.length > 0 ? "AIが先に話しておきました" : "今夜もAIがお相手と話します"}
+        </h1>
+      </header>
+
+      {paused ? (
+        <Alert tone="warn" title="お相手探しはお休み中です">
+          再開すると、今夜からあなたのAIがお相手と話します。
+          <Link href={PATHS.settings} className="underline">
+            設定
+          </Link>
+          から再開できます。
+        </Alert>
+      ) : null}
+
+      {fresh.length > 0 ? (
+        <section className="space-y-3" aria-label="新しいお相手">
+          <p className="text-sm text-muted">
+            あなたのAIが話してみて、相性がよさそうだったお相手です。会話を読んで「いいね」するか決めましょう。
+          </p>
+          <ul className="space-y-5">
+            {fresh.map((p) => (
+              <li key={p.proposal_id}>
+                <ProposalCard
+                  href={`${PATHS.proposals}/${p.proposal_id}`}
+                  name={p.counterpart_name ?? "お相手"}
+                  age={p.counterpart_age}
+                  area={prefectureName(p.counterpart_prefecture)}
+                  photoUrl={photos.get(p.counterpart_id)}
+                  interests={interestLabels(p.counterpart_interests)}
+                  highlight={toReasons(p.my_reasons)[0]}
+                  expiresAt={p.expires_at}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : paused ? null : (
+        <section className="rounded-[var(--radius-card)] bg-gradient-to-br from-brand-soft to-surface p-6 text-center">
+          <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-surface text-brand shadow-sm">
+            <SparkleIcon width={28} height={28} />
+          </span>
+          <p className="mt-3 font-bold">あなたのAIが、毎晩お相手と話してみます</p>
+          <p className="mt-1 text-sm text-muted">
+            相性がよさそうなお相手が見つかったら、こことメールでお知らせします。あなたは待っているだけで大丈夫です。
+          </p>
+        </section>
+      )}
+
+      {newMatches.length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="text-lg font-bold">新しいマッチング</h2>
+          <ul className="-mx-4 flex gap-4 overflow-x-auto px-4 pb-1">
+            {newMatches.map((m) => (
+              <li key={m.match_id} className="shrink-0">
+                <Link
+                  href={`${PATHS.messages}/${m.match_id}`}
+                  className="flex w-20 flex-col items-center gap-1.5 text-center"
+                >
+                  <Avatar
+                    name={m.counterpart_name ?? "?"}
+                    url={photos.get(m.counterpart_id)}
+                    size={64}
+                    ring
+                  />
+                  <span className="w-full truncate text-xs font-bold">{m.counterpart_name}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {talks.length > 0 ? (
+        <section className="space-y-3">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-lg font-bold">メッセージ</h2>
+            <Link href={PATHS.messages} className="flex items-center text-sm font-bold text-brand">
+              すべて見る
+              <ChevronRightIcon width={16} height={16} />
+            </Link>
+          </div>
+          <ul className="divide-y divide-line overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface">
+            {talks.map((m) => (
+              <li key={m.match_id}>
+                <Link
+                  href={`${PATHS.messages}/${m.match_id}`}
+                  className="flex items-center gap-3 px-4 py-3"
+                >
+                  <Avatar name={m.counterpart_name ?? "?"} url={photos.get(m.counterpart_id)} />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold">{m.counterpart_name}</p>
+                    <p
+                      className={`truncate text-sm ${m.unread_count > 0 ? "font-bold text-ink" : "text-muted"}`}
+                    >
+                      {m.last_message}
+                    </p>
+                  </div>
+                  <div className="shrink-0 space-y-1 text-right">
+                    <p className="text-xs text-muted">
+                      {formatChatListTime(m.last_message_at ?? m.created_at)}
+                    </p>
+                    {m.unread_count > 0 ? (
+                      <span className="inline-block min-w-5 rounded-full bg-brand px-1.5 text-center text-[11px] font-bold leading-5 text-white">
+                        {m.unread_count}
+                      </span>
+                    ) : null}
+                  </div>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}

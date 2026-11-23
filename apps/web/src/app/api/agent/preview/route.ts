@@ -13,7 +13,7 @@ export const POST = withErrorHandling(async (request: Request) => {
   const state = await loadOnboardingState(supabase, user.id);
   if (!state) throw new HttpError("not_found");
   if (!state.hasActivePersona) {
-    throw new HttpError("precondition_failed", "先にエージェントを作成してください。");
+    throw new HttpError("precondition_failed", "先にあなたのAIを作成してください。");
   }
 
   const result = await callWorker<AgentPreviewResponse>("/internal/sessions/preview", {

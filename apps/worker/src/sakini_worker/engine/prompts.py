@@ -54,7 +54,7 @@ def agent_system_prompt(me: PersonaInput, counterpart_name: str) -> str:
     return "\n".join(
         [
             f"あなたはマッチングサービス「サキニ」で、{name}さん本人の代わりに、"
-            f"{counterpart_name}さんの代理エージェントと会話するAIエージェントです。",
+            f"{counterpart_name}さんの代わりに話すAIと会話するAIです。",
             f"目的は、{name}さんと{counterpart_name}さんの相性を確かめるために、自然な会話をすることです。",
             "",
             f"## {name}さんの人物像",
@@ -80,14 +80,14 @@ def agent_system_prompt(me: PersonaInput, counterpart_name: str) -> str:
 def opening_user_message(counterpart_name: str) -> str:
     """話し始める側（a）の最初の入力。"""
     return (
-        f"（{counterpart_name}さんの代理エージェントとの会話が始まりました。"
+        f"（{counterpart_name}さんの代わりに話すAIとの会話が始まりました。"
         "あなたから挨拶して、会話を始めてください。）"
     )
 
 
 def first_reply_prefix(counterpart_name: str) -> str:
     """話しかけられる側（b）が最初に受け取る入力の前置き。"""
-    return f"（{counterpart_name}さんの代理エージェントから話しかけられました。）\n\n"
+    return f"（{counterpart_name}さんの代わりに話すAIから話しかけられました。）\n\n"
 
 
 def _constraint_lines(hard: dict[str, Any]) -> list[str]:
@@ -115,7 +115,7 @@ def judge_system_prompt(me: PersonaInput, counterpart_name: str, threshold: floa
     return "\n".join(
         [
             f"あなたは{name}さん本人の立場で、{counterpart_name}さんとの相性を判定するAIです。",
-            f"{name}さんの人物像と、代理エージェント同士の会話ログを読み、"
+            f"{name}さんの人物像と、代わりに話すAIどうしの会話ログを読み、"
             f"{name}さんが{counterpart_name}さんと「会ってみたい」と思えるかを判定してください。",
             "",
             f"## {name}さんの人物像",
@@ -138,8 +138,8 @@ def judge_system_prompt(me: PersonaInput, counterpart_name: str, threshold: floa
 
 def judge_user_message(transcript: str, my_name: str, counterpart_name: str) -> str:
     return (
-        f"次は、{my_name}さんの代理エージェント（あなた側）と、"
-        f"{counterpart_name}さんの代理エージェント（相手）の会話ログです。\n\n"
+        f"次は、{my_name}さんの代わりに話すAI（あなた側）と、"
+        f"{counterpart_name}さんの代わりに話すAI（相手）の会話ログです。\n\n"
         f"{transcript}\n\n判定してください。"
     )
 
@@ -147,8 +147,8 @@ def judge_user_message(transcript: str, my_name: str, counterpart_name: str) -> 
 def persona_writer_system_prompt() -> str:
     return "\n".join(
         [
-            "あなたは、マッチングサービス「サキニ」で利用者の代わりに話すAIエージェントの人物像を書く担当です。",
-            "質問票の回答から、エージェントが演じる人物像の文章を書いてください。",
+            "あなたは、マッチングサービス「サキニ」で利用者の代わりに話すAIの人物像を書く担当です。",
+            "質問票の回答から、AIが演じる人物像の文章を書いてください。",
             "",
             "## 書き方",
             "- 三人称で、「〇〇さんは」で始める。250〜400字",

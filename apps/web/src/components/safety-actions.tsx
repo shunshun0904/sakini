@@ -13,15 +13,19 @@ type Mode = "idle" | "report" | "block";
 /**
  * 通報とブロック（提案の画面とメッセージの画面で共通）。
  * ブロックすると成立中のマッチは終了し、以後この相手とはペアになりません。
+ * 終了したマッチでも、受け付けた旨の表示を残すため、画面からは外さずに canBlock で切り替える。
  */
 export function SafetyActions({
   counterpartId,
   counterpartName,
   matchId,
+  canBlock = true,
 }: {
   counterpartId: string;
   counterpartName: string;
   matchId?: string;
+  /** false のときは通報だけを出す（終了したマッチなど） */
+  canBlock?: boolean;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("idle");
@@ -39,10 +43,10 @@ export function SafetyActions({
         reportedId: counterpartId,
         ...(matchId ? { matchId } : {}),
         reason,
-        block: alsoBlock,
+        block: canBlock && alsoBlock,
       });
       setDone(
-        alsoBlock
+        canBlock && alsoBlock
           ? "通報を受け付け、ブロックしました。運営が内容を確認します。"
           : "通報を受け付けました。運営が内容を確認します。",
       );
@@ -79,9 +83,11 @@ export function SafetyActions({
           <button type="button" className="text-muted underline" onClick={() => setMode("report")}>
             通報する
           </button>
-          <button type="button" className="text-muted underline" onClick={() => setMode("block")}>
-            ブロックする
-          </button>
+          {canBlock ? (
+            <button type="button" className="text-muted underline" onClick={() => setMode("block")}>
+              ブロックする
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -100,15 +106,17 @@ export function SafetyActions({
               onChange={(e) => setReason(e.target.value)}
             />
           </Field>
-          <label className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              className="mt-1 size-4 accent-[var(--color-brand)]"
-              checked={alsoBlock}
-              onChange={(e) => setAlsoBlock(e.target.checked)}
-            />
-            <span>この方をブロックする（メッセージは終了し、今後ペアになりません）</span>
-          </label>
+          {canBlock ? (
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1 size-4 accent-[var(--color-brand)]"
+                checked={alsoBlock}
+                onChange={(e) => setAlsoBlock(e.target.checked)}
+              />
+              <span>この方をブロックする（メッセージは終了し、今後ペアになりません）</span>
+            </label>
+          ) : null}
           <Button
             type="button"
             variant="danger"

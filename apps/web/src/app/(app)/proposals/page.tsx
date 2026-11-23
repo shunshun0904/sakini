@@ -1,0 +1,128 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import {
+  PATHS,
+  PROPOSAL_VIEW_LABELS,
+  prefectureName,
+  proposalView,
+  type ProposalView,
+} from "@sakini/shared";
+import { PhotoPlaceholder } from "@/components/avatar";
+import { ProposalCard } from "@/components/proposal-card";
+import { PageTitle } from "@/components/ui/card";
+import { interestLabels, toReasons } from "@/lib/interests";
+import { requirePageAccess } from "@/lib/onboarding";
+import { firstPhotoUrls } from "@/lib/photos";
+
+export const metadata: Metadata = { title: "お相手" };
+
+const PILL: Record<ProposalView, string> = {
+  awaiting_you: "bg-brand text-white",
+  awaiting_partner: "bg-brand-soft text-brand-strong",
+  matched: "bg-brand text-white",
+  ended: "bg-canvas text-muted",
+  not_matched: "bg-canvas text-muted",
+  declined: "bg-canvas text-muted",
+  expired: "bg-canvas text-muted",
+};
+
+/** お相手の紹介の一覧（新着と、これまでのお相手） */
+export default async function ProposalsPage() {
+  const { supabase } = await requirePageAccess(PATHS.proposals);
+  const { data, error } = await supabase.rpc("list_my_proposals");
+  if (error) throw error;
+
+  const proposals = (data ?? []).map((p) => ({
+    ...p,
+    view: proposalView({
+      status: p.status,
+      expiresAt: p.expires_at,
+      matchId: p.match_id,
+      matchStatus: p.match_status,
+    }),
+  }));
+  const fresh = proposals.filter((p) => p.view === "awaiting_you");
+  const past = proposals.filter((p) => p.view !== "awaiting_you");
+  const photos = await firstPhotoUrls(
+    supabase,
+    proposals.map((p) => p.counterpart_id),
+  );
+
+  return (
+    <div className="space-y-8">
+      <PageTitle title="お相手" lead="あなたのAIが話してみて、相性がよさそうだったお相手です。" />
+
+      {proposals.length === 0 ? (
+        <p className="rounded-[var(--radius-card)] bg-surface p-6 text-center text-sm text-muted">
+          まだお相手の紹介はありません。毎晩、あなたのAIがお相手と話してみます。
+        </p>
+      ) : null}
+
+      {fresh.length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="text-lg font-bold">新着</h2>
+          <ul className="space-y-5">
+            {fresh.map((p) => (
+              <li key={p.proposal_id}>
+                <ProposalCard
+                  href={`${PATHS.proposals}/${p.proposal_id}`}
+                  name={p.counterpart_name ?? "お相手"}
+                  age={p.counterpart_age}
+                  area={prefectureName(p.counterpart_prefecture)}
+                  photoUrl={photos.get(p.counterpart_id)}
+                  interests={interestLabels(p.counterpart_interests)}
+                  highlight={toReasons(p.my_reasons)[0]}
+                  expiresAt={p.expires_at}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {past.length > 0 ? (
+        <section className="space-y-3">
+          <h2 className="text-lg font-bold">これまでのお相手</h2>
+          <ul className="grid grid-cols-2 gap-3">
+            {past.map((p) => {
+              const name = p.counterpart_name ?? "お相手";
+              const photo = photos.get(p.counterpart_id);
+              return (
+                <li key={p.proposal_id}>
+                  <Link
+                    href={
+                      (p.view === "matched" || p.view === "ended") && p.match_id
+                        ? `${PATHS.messages}/${p.match_id}`
+                        : `${PATHS.proposals}/${p.proposal_id}`
+                    }
+                    className="block overflow-hidden rounded-2xl border border-line bg-surface"
+                  >
+                    <div className="relative aspect-square">
+                      {photo ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={photo} alt="" className="h-full w-full object-cover" />
+                      ) : (
+                        <PhotoPlaceholder name={name} className="h-full w-full text-5xl" />
+                      )}
+                      <span
+                        className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[11px] font-bold ${PILL[p.view]}`}
+                      >
+                        {PROPOSAL_VIEW_LABELS[p.view]}
+                      </span>
+                    </div>
+                    <p className="truncate px-3 py-2 text-sm font-bold">
+                      {name}
+                      {p.counterpart_age !== null ? (
+                        <span className="ml-1 font-normal text-muted">{p.counterpart_age}歳</span>
+                      ) : null}
+                    </p>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}

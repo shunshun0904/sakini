@@ -1,0 +1,240 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { z } from "zod";
+import { PATHS, prefectureName, proposalView } from "@sakini/shared";
+import { PhotoPlaceholder } from "@/components/avatar";
+import { ConversationLog } from "@/components/conversation-log";
+import { CheckIcon, ChevronLeftIcon, SparkleIcon } from "@/components/icons";
+import { SafetyActions } from "@/components/safety-actions";
+import { Alert } from "@/components/ui/alert";
+import { ButtonLink } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { formatDateTime } from "@/lib/format";
+import { interestLabels, toReasons } from "@/lib/interests";
+import { requirePageAccess } from "@/lib/onboarding";
+import { approvedPhotoUrls, firstPhotoUrls } from "@/lib/photos";
+import { RespondActions } from "./respond-actions";
+
+export const metadata: Metadata = { title: "お相手のプロフィール" };
+
+/**
+ * お相手のプロフィール（設計書「画面一覧：提案詳細」）。
+ * 写真・自己紹介・AIどうしの会話と、あなたのAIが「相性がよさそう」と思った理由を見て、いいね／見送るを選ぶ。
+ */
+export default async function ProposalPage(props: PageProps<"/proposals/[id]">) {
+  const { id } = await props.params;
+  const { supabase, user, state } = await requirePageAccess(PATHS.proposals, `/proposals/${id}`);
+  if (!z.uuid().safeParse(id).success) notFound();
+
+  const [proposalResult, counterpartResult] = await Promise.all([
+    supabase
+      .from("proposals")
+      .select("id, session_id, counterpart_id, status, expires_at")
+      .eq("id", id)
+      .maybeSingle(),
+    supabase.rpc("get_proposal_counterpart", { p_proposal_id: id }),
+  ]);
+  if (proposalResult.error) throw proposalResult.error;
+  if (counterpartResult.error) throw counterpartResult.error;
+  const proposal = proposalResult.data;
+  const counterpart = counterpartResult.data?.[0];
+  if (!proposal || !counterpart) notFound();
+
+  const [messagesResult, judgmentResult, matchResult, myPersonaResult, photoUrls, myPhotos] =
+    await Promise.all([
+      supabase
+        .from("agent_messages")
+        .select("turn, speaker, content")
+        .eq("session_id", proposal.session_id)
+        .order("turn"),
+      supabase
+        .from("agent_judgments")
+        .select("reasons")
+        .eq("session_id", proposal.session_id)
+        .eq("side", counterpart.my_side)
+        .maybeSingle(),
+      supabase
+        .from("matches")
+        .select("id, status")
+        .eq("session_id", proposal.session_id)
+        .maybeSingle(),
+      supabase
+        .from("agent_personas")
+        .select("style")
+        .eq("user_id", user.id)
+        .eq("is_active", true)
+        .maybeSingle(),
+      approvedPhotoUrls(supabase, proposal.counterpart_id),
+      firstPhotoUrls(supabase, [user.id], { approvedOnly: false }),
+    ]);
+  if (messagesResult.error) throw messagesResult.error;
+
+  const name = counterpart.display_name ?? "お相手";
+  const myName = state.profileRow.display_name ?? "あなた";
+  const matchId = matchResult.data?.id ?? null;
+  const view = proposalView({
+    status: proposal.status,
+    expiresAt: proposal.expires_at,
+    matchId,
+    matchStatus: matchResult.data?.status ?? null,
+  });
+  const reasons = toReasons(judgmentResult.data?.reasons);
+  const myStyle = myPersonaResult.data?.style as { interests?: unknown } | null | undefined;
+  const myInterests = new Set(
+    Array.isArray(myStyle?.interests) ? (myStyle.interests as string[]) : [],
+  );
+  const interests = (counterpart.interests ?? []).map((value) => ({
+    value,
+    label: interestLabels([value])[0],
+    common: myInterests.has(value),
+  }));
+  const labels =
+    counterpart.my_side === "a"
+      ? { a: "あなたのAI", b: `${name}さんのAI` }
+      : { a: `${name}さんのAI`, b: "あなたのAI" };
+
+  return (
+    <div className={`space-y-5 ${view === "awaiting_you" ? "pb-24" : ""}`}>
+      <Link
+        href={PATHS.proposals}
+        className="-ml-1 inline-flex items-center gap-0.5 text-sm font-bold text-muted"
+      >
+        <ChevronLeftIcon width={18} height={18} />
+        お相手
+      </Link>
+
+      {photoUrls.length > 0 ? (
+        <ul
+          className="-mx-4 flex snap-x snap-mandatory gap-2 overflow-x-auto px-4"
+          aria-label={`${name}さんの写真`}
+        >
+          {photoUrls.map((url, i) => (
+            <li key={url} className="w-[88%] shrink-0 snap-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={url}
+                alt={`${name}さんの写真 ${i + 1}`}
+                className="aspect-[4/5] w-full rounded-[var(--radius-card)] bg-line object-cover"
+              />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <PhotoPlaceholder
+          name={name}
+          className="aspect-[4/3] w-full rounded-[var(--radius-card)]"
+        />
+      )}
+
+      <section className="space-y-2">
+        <span className="inline-block rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand-strong">
+          相性がよさそう
+        </span>
+        <h1 className="text-2xl font-extrabold leading-tight">
+          {name}
+          {counterpart.age !== null ? (
+            <span className="ml-2 text-lg font-bold">{counterpart.age}歳</span>
+          ) : null}
+        </h1>
+        {prefectureName(counterpart.prefecture) ? (
+          <p className="text-sm text-muted">{prefectureName(counterpart.prefecture)}</p>
+        ) : null}
+        {interests.length > 0 ? (
+          <ul className="flex flex-wrap gap-1.5 pt-1" aria-label="趣味">
+            {interests
+              .filter((i) => i.label)
+              .map((i) => (
+                <li
+                  key={i.value}
+                  className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${
+                    i.common ? "bg-brand text-white" : "bg-brand-soft text-brand-strong"
+                  }`}
+                >
+                  {i.common ? <CheckIcon width={12} height={12} /> : null}
+                  {i.label}
+                  {i.common ? <span className="sr-only">（共通）</span> : null}
+                </li>
+              ))}
+          </ul>
+        ) : null}
+      </section>
+
+      {view === "awaiting_partner" ? (
+        <Alert tone="ok" title="いいねしました！">
+          {name}
+          さんの返事を待っています。お互いに「いいね」したら、メールとアプリでお知らせします（期限：
+          {formatDateTime(proposal.expires_at)}）。
+        </Alert>
+      ) : null}
+      {view === "matched" && matchId ? (
+        <div className="space-y-3">
+          <Alert tone="ok" title="マッチングしました！">
+            {name}さんも、あなたに「いいね」しました。
+          </Alert>
+          <ButtonLink href={`${PATHS.messages}/${matchId}`}>メッセージを送る</ButtonLink>
+        </div>
+      ) : null}
+      {view === "not_matched" ? (
+        <Alert title="今回はマッチングしませんでした">
+          あなたのAIが、また新しいお相手と話してみます。
+        </Alert>
+      ) : null}
+      {view === "ended" ? <Alert title="このマッチングは終了しました" /> : null}
+      {view === "declined" ? <Alert title="このお相手は見送りました" /> : null}
+      {view === "expired" ? <Alert title="回答の期限が過ぎました" /> : null}
+
+      {reasons.length > 0 ? (
+        <Card className="space-y-3">
+          <h2 className="flex items-center gap-1.5 font-bold text-brand-strong">
+            <SparkleIcon width={18} height={18} />
+            AIどうしの会話から
+          </h2>
+          <ul className="space-y-2 text-sm">
+            {reasons.map((r) => (
+              <li key={r} className="flex gap-2">
+                <CheckIcon width={18} height={18} className="mt-0.5 shrink-0 text-brand" />
+                {r}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
+
+      {counterpart.persona_text ? (
+        <Card className="space-y-2">
+          <h2 className="font-bold">自己紹介</h2>
+          <p className="whitespace-pre-line text-sm leading-relaxed">{counterpart.persona_text}</p>
+          <p className="text-xs text-muted">質問票の回答をもとに、AIがまとめました。</p>
+        </Card>
+      ) : null}
+
+      <Card className="space-y-4">
+        <h2 className="font-bold">AIどうしの会話</h2>
+        <ConversationLog
+          messages={messagesResult.data ?? []}
+          mySide={counterpart.my_side}
+          labels={labels}
+          collapseAfter={4}
+        />
+      </Card>
+
+      <SafetyActions
+        counterpartId={proposal.counterpart_id}
+        counterpartName={name}
+        {...(matchId ? { matchId } : {})}
+      />
+
+      {view === "awaiting_you" ? (
+        <RespondActions
+          proposalId={proposal.id}
+          counterpartName={name}
+          counterpartPhotoUrl={photoUrls[0]}
+          myName={myName}
+          myPhotoUrl={myPhotos.get(user.id)}
+          expiresLabel={formatDateTime(proposal.expires_at)}
+        />
+      ) : null}
+    </div>
+  );
+}

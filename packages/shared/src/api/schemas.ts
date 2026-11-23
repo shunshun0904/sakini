@@ -24,7 +24,7 @@ export const consentRequestSchema = z.object({
     terms: z.literal(true, { error: "利用規約への同意が必要です" }),
     privacy: z.literal(true, { error: "プライバシーポリシーへの同意が必要です" }),
     ai_proxy_conversation: z.literal(true, {
-      error: "AIエージェントによる代理会話への同意が必要です",
+      error: "あなたのAIが代わりに会話することへの同意が必要です",
     }),
     conversation_log_sharing: z.literal(true, { error: "会話ログの保存と表示への同意が必要です" }),
     llm_data_transfer: z.literal(true, { error: "LLM事業者への送信への同意が必要です" }),
@@ -172,7 +172,7 @@ export const settingsResponseSchema = z.object({
 export type SettingsResponse = z.infer<typeof settingsResponseSchema>;
 
 // POST /api/proposals/{id}/respond ---------------------------------------------
-/** 本人らしさ（エージェントの会話がどのくらい自分らしかったか）の5段階評価 */
+/** 本人らしさ（あなたのAIの会話がどのくらい自分らしかったか）の5段階評価 */
 export const LIKENESS_RATING_LABELS = {
   1: "まったく自分らしくない",
   2: "あまり自分らしくない",
@@ -193,7 +193,7 @@ export type ProposalRespondRequest = z.infer<typeof proposalRespondRequestSchema
 
 export const proposalRespondResponseSchema = z.object({
   status: z.enum(["accepted", "declined", "expired"]),
-  /** 双方が「会ってみたい」と答えてマッチが成立したときだけ入る */
+  /** 双方が「いいね」してマッチングが成立したときだけ入る */
   matchId: z.string().nullable(),
 });
 export type ProposalRespondResponse = z.infer<typeof proposalRespondResponseSchema>;

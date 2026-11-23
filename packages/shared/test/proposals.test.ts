@@ -12,6 +12,15 @@ describe("proposalView", () => {
     );
   });
 
+  it("マッチングが終了していれば ended", () => {
+    expect(
+      proposalView(
+        { status: "accepted", expiresAt: FUTURE, matchId: "m1", matchStatus: "closed" },
+        NOW,
+      ),
+    ).toBe("ended");
+  });
+
   it("未回答は期限までは回答待ち、過ぎたら期限切れ", () => {
     expect(proposalView({ status: "pending", expiresAt: FUTURE, matchId: null }, NOW)).toBe(
       "awaiting_you",

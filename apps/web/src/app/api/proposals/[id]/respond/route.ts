@@ -11,8 +11,8 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 const idSchema = z.uuid();
 
 /**
- * POST /api/proposals/{id}/respond：マッチ提案への回答（会ってみたい／見送る）と本人らしさの評価。
- * 双方が「会ってみたい」と答えたらマッチが成立し、先に答えていた相手へメールで知らせる。
+ * POST /api/proposals/{id}/respond：お相手への回答（いいね／見送る）と本人らしさの評価。
+ * 双方が「いいね」したらマッチングが成立し、先に答えていた相手へメールで知らせる。
  * 相手の回答は返さない（見送られたことが分からないようにする）。
  */
 export const POST = withErrorHandling(
@@ -58,11 +58,11 @@ export const POST = withErrorHandling(
     const matchId = result.match_id ?? null;
     if (matchId) {
       await notifyUsers(admin, [result.counterpart_id], ({ displayName }) => ({
-        subject: "【サキニ】マッチが成立しました",
+        subject: "【サキニ】マッチングしました！",
         text: [
           displayName ? `${displayName}さん` : "こんにちは",
           "",
-          "あなたが「会ってみたい」と答えた相手も、あなたに会ってみたいと答えました。",
+          "あなたが「いいね」したお相手も、あなたに「いいね」しました。",
           "メッセージを送ってみましょう。",
           "",
           `${publicEnv.siteUrl}/messages/${matchId}`,

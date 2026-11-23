@@ -6,17 +6,24 @@ import type { ProposalStatus } from "./constants/labels";
  */
 export type ProposalView =
   | "awaiting_you" // あなたの回答待ち
-  | "awaiting_partner" // あなたは「会ってみたい」と答え、相手の回答を待っている
+  | "awaiting_partner" // あなたは「いいね」し、相手の回答を待っている
   | "matched" // マッチ成立
+  | "ended" // マッチングが終了した（どちらかのブロック、利用停止など）
   | "not_matched" // 期限までにマッチが成立しなかった
   | "declined" // あなたが見送った
   | "expired"; // 回答しないまま期限が過ぎた
 
 export function proposalView(
-  proposal: { status: ProposalStatus; expiresAt: string; matchId: string | null },
+  proposal: {
+    status: ProposalStatus;
+    expiresAt: string;
+    matchId: string | null;
+    /** マッチングの状態（終了していれば "closed"） */
+    matchStatus?: "active" | "closed" | null;
+  },
   now: Date = new Date(),
 ): ProposalView {
-  if (proposal.matchId) return "matched";
+  if (proposal.matchId) return proposal.matchStatus === "closed" ? "ended" : "matched";
   const expired = new Date(proposal.expiresAt).getTime() <= now.getTime();
   switch (proposal.status) {
     case "pending":
@@ -31,10 +38,11 @@ export function proposalView(
 }
 
 export const PROPOSAL_VIEW_LABELS: Record<ProposalView, string> = {
-  awaiting_you: "回答待ち",
-  awaiting_partner: "相手の回答待ち",
-  matched: "マッチ成立",
-  not_matched: "今回は成立しませんでした",
+  awaiting_you: "新着",
+  awaiting_partner: "いいね済み",
+  matched: "マッチング中",
+  ended: "終了",
+  not_matched: "成立しませんでした",
   declined: "見送りました",
   expired: "期限切れ",
 };

@@ -3,7 +3,7 @@ const STEPS = [
   { key: "area", label: "居住地" },
   { key: "age", label: "年齢確認" },
   { key: "profile", label: "質問票" },
-  { key: "agent", label: "エージェント" },
+  { key: "agent", label: "あなたのAI" },
 ] as const;
 
 export type OnboardingStepKey = (typeof STEPS)[number]["key"];

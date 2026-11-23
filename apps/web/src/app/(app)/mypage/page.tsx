@@ -1,0 +1,110 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import type { ComponentType, SVGProps } from "react";
+import { PATHS, calculateAge, prefectureName, todayInJapan } from "@sakini/shared";
+import { Avatar } from "@/components/avatar";
+import { ChatIcon, ChevronRightIcon, HeartIcon, SparkleIcon, UserIcon } from "@/components/icons";
+import { ButtonLink } from "@/components/ui/button";
+import { requirePageAccess } from "@/lib/onboarding";
+import { firstPhotoUrls } from "@/lib/photos";
+
+export const metadata: Metadata = { title: "マイページ" };
+
+type Item = {
+  href: string;
+  label: string;
+  note?: string;
+  icon?: ComponentType<SVGProps<SVGSVGElement>>;
+};
+
+function MenuList({ label, items }: { label: string; items: Item[] }) {
+  return (
+    <nav aria-label={label}>
+      <ul className="divide-y divide-line overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface">
+        {items.map((item) => {
+          const Icon = item.icon;
+          return (
+            <li key={item.href + item.label}>
+              <Link href={item.href} className="flex items-center gap-3 px-4 py-3.5">
+                {Icon ? (
+                  <span className="flex size-9 items-center justify-center rounded-full bg-brand-soft text-brand">
+                    <Icon width={18} height={18} />
+                  </span>
+                ) : null}
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold">{item.label}</span>
+                  {item.note ? <span className="block text-xs text-muted">{item.note}</span> : null}
+                </span>
+                <ChevronRightIcon width={18} height={18} className="shrink-0 text-muted" />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+/** マイページ：自分のプロフィール、あなたのAI、設定への入口 */
+export default async function MyPage() {
+  const { supabase, user, state } = await requirePageAccess(PATHS.mypage);
+  const profile = state.profileRow;
+  const photos = await firstPhotoUrls(supabase, [user.id], { approvedOnly: false });
+  const name = profile.display_name ?? "あなた";
+  const age = profile.birth_date ? calculateAge(profile.birth_date, todayInJapan()) : null;
+  const paused = profile.status === "paused";
+
+  return (
+    <div className="space-y-6">
+      <section className="flex flex-col items-center gap-2 rounded-[var(--radius-card)] bg-gradient-to-b from-brand-soft to-surface px-6 pb-6 pt-8 text-center">
+        <Avatar name={name} url={photos.get(user.id)} size={104} className="ring-4 ring-surface" />
+        <h1 className="mt-2 text-2xl font-extrabold">{name}</h1>
+        <p className="text-sm text-muted">
+          {[age !== null ? `${age}歳` : null, prefectureName(profile.prefecture)]
+            .filter(Boolean)
+            .join("・")}
+        </p>
+        {paused ? (
+          <span className="rounded-full bg-warn-soft px-3 py-1 text-xs font-bold text-warn">
+            お相手探しはお休み中
+          </span>
+        ) : null}
+        <div className="mt-3 w-full">
+          <ButtonLink href={PATHS.profile} variant="secondary">
+            プロフィールと写真を編集
+          </ButtonLink>
+        </div>
+      </section>
+
+      <MenuList
+        label="あなたのAIとお相手"
+        items={[
+          {
+            href: PATHS.agent,
+            label: "あなたのAI",
+            note: "自己紹介と話し方、サンプル会話",
+            icon: SparkleIcon,
+          },
+          { href: PATHS.proposals, label: "これまでのお相手", icon: HeartIcon },
+          { href: PATHS.messages, label: "メッセージ", icon: ChatIcon },
+        ]}
+      />
+
+      <MenuList
+        label="設定とヘルプ"
+        items={[
+          {
+            href: PATHS.settings,
+            label: "設定",
+            note: "メール通知・お休み・ログアウト・退会",
+            icon: UserIcon,
+          },
+          { href: PATHS.contact, label: "お問い合わせ" },
+          { href: PATHS.terms, label: "利用規約" },
+          { href: PATHS.privacy, label: "プライバシーポリシー" },
+          { href: PATHS.about, label: "運営者情報" },
+        ]}
+      />
+    </div>
+  );
+}

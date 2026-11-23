@@ -3,6 +3,13 @@ begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
 
+-- ローカルで E2E などのデータが残っていても結果が変わらないよう、このトランザクションの中だけ
+-- 既存の利用者を対象から外し、会話・通報・ブロックを消す（最後に rollback するので実際のデータは残る）
+update public.profiles set status = 'paused' where status = 'active';
+delete from public.agent_sessions;
+delete from public.blocks;
+delete from public.reports;
+
 -- 利用者：A（女性、東京）、B（男性、神奈川）、C（男性、東京、年齢確認前）、D（男性、大阪＝エリア外）
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
                         raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -103,6 +110,16 @@ select is(
   'A は自分宛ての提案の相手（名前・居住地）と自分の側を取得できる'
 );
 select is(
+  (select cardinality(interests) from public.get_proposal_counterpart((select id from public.proposals limit 1))),
+  0,
+  '相手の趣味は配列で返る（テストのペルソナには趣味がない）'
+);
+select throws_ok(
+  $$ select public.persona_interests(null, '22222222-2222-2222-2222-222222222222') $$,
+  '42501', null,
+  '利用者は趣味を引く関数を直接呼べない'
+);
+select is(
   (select count(*) from public.get_proposal_counterpart(
      (select id from public.proposals where user_id = '22222222-2222-2222-2222-222222222222'))),
   0::bigint,
@@ -161,6 +178,11 @@ select is(
   'みなと/accepted/true',
   'A の提案一覧に、相手の名前・自分の回答・マッチの有無が出る'
 );
+select is(
+  (select my_reasons from public.list_my_proposals()),
+  '["話が広がった"]'::jsonb,
+  'A の提案一覧には、A 側の判定の理由だけが出る'
+);
 reset role;
 
 -- 通報に付けるマッチは2人のものだけ
@@ -212,11 +234,13 @@ select is(
   'みなと/はじめまして！/1',
   'A のマッチ一覧に相手の名前、最後のメッセージ、未読数が出る'
 );
+select is(public.unread_message_count(), 1, 'A の画面上部の未読数は1');
 select lives_ok(
   $$ select public.mark_match_read((select match_id from public.list_my_matches() limit 1)) $$,
   'A は既読にできる'
 );
 select is((select unread_count from public.list_my_matches()), 0, '既読にすると未読は0');
+select is(public.unread_message_count(), 0, '既読にすると画面上部の未読数も0');
 select is(
   (select counterpart_name from public.get_match_detail((select match_id from public.list_my_matches() limit 1))),
   'みなと',
@@ -291,6 +315,30 @@ select throws_ok(
 reset role;
 
 select is((select status::text from public.matches limit 1), 'closed', 'ブロックするとマッチは終了する');
+
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
+select is((select count(*) from public.list_my_matches()), 0::bigint, 'ブロックした相手は、自分のマッチの一覧に出ない');
+select is(
+  (select count(*) from public.list_my_proposals() where counterpart_id = '22222222-2222-2222-2222-222222222222'),
+  0::bigint,
+  'ブロックした相手は、自分の提案の一覧に出ない'
+);
+reset role;
+
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
+select is(
+  (select status::text from public.list_my_matches() where counterpart_id = '11111111-1111-1111-1111-111111111111'),
+  'closed',
+  'ブロックされた側には、終了したマッチとして残る（ブロックされたことは分からない）'
+);
+select is(
+  (select match_status::text from public.list_my_proposals() where counterpart_id = '11111111-1111-1111-1111-111111111111'),
+  'closed',
+  'ブロックされた側の提案の一覧では、マッチの状態が終了になる'
+);
+reset role;
 
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"22222222-2222-2222-2222-222222222222","role":"authenticated"}';
