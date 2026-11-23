@@ -102,8 +102,9 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await expect(page).toHaveURL(/\/onboarding\/profile$/);
     await fillQuestionnaire(page);
 
-    // 写真（任意）
-    await expect(page.getByRole("heading", { name: "プロフィール写真（任意）" })).toBeVisible();
+    // 顔写真（女性は必須。登録するまで次へ進めない）
+    await expect(page.getByRole("heading", { name: "顔写真（必須）" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "あなたのAIを作る" })).toBeDisabled();
     await page.locator('input[type="file"]').setInputFiles("e2e/fixtures/sample-photo.jpg");
     await expect(page.getByText("審査待ち")).toBeVisible();
     await page.getByRole("button", { name: "あなたのAIを作る" }).click();
@@ -140,6 +141,8 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await page.goto("/onboarding");
     await expect(page).toHaveURL(/\/home$/);
     await expect(page.getByRole("heading", { name: "今夜もAIがお相手と話します" })).toBeVisible();
+    // 女性は顔写真が承認されるまでお相手探しが始まらない
+    await expect(page.getByText("顔写真を確認しています")).toBeVisible();
     await expect(page.getByText(/、さくらさん$/)).toBeVisible();
     // 画面下のタブ
     await expect(page.getByRole("navigation", { name: "メイン" })).toBeVisible();

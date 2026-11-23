@@ -9,8 +9,9 @@ import { QuestionnaireWizard } from "./questionnaire-wizard";
 
 export const metadata: Metadata = { title: "プロフィール質問票" };
 
-export default async function ProfilePage() {
+export default async function ProfilePage(props: PageProps<"/onboarding/profile">) {
   const { supabase, user, state } = await requirePageAccess(PATHS.profile);
+  const { step } = await props.searchParams;
 
   const [answersResult, photosResult, serviceArea] = await Promise.all([
     supabase.from("questionnaire_answers").select("question_id, answer").eq("user_id", user.id),
@@ -58,6 +59,7 @@ export default async function ProfilePage() {
         serviceArea={serviceArea}
         photos={photos}
         alreadyCompleted={alreadyCompleted}
+        startAtPhotos={step === "photos" && alreadyCompleted}
       />
     </div>
   );

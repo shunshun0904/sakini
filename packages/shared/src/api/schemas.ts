@@ -218,6 +218,17 @@ export const blockRequestSchema = z.object({
 });
 export type BlockRequest = z.infer<typeof blockRequestSchema>;
 
+// POST /api/billing/checkout、POST /api/billing/portal -------------------------
+/** 有料会員の申し込み。returnTo は支払いの後に戻る画面（サイト内のパスだけ） */
+export const billingCheckoutRequestSchema = z.object({
+  returnTo: z.string().trim().max(200).optional(),
+});
+export type BillingCheckoutRequest = z.infer<typeof billingCheckoutRequestSchema>;
+
+/** 決済サービスの画面（Stripe Checkout・カスタマーポータル）の URL */
+export const billingSessionResponseSchema = z.object({ url: z.url() });
+export type BillingSessionResponse = z.infer<typeof billingSessionResponseSchema>;
+
 // 共通：成功だけを返すレスポンス ---------------------------------------------------
 export const okResponseSchema = z.object({ ok: z.literal(true) });
 export type OkResponse = z.infer<typeof okResponseSchema>;

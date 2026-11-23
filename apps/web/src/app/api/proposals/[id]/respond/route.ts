@@ -1,4 +1,8 @@
-import { proposalRespondRequestSchema, type ProposalRespondResponse } from "@sakini/shared";
+import {
+  messagingIsFree,
+  proposalRespondRequestSchema,
+  type ProposalRespondResponse,
+} from "@sakini/shared";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireRequestAuth } from "@/lib/auth";
@@ -6,6 +10,7 @@ import { publicEnv } from "@/lib/env";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { notifyUsers } from "@/lib/notifications";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { ENTITLED_STATUSES } from "@/lib/subscription-row";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const idSchema = z.uuid();
@@ -57,13 +62,26 @@ export const POST = withErrorHandling(
 
     const matchId = result.match_id ?? null;
     if (matchId) {
+      const [{ data: counterpart }, { data: subscription }] = await Promise.all([
+        admin.from("profiles").select("gender").eq("user_id", result.counterpart_id).maybeSingle(),
+        admin
+          .from("subscriptions")
+          .select("status")
+          .eq("user_id", result.counterpart_id)
+          .maybeSingle(),
+      ]);
+      const needsMembership =
+        !messagingIsFree(counterpart?.gender) &&
+        !(subscription && ENTITLED_STATUSES.has(subscription.status));
       await notifyUsers(admin, [result.counterpart_id], ({ displayName }) => ({
         subject: "【サキニ】マッチングしました！",
         text: [
           displayName ? `${displayName}さん` : "こんにちは",
           "",
           "あなたが「いいね」したお相手も、あなたに「いいね」しました。",
-          "メッセージを送ってみましょう。",
+          needsMembership
+            ? "メッセージを読む・送るには、有料会員への登録が必要です（マイページから登録できます）。"
+            : "メッセージを送ってみましょう。",
           "",
           `${publicEnv.siteUrl}/messages/${matchId}`,
           "",

@@ -92,3 +92,14 @@ describe("M3 のリクエスト", () => {
     ).toBe(true);
   });
 });
+
+describe("料金", () => {
+  it("女性はメッセージが無料で、顔写真が必須", async () => {
+    const { messagingIsFree, photoRequired } = await import("../src");
+    expect(messagingIsFree("female")).toBe(true);
+    expect(messagingIsFree("male")).toBe(false);
+    expect(messagingIsFree("other")).toBe(false);
+    expect(photoRequired("female")).toBe(true);
+    expect(photoRequired("male")).toBe(false);
+  });
+});

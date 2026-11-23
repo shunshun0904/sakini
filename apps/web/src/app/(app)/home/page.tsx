@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PATHS, prefectureName, proposalView } from "@sakini/shared";
+import { PATHS, photoRequired, prefectureName, proposalView } from "@sakini/shared";
 import { Avatar } from "@/components/avatar";
 import { ChevronRightIcon, SparkleIcon } from "@/components/icons";
 import { ProposalCard } from "@/components/proposal-card";
@@ -14,11 +14,12 @@ import { greetingFor } from "@/lib/time";
 export const metadata: Metadata = { title: "ホーム" };
 
 export default async function HomePage() {
-  const { supabase, state } = await requirePageAccess(PATHS.home);
+  const { supabase, user, state } = await requirePageAccess(PATHS.home);
 
-  const [proposalsResult, matchesResult] = await Promise.all([
+  const [proposalsResult, matchesResult, myPhotosResult] = await Promise.all([
     supabase.rpc("list_my_proposals"),
     supabase.rpc("list_my_matches"),
+    supabase.from("photos").select("review_status").eq("user_id", user.id),
   ]);
   if (proposalsResult.error) throw proposalsResult.error;
   if (matchesResult.error) throw matchesResult.error;
@@ -33,14 +34,23 @@ export default async function HomePage() {
       }) === "awaiting_you",
   );
   const matches = matchesResult.data ?? [];
-  const newMatches = matches.filter((m) => m.status === "active" && !m.last_message);
-  const talks = matches.filter((m) => m.last_message).slice(0, 3);
+  const newMatches = matches.filter((m) => m.status === "active" && !m.last_message_at);
+  const talks = matches.filter((m) => m.last_message_at).slice(0, 3);
   const photos = await firstPhotoUrls(supabase, [
     ...fresh.map((p) => p.counterpart_id),
     ...matches.map((m) => m.counterpart_id),
   ]);
 
   const paused = state.profile.status === "paused";
+  // 女性は、顔写真が承認されるまでお相手探しが始まらない
+  const myPhotos = myPhotosResult.data ?? [];
+  const photoGate = photoRequired(state.profileRow.gender)
+    ? myPhotos.some((p) => p.review_status === "approved")
+      ? null
+      : myPhotos.some((p) => p.review_status === "pending")
+        ? "reviewing"
+        : "missing"
+    : null;
   const name = state.profileRow.display_name ?? "あなた";
 
   return (
@@ -61,6 +71,20 @@ export default async function HomePage() {
             設定
           </Link>
           から再開できます。
+        </Alert>
+      ) : null}
+
+      {photoGate === "reviewing" ? (
+        <Alert title="顔写真を確認しています">
+          運営の確認が終わると、あなたのAIがお相手探しを始めます。
+        </Alert>
+      ) : null}
+      {photoGate === "missing" ? (
+        <Alert tone="warn" title="顔写真を登録してください">
+          女性は顔写真の登録が必要です。承認されるまで、お相手探しは始まりません。
+          <Link href={`${PATHS.profile}?step=photos`} className="ml-1 font-bold underline">
+            写真を登録する
+          </Link>
         </Alert>
       ) : null}
 
@@ -86,7 +110,7 @@ export default async function HomePage() {
             ))}
           </ul>
         </section>
-      ) : paused ? null : (
+      ) : paused || photoGate ? null : (
         <section className="rounded-[var(--radius-card)] bg-gradient-to-br from-brand-soft to-surface p-6 text-center">
           <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-surface text-brand shadow-sm">
             <SparkleIcon width={28} height={28} />
@@ -144,7 +168,7 @@ export default async function HomePage() {
                     <p
                       className={`truncate text-sm ${m.unread_count > 0 ? "font-bold text-ink" : "text-muted"}`}
                     >
-                      {m.last_message}
+                      {m.last_message ?? "メッセージが届いています（有料会員で読めます）"}
                     </p>
                   </div>
                   <div className="shrink-0 space-y-1 text-right">

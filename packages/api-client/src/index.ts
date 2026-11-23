@@ -1,6 +1,7 @@
 import {
   DEFAULT_ERROR_MESSAGES,
   adminAreasResponseSchema,
+  billingSessionResponseSchema,
   ageVerificationResponseSchema,
   agentGenerateResponseSchema,
   agentPreviewResponseSchema,
@@ -24,6 +25,8 @@ import {
   type BlockRequest,
   type AreaRequest,
   type AreaResponse,
+  type BillingCheckoutRequest,
+  type BillingSessionResponse,
   type ConsentRequest,
   type ConsentResponse,
   type ContactRequest,
@@ -182,6 +185,15 @@ export function createApiClient(options: ApiClientOptions = {}) {
     /** ブロック（マッチを終了し、以後ペアにしない） */
     block: (body: BlockRequest): Promise<OkResponse> =>
       request("POST", "/api/blocks", okResponseSchema, body),
+
+    billing: {
+      /** 有料会員の申し込み（Stripe Checkout の URL を返す） */
+      checkout: (body: BillingCheckoutRequest = {}): Promise<BillingSessionResponse> =>
+        request("POST", "/api/billing/checkout", billingSessionResponseSchema, body),
+      /** お支払い方法の変更・解約（Stripe のカスタマーポータルの URL を返す） */
+      portal: (): Promise<BillingSessionResponse> =>
+        request("POST", "/api/billing/portal", billingSessionResponseSchema, {}),
+    },
 
     /** 問い合わせ */
     contact: (body: ContactRequest): Promise<OkResponse> =>
