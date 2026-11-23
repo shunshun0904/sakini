@@ -1,0 +1,204 @@
+# 本番環境の手順
+
+サキニを本番で動かすための手順です。構成は設計書の「システム構成」のとおりで、地域はすべて東京にそろえます。
+
+```
+利用者のブラウザ ──> Vercel（Next.js：画面と利用者向けAPI）──> Supabase（Auth・DB・Storage・Realtime）
+                         │                                          ↑
+                         └─ 共有シークレット付き ─> Cloud Run サービス（ワーカーの内部API）─┤──> Claude API
+Cloud Scheduler（毎晩）──> Cloud Run ジョブ（日次バッチ。同じイメージ）───────────────┘──> SMTP（通知メール）
+```
+
+コマンドは、リポジトリに入っている Supabase CLI 3.3.0 と、Google Cloud CLI 570.0.0 のヘルプで引数を確かめています。
+CLI の版が違うときは `--help` で確かめてから実行してください。
+
+## 1. 秘密情報の置き場所
+
+リポジトリには入れません（`.env` と `.env.local` は git の対象外）。
+
+| 値                                   | 置く場所                                     | 作り方                                                      |
+| ------------------------------------ | -------------------------------------------- | ----------------------------------------------------------- |
+| Supabase の secret キー              | Vercel、Cloud Run（Secret Manager）          | Supabase のダッシュボード（Project Settings → API Keys）    |
+| Supabase の publishable キー（公開） | Vercel                                       | 同上                                                        |
+| `WORKER_SHARED_SECRET`               | Vercel と Cloud Run に同じ値                 | `openssl rand -hex 32`                                      |
+| `ANTHROPIC_API_KEY`                  | Cloud Run（Secret Manager）だけ              | Claude Console で発行                                       |
+| SMTP の接続先（`MAIL_SMTP_URL`）     | Vercel、Cloud Run、Supabase Auth の SMTP設定 | メール配信サービスで発行（`smtps://user:pass@host:465` 等） |
+
+## 2. Supabase
+
+本番のプロジェクト（東京）は作成済みで、最初の3つのマイグレーション（foundation、tables、rls）を適用済みです。
+残り（functions、storage、matching）を CLI で適用します。
+
+```bash
+pnpm exec supabase login
+pnpm exec supabase link --project-ref <プロジェクトの ref>
+pnpm exec supabase db push --remote --dry-run   # 適用されるマイグレーションを確認する
+pnpm exec supabase db push --remote
+```
+
+- Supabase CLI 3.x の `db push` は、何も付けないとローカルの DB が対象です。本番には `--remote` を付けます
+- 適用後、ダッシュボードの Advisors（Security・Performance）で指摘がないことを確かめます
+- `plan_limits` と `service_settings` の初期値はマイグレーションで入ります（K=3、T=12、提案の期限72時間、提供エリアは一都三県、日次のトークン上限1000万など）
+
+`supabase/config.toml` はローカル開発用です（サイトURLが localhost など）。**そのまま `supabase config push` しないでください**。
+認証まわりはダッシュボードで設定します。
+
+| 画面（Authentication）     | 設定                                                                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| URL Configuration          | Site URL を `https://<本番のドメイン>`、Redirect URLs に `https://<本番のドメイン>/**`                                          |
+| Email Templates            | 「Confirm signup」と「Magic Link」の件名を `【サキニ】ログイン用のリンク`、本文を `supabase/templates/magic_link.html` の内容に |
+| メールのワンタイムコード   | 桁数を 6 にする（ログイン画面は6桁のコードを前提にしている）                                                                    |
+| SMTP Settings              | 独自の SMTP を設定する（Supabase 標準のメール送信は送信数の上限が小さく、本番向けではない）                                     |
+| Rate Limits                | 認証メールの送信上限を、見込みの登録数に合わせる                                                                                |
+| Providers → Google（任意） | Google ログインを使うときだけ有効にし、Vercel の `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED` を `true` にする                             |
+
+メール配信サービスのリンクの書き換え（クリック計測）は止めてください。ログイン用のリンクが使えなくなることがあります。
+
+## 3. Cloud Run（ワーカー）
+
+内部API（サービス）と日次バッチ（ジョブ）を、同じイメージ（`apps/worker/Dockerfile`）から作ります。
+
+```bash
+PROJECT_ID=<Google Cloud のプロジェクト>
+REGION=asia-northeast1
+gcloud config set project "$PROJECT_ID"
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
+  secretmanager.googleapis.com cloudscheduler.googleapis.com
+
+# イメージ
+gcloud artifacts repositories create sakini --repository-format=docker --location="$REGION"
+IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/sakini/worker:$(git rev-parse --short HEAD)"
+gcloud builds submit apps/worker --tag="$IMAGE"
+
+# 秘密情報（値は標準入力から渡し、シェルの履歴に残さない）
+for name in supabase-secret-key worker-shared-secret anthropic-api-key mail-smtp-url; do
+  read -rs -p "$name: " value && echo
+  printf '%s' "$value" | gcloud secrets create "$name" --data-file=-
+done
+
+# ワーカー用のサービスアカウント（秘密情報を読めるようにする）
+gcloud iam service-accounts create sakini-worker
+WORKER_SA="sakini-worker@$PROJECT_ID.iam.gserviceaccount.com"
+for name in supabase-secret-key worker-shared-secret anthropic-api-key mail-smtp-url; do
+  gcloud secrets add-iam-policy-binding "$name" \
+    --member="serviceAccount:$WORKER_SA" --role=roles/secretmanager.secretAccessor
+done
+```
+
+秘密でない設定は、リポジトリの外に YAML で作ります（例：`~/sakini-worker.env.yaml`）。
+
+```yaml
+SUPABASE_URL: "https://<プロジェクトの ref>.supabase.co"
+CONVERSATION_ENGINE: "simple"
+PERSONA_GENERATOR: "claude"
+MAIL_TRANSPORT: "smtp"
+MAIL_FROM: "サキニ <no-reply@<本番のドメイン>>"
+MAIL_OPERATOR_TO: "<運営の宛先>"
+SITE_URL: "https://<本番のドメイン>"
+BATCH_CONCURRENCY: "4"
+```
+
+### 内部API（サービス）
+
+```bash
+gcloud run deploy sakini-worker --image="$IMAGE" --region="$REGION" \
+  --service-account="$WORKER_SA" \
+  --allow-unauthenticated \
+  --env-vars-file="$HOME/sakini-worker.env.yaml" \
+  --set-secrets=SUPABASE_SECRET_KEY=supabase-secret-key:latest,WORKER_SHARED_SECRET=worker-shared-secret:latest,ANTHROPIC_API_KEY=anthropic-api-key:latest,MAIL_SMTP_URL=mail-smtp-url:latest
+```
+
+- Vercel からインターネット経由で呼ぶため、Cloud Run の IAM 認証は外し（`--allow-unauthenticated`）、
+  アプリの側で `/internal/*` のすべてに共有シークレット（`X-Internal-Secret`）を求めています。
+  シークレットが未設定のときは、すべて拒否します
+- 表示された URL を、Vercel の `WORKER_URL` に入れます
+- `curl https://<サービスのURL>/healthz` の結果が `"status":"ok"` で、`"engine":"simple"`（Claude を使う会話エンジン）になっていることを確かめます
+
+### 日次バッチ（ジョブ）と毎晩の起動
+
+```bash
+gcloud run jobs deploy sakini-daily-matching --image="$IMAGE" --region="$REGION" \
+  --service-account="$WORKER_SA" \
+  --command=python --args=-m,sakini_worker.batch \
+  --tasks=1 --max-retries=1 --task-timeout=3h \
+  --env-vars-file="$HOME/sakini-worker.env.yaml" \
+  --set-secrets=SUPABASE_SECRET_KEY=supabase-secret-key:latest,ANTHROPIC_API_KEY=anthropic-api-key:latest,MAIL_SMTP_URL=mail-smtp-url:latest
+
+# 起動用のサービスアカウントに、ジョブの実行を許す
+gcloud iam service-accounts create sakini-scheduler
+SCHEDULER_SA="sakini-scheduler@$PROJECT_ID.iam.gserviceaccount.com"
+gcloud run jobs add-iam-policy-binding sakini-daily-matching --region="$REGION" \
+  --member="serviceAccount:$SCHEDULER_SA" --role=roles/run.invoker
+
+# 毎晩21時（日本時間）に起動する。時刻は仮（docs/architecture.md の未決事項）
+gcloud scheduler jobs create http sakini-daily-matching --location="$REGION" \
+  --schedule="0 21 * * *" --time-zone="Asia/Tokyo" \
+  --uri="https://run.googleapis.com/v2/projects/$PROJECT_ID/locations/$REGION/jobs/sakini-daily-matching:run" \
+  --http-method=POST \
+  --oauth-service-account-email="$SCHEDULER_SA"
+```
+
+- Cloud Run の API（`*.googleapis.com`）を呼ぶので、トークンは OIDC ではなく OAuth（`--oauth-service-account-email`）です
+- `--time-zone` を付けないと UTC で解釈されます
+- ジョブは途中で止まっても、完了した組を二重に実行しません。続きは再試行（`--max-retries=1`）か翌日の実行で進みます
+- 利用者が増えて3時間で終わらなくなったら、`--task-timeout` か `BATCH_CONCURRENCY` を見直します
+- 手動で動かすとき：`gcloud run jobs execute sakini-daily-matching --region="$REGION"`。結果は管理画面の「バッチと費用」とジョブのログ（最後の行に集計の JSON）で確かめます
+
+イメージを更新したら、サービスは `gcloud run deploy`、ジョブは `gcloud run jobs deploy` を同じイメージで実行し直します。
+
+## 4. Vercel（Next.js）
+
+1. GitHub のリポジトリを読み込んでプロジェクトを作り、Root Directory を `apps/web` にする
+2. Root Directory の設定にある「Include source files outside of the Root Directory in the Build Step」を有効にする
+   （`packages/shared` と `packages/api-client` をビルドで使うため）
+3. 関数のリージョンを東京（`hnd1`）にする（Supabase と同じ地域にして、往復を短くする）
+4. 環境変数（Production）を入れる
+
+| 変数                                   | 値                                              |
+| -------------------------------------- | ----------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`             | `https://<プロジェクトの ref>.supabase.co`      |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase の publishable キー                    |
+| `NEXT_PUBLIC_SITE_URL`                 | `https://<本番のドメイン>`                      |
+| `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED`      | `false`（Google ログインを有効にしたら `true`） |
+| `SUPABASE_SECRET_KEY`                  | Supabase の secret キー                         |
+| `WORKER_URL`                           | Cloud Run サービスの URL                        |
+| `WORKER_SHARED_SECRET`                 | Cloud Run と同じ値                              |
+| `MAIL_TRANSPORT`                       | `smtp`                                          |
+| `MAIL_SMTP_URL`                        | SMTP の接続先                                   |
+| `MAIL_FROM`                            | `サキニ <no-reply@<本番のドメイン>>`            |
+| `MAIL_OPERATOR_TO`                     | 問い合わせ・通報の通知を受ける運営の宛先        |
+
+5. デプロイ後、ビルドログで pnpm によるインストールと `next build` が通っていることを確かめる
+6. 独自ドメインを設定したら、Supabase の Site URL・Redirect URLs、ワーカーの `SITE_URL` も同じドメインにそろえる
+
+## 5. 運営者を作る
+
+運営者は Auth の `app_metadata.role = "operator"` で表します。本番の値を環境変数で渡して実行します。
+
+```bash
+cd apps/web
+NEXT_PUBLIC_SUPABASE_URL=https://<プロジェクトの ref>.supabase.co SUPABASE_SECRET_KEY=<secret キー> \
+  node scripts/create-operator.mjs <運営者のメールアドレス>
+```
+
+シェルの履歴に secret キーを残さないよう、実行後に履歴から消すか、`read -rs` で変数に入れてから渡してください。
+
+## 6. 公開前の確認
+
+設計書の「公開前チェックリスト」（届出、規約、審査体制など）とは別に、動作を確かめる手順です。
+
+1. ログイン：メールのリンクと6桁のコードの両方で入れる
+2. 年齢確認：申請 → 管理画面で承認 → 承認メールが届き、身分証の画像が消えている
+3. エージェント確認：サンプル会話が Claude で生成される（「仮の会話エンジン」の表示が出ない）
+4. 日次バッチ：テスト用の2人を用意し、`gcloud run jobs execute` で動かすと提案のメールが届く。管理画面の「バッチと費用」に会話とトークン数が出る
+5. 提案 → 双方「会ってみたい」→ メッセージ（相手の画面に即時に届く）→ 通報 → 運営のメール → 管理画面で対応
+6. 退会：データが消え、ログインできなくなる
+
+## 7. 運用
+
+- 日次のトークン上限：`service_settings` の `daily_token_limit`（既定1000万）。8割を超えるか、上限で翌日へ回した会話があると、
+  `MAIL_OPERATOR_TO` にメールが届く。0 にすると会話を止められる（緊急停止）
+- 費用の目安：Claude Haiku 5.5 は入力 $0.10・出力 $0.50（100万トークンあたり。プロンプトが10万トークン以下の場合）。
+  設計書の前提（1日3会話、12ターン）では、利用者1人あたり月 $0.09〜0.16 ほど（プロンプトキャッシュの効き方による）。
+  実際の額は管理画面の「バッチと費用」と Anthropic の管理画面で確かめる
+- 通報：未対応の通報が `report_suspend_threshold`（既定3件）に達した人は、日次バッチの対象から自動で外れる

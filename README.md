@@ -70,17 +70,11 @@ E2E では、登録から運営による年齢確認の承認、ホームに入�
 | `pnpm --filter @sakini/shared export:questionnaire` | 質問票の定義をワーカー用の JSON に書き出す                               |
 | `pnpm --filter @sakini/worker batch`                | 日次バッチを手動で実行（候補選定・会話・判定・提案の作成と通知）         |
 
-## 本番環境の準備（未実施）
+## 本番環境
 
-公開前に必要な作業です。設計書の「公開前チェックリスト」（届出、規約、審査体制など）も合わせて進めます。
-
-1. **Supabase**：プロジェクトを作り、`supabase link` の後に `supabase db push` でマイグレーションを適用する。
-   サイトURL、リダイレクトURL、メールテンプレート（`supabase/templates/magic_link.html`）を設定する（`supabase config push` またはダッシュボード）。
-   メール送信用に SMTP を設定する。
-2. **Vercel**：ルートディレクトリを `apps/web` にして作成し、`apps/web/.env.example` の環境変数を入れる。
-3. **Cloud Run**：`apps/worker/Dockerfile` でイメージを作り、内部API をサービスとして公開せずに動かす。
-   日次バッチは同じイメージで `python -m sakini_worker.batch` を Cloud Run Jobs として作り、Cloud Scheduler から毎晩起動する。
-4. **運営者**：`operator:create` で運営者ロールを付ける。
+手順は [docs/deployment.md](docs/deployment.md) にまとめています（Supabase・Cloud Run・Cloud Scheduler・Vercel・運営者の作成・公開前の確認）。
+本番の Supabase（東京）は作成済みで、最初の3つのマイグレーションを適用済みです。残りは `supabase db push --remote` で適用します。
+設計書の「公開前チェックリスト」（届出、規約、審査体制など）も合わせて進めます。
 
 ## 開発の進み具合
 
