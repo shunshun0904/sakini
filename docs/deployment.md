@@ -27,7 +27,7 @@ CLI の版が違うときは `--help` で確かめてから実行してくださ
 ## 2. Supabase
 
 本番のプロジェクト（東京）は作成済みで、最初の3つのマイグレーション（foundation、tables、rls）を適用済みです。
-残り（functions、storage、matching）を CLI で適用します。
+残り（functions、storage、matching、matching_ui）を CLI で適用します。
 
 ```bash
 pnpm exec supabase login
