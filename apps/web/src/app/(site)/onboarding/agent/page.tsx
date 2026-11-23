@@ -39,7 +39,7 @@ export default async function AgentPage() {
         title="あなたのAI"
         lead="質問票の回答から、あなたの代わりにお相手と話すAIを作ります。サンプル会話を見て、あなたらしいか確かめてください。違和感があれば、質問票を直して作り直せます。"
       />
-      <AgentPanel initialPersona={persona} />
+      <AgentPanel initialPersona={persona} nickname={state.profileRow.display_name} />
     </div>
   );
 }

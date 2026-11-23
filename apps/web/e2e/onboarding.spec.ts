@@ -139,6 +139,35 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await expect(page.getByText("さくらさんの代わりに話すAIです。")).toBeVisible();
     await expect(page.getByText("テスト相手：ミナト")).toBeVisible();
     await expect(page.getByText(/あなたのAIの判定：/)).toBeVisible();
+
+    // サンプル会話を画像にしてシェア（ストーリーズ向け 1080×1920、投稿向け 1080×1350）
+    await page.getByRole("button", { name: "画像にしてシェア" }).click();
+    const shareDialog = page.getByRole("dialog", { name: "画像にしてシェア" });
+    const preview = shareDialog.getByRole("img", { name: "シェアする画像のプレビュー" });
+    const imageSize = () =>
+      preview.evaluate((img: HTMLImageElement) => `${img.naturalWidth}x${img.naturalHeight}`);
+    await expect.poll(imageSize).toBe("1080x1920");
+    // 画像の中の招待コードは文字として読めないので、一緒に送る文に招待リンクが入ったことを確かめる
+    await expect(shareDialog.getByText(/紹介した私にも特典があります/)).toBeVisible();
+    await expect(shareDialog.getByText(/\/invite\/[A-HJ-NP-Z2-9]{8}/)).toBeVisible();
+    const download = page.waitForEvent("download");
+    await shareDialog.getByRole("link", { name: "画像を保存" }).click();
+    const file = await download;
+    expect(file.suggestedFilename()).toBe("sakini-my-ai-story.png");
+    if (process.env.SCREENSHOTS_DIR) {
+      await file.saveAs(`${process.env.SCREENSHOTS_DIR}/share-story.png`);
+    }
+    await shareDialog.getByRole("button", { name: "投稿向け（4:5）" }).click();
+    await expect.poll(imageSize).toBe("1080x1350");
+    await shareDialog.getByLabel(/ニックネーム（さくら）を載せる/).uncheck();
+    if (process.env.SCREENSHOTS_DIR) {
+      const postDownload = page.waitForEvent("download");
+      await shareDialog.getByRole("link", { name: "画像を保存" }).click();
+      await (await postDownload).saveAs(`${process.env.SCREENSHOTS_DIR}/share-post.png`);
+    }
+    await shareDialog.getByRole("button", { name: "閉じる" }).click();
+    await expect(shareDialog).toHaveCount(0);
+
     await page.getByRole("link", { name: "このAIではじめる" }).click();
 
     // 承認前はホームに入れず、審査中の画面になる
