@@ -27,6 +27,11 @@ on:
         description: eval で1件を何回実行するか（1〜5）
         type: number
         default: 1
+      split:
+        description: eval で実行するケースの区分（all＝すべて、train＝改善用だけ、test＝確かめ用だけ）
+        type: choice
+        options: [all, train, test]
+        default: all
       variant:
         description: 結果の名前（baseline か v1, v2, ...）
         type: string
@@ -158,6 +163,7 @@ jobs:
           VARIANT: ${{ inputs.variant }}
           JUDGE_PROMPT: ${{ inputs.judge_prompt }}
           AGENT_PROMPT: ${{ inputs.agent_prompt }}
+          SPLIT: ${{ inputs.split }}
         run: |
           if ! [[ "$REPS" =~ ^[1-5]$ ]]; then
             echo "reps は 1〜5 にしてください（$REPS）" >&2
@@ -166,6 +172,7 @@ jobs:
           args=(--reps "$REPS" --variant "$VARIANT" --judge-prompt "$JUDGE_PROMPT")
           args+=(--agent-prompt "$AGENT_PROMPT")
           if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
+          if [ "$SPLIT" != "all" ]; then args+=(--split "$SPLIT"); fi
           uv run python evals/conversation/run.py "${args[@]}"
       - uses: actions/setup-node@v6
         if: always() && inputs.mode == 'eval'
@@ -200,16 +207,18 @@ jobs:
           digest() { uv run python evals/conversation/digest.py --variant "$VARIANT" "$@"; }
           compare=()
           if [ -n "${COMPARE_VARIANT:-}" ]; then compare=(--compare "$COMPARE_VARIANT"); fi
-          # ジョブの画面：会話の全文まで入れた一覧（比べる相手があれば、表の後に比較）
+          # ジョブの画面：すべてのケースを会話の全文まで（比べる相手があれば、区分ごとに比較）
           digest "${compare[@]}" >> "$GITHUB_STEP_SUMMARY"
-          # ログ：ケースごとの判定（report で cases を指定したら、そのケースだけ会話の全文まで）
+          # ログ：改善用のケースだけ、ケースごとの判定まで。確かめ用は改善に使わないので、
+          # ケースごとの内容は出さず、最後に集計だけを出す（report の cases も改善用だけ）
           if [ "$MODE" = "report" ] && [ -n "$CASES" ]; then
             digest --sections-only --cases "$CASES"
           else
-            digest --sections-only --no-conversations
+            digest --sections-only --no-conversations --split train
           fi
           # ログの最後に、集計とケースの表と比較（ログの末尾だけ読めば分かるように）
-          digest --table-only "${compare[@]}"
+          digest --table-only --split train "${compare[@]}"
+          digest --table-only --split test --aggregate-only "${compare[@]}"
       - uses: actions/upload-artifact@v7
         if: always() && inputs.mode == 'eval'
         with:

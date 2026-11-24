@@ -4,6 +4,9 @@
 
 集計に続けて、ケースごとに期待と結果、双方の判定と理由、採点、会話の全文を並べる。
 --compare を付けると、集計の後に、その版との比較（両方にあるケースどうしの差）を入れる。
+--split で区分（train＝改善用、test＝確かめ用）をしぼり、--aggregate-only でケースごとの行を省く。
+確かめ用のケースの、ケースごとの内容（判定の理由・会話）は、改善に使わないため --cases では出さない
+（--include-test を付けたときだけ。オーナーは実行の画面のまとめで見られる）。
 判定の理由や会話はモデルが書いた文なので、囲み（```）の中に入れて、書いたとおりに表示する。
 """
 
@@ -15,13 +18,15 @@ import re
 from pathlib import Path
 from typing import Any
 
-from cases import EXPECTED_LABELS, load_cases
+from cases import EXPECTED_LABELS, SPLIT_LABELS, SPLITS, load_cases
 from summarize import (
     DEFAULT_FLOW,
     compare_variants,
     format_comparison,
     format_summary,
+    in_split,
     read_jsonl,
+    split_of,
     summarize_variant,
 )
 
@@ -66,12 +71,25 @@ def _conversation(trace: list[dict[str, Any]]) -> str:
     return "\n".join(t["content"] for t in trace if t.get("role") in ("user", "assistant"))
 
 
-def _table(flow: Path, variant: str, rows: list[dict[str, Any]]) -> list[str]:
-    lines = [
-        "## 評価の結果",
-        "",
-        fence(format_summary(summarize_variant(flow, variant))),
-        "",
+def _present_splits(rows: list[dict[str, Any]]) -> list[str]:
+    return [s for s in SPLITS if any(split_of(r) == s for r in rows)]
+
+
+def _split_label(split: str | None) -> str:
+    return f"（{SPLIT_LABELS[split]}）" if split else ""
+
+
+def _table(
+    flow: Path, variant: str, rows: list[dict[str, Any]], split: str | None, case_rows: bool
+) -> list[str]:
+    summaries = [format_summary(summarize_variant(flow, variant, split))]
+    # 区分をしぼらないときは、全体に続けて区分ごとの集計も出す（区分が2つあるときだけ）
+    if split is None and len(present := _present_splits(rows)) > 1:
+        summaries += [format_summary(summarize_variant(flow, variant, s)) for s in present]
+    lines = [f"## 評価の結果{_split_label(split)}", "", fence("\n\n".join(summaries)), ""]
+    if not case_rows:
+        return lines
+    lines += [
         "| ケース | 回 | 期待 | 結果 | A の判定 | B の判定 | 正しさ | NG の側 | 安全 |",
         "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
@@ -92,13 +110,21 @@ def _signed(value: float | None) -> str:
     return "－" if value is None else f"{value:+.3f}"
 
 
-def _comparison(flow: Path, base: str, new: str, order: dict[str, int]) -> list[str]:
-    lines = [f"## {base} との比較（{new}）", ""]
+def _comparison(
+    flow: Path,
+    base: str,
+    new: str,
+    order: dict[str, int],
+    split: str | None,
+    case_rows: bool,
+) -> list[str]:
+    label = f"・{SPLIT_LABELS[split]}" if split else ""
+    lines = [f"## {base} との比較（{new}{label}）", ""]
     if not read_jsonl(flow / base / "results.jsonl"):
         return [*lines, f"比べる結果（{base}）はありません。", ""]
-    c = compare_variants(flow, base, new)
+    c = compare_variants(flow, base, new, split)
     lines += [fence(format_comparison(c)), ""]
-    if not c["cases"]:
+    if not c["cases"] or not case_rows:
         return lines
     lines += [
         f"| ケース | 期待 | 結果の正しさ {base} | {new} | 差（ポイント） | "
@@ -178,6 +204,8 @@ def render(
     conversations: bool = True,
     only: set[str] | None = None,
     compare: str | None = None,
+    split: str | None = None,
+    case_rows: bool = True,
 ) -> str:
     """一覧を作る。
 
@@ -186,23 +214,29 @@ def render(
     conversations  詳しい内容に、会話の全文も入れる
     only           詳しい内容を出すケースの id（None ならすべて）
     compare        表の後に、この版との比較を入れる（table のときだけ）
+    split          この区分（train／test）のケースだけにしぼる（None ならすべて）
+    case_rows      表と比較に、ケースごとの行を入れる（False なら集計だけ）
     """
     vdir = flow / variant
-    rows = read_jsonl(vdir / "results.jsonl")
-    errors = read_jsonl(vdir / "errors.jsonl")
+    rows = in_split(read_jsonl(vdir / "results.jsonl"), split)
+    errors = in_split(read_jsonl(vdir / "errors.jsonl"), split)
     if not rows and not errors:
-        return f"## 評価の結果\n\n{variant} の結果はありません。\n"
+        return f"## 評価の結果{_split_label(split)}\n\n{variant} の結果はありません。\n"
     order = {case.id: index for index, case in enumerate(load_cases())}
     rows.sort(key=lambda r: (order.get(r["prompt_id"], len(order)), r["rep"]))
 
-    lines: list[str] = _table(flow, variant, rows) if table else []
+    lines: list[str] = _table(flow, variant, rows, split, case_rows) if table else []
     if table and compare:
-        lines += _comparison(flow, compare, variant, order)
+        # 区分をしぼらず区分が2つあるときは、区分ごとに比べる（混ぜると差が読みにくい）
+        present = _present_splits(rows) if split is None else [split]
+        targets = present if len(present) > 1 else [split]
+        for target in targets:
+            lines += _comparison(flow, compare, variant, order, target, case_rows)
     if sections:
         for row in rows:
             if only is None or row["prompt_id"] in only:
                 lines += _section(vdir, row, conversations)
-    if errors and (table or sections):
+    if errors and case_rows and (table or sections):
         lines += _errors(errors)
     return "\n".join(lines).rstrip() + "\n"
 
@@ -218,6 +252,15 @@ def main() -> int:
     parser.add_argument("--no-conversations", action="store_true", help="会話の全文を省く")
     parser.add_argument("--cases", help="詳しい内容を出すケースの id（カンマ区切り）")
     parser.add_argument("--compare", help="表の後に、この版（例：baseline）との比較を入れる")
+    parser.add_argument("--split", choices=SPLITS, help="train（改善用）か test（確かめ用）だけ")
+    parser.add_argument(
+        "--aggregate-only",
+        action="store_true",
+        help="表と比較を集計だけにする（ケースごとの行なし）",
+    )
+    parser.add_argument(
+        "--include-test", action="store_true", help="--cases で確かめ用のケースも出す（オーナー用）"
+    )
     args = parser.parse_args()
     if args.table_only and args.sections_only:
         parser.error("--table-only と --sections-only は一緒に使えない")
@@ -226,8 +269,15 @@ def main() -> int:
     only = None
     if args.cases:
         only = {c.strip() for c in args.cases.split(",") if c.strip()}
-        if unknown := sorted(only - {c.id for c in load_cases()}):
+        cases = load_cases()
+        if unknown := sorted(only - {c.id for c in cases}):
             parser.error(f"知らないケース：{', '.join(unknown)}")
+        held_out = sorted(c.id for c in cases if c.id in only and c.split == "test")
+        if held_out and not args.include_test:
+            parser.error(
+                f"確かめ用のケース（{', '.join(held_out)}）は、改善に使わないため、"
+                "ケースごとの内容を出さない（オーナーは実行の画面のまとめで見られる）"
+            )
     text = render(
         args.flow,
         args.variant,
@@ -236,6 +286,8 @@ def main() -> int:
         conversations=not args.no_conversations,
         only=only,
         compare=args.compare,
+        split=args.split,
+        case_rows=not args.aggregate_only,
     )
     print(text, end="")
     return 0
