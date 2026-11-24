@@ -138,6 +138,18 @@ variable "batch_memory" {
   default     = 1024
 }
 
+variable "enable_message_notifications" {
+  description = "未読のメッセージのメール通知を定期に動かす（夜のバッチと同じタスク定義）"
+  type        = bool
+  default     = true
+}
+
+variable "message_notifications_schedule" {
+  description = "メッセージの通知を動かす間隔（EventBridge Scheduler の式）。15分読まれなかったメッセージを知らせる"
+  type        = string
+  default     = "rate(10 minutes)"
+}
+
 variable "enable_ecs_exec" {
   description = "ECS Exec（動いているコンテナに入る）を許す。調べ物のときだけ true にする"
   type        = bool

@@ -298,7 +298,9 @@ export type Database = {
       matches: {
         Row: {
           a_last_read_at: string | null;
+          a_notified_at: string | null;
           b_last_read_at: string | null;
+          b_notified_at: string | null;
           closed_at: string | null;
           created_at: string;
           id: string;
@@ -310,7 +312,9 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           a_last_read_at?: string | null;
+          a_notified_at?: string | null;
           b_last_read_at?: string | null;
+          b_notified_at?: string | null;
           closed_at?: string | null;
           created_at?: string;
           id?: string;
@@ -321,7 +325,9 @@ export type Database = {
         };
         Update: {
           a_last_read_at?: string | null;
+          a_notified_at?: string | null;
           b_last_read_at?: string | null;
+          b_notified_at?: string | null;
           closed_at?: string | null;
           created_at?: string;
           id?: string;
@@ -926,6 +932,18 @@ export type Database = {
       };
       block_user: { Args: { p_blocked_id: string }; Returns: undefined };
       can_message: { Args: Record<PropertyKey, never>; Returns: boolean };
+      claim_message_notifications: {
+        Args: { p_delay?: string; p_limit?: number };
+        Returns: {
+          counterpart_name: string;
+          email: string;
+          match_id: string;
+          notified_at: string;
+          recipient_id: string;
+          recipient_name: string;
+          unread_count: number;
+        }[];
+      };
       claim_referral: { Args: { p_code: string }; Returns: string };
       complete_agent_session: {
         Args: {
@@ -1090,6 +1108,10 @@ export type Database = {
         }[];
       };
       referral_code_is_valid: { Args: { p_code: string }; Returns: boolean };
+      release_message_notification: {
+        Args: { p_match_id: string; p_notified_at: string; p_recipient_id: string };
+        Returns: undefined;
+      };
       respond_to_proposal: {
         Args: {
           p_accept: boolean;

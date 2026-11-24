@@ -25,6 +25,19 @@ class NotificationTarget:
     display_name: str
 
 
+@dataclass(frozen=True)
+class MessageNotification:
+    """未読のメッセージを知らせる1通（DB 関数 claim_message_notifications の1行）。"""
+
+    match_id: str
+    recipient_id: str
+    email: str
+    recipient_name: str
+    counterpart_name: str
+    unread_count: int
+    notified_at: str
+
+
 _PAGE = 1000  # Data API が1回に返す行数の上限（supabase/config.toml の max_rows）
 
 
@@ -450,6 +463,43 @@ class SupabaseRepository:
             for row in rows
             if row.get("email") and row["user_id"] in names
         ]
+
+    # ------------------------------------------------------------------ メッセージの通知
+
+    def claim_message_notifications(
+        self, delay_minutes: int, limit: int
+    ) -> list[MessageNotification]:
+        """未読のメッセージを知らせる相手を取り出す（知らせた時刻は DB 関数が記録する）。"""
+        rows = (
+            self._rpc(
+                "claim_message_notifications",
+                {"p_delay": f"{delay_minutes} minutes", "p_limit": limit},
+            )
+            or []
+        )
+        return [
+            MessageNotification(
+                match_id=row["match_id"],
+                recipient_id=row["recipient_id"],
+                email=row["email"],
+                recipient_name=row.get("recipient_name") or "",
+                counterpart_name=row.get("counterpart_name") or "",
+                unread_count=int(row.get("unread_count") or 0),
+                notified_at=row["notified_at"],
+            )
+            for row in rows
+        ]
+
+    def release_message_notification(self, item: MessageNotification) -> None:
+        """送れなかった通知の記録を戻す（次の回にもう一度送る）。"""
+        self._rpc(
+            "release_message_notification",
+            {
+                "p_match_id": item.match_id,
+                "p_recipient_id": item.recipient_id,
+                "p_notified_at": item.notified_at,
+            },
+        )
 
     # ------------------------------------------------------------------ 運営のモニタリング
 

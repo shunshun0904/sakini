@@ -84,3 +84,46 @@ resource "aws_scheduler_schedule" "daily_matching" {
     }
   }
 }
+
+# 未読のメッセージのメール通知（設計判断 64）。夜のバッチと同じタスク定義で、コマンドだけを替えて動かす。
+# 失敗したら alerts.tf の「定期のタスクの失敗」で運営に知らせる（次の回でもう一度送るので、やり直しはしない）
+resource "aws_scheduler_schedule" "message_notifications" {
+  count                        = var.enable_message_notifications ? 1 : 0
+  name                         = "${local.name}-message-notifications"
+  description                  = "Email users about unread messages (python -m sakini_worker.message_notifications)"
+  schedule_expression          = var.message_notifications_schedule
+  schedule_expression_timezone = "Asia/Tokyo"
+
+  flexible_time_window {
+    mode = "OFF"
+  }
+
+  target {
+    arn      = aws_ecs_cluster.main.arn
+    role_arn = aws_iam_role.scheduler.arn
+    input = jsonencode({
+      containerOverrides = [{
+        name    = "batch"
+        command = ["python", "-m", "sakini_worker.message_notifications"]
+      }]
+    })
+
+    ecs_parameters {
+      task_definition_arn = aws_ecs_task_definition.batch.arn
+      launch_type         = "FARGATE"
+      task_count          = 1
+
+      network_configuration {
+        subnets          = aws_subnet.private[*].id
+        security_groups  = [aws_security_group.batch.id]
+        assign_public_ip = false
+      }
+    }
+
+    retry_policy {
+      maximum_retry_attempts       = 0
+      maximum_event_age_in_seconds = 300
+    }
+  }
+}
+
