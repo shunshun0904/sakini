@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { EMAIL_CHANGE_TEXT, PATHS } from "@sakini/shared";
 import { PageTitle } from "@/components/ui/card";
 import { Alert } from "@/components/ui/alert";
 import { publicEnv } from "@/lib/env";
@@ -34,6 +36,12 @@ export default async function LoginPage(props: PageProps<"/login">) {
         googleEnabled={publicEnv.googleAuthEnabled}
         siteUrl={publicEnv.siteUrl}
       />
+      <p className="mt-6 text-xs text-muted">
+        {EMAIL_CHANGE_TEXT.lost}
+        <Link href={PATHS.contact} className="ml-1 text-brand-strong underline">
+          お問い合わせ
+        </Link>
+      </p>
     </div>
   );
 }

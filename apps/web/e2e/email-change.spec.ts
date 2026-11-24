@@ -1,0 +1,96 @@
+import { expect, test } from "@playwright/test";
+import { EMAIL_CHANGE_TEXT } from "@sakini/shared";
+import {
+  adminClient,
+  completeMember,
+  extractLoginLink,
+  loginWithEmail,
+  uniqueEmail,
+  waitForMail,
+} from "./helpers";
+
+/**
+ * メールアドレスの変更（設計判断 82）：設定で新しいメールアドレスを入れ、届いたメールのボタンで確かめると変わる。
+ * 前のメールアドレスにお知らせが届き、新しいメールアドレスでログインできる
+ */
+test("設定から新しいメールアドレスで確かめて変えると、前のアドレスにお知らせが届き、新しいアドレスでログインできる", async ({
+  page,
+  browser,
+}) => {
+  const admin = adminClient();
+  const oldEmail = uniqueEmail("e2e-email-old");
+  const newEmail = uniqueEmail("e2e-email-new");
+  const takenEmail = uniqueEmail("e2e-email-taken");
+  const { data: created, error } = await admin.auth.admin.createUser({
+    email: oldEmail,
+    email_confirm: true,
+  });
+  if (error) throw error;
+  await completeMember(created.user.id, "みなみ", "female");
+  const { error: takenError } = await admin.auth.admin.createUser({
+    email: takenEmail,
+    email_confirm: true,
+  });
+  if (takenError) throw takenError;
+
+  await loginWithEmail(page, oldEmail);
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "メールアドレスを変更する" }).click();
+  const input = page.getByLabel(EMAIL_CHANGE_TEXT.label);
+
+  // 今と同じ・ほかの人が使っているアドレスには変えない（使っているかどうかは伝えない）
+  await input.fill(oldEmail);
+  await page.getByRole("button", { name: EMAIL_CHANGE_TEXT.submit }).click();
+  await expect(page.getByText(EMAIL_CHANGE_TEXT.same)).toBeVisible();
+  await input.fill(takenEmail);
+  await page.getByRole("button", { name: EMAIL_CHANGE_TEXT.submit }).click();
+  await expect(page.getByText("このメールアドレスには変更できません。")).toBeVisible();
+
+  // 新しいアドレスに確認のメールを送る。確かめるまでは前のアドレスのまま
+  await input.fill(newEmail);
+  await page.getByRole("button", { name: EMAIL_CHANGE_TEXT.submit }).click();
+  await expect(page.getByText(EMAIL_CHANGE_TEXT.sent(newEmail))).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(EMAIL_CHANGE_TEXT.pending(newEmail))).toBeVisible();
+  await expect(page.getByText(oldEmail, { exact: true })).toBeVisible();
+
+  // 届いたメールのボタンを押す（アプリの人のように、ログインしていない別のブラウザで開いても変わる）
+  const mail = await waitForMail(newEmail, "メールアドレスの変更の確認");
+  const link = extractLoginLink(mail.html);
+  expect(link).toContain("type=email_change");
+  const otherContext = await browser.newContext();
+  const other = await otherContext.newPage();
+  await other.goto(link);
+  await expect(other).toHaveURL(/\/email-changed$/);
+  await expect(other.getByText("メールアドレスを変更しました")).toBeVisible();
+  // 同じリンクはもう使えない
+  await other.goto(link);
+  await expect(other).toHaveURL(/\/email-changed\?status=invalid$/);
+  await expect(other.getByText("リンクが無効か、有効期限が切れています")).toBeVisible();
+  await otherContext.close();
+
+  // 前のアドレスに、変わったことのお知らせが届く
+  const notice = await waitForMail(oldEmail, "メールアドレスが変わりました");
+  expect(notice.text).toContain(newEmail);
+
+  // 設定に新しいアドレスが出る。ログアウトして、新しいアドレスでログインし直せる
+  await page.reload();
+  await expect(page.getByText(newEmail, { exact: true })).toBeVisible();
+  await expect(page.getByText(EMAIL_CHANGE_TEXT.pending(newEmail))).toHaveCount(0);
+  await page.getByRole("button", { name: "ログアウト" }).click();
+  await loginWithEmail(page, newEmail);
+  await page.goto("/settings");
+  await expect(page.getByText(newEmail, { exact: true })).toBeVisible();
+
+  // 後の実行の日次バッチに混ざらないよう、一時停止にする
+  await admin.from("profiles").update({ status: "paused" }).eq("user_id", created.user.id);
+});
+
+test("ログインの画面に、メールアドレスを使えなくなったときの案内を出す", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.getByText(EMAIL_CHANGE_TEXT.lost)).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "お問い合わせ" })).toHaveAttribute(
+    "href",
+    "/contact",
+  );
+});

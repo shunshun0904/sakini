@@ -12,7 +12,8 @@
     "test": "vitest run",
     "e2e": "playwright test --trace off",
     "operator:create": "node --env-file=.env.local scripts/create-operator.mjs",
-    "review:account": "node --env-file=.env.local scripts/review-account.mjs"
+    "review:account": "node --env-file=.env.local scripts/review-account.mjs",
+    "change:email": "node --env-file=.env.local scripts/change-email.mjs"
   },
   "dependencies": {
     "@sakini/api-client": "workspace:*",
