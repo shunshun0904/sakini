@@ -301,6 +301,48 @@ NEXT_PUBLIC_SUPABASE_URL=https://<プロジェクトの ref>.supabase.co SUPABAS
    お相手のプロフィールの「AI の内容を報告する」から送ると、管理画面の「AIの報告」に出る
 8. 退会：データが消え、ログインできなくなる（有料会員は解約される）
 
+### Google Play の審査用アカウント（設計判断 76）
+
+Google Play の審査では、ワンタイムコードを通らずに何度でも使えるログイン情報が要ります。
+審査用アカウントだけパスワードで入れるようにし、運営が作る架空のお相手1人と、本マッチングまで進んだ状態を用意します。
+2人は `review_accounts` に載り、日次バッチ（実在の利用者とは組まない）と公開後に追う指標から外れます。
+
+1. マイグレーション `20261124150000_review_accounts.sql` を適用する
+2. 審査用アカウントを作る（**審査に出す前に毎回流す**。審査の人が退会・ブロック・通報を試しても、元の状態に作り直す）
+
+   ```bash
+   cd apps/web
+   read -rs SUPABASE_SECRET_KEY && export SUPABASE_SECRET_KEY
+   read -rs REVIEW_ACCOUNT_PASSWORD && export REVIEW_ACCOUNT_PASSWORD   # 12文字以上。Play Console にだけ書く
+   NEXT_PUBLIC_SUPABASE_URL=https://<プロジェクトの ref>.supabase.co REVIEW_ACCOUNT_EMAIL=review@<本番のドメイン> \
+     node scripts/review-account.mjs
+   ```
+
+   - 審査用アカウントは女性（年齢確認済み）で、正式公開の後も有料会員なしでメッセージまで使えます
+   - 架空のお相手は `review+counterpart@<本番のドメイン>`（変えるときは `REVIEW_COUNTERPART_EMAIL`）。ログインはせず、
+     写真は人物でないイラスト、自己紹介に「審査のために運営が作った架空の人物」と書いています。2人ともメールの通知は止めます
+   - 審査用でない利用者のメールアドレスを渡すと、何も変えずに止まります
+
+3. 管理画面の「サービスの段階」がβ版か正式公開になっていることを確かめる（事前登録の間は、お相手の一覧に出ません）
+4. Play Console の「アプリのコンテンツ」→「アプリのアクセス権」で「一部またはすべての機能が制限されている」を選び、
+   メールアドレス・パスワードと、次の手順（英語）を書く
+
+   ```text
+   1. Open the app. On the first screen, tap "審査用のログイン（Reviewer sign-in）" at the bottom.
+   2. Enter the email and password above, then tap "ログインする（Sign in）".
+   3. This is an age-verified test account. Tap "お相手を見る" (Matches) to see a demo match,
+      "はると（審査用）". This profile is fictional and was created by us for app review only.
+      It is never shown to real users. Tap it to open the chat and send messages.
+   4. In the chat, tap the menu (⋯) and "プロフィールとAIどうしの会話を見る" to see the profile and
+      the AI-to-AI conversation. "AI の内容を報告する" reports AI-generated content.
+      "通報する" (Report) and "ブロックする" (Block) are at the bottom.
+   5. Account deletion: Settings (設定) > 退会.
+   ```
+
+5. 本番の Supabase の Authentication で、メールの「Confirm email」が有効になっていることを確かめる。
+   公開の API からパスワードで新規登録したとき、メールの確認を飛ばされないようにするため（ふだんの登録は確認コードで、
+   パスワードを持つのは審査用アカウントだけです）
+
 ## 8. 運用
 
 - 日次のトークン上限：`service_settings` の `daily_token_limit`（既定1000万）。8割を超えるか、上限で翌日へ回した会話があると、

@@ -60,6 +60,7 @@ function RootStack() {
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="login" />
           <Stack.Screen name="verify" />
+          <Stack.Screen name="review-login" />
         </Stack.Protected>
       </Stack>
     </>

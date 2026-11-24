@@ -11,7 +11,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "e2e": "playwright test --trace off",
-    "operator:create": "node --env-file=.env.local scripts/create-operator.mjs"
+    "operator:create": "node --env-file=.env.local scripts/create-operator.mjs",
+    "review:account": "node --env-file=.env.local scripts/review-account.mjs"
   },
   "dependencies": {
     "@sakini/api-client": "workspace:*",
