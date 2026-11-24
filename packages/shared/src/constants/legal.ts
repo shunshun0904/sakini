@@ -2,7 +2,7 @@
  * 利用規約・プライバシーポリシーのバージョン。改定したら値を変える。
  * profiles.terms_version と一致しない利用者には同意画面を出し直す。
  */
-export const TERMS_VERSION = "2026-11-23";
+export const TERMS_VERSION = "2026-11-24";
 
 /** 利用できる年齢の下限（出会い系サイト規制法により18歳未満は利用不可） */
 export const MINIMUM_AGE = 18;
@@ -10,6 +10,8 @@ export const MINIMUM_AGE = 18;
 /**
  * 同意画面で個別に同意を取る項目。設計書「ユーザーフロー：同意」の3項目を、
  * 規約・ポリシーとは別に明示する。
+ * message_review は通信の秘密に当たるメッセージの確認への同意（設計判断 77）。総務省の整理では、
+ * 有効な同意は個別に、明示的に（初期状態では同意しない）取る。チェックは利用者が自分で付ける
  */
 export const CONSENT_ITEMS = [
   {
@@ -38,10 +40,29 @@ export const CONSENT_ITEMS = [
     id: "llm_data_transfer",
     label: "プロフィールをAIの会話生成のためにLLM事業者へ送信することに同意する",
     description:
-      "会話と判定の生成のため、質問票の回答から作った情報をLLM事業者のAPIへ送ります。学習に使われない契約のAPIを使います。",
+      "会話と判定の生成のため、質問票の回答から作った情報をLLM事業者（Anthropic, PBC。米国）のAPIへ送ります。学習に使われない契約のAPIを使います。米国の個人情報の保護の制度と、事業者の取り組みは、プライバシーポリシーに書いています。",
+  },
+  {
+    id: "message_review",
+    label: "通報があったときなどに、運営が本マッチング後のメッセージを確認することに同意する",
+    description:
+      "利用者どうしのメッセージは通信の秘密として扱います。通報を受けたときと、詐欺・勧誘・連絡先の交換などの規約違反のおそれをシステムが見つけたときに限り、運営がそのやり取りを確認し、規約違反に当たるメッセージを非表示にします。",
   },
 ] as const;
 
 export type ConsentItemId = (typeof CONSENT_ITEMS)[number]["id"];
 
 export const CONSENT_ITEM_IDS: readonly ConsentItemId[] = CONSENT_ITEMS.map((item) => item.id);
+
+/** すべての項目に同意したときに送る値（同意画面で、すべてにチェックを付けたあとに使う） */
+export const ALL_AGREEMENTS = Object.fromEntries(CONSENT_ITEM_IDS.map((id) => [id, true])) as {
+  [K in ConsentItemId]: true;
+};
+
+/** 同意画面の始めの状態（どの項目にもチェックを付けない。同意は利用者が自分で付ける） */
+export function emptyAgreements(): Record<ConsentItemId, boolean> {
+  return Object.fromEntries(CONSENT_ITEM_IDS.map((id) => [id, false])) as Record<
+    ConsentItemId,
+    boolean
+  >;
+}

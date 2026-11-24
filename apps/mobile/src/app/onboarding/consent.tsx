@@ -1,5 +1,5 @@
 import { ApiError } from "@sakini/api-client";
-import { PATHS, TERMS_VERSION } from "@sakini/shared";
+import { ALL_AGREEMENTS, PATHS, TERMS_VERSION } from "@sakini/shared";
 import { useRouter } from "expo-router";
 import { ConsentView, type ConsentError } from "@/components/consent-view";
 import { RegistrationFrame } from "@/components/registration-frame";
@@ -23,13 +23,7 @@ export default function ConsentScreen() {
       const response = await api.consent({
         ...(inviteCode ? { inviteCode } : {}),
         termsVersion: TERMS_VERSION,
-        agreements: {
-          terms: true,
-          privacy: true,
-          ai_proxy_conversation: true,
-          conversation_log_sharing: true,
-          llm_data_transfer: true,
-        },
+        agreements: ALL_AGREEMENTS,
       });
       router.replace(routeAfterStep(response.next));
       return null;

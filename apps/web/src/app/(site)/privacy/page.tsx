@@ -1,16 +1,27 @@
 import type { Metadata } from "next";
-import { PATHS, TERMS_VERSION, appViewPath } from "@sakini/shared";
+import { PATHS, TERMS_VERSION, appViewPath, type AppWebPage } from "@sakini/shared";
 import Link from "next/link";
 import { LegalPage } from "@/components/legal-page";
 import { isAppView } from "@/lib/app-view";
 
 export const metadata: Metadata = { title: "プライバシーポリシー" };
 
+/** 個人情報保護委員会「外国における個人情報の保護に関する制度等の調査」（米国） */
+const PPC_US_REPORT =
+  "https://www.ppc.go.jp/enforcement/infoprovision/laws/offshore_report_america/";
+
+/**
+ * プライバシーポリシー（下書き）。3. の外国の制度と措置、5. のメッセージの確認、9.〜11. は、
+ * 弁護士の確認（Notion #19）に回す追記案（2026-11-24）。個人情報保護法の公表事項（32条）と、
+ * 外国にある第三者への提供の情報（規則17条2項）に合わせて書いた
+ */
 export default async function PrivacyPage() {
   // アプリ用の表示から移るときも、アプリ用の表示のまま（設計判断 70）
-  const deletionHref = (await isAppView())
-    ? appViewPath(PATHS.accountDeletion)
-    : PATHS.accountDeletion;
+  const appView = await isAppView();
+  const href = (page: AppWebPage) => (appView ? appViewPath(page) : page);
+  const deletionHref = href(PATHS.accountDeletion);
+  const contactHref = href(PATHS.contact);
+  const aboutHref = href(PATHS.about);
   return (
     <LegalPage title="プライバシーポリシー" updatedAt={TERMS_VERSION}>
       <section>
@@ -26,6 +37,10 @@ export default async function PrivacyPage() {
             AIどうしの会話ログ、AIマッチングしたお相手への回答（いいね・見送る）、利用者どうしのメッセージ
           </li>
           <li>友だち紹介の記録（招待コード、紹介した方と招待された方の対応、特典の状況）</li>
+          <li>通報、AI の内容の報告、お問い合わせで知らせていただいた内容</li>
+          <li>
+            アプリでは、カメラで撮影した写真と、端末の写真から選んだ写真だけを扱います（端末の写真全体を読む権限は使いません）。ログインの状態は、端末の安全な保存先に保存します。
+          </li>
         </ul>
       </section>
       <section>
@@ -36,14 +51,42 @@ export default async function PrivacyPage() {
           <li>法令に基づく年齢確認と、なりすましを防ぐための本人確認</li>
           <li>友だち紹介の特典の提供</li>
           <li>不正利用の防止、問い合わせへの対応、サービスの改善</li>
+          <li>
+            規約違反への対応（通報の確認、メッセージ・写真・ニックネームの非表示、利用の停止）
+          </li>
+          <li>AI の改善（AI の内容の報告をもとにした、AI の指示と不適切な内容の検査の見直し）</li>
         </ul>
       </section>
       <section>
-        <h2>3. LLM事業者への送信</h2>
+        <h2>3. LLM事業者への送信（外国にある第三者への提供）</h2>
         <p>
           あなたのAIの会話と判定を生成するため、質問票の回答から作成した情報を、LLM事業者のAPIへ送信します。送信した情報が事業者のAIの学習に使われない契約のAPIを利用します。利用する事業者は
-          Anthropic, PBC（所在国：米国）で、同社の Claude の API を利用します。
+          Anthropic, PBC（所在国：米国）で、同社の Claude の API
+          を利用します。同意画面で、この送信への同意をお願いしています。
         </p>
+        <ul>
+          <li>移転先の国：米国</li>
+          <li>
+            米国の個人情報の保護の制度：米国には、個人情報の保護に関する包括的な連邦法はなく、分野ごとの法律などで保護されています。くわしくは、個人情報保護委員会が公表している
+            {appView ? (
+              // アプリ用の表示では、外のサイトへのリンクにしない（設計判断 70）
+              `「外国における個人情報の保護に関する制度等の調査（米国）」（${PPC_US_REPORT}）`
+            ) : (
+              <a
+                href={PPC_US_REPORT}
+                className="text-brand-strong underline"
+                target="_blank"
+                rel="noreferrer"
+              >
+                外国における個人情報の保護に関する制度等の調査（米国）
+              </a>
+            )}
+            をご覧ください。
+          </li>
+          <li>
+            事業者が講ずる措置：送信した情報をAIの学習に使わないことを、契約で定めています。送信した情報の保存期間などは、事業者が公表する方針に従います。
+          </li>
+        </ul>
       </section>
       <section>
         <h2>4. 会話ログの扱い</h2>
@@ -54,7 +97,7 @@ export default async function PrivacyPage() {
       <section>
         <h2>5. メッセージの扱い</h2>
         <p>
-          利用者同士のメッセージは通信の秘密として扱い、運営者が内容を確認するのは、通報を受けた場合など必要な範囲に限ります。
+          利用者同士のメッセージは通信の秘密として扱います。運営者がやり取りを確認するのは、同意画面で個別に同意をいただいた範囲で、通報を受けたときと、詐欺・勧誘・連絡先の交換などの規約違反のおそれをシステムが見つけたときに限ります。規約に反するメッセージは非表示にすることがあります。
         </p>
       </section>
       <section>
@@ -81,6 +124,50 @@ export default async function PrivacyPage() {
             アカウントの削除（退会）
           </Link>
           をご覧ください。
+        </p>
+      </section>
+      <section>
+        <h2>9. 安全管理のために講じた措置</h2>
+        <ul>
+          <li>
+            組織的な措置：個人情報を扱う運営者を限り、運営者が行った非表示や利用停止などの対応を記録します。
+          </li>
+          <li>人的な措置：個人情報を扱う運営者に、取り扱いの決まりを守るよう教育します。</li>
+          <li>
+            物理的な措置：自社でサーバーを持たず、物理的な安全対策を講じたクラウド事業者のデータセンターを使います。
+          </li>
+          <li>
+            技術的な措置：通信を暗号化し、利用者ごとに見られるデータを限ります。管理画面は二要素認証のある運営者だけが使えます。年齢確認の書類と自撮りの画像は審査が終わりしだい削除し、写真の位置情報は消します。
+          </li>
+          <li>
+            外的環境の把握：データは日本（東京）にあるサーバーに保存します（データベースは
+            Supabase、サーバーは Amazon Web Services
+            の東京リージョン）。AIの会話の生成のために米国の事業者へ送る情報は、3. のとおりです。
+          </li>
+        </ul>
+      </section>
+      <section>
+        <h2>10. 開示などの請求</h2>
+        <p>
+          保有個人データの利用目的の通知、開示、訂正・追加・削除、利用の停止・消去、第三者への提供の停止、第三者提供の記録の開示をご希望のときは、
+          <Link href={contactHref} className="text-brand-strong underline">
+            お問い合わせフォーム
+          </Link>
+          からお申し出ください。ご本人であることを確かめたうえで、遅滞なく対応します。プロフィールの変更と退会は、設定の画面からもできます。
+        </p>
+      </section>
+      <section>
+        <h2>11. 事業者の情報とお問い合わせ</h2>
+        <p>
+          本サービスを運営する事業者の名称、住所、代表者は、
+          <Link href={aboutHref} className="text-brand-strong underline">
+            運営者情報
+          </Link>
+          に記載しています。個人情報の取り扱いについてのご質問やご相談（苦情を含みます）は、
+          <Link href={contactHref} className="text-brand-strong underline">
+            お問い合わせフォーム
+          </Link>
+          で受け付けます。
         </p>
       </section>
     </LegalPage>

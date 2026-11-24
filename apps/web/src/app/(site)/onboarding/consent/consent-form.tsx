@@ -4,7 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "@sakini/api-client";
-import { CONSENT_ITEMS, PATHS, TERMS_VERSION, type ConsentItemId } from "@sakini/shared";
+import {
+  ALL_AGREEMENTS,
+  CONSENT_ITEMS,
+  PATHS,
+  TERMS_VERSION,
+  emptyAgreements,
+  type ConsentItemId,
+} from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, TextInput } from "@/components/ui/field";
@@ -20,13 +27,7 @@ export function ConsentForm({
   initialInviteCode: string;
 }) {
   const router = useRouter();
-  const [checked, setChecked] = useState<Record<ConsentItemId, boolean>>({
-    terms: false,
-    privacy: false,
-    ai_proxy_conversation: false,
-    conversation_log_sharing: false,
-    llm_data_transfer: false,
-  });
+  const [checked, setChecked] = useState<Record<ConsentItemId, boolean>>(emptyAgreements);
   const [inviteCode, setInviteCode] = useState(initialInviteCode);
   const [inviteError, setInviteError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -44,13 +45,7 @@ export function ConsentForm({
       const result = await api.consent({
         ...(code ? { inviteCode: code } : {}),
         termsVersion: TERMS_VERSION,
-        agreements: {
-          terms: true,
-          privacy: true,
-          ai_proxy_conversation: true,
-          conversation_log_sharing: true,
-          llm_data_transfer: true,
-        },
+        agreements: ALL_AGREEMENTS,
       });
       router.push(result.next);
       router.refresh();

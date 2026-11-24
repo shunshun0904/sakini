@@ -1,4 +1,10 @@
-import { CONSENT_ITEMS, PATHS, type AppWebPage, type ConsentItemId } from "@sakini/shared";
+import {
+  CONSENT_ITEMS,
+  PATHS,
+  emptyAgreements,
+  type AppWebPage,
+  type ConsentItemId,
+} from "@sakini/shared";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { colors, font, radius, space } from "@/theme";
@@ -27,13 +33,7 @@ export function ConsentView({
   /** 同意を送る。うまくいけば null（画面は呼ぶ側が移す） */
   onSubmit: (inviteCode: string) => Promise<ConsentError | null>;
 }) {
-  const [checked, setChecked] = useState<Record<ConsentItemId, boolean>>({
-    terms: false,
-    privacy: false,
-    ai_proxy_conversation: false,
-    conversation_log_sharing: false,
-    llm_data_transfer: false,
-  });
+  const [checked, setChecked] = useState<Record<ConsentItemId, boolean>>(emptyAgreements);
   const [inviteCode, setInviteCode] = useState("");
   const [error, setError] = useState<ConsentError | null>(null);
   const [pending, setPending] = useState(false);

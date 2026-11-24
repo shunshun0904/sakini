@@ -1,37 +1,32 @@
 import { describe, expect, it } from "vitest";
 import {
+  ALL_AGREEMENTS,
+  CONSENT_ITEM_IDS,
   TERMS_VERSION,
   adminReportResolveRequestSchema,
   adminReviewRequestSchema,
   ageVerificationRequestSchema,
   consentRequestSchema,
+  emptyAgreements,
   proposalRespondRequestSchema,
 } from "../src";
 
 describe("API スキーマ", () => {
-  it("同意は5項目すべてが必要", () => {
+  it("同意は6項目すべてが必要（メッセージの確認への同意を含む）", () => {
+    expect(CONSENT_ITEM_IDS).toHaveLength(6);
     const ok = consentRequestSchema.safeParse({
       termsVersion: TERMS_VERSION,
-      agreements: {
-        terms: true,
-        privacy: true,
-        ai_proxy_conversation: true,
-        conversation_log_sharing: true,
-        llm_data_transfer: true,
-      },
+      agreements: ALL_AGREEMENTS,
     });
     expect(ok.success).toBe(true);
-    const ng = consentRequestSchema.safeParse({
-      termsVersion: TERMS_VERSION,
-      agreements: {
-        terms: true,
-        privacy: true,
-        ai_proxy_conversation: true,
-        conversation_log_sharing: false,
-        llm_data_transfer: true,
-      },
-    });
-    expect(ng.success).toBe(false);
+    for (const id of CONSENT_ITEM_IDS) {
+      const ng = consentRequestSchema.safeParse({
+        termsVersion: TERMS_VERSION,
+        agreements: { ...ALL_AGREEMENTS, [id]: false },
+      });
+      expect(ng.success).toBe(false);
+    }
+    expect(Object.values(emptyAgreements()).every((v) => v === false)).toBe(true);
   });
 
   it("年齢確認は18歳未満の生年月日を受け付けない", () => {

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { PREFECTURE_CODES, selfiePoseOf } from "@sakini/shared";
+import { ALL_AGREEMENTS, PREFECTURE_CODES, TERMS_VERSION, selfiePoseOf } from "@sakini/shared";
 import {
   adminClient,
   choose,
@@ -380,16 +380,7 @@ test.describe("Expo アプリ向けの API", () => {
       fetch: fetchWithoutCookies,
     });
 
-    const consent = await api.consent({
-      termsVersion: "2026-11-23",
-      agreements: {
-        terms: true,
-        privacy: true,
-        ai_proxy_conversation: true,
-        conversation_log_sharing: true,
-        llm_data_transfer: true,
-      },
-    });
+    const consent = await api.consent({ termsVersion: TERMS_VERSION, agreements: ALL_AGREEMENTS });
     expect(consent.next).toBe("/onboarding/area");
     const area = await api.setArea({ prefecture: "12" });
     expect(area).toMatchObject({ inServiceArea: true, next: "/onboarding/age" });
