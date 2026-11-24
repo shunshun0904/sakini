@@ -219,6 +219,18 @@ jobs:
           # ログの最後に、集計とケースの表と比較（ログの末尾だけ読めば分かるように）
           digest --table-only --split train "${compare[@]}"
           digest --table-only --split test --aggregate-only "${compare[@]}"
+      - name: AI の話し方（設定どおりか・どの AI も同じになっていないか）をジョブの画面とログに出す
+        if: always() && (inputs.mode == 'eval' || inputs.mode == 'report')
+        working-directory: apps/worker
+        env:
+          VARIANT: ${{ inputs.variant }}
+        run: |
+          style() { uv run python evals/conversation/style.py --variant "$VARIANT" "$@"; }
+          # ジョブの画面：区分ごとに、言い回しや言葉の例まで
+          { style --split train; echo; style --split test; } >> "$GITHUB_STEP_SUMMARY"
+          # ログ：改善用は例まで、確かめ用は改善に使わないので数字だけ
+          style --split train
+          style --split test --aggregate-only
       - uses: actions/upload-artifact@v7
         if: always() && inputs.mode == 'eval'
         with:
