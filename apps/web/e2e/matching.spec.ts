@@ -388,6 +388,104 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
   });
 });
 
+test.describe("見送る・通報を「問題なし」で閉じる", () => {
+  let c: Member;
+  let d: Member;
+
+  test.beforeAll(async () => {
+    await ensureOperator(OPERATOR_EMAIL);
+    c = await prepareMember("みお", "1996-02-02", "female");
+    d = await prepareMember("そうた", "1991-07-07", "male");
+    await pauseLeftoverMembers([c.id, d.id]);
+  });
+
+  test.afterAll(async () => {
+    await adminClient()
+      .from("profiles")
+      .update({ status: "paused" })
+      .in("user_id", [c.id, d.id])
+      .eq("status", "active");
+  });
+
+  test("片方が見送ると本マッチングにならず、通報を「問題なし」で閉じても利用停止にならない", async ({
+    page,
+    browser,
+  }) => {
+    test.setTimeout(180_000);
+    const report = runDailyBatch();
+    expect(report.matched_pairs).toBeGreaterThanOrEqual(1);
+    await waitForMail(c.email, "AIマッチングしました");
+
+    // 1. みお：見送る（本人らしさを選ぶまで送れない）
+    await loginWithEmail(page, c.email);
+    await page.goto("/proposals");
+    await page.getByRole("link", { name: /そうた/ }).click();
+    await page.getByRole("button", { name: "見送る", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "見送る前に" });
+    await expect(sheet.getByRole("button", { name: "見送る" })).toBeDisabled();
+    await choose(page, /あなたらしかったですか/, "3：どちらとも言えない");
+    await sheet.getByRole("button", { name: "見送る" }).click();
+    await expect(page.getByText("このお相手は見送りました")).toBeVisible();
+
+    // 2. そうた：あとから「いいね」しても、本マッチングにならない。
+    //    見送られたことは伝えない（期限までは「返事を待っています」と出す。packages/shared の proposals.ts）
+    const dContext = await browser.newContext({ ...devices["Pixel 7"] });
+    const dPage = await dContext.newPage();
+    await loginWithEmail(dPage, d.email);
+    await dPage.goto("/proposals");
+    await dPage.getByRole("link", { name: /みお/ }).click();
+    await dPage.getByRole("button", { name: "いいね", exact: true }).click();
+    await choose(dPage, /あなたらしかったですか/, "4：わりと自分らしい");
+    await dPage.getByRole("button", { name: "いいねを送る" }).click();
+    await expect(dPage.getByText("いいねしました！")).toBeVisible();
+    await expect(dPage.getByText(/みおさんの返事を待っています/)).toBeVisible();
+    await expect(dPage.getByText("このお相手は見送りました")).toHaveCount(0);
+    const { count: matches } = await adminClient()
+      .from("matches")
+      .select("id", { count: "exact", head: true })
+      .or(`and(user_a.eq.${c.id},user_b.eq.${d.id}),and(user_a.eq.${d.id},user_b.eq.${c.id})`);
+    expect(matches).toBe(0);
+
+    // 3. そうたがみおを通報する（ブロックはしない）
+    await dPage.getByRole("button", { name: "通報する" }).click();
+    await dPage.getByLabel(/通報する理由/).fill("E2E テスト：確かめるための通報です");
+    await dPage.getByLabel(/この方をブロックする/).uncheck();
+    await dPage.getByRole("button", { name: "通報する" }).click();
+    await expect(dPage.getByText("通報を受け付けました。運営が内容を確認します。")).toBeVisible();
+
+    // 4. 運営が「問題なし」で閉じる。みおは利用停止にならず、そのまま使える
+    const operatorContext = await browser.newContext();
+    const operator = await operatorContext.newPage();
+    await loginAsOperator(operator);
+    await operator.goto("/admin/reports");
+    await operator
+      .getByRole("link", { name: /みおさんへの通報/ })
+      .first()
+      .click();
+    await operator.getByRole("button", { name: "問題なしとして閉じる" }).click();
+    await expect(operator.getByText("問題なしとして閉じました")).toBeVisible();
+    const admin = adminClient();
+    const { data: closed } = await admin
+      .from("reports")
+      .select("status, resolved_at")
+      .eq("reported_id", c.id)
+      .single();
+    expect(closed?.status).toBe("dismissed");
+    expect(closed?.resolved_at).not.toBeNull();
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("status")
+      .eq("user_id", c.id)
+      .single();
+    expect(profile?.status).toBe("active");
+    await page.goto("/home");
+    await expect(page).toHaveURL(/\/home$/);
+
+    await operatorContext.close();
+    await dContext.close();
+  });
+});
+
 test.describe("お相手の地域を広げる案内", () => {
   test("しばらくAIマッチングがない人には、ホームで地域を広げる案内を出す", async ({ page }) => {
     const member = await prepareMember("れん", "1990-06-06", "male");
