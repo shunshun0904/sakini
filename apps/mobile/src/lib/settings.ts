@@ -4,6 +4,8 @@ import type { AppSupabase } from "./supabase";
 export type SettingsData = {
   /** ログイン中のメールアドレス */
   email: string | null;
+  /** 確認を待っている新しいメールアドレス（設計判断 82。Supabase の user.new_email） */
+  pendingEmail: string | null;
   status: ProfileStatus;
   emailNotifications: boolean;
   /** お相手探しのお休みを切り替えられるか（利用中・お休み中だけ。API と同じ条件） */
@@ -16,12 +18,16 @@ export type SettingsData = {
   canOpenAgent: boolean;
 };
 
-/** 設定の画面に出すものを読む（Web の apps/web/src/app/(app)/settings と同じ）。プロフィールがなければ null */
+/**
+ * 設定の画面に出すものを読む（Web の apps/web/src/app/(app)/settings と同じ）。プロフィールがなければ null。
+ * メールアドレスは、端末に残ったログインの状態ではなく Auth から読み直す（Web で変更を確かめたあとも新しいものを出す）
+ */
 export async function loadSettings(
   supabase: AppSupabase,
   userId: string,
-  email: string | null,
 ): Promise<SettingsData | null> {
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
   const { data, error } = await supabase
     .from("profiles")
     .select(
@@ -32,7 +38,8 @@ export async function loadSettings(
   if (error) throw error;
   if (!data) return null;
   return {
-    email,
+    email: auth.user?.email ?? null,
+    pendingEmail: auth.user?.new_email ?? null,
     status: data.status,
     emailNotifications: data.email_notifications,
     canPause: data.status === "active" || data.status === "paused",

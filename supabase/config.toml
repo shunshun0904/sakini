@@ -229,7 +229,7 @@ web3 = 30
 enabled = true
 # If enabled, a user will be required to confirm any email change on both the old, and new email
 # addresses. If disabled, only the new email is required to confirm.
-double_confirm_changes = true
+double_confirm_changes = false
 # If enabled, users need to confirm their email address before signing in.
 enable_confirmations = false
 # If enabled, users will need to reauthenticate or have logged in recently to change their password.
@@ -263,6 +263,17 @@ content_path = "./supabase/templates/magic_link.html"
 [auth.email.template.magic_link]
 subject = "【Sakini】ログイン用のリンク"
 content_path = "./supabase/templates/magic_link.html"
+
+# メールアドレスの変更（設計判断 82）。確認は新しいメールアドレスだけに送る（double_confirm_changes = false。
+# 本番の「Secure email change」もオフ）。変わったら、前のメールアドレスにお知らせを送る
+[auth.email.template.email_change]
+subject = "【Sakini】メールアドレスの変更の確認"
+content_path = "./supabase/templates/email_change.html"
+
+[auth.email.notification.email_changed]
+enabled = true
+subject = "【Sakini】メールアドレスが変わりました"
+content_path = "./supabase/templates/email_changed_notification.html"
 
 # Uncomment to customize notification email template
 # [auth.email.notification.password_changed]

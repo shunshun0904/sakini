@@ -27,6 +27,8 @@ export const PATHS = {
   safety: "/safety",
   /** アカウントの削除（退会）の方法と、消すデータ・残すデータ */
   accountDeletion: "/account-deletion",
+  /** メールアドレスの変更が済んだとき（確認のメールのリンクから。ログインしていなくても開ける） */
+  emailChanged: "/email-changed",
   commerce: "/commerce",
   pricing: "/pricing",
   admin: "/admin",

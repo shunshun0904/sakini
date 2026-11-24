@@ -2,6 +2,7 @@ import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { ApiError } from "@sakini/api-client";
 import {
+  EMAIL_CHANGE_TEXT,
   PATHS,
   PROFILE_STATUS_LABELS,
   type AppWebPage,
@@ -11,6 +12,7 @@ import {
 } from "@sakini/shared";
 import type { SettingsData } from "@/lib/settings";
 import { colors, font, space } from "@/theme";
+import { EmailChange } from "./email-change";
 import { Button, Card, Checkbox, LinkRow, Muted, Notice, SectionTitle, SwitchRow } from "./ui";
 
 export type ProfileTarget = "questionnaire" | "photos" | "agent" | "area";
@@ -25,6 +27,8 @@ type Props = {
   onSignOut: () => void;
   /** 退会する（終わるとログアウトし、ログインの画面に移る） */
   onDelete: () => Promise<void>;
+  /** メールアドレスの変更の確認のメールを送る（設計判断 82）。送れなかったら理由の文言の例外を投げる */
+  onChangeEmail: (email: string) => Promise<void>;
 };
 
 const PAGES: { page: AppWebPage; label: string }[] = [
@@ -57,6 +61,7 @@ export function SettingsView({
   onOpenProfile,
   onSignOut,
   onDelete,
+  onChangeEmail,
 }: Props) {
   const [notify, setNotify] = useState(data.emailNotifications);
   const [status, setStatus] = useState(data.status);
@@ -100,6 +105,17 @@ export function SettingsView({
           <Text style={styles.value}>{PROFILE_STATUS_LABELS[status]}</Text>
         </View>
       </Card>
+
+      {data.blocked ? null : (
+        <View style={styles.section}>
+          <SectionTitle>{EMAIL_CHANGE_TEXT.title}</SectionTitle>
+          <EmailChange
+            currentEmail={data.email}
+            pendingEmail={data.pendingEmail}
+            onChange={onChangeEmail}
+          />
+        </View>
+      )}
 
       {data.blocked ? null : (
         <View style={styles.section}>

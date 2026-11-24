@@ -2,14 +2,21 @@ import { TERMS_VERSION } from "@sakini/shared";
 import { loadSettings } from "./settings";
 import type { AppSupabase } from "./supabase";
 
-/** Supabase の読み取りの代わり（profiles の1行を返す） */
-function fakeSupabase(profile: unknown, error: unknown = null) {
+/** Supabase の読み取りの代わり（Auth の利用者と、profiles の1行を返す） */
+function fakeSupabase(
+  profile: unknown,
+  error: unknown = null,
+  user: { email?: string; new_email?: string } | null = { email: "a@example.com" },
+) {
   const chain = {
     select: () => chain,
     eq: () => chain,
     maybeSingle: async () => ({ data: profile, error }),
   };
-  return { from: () => chain } as unknown as AppSupabase;
+  return {
+    auth: { getUser: async () => ({ data: { user }, error: null }) },
+    from: () => chain,
+  } as unknown as AppSupabase;
 }
 
 const activeProfile = {
@@ -24,9 +31,10 @@ const activeProfile = {
 
 describe("loadSettings", () => {
   it("利用中の人は、お休みを切り替えられ、プロフィールの変更の案内も出す", async () => {
-    const settings = await loadSettings(fakeSupabase(activeProfile), "u1", "a@example.com");
+    const settings = await loadSettings(fakeSupabase(activeProfile), "u1");
     expect(settings).toEqual({
       email: "a@example.com",
+      pendingEmail: null,
       status: "active",
       emailNotifications: true,
       canPause: true,
@@ -40,7 +48,6 @@ describe("loadSettings", () => {
     const settings = await loadSettings(
       fakeSupabase({ ...activeProfile, status: "onboarding", consented_at: null }),
       "u1",
-      "a@example.com",
     );
     expect(settings).toMatchObject({ canPause: false, inService: false, blocked: false });
     // 質問票を答え終える前は、あなたのAIの画面を開けない
@@ -48,24 +55,30 @@ describe("loadSettings", () => {
       await loadSettings(
         fakeSupabase({ ...activeProfile, questionnaire_completed_at: null }),
         "u1",
-        null,
       ),
     ).toMatchObject({ canOpenAgent: false });
   });
 
   it("お休み中も切り替えられる。利用停止なら blocked", async () => {
     expect(
-      await loadSettings(fakeSupabase({ ...activeProfile, status: "paused" }), "u1", null),
+      await loadSettings(fakeSupabase({ ...activeProfile, status: "paused" }), "u1"),
     ).toMatchObject({ canPause: true, blocked: false });
     expect(
-      await loadSettings(fakeSupabase({ ...activeProfile, status: "banned" }), "u1", null),
+      await loadSettings(fakeSupabase({ ...activeProfile, status: "banned" }), "u1"),
     ).toMatchObject({ canPause: false, blocked: true });
   });
 
   it("プロフィールがなければ null、読めなければ例外", async () => {
-    expect(await loadSettings(fakeSupabase(null), "u1", null)).toBeNull();
-    await expect(loadSettings(fakeSupabase(null, new Error("down")), "u1", null)).rejects.toThrow(
-      "down",
-    );
+    expect(await loadSettings(fakeSupabase(null), "u1")).toBeNull();
+    await expect(loadSettings(fakeSupabase(null, new Error("down")), "u1")).rejects.toThrow("down");
+  });
+
+  it("メールアドレスは Auth から読み、変更の確認を待っているアドレスも返す", async () => {
+    expect(
+      await loadSettings(
+        fakeSupabase(activeProfile, null, { email: "a@example.com", new_email: "b@example.com" }),
+        "u1",
+      ),
+    ).toMatchObject({ email: "a@example.com", pendingEmail: "b@example.com" });
   });
 });

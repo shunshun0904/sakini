@@ -1,6 +1,7 @@
+import { emailChangeErrorText } from "@sakini/shared";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator } from "react-native";
+import { ActivityIndicator, AppState } from "react-native";
 import { SettingsView } from "@/components/settings-view";
 import { BackLink, Button, Notice, Screen, Title } from "@/components/ui";
 import { useServices, useSession } from "@/lib/services";
@@ -23,28 +24,43 @@ export default function SettingsScreen() {
   const { supabase, api, config } = useServices();
   const { session } = useSession();
   const userId = session?.user.id ?? null;
-  const email = session?.user.email ?? null;
+  const sessionEmail = session?.user.email ?? null;
   const [result, setResult] = useState<Result | null>(null);
 
   const fetchSettings = useCallback(async (): Promise<Result | null> => {
     if (!userId) return null;
     try {
-      const data = await loadSettings(supabase, userId, email);
+      const data = await loadSettings(supabase, userId);
       return data ? { status: "ready", data } : { status: "missing" };
     } catch {
       return { status: "error" };
     }
-  }, [supabase, userId, email]);
+  }, [supabase, userId]);
 
   useEffect(() => {
     let active = true;
-    void fetchSettings().then((next) => {
-      if (active && next) setResult(next);
+    const refresh = () =>
+      void fetchSettings().then((next) => {
+        if (active && next) setResult(next);
+      });
+    refresh();
+    // メールのボタン（ブラウザ）でメールアドレスの変更を確かめて戻ってきたら、新しいものを出す
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") refresh();
     });
     return () => {
       active = false;
+      subscription.remove();
     };
   }, [fetchSettings]);
+
+  // 変わったメールアドレスを、端末に残ったログインの状態にも写す
+  const loadedEmail = result?.status === "ready" ? result.data.email : null;
+  useEffect(() => {
+    if (loadedEmail && sessionEmail && loadedEmail !== sessionEmail) {
+      void supabase.auth.refreshSession();
+    }
+  }, [supabase, loadedEmail, sessionEmail]);
 
   async function reload() {
     setResult(null);
@@ -96,6 +112,10 @@ export default function SettingsScreen() {
           }}
           onSignOut={() => void supabase.auth.signOut()}
           onDelete={deleteAccount}
+          onChangeEmail={async (email) => {
+            const { error } = await supabase.auth.updateUser({ email });
+            if (error) throw new Error(emailChangeErrorText(error));
+          }}
         />
       ) : null}
     </Screen>

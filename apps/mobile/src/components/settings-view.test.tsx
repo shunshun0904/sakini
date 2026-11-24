@@ -1,11 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { ApiError } from "@sakini/api-client";
-import { PATHS, type SettingsResponse } from "@sakini/shared";
+import { EMAIL_CHANGE_TEXT, PATHS, type SettingsResponse } from "@sakini/shared";
 import type { SettingsData } from "@/lib/settings";
 import { SettingsView } from "./settings-view";
 
 const active: SettingsData = {
   email: "yuta@example.com",
+  pendingEmail: null,
   status: "active",
   emailNotifications: true,
   canPause: true,
@@ -27,9 +28,11 @@ async function renderSettings(
         }) satisfies SettingsResponse,
     ),
     onDelete = jest.fn(async () => undefined),
+    onChangeEmail = jest.fn(async () => undefined),
   }: {
     onUpdate?: jest.Mock;
     onDelete?: jest.Mock;
+    onChangeEmail?: jest.Mock;
   } = {},
 ) {
   const onOpenPage = jest.fn();
@@ -43,9 +46,10 @@ async function renderSettings(
       onOpenProfile={onOpenProfile}
       onSignOut={onSignOut}
       onDelete={onDelete}
+      onChangeEmail={onChangeEmail}
     />,
   );
-  return { onUpdate, onOpenPage, onOpenProfile, onSignOut, onDelete };
+  return { onUpdate, onOpenPage, onOpenProfile, onSignOut, onDelete, onChangeEmail };
 }
 
 describe("SettingsView", () => {
@@ -168,5 +172,40 @@ describe("SettingsView", () => {
     expect(screen.queryByRole("switch", { name: "メール通知" })).toBeNull();
     expect(screen.queryByText("退会の手続きへ")).toBeNull();
     expect(screen.getByText("ログアウト")).toBeTruthy();
+  });
+
+  it("メールアドレスの変更：新しいアドレスを確かめてから、確認のメールを送る", async () => {
+    const { onChangeEmail } = await renderSettings(active);
+    await fireEvent.press(screen.getByRole("button", { name: "メールアドレスを変更する" }));
+    const input = () => screen.getByLabelText(EMAIL_CHANGE_TEXT.label);
+    // 形式が違う・今と同じなら送らない
+    await fireEvent.changeText(input(), "yuta@");
+    await fireEvent.press(screen.getByRole("button", { name: EMAIL_CHANGE_TEXT.submit }));
+    expect(screen.getByText("メールアドレスの形式が正しくありません")).toBeTruthy();
+    await fireEvent.changeText(input(), " YUTA@example.com ");
+    await fireEvent.press(screen.getByRole("button", { name: EMAIL_CHANGE_TEXT.submit }));
+    expect(screen.getByText(EMAIL_CHANGE_TEXT.same)).toBeTruthy();
+    expect(onChangeEmail).not.toHaveBeenCalled();
+
+    await fireEvent.changeText(input(), " Yuta.New@Example.com ");
+    await fireEvent.press(screen.getByRole("button", { name: EMAIL_CHANGE_TEXT.submit }));
+    expect(onChangeEmail).toHaveBeenCalledWith("yuta.new@example.com");
+    expect(await screen.findByText(EMAIL_CHANGE_TEXT.sent("yuta.new@example.com"))).toBeTruthy();
+  });
+
+  it("メールアドレスの変更：送れなければ理由を出す。確認待ちならそれを出す", async () => {
+    const onChangeEmail = jest.fn(async () => {
+      throw new Error("このメールアドレスには変更できません。別のメールアドレスをお試しください。");
+    });
+    await renderSettings({ ...active, pendingEmail: "wait@example.com" }, { onChangeEmail });
+    expect(screen.getByText(EMAIL_CHANGE_TEXT.pending("wait@example.com"))).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "メールアドレスを変更する" }));
+    await fireEvent.changeText(screen.getByLabelText(EMAIL_CHANGE_TEXT.label), "taken@example.com");
+    await fireEvent.press(screen.getByRole("button", { name: EMAIL_CHANGE_TEXT.submit }));
+    expect(
+      await screen.findByText(
+        "このメールアドレスには変更できません。別のメールアドレスをお試しください。",
+      ),
+    ).toBeTruthy();
   });
 });

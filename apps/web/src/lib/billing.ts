@@ -1,4 +1,6 @@
 import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@sakini/shared";
 import Stripe from "stripe";
 import { membershipPriceMismatch } from "@/lib/price";
 import { serverEnv } from "@/lib/server-env";
@@ -15,6 +17,32 @@ export function getStripe(): Stripe | null {
   const key = serverEnv.stripeSecretKey;
   client = key ? new Stripe(key, { appInfo: { name: "sakini" } }) : null;
   return client;
+}
+
+/**
+ * メールアドレスを変えたら、決済サービスの顧客のメールアドレス（領収書などの送り先）もそろえる（設計判断 82）。
+ * 有料会員の記録がない人と、決済が準備中のときは何もしない。失敗しても変更そのものは済んでいるので止めない
+ * （本人の権限で自分の有料会員の記録を読む）
+ */
+export async function syncBillingEmail(
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  email: string,
+): Promise<void> {
+  const stripe = getStripe();
+  if (!stripe) return;
+  try {
+    const { data, error } = await supabase
+      .from("subscriptions")
+      .select("customer_id")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (error) throw error;
+    if (!data?.customer_id) return;
+    await stripe.customers.update(data.customer_id, { email });
+  } catch (e) {
+    console.error("[billing] failed to update the customer's email", e);
+  }
 }
 
 export function billingReady(): boolean {

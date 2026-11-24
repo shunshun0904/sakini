@@ -86,6 +86,9 @@ npx --yes supabase@3.3.0 logout                  # 終わったらログアウ�
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | URL Configuration          | Site URL を `https://<本番のドメイン>`、Redirect URLs に `https://<本番のドメイン>/**`                                           |
 | Email Templates            | 「Confirm signup」と「Magic Link」の件名を `【Sakini】ログイン用のリンク`、本文を `supabase/templates/magic_link.html` の内容に  |
+| Email Templates（変更）    | 「Change Email Address」の件名を `【Sakini】メールアドレスの変更の確認`、本文を `supabase/templates/email_change.html` に        |
+| Providers → Email          | 「Secure email change」をオフにする（確認は新しいメールアドレスだけ。設計判断 82）                                               |
+| Emails の通知              | 「Email address changed」をオン。件名 `【Sakini】メールアドレスが変わりました`、本文 `email_changed_notification.html`           |
 | メールのワンタイムコード   | 桁数を 6 にする（ログイン画面は6桁のコードを前提にしている）                                                                     |
 | SMTP Settings              | Amazon SES の SMTP を設定する（下の「メール（Amazon SES）」）。Supabase 標準のメール送信は送信数の上限が小さく、本番向けではない |
 | Rate Limits                | 認証メールの送信上限を、見込みの登録数に合わせる                                                                                 |
@@ -378,6 +381,25 @@ Google Play の審査では、ワンタイムコードを通らずに何度で�
   update public.profiles set age_retry_reset_at = now()
   where user_id = (select id from auth.users where email = '<お問い合わせのメールアドレス>');
   ```
+
+- メールアドレスの変更（設計判断 82）：ふだんは利用者が設定から変える（新しいメールアドレスで確かめると変わり、前のメールアドレスにお知らせが届く）。
+  前のメールアドレスを使えなくなった人はログインできないので、お問い合わせ（種類：登録・ログイン・退会）で受ける。
+  ログインはメールアドレスだけで行うため、変えるとアカウントを渡すことになる。次をすべて確かめてから変える
+  1. お問い合わせのメールアドレス（新しいメールアドレス）に返信し、登録した前のメールアドレス・ニックネーム・生年月日・
+     お住まいの都道府県・登録したおおよその時期を書いてもらう（運営からは登録の内容を伝えない）
+  2. 管理画面と Supabase の Table Editor で、`profiles` の内容と全部合うことを確かめる。合わない・少しでも疑わしいときは変えない
+  3. 次のように流す（有料会員なら、`STRIPE_SECRET_KEY` も渡すと決済サービスの顧客のメールアドレスもそろう）。
+     ほかの人が使っているメールアドレス・審査用アカウント・退会済みの人は、何も変えずに止まる
+
+  ```bash
+  cd apps/web
+  NEXT_PUBLIC_SUPABASE_URL=https://<ref>.supabase.co SUPABASE_SECRET_KEY=<secret キー> \
+  CHANGE_EMAIL_FROM=<前のメールアドレス> CHANGE_EMAIL_TO=<新しいメールアドレス> \
+    node scripts/change-email.mjs
+  ```
+
+  4. 新しいメールアドレスに、変えたことと、ログインの方法（ログインの画面で新しいメールアドレスを入れる）を返信する。
+     前のメールアドレスにも、変えたことを知らせる（届かなくてもよい）
 
 - アプリの最低バージョン（設計判断 78）：古いアプリを止めるときは、Supabase の SQL エディタで次を流す。それより古いアプリは、起動したときと前面に戻ったときに、アップデートのお願いの画面だけを出す
 

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PATHS, PROFILE_STATUS_LABELS, isInServiceFlow } from "@sakini/shared";
+import { EMAIL_CHANGE_TEXT, PATHS, PROFILE_STATUS_LABELS, isInServiceFlow } from "@sakini/shared";
 import { Card, PageTitle } from "@/components/ui/card";
 import { requirePageAccess } from "@/lib/onboarding";
 import { DeleteAccount } from "./delete-account";
+import { EmailChange } from "./email-change";
 import { SettingsToggles } from "./settings-toggles";
 
 export const metadata: Metadata = { title: "設定" };
@@ -23,6 +24,11 @@ export default async function SettingsPage() {
         <p className="pt-2 text-muted">状態</p>
         <p className="font-bold">{PROFILE_STATUS_LABELS[profile.status]}</p>
       </Card>
+
+      <section className="space-y-2">
+        <h2 className="text-lg font-bold">{EMAIL_CHANGE_TEXT.title}</h2>
+        <EmailChange currentEmail={user.email ?? null} pendingEmail={user.new_email ?? null} />
+      </section>
 
       {isInServiceFlow(state.profile) ? (
         <section className="space-y-2">

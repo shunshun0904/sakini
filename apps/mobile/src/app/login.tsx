@@ -1,4 +1,4 @@
-import { PATHS } from "@sakini/shared";
+import { EMAIL_CHANGE_TEXT, PATHS } from "@sakini/shared";
 import { router } from "expo-router";
 import { useState } from "react";
 import { z } from "zod";
@@ -15,7 +15,7 @@ import {
 } from "@/components/ui";
 import { sendCodeErrorMessage } from "@/lib/auth-messages";
 import { useServices } from "@/lib/services";
-import { webUrlFor } from "@/lib/web";
+import { openWebPage, webUrlFor } from "@/lib/web";
 
 const emailSchema = z.email();
 
@@ -84,6 +84,11 @@ export default function LoginScreen() {
       <Muted>
         登録すると、次の画面で利用規約とプライバシーポリシーへの同意をお願いします。18歳未満の方はご利用いただけません。
       </Muted>
+      <Muted>{EMAIL_CHANGE_TEXT.lost}</Muted>
+      <TextLink
+        label="お問い合わせ"
+        onPress={() => void openWebPage(config.webUrl, PATHS.contact)}
+      />
       <TextLink
         label="審査用のログイン（Reviewer sign-in）"
         onPress={() => router.push("/review-login")}
