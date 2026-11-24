@@ -80,7 +80,7 @@ jobs:
       ANTHROPIC_SERVICE_ACCOUNT_ID: svac_01PCuP6FQMBW4EPEQV4ZEWhW
       ANTHROPIC_WORKSPACE_ID: wrkspc_019TnGQyqTkkyiMBdvn65DSu
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - run: |
           pipx install uv==${{ env.UV_VERSION }}
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
@@ -174,7 +174,7 @@ jobs:
           if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
           if [ "$SPLIT" != "all" ]; then args+=(--split "$SPLIT"); fi
           uv run python evals/conversation/run.py "${args[@]}"
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         if: always() && inputs.mode == 'eval'
         with:
           node-version-file: .nvmrc

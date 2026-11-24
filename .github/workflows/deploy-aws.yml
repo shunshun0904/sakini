@@ -46,7 +46,7 @@ jobs:
       ROLLBACK_TO: ${{ inputs.rollback_to }}
       IMAGE_TAG: main
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: 入力と変数を確かめる
         run: |
