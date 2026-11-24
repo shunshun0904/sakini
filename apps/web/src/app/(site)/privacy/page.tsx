@@ -1,10 +1,16 @@
 import type { Metadata } from "next";
-import { TERMS_VERSION } from "@sakini/shared";
+import { PATHS, TERMS_VERSION, appViewPath } from "@sakini/shared";
+import Link from "next/link";
 import { LegalPage } from "@/components/legal-page";
+import { isAppView } from "@/lib/app-view";
 
 export const metadata: Metadata = { title: "プライバシーポリシー" };
 
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  // アプリ用の表示から移るときも、アプリ用の表示のまま（設計判断 70）
+  const deletionHref = (await isAppView())
+    ? appViewPath(PATHS.accountDeletion)
+    : PATHS.accountDeletion;
   return (
     <LegalPage title="プライバシーポリシー" updatedAt={TERMS_VERSION}>
       <section>
@@ -68,6 +74,13 @@ export default function PrivacyPage() {
         <h2>8. 退会時の削除</h2>
         <p>
           退会すると、プロフィール、質問票の回答、あなたのAIの設定、プロフィール写真、招待コードを削除し、使っていない友だち紹介の特典を取り消します。紹介の記録は、紹介した方・招待された方の特典の管理のため保存します。年齢確認の審査記録（書類の種類、審査日時）は法令への対応のため保存します。審査の前に退会したときは、書類と自撮りの画像も削除します。
+        </p>
+        <p>
+          退会の方法は、
+          <Link href={deletionHref} className="text-brand-strong underline">
+            アカウントの削除（退会）
+          </Link>
+          をご覧ください。
         </p>
       </section>
     </LegalPage>

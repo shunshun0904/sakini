@@ -32,6 +32,7 @@ const PAGES: { page: AppWebPage; label: string }[] = [
   { page: PATHS.privacy, label: "プライバシーポリシー" },
   { page: PATHS.about, label: "運営者情報" },
   { page: PATHS.contact, label: "お問い合わせ" },
+  { page: PATHS.safety, label: "安全への取り組み" },
 ];
 
 function messageOf(e: unknown, fallback: string): string {
