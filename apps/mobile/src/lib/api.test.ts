@@ -37,6 +37,13 @@ describe("createAppApi", () => {
     expect(init?.credentials).toBe("omit");
   });
 
+  it("有料会員の申し込みとお支払いの管理（Stripe）は持たない（設計判断 70）", () => {
+    const api = createAppApi(config, sessionSource("token-123"));
+    expect("billing" in api).toBe(false);
+    expect(typeof api.updateSettings).toBe("function");
+    expect(typeof api.deleteAccount).toBe("function");
+  });
+
   it("ログインしていなければ Authorization を付けない", async () => {
     const fetchMock = jest.fn(
       async (_input: string | URL | Request, _init?: RequestInit) =>

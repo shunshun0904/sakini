@@ -1,5 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { REFERRAL_COOKIE, normalizeReferralCode } from "@sakini/shared";
+import {
+  APP_VIEW_VALUE,
+  REFERRAL_COOKIE,
+  normalizeReferralCode,
+  wantsAppView,
+} from "@sakini/shared";
+import { APP_VIEW_HEADER } from "@/lib/app-view";
 import { contentSecurityPolicy, createNonce } from "@/lib/csp";
 import { publicEnv } from "@/lib/env";
 import { updateSession } from "@/lib/supabase/proxy";
@@ -33,6 +39,12 @@ export async function proxy(request: NextRequest) {
   });
   request.headers.set("x-nonce", nonce);
   request.headers.set("content-security-policy", csp);
+
+  // スマホアプリ用の表示（設計判断 70）。決めた画面で ?view=app のときだけ。外から送られた見出しは使わない
+  request.headers.delete(APP_VIEW_HEADER);
+  if (wantsAppView(request.nextUrl.pathname, request.nextUrl.searchParams)) {
+    request.headers.set(APP_VIEW_HEADER, APP_VIEW_VALUE);
+  }
 
   const { response, userId } = await updateSession(request);
   const { pathname, search } = request.nextUrl;

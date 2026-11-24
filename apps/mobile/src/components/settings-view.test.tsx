@@ -1,0 +1,152 @@
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { ApiError } from "@sakini/api-client";
+import { PATHS, type SettingsResponse } from "@sakini/shared";
+import type { SettingsData } from "@/lib/settings";
+import { SettingsView } from "./settings-view";
+
+const active: SettingsData = {
+  email: "yuta@example.com",
+  status: "active",
+  emailNotifications: true,
+  canPause: true,
+  inService: true,
+  blocked: false,
+};
+
+// RNTL 14 では render と fireEvent が非同期（await する）
+async function renderSettings(
+  data: SettingsData,
+  {
+    onUpdate = jest.fn(
+      async (body: { emailNotifications?: boolean; agentPaused?: boolean }) =>
+        ({
+          emailNotifications: body.emailNotifications ?? data.emailNotifications,
+          status:
+            body.agentPaused === undefined ? data.status : body.agentPaused ? "paused" : "active",
+        }) satisfies SettingsResponse,
+    ),
+    onDelete = jest.fn(async () => undefined),
+  }: {
+    onUpdate?: jest.Mock;
+    onDelete?: jest.Mock;
+  } = {},
+) {
+  const onOpenPage = jest.fn();
+  const onSignOut = jest.fn();
+  await render(
+    <SettingsView
+      data={data}
+      onUpdate={onUpdate}
+      onOpenPage={onOpenPage}
+      onSignOut={onSignOut}
+      onDelete={onDelete}
+    />,
+  );
+  return { onUpdate, onOpenPage, onSignOut, onDelete };
+}
+
+describe("SettingsView", () => {
+  it("メールアドレスと状態を出し、有料会員の申し込みは出さない", async () => {
+    await renderSettings(active);
+    expect(screen.getByText("yuta@example.com")).toBeTruthy();
+    expect(screen.getByText("利用中")).toBeTruthy();
+    // ストアの決まりで、アプリからは Stripe の購入・お支払いの管理へ導かない（設計判断 70）
+    expect(screen.queryByText(/有料会員/)).toBeNull();
+    expect(screen.queryByText(/料金/)).toBeNull();
+  });
+
+  it("メール通知を切り替えると保存し、お休みを入れると状態も変わる", async () => {
+    const { onUpdate } = await renderSettings(active);
+    await fireEvent(screen.getByRole("switch", { name: "メール通知" }), "valueChange", false);
+    expect(onUpdate).toHaveBeenCalledWith({ emailNotifications: false });
+    expect(screen.getByRole("switch", { name: "メール通知" }).props.value).toBe(false);
+
+    await fireEvent(
+      screen.getByRole("switch", { name: "お相手探しをお休みする" }),
+      "valueChange",
+      true,
+    );
+    expect(onUpdate).toHaveBeenLastCalledWith({ agentPaused: true });
+    expect(screen.getByText("一時停止中")).toBeTruthy();
+  });
+
+  it("保存できなければ元に戻し、理由を出す", async () => {
+    const onUpdate = jest.fn(async () => {
+      throw new ApiError("rate_limited", "回数が多すぎます。しばらくしてからお試しください。", 429);
+    });
+    await renderSettings(active, { onUpdate });
+    await fireEvent(screen.getByRole("switch", { name: "メール通知" }), "valueChange", false);
+    expect(screen.getByRole("switch", { name: "メール通知" }).props.value).toBe(true);
+    expect(screen.getByText("回数が多すぎます。しばらくしてからお試しください。")).toBeTruthy();
+  });
+
+  it("登録の途中は、お休みを切り替えられず、プロフィールの案内も出さない", async () => {
+    await renderSettings({ ...active, status: "onboarding", canPause: false, inService: false });
+    expect(screen.getByRole("switch", { name: "お相手探しをお休みする" }).props.disabled).toBe(
+      true,
+    );
+    expect(screen.queryByText("プロフィール")).toBeNull();
+  });
+
+  it("規約などは、決めた画面だけをアプリ用の表示で開く", async () => {
+    const { onOpenPage } = await renderSettings(active);
+    for (const [label, page] of [
+      ["利用規約", PATHS.terms],
+      ["プライバシーポリシー", PATHS.privacy],
+      ["運営者情報", PATHS.about],
+      ["お問い合わせ", PATHS.contact],
+    ] as const) {
+      await fireEvent.press(screen.getByRole("link", { name: label }));
+      expect(onOpenPage).toHaveBeenLastCalledWith(page);
+    }
+    expect(onOpenPage).toHaveBeenCalledTimes(4);
+  });
+
+  it("ログアウトを押すと、ログアウトする", async () => {
+    const { onSignOut } = await renderSettings(active);
+    await fireEvent.press(screen.getByText("ログアウト"));
+    expect(onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("退会は、元に戻せないことを確かめてからでないと押せない", async () => {
+    const { onDelete } = await renderSettings(active);
+    await fireEvent.press(screen.getByText("退会の手続きへ"));
+    expect(
+      screen.getByText("退会すると、次の情報を削除し、ログインできなくなります。"),
+    ).toBeTruthy();
+
+    await fireEvent.press(screen.getByText("退会する"));
+    expect(onDelete).not.toHaveBeenCalled();
+
+    await fireEvent.press(
+      screen.getByRole("checkbox", { name: "退会すると元に戻せないことを理解しました" }),
+    );
+    await fireEvent.press(screen.getByText("退会する"));
+    expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it("退会できなければ、理由を出す", async () => {
+    const onDelete = jest.fn(async () => {
+      throw new ApiError(
+        "internal_error",
+        "有料会員の解約ができなかったため、退会できませんでした。お問い合わせください。",
+        500,
+      );
+    });
+    await renderSettings(active, { onDelete });
+    await fireEvent.press(screen.getByText("退会の手続きへ"));
+    await fireEvent.press(
+      screen.getByRole("checkbox", { name: "退会すると元に戻せないことを理解しました" }),
+    );
+    await fireEvent.press(screen.getByText("退会する"));
+    expect(screen.getByText(/退会できませんでした/)).toBeTruthy();
+  });
+
+  it("利用できない人には、切り替えと退会を出さない", async () => {
+    await renderSettings({ ...active, status: "banned", canPause: false, blocked: true });
+    expect(screen.getByText("現在、このアカウントはご利用いただけません")).toBeTruthy();
+    expect(screen.queryByRole("switch", { name: "メール通知" })).toBeNull();
+    expect(screen.queryByText("退会の手続きへ")).toBeNull();
+    expect(screen.getByText("ログアウト")).toBeTruthy();
+  });
+});

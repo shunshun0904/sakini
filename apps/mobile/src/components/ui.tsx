@@ -5,6 +5,7 @@ import {
   RefreshControl,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -77,7 +78,8 @@ type ButtonProps = {
   onPress: () => void;
   loading?: boolean;
   disabled?: boolean;
-  variant?: "primary" | "secondary" | "text";
+  /** danger：取り消せない操作（退会など） */
+  variant?: "primary" | "secondary" | "text" | "danger";
 };
 
 export function Button({
@@ -88,6 +90,7 @@ export function Button({
   variant = "primary",
 }: ButtonProps) {
   const inactive = disabled || loading;
+  const filled = variant === "primary" || variant === "danger";
   return (
     <Pressable
       accessibilityRole="button"
@@ -99,16 +102,17 @@ export function Button({
         variant === "primary" && styles.buttonPrimary,
         variant === "secondary" && styles.buttonSecondary,
         variant === "text" && styles.buttonText,
+        variant === "danger" && styles.buttonDanger,
         (pressed || inactive) && styles.buttonDimmed,
       ]}
     >
       {loading ? (
-        <ActivityIndicator color={variant === "primary" ? colors.white : colors.brand} />
+        <ActivityIndicator color={filled ? colors.white : colors.brand} />
       ) : (
         <Text
           style={[
             styles.buttonLabel,
-            variant === "primary" ? styles.buttonLabelPrimary : styles.buttonLabelSecondary,
+            filled ? styles.buttonLabelPrimary : styles.buttonLabelSecondary,
             variant === "text" && styles.buttonLabelText,
           ]}
         >
@@ -172,6 +176,104 @@ export function Notice({
   );
 }
 
+/** 見出し（設定の区切りなど） */
+export function SectionTitle({ children }: { children: string }) {
+  return (
+    <Text style={styles.sectionTitle} accessibilityRole="header">
+      {children}
+    </Text>
+  );
+}
+
+/** 前の画面へ戻るリンク（画面の上部） */
+export function BackLink({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${label}へ戻る`}
+      onPress={onPress}
+      hitSlop={space.md}
+      style={({ pressed }) => [styles.backLink, pressed && styles.buttonDimmed]}
+    >
+      <Text style={styles.backLinkLabel}>‹ {label}</Text>
+    </Pressable>
+  );
+}
+
+/** 切り替えの行（名前・説明・スイッチ）。カードの中に並べる */
+export function SwitchRow({
+  label,
+  description,
+  value,
+  disabled = false,
+  onValueChange,
+}: {
+  label: string;
+  description: string;
+  value: boolean;
+  disabled?: boolean;
+  onValueChange: (value: boolean) => void;
+}) {
+  return (
+    <View style={[styles.row, disabled && styles.rowDisabled]}>
+      <View style={styles.rowText}>
+        <Text style={styles.rowLabel}>{label}</Text>
+        <Text style={styles.help}>{description}</Text>
+      </View>
+      <Switch
+        accessibilityLabel={label}
+        accessibilityHint={description}
+        value={value}
+        disabled={disabled}
+        onValueChange={onValueChange}
+        trackColor={{ true: colors.brand, false: colors.line }}
+        thumbColor={colors.white}
+      />
+    </View>
+  );
+}
+
+/** 押すと別の画面やブラウザを開く行。カードの中に並べる */
+export function LinkRow({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="link"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.row, pressed && styles.buttonDimmed]}
+    >
+      <Text style={[styles.rowLabel, styles.rowText]}>{label}</Text>
+      <Text style={styles.rowChevron}>›</Text>
+    </Pressable>
+  );
+}
+
+/** 確認のチェック（「理解しました」など） */
+export function Checkbox({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityLabel={label}
+      accessibilityState={{ checked }}
+      onPress={() => onChange(!checked)}
+      style={styles.checkRow}
+    >
+      <View style={[styles.checkBox, checked && styles.checkBoxOn]}>
+        {checked ? <Text style={styles.checkMark}>✓</Text> : null}
+      </View>
+      <Text style={[styles.body, styles.rowText]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 /** 数を大きく見せる行（ホームの件数） */
 export function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
   return (
@@ -215,6 +317,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
   },
   buttonText: { minHeight: 44, backgroundColor: "transparent" },
+  buttonDanger: { backgroundColor: colors.danger },
   buttonDimmed: { opacity: 0.6 },
   buttonLabel: { fontSize: font.lead, fontWeight: "700" },
   buttonLabelPrimary: { color: colors.white },
@@ -246,4 +349,33 @@ const styles = StyleSheet.create({
   statText: { flex: 1, gap: 2 },
   statLabel: { color: colors.ink, fontSize: font.body, fontWeight: "700" },
   statValue: { color: colors.brand, fontSize: 26, fontWeight: "800" },
+  body: { color: colors.ink, fontSize: font.body, lineHeight: 22 },
+  sectionTitle: { color: colors.ink, fontSize: font.lead, fontWeight: "800" },
+  backLink: { alignSelf: "flex-start", paddingVertical: space.xs },
+  backLinkLabel: { color: colors.brandStrong, fontSize: font.body, fontWeight: "700" },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: space.md,
+    minHeight: 48,
+    paddingVertical: space.xs,
+  },
+  rowDisabled: { opacity: 0.5 },
+  rowText: { flex: 1, gap: 2 },
+  rowLabel: { color: colors.ink, fontSize: font.body, fontWeight: "700" },
+  rowChevron: { color: colors.muted, fontSize: 22 },
+  checkRow: { flexDirection: "row", alignItems: "flex-start", gap: space.md },
+  checkBox: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: colors.danger,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 1,
+  },
+  checkBoxOn: { backgroundColor: colors.danger },
+  checkMark: { color: colors.white, fontSize: 15, fontWeight: "800" },
 });

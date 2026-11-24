@@ -5,7 +5,7 @@ import { z } from "zod";
 import { Brand, Button, Card, Muted, Notice, Screen, TextField, Title } from "@/components/ui";
 import { sendCodeErrorMessage } from "@/lib/auth-messages";
 import { useServices } from "@/lib/services";
-import { webPageUrl } from "@/lib/web";
+import { webUrlFor } from "@/lib/web";
 
 const emailSchema = z.email();
 
@@ -29,7 +29,7 @@ export default function LoginScreen() {
       options: {
         shouldCreateUser: true,
         // メールのボタンを押したときは、Web でログインする
-        emailRedirectTo: webPageUrl(
+        emailRedirectTo: webUrlFor(
           config.webUrl,
           `/auth/confirm?next=${encodeURIComponent(PATHS.home)}`,
         ),

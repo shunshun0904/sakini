@@ -31,7 +31,7 @@ export default function RootLayout() {
 }
 
 /**
- * ログインしていればホーム、していなければログインの画面だけを開ける（Stack.Protected）。
+ * ログインしていればホームと設定、していなければログインの画面だけを開ける（Stack.Protected）。
  * ログインやログアウトでセッションが変わると、開ける画面へ自動で移る。
  */
 function RootStack() {
@@ -46,6 +46,7 @@ function RootStack() {
       >
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="index" />
+          <Stack.Screen name="settings" />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="login" />

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { PATHS } from "@sakini/shared";
+import { PATHS, appViewPath } from "@sakini/shared";
 import Link from "next/link";
 import { LegalPage } from "@/components/legal-page";
+import { isAppView } from "@/lib/app-view";
 
 export const metadata: Metadata = { title: "運営者情報" };
 
@@ -13,7 +14,9 @@ const ROWS: { label: string; value: string }[] = [
   { label: "電気通信事業の届出", value: "（届出後に記載）" },
 ];
 
-export default function AboutPage() {
+export default async function AboutPage() {
+  // アプリ用の表示から移るときも、アプリ用の表示のまま（上下のメニューを出さない。設計判断 70）
+  const contactHref = (await isAppView()) ? appViewPath(PATHS.contact) : PATHS.contact;
   return (
     <LegalPage title="運営者情報" updatedAt="2026-11-23">
       <dl className="divide-y divide-line rounded-2xl border border-line bg-surface">
@@ -26,7 +29,7 @@ export default function AboutPage() {
       </dl>
       <p>
         お問い合わせは
-        <Link href={PATHS.contact} className="text-brand-strong underline">
+        <Link href={contactHref} className="text-brand-strong underline">
           お問い合わせフォーム
         </Link>
         からお送りください。
