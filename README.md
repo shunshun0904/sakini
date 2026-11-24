@@ -79,7 +79,7 @@ E2E では、登録から運営による年齢確認の承認、ホームに入�
 ## 本番環境
 
 手順は [docs/deployment.md](docs/deployment.md) にまとめています（Supabase・AWS（Terraform・SES・GitHub Actions からのデプロイ）・運営者の作成・公開前の確認）。
-本番の Supabase（東京）は作成済みで、最初の3つのマイグレーションを適用済みです。残りは `supabase db push --remote` で適用します。
+本番の Supabase（東京）は作成済みで、最初の3つのマイグレーションを適用済みです。残りは、オーナーのパソコンから `pnpm exec supabase db push --remote` で適用します（手順と準備は `docs/deployment.md` の「2. Supabase」）。
 設計書の「公開前チェックリスト」（届出、規約、審査体制など）も合わせて進めます。
 
 ## 開発の進み具合
