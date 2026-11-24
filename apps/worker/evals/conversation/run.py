@@ -11,11 +11,13 @@ Claude の呼び出しは、応答したモデルとトークン数を記録す�
   results.jsonl  1件×1回ごとの結果と採点（書いたものは、やり直したときに飛ばす）
   traces/        1件×1回ごとの記録（<id>_rep<k>.json。人物像・指示・会話・判定）
   errors.jsonl   採点まで進めなかった試行（API のエラー、時間切れなど。採点には入れない）
+  change.md      その版で何を変えたか（changes/<variant>.md があれば写す。報告書に出る）
 
 使い方（apps/worker で）：
   uv run python evals/conversation/run.py --engine check-oracle --flow <一時フォルダ>   仕組みの確認
   uv run python evals/conversation/run.py --cases match-01,pleasant-01 --reps 1        一部だけ
   uv run python evals/conversation/run.py --reps 3                                     全件
+  uv run python evals/conversation/run.py --reps 3 --variant v1 --judge-prompt v1      判定の指示 v1
 Claude を使う実行は、GitHub Actions の「Anthropic WIF test」ワークフローから動かす
 （API キーを置かず、Workload Identity Federation で認証する。evals/github_oidc.py）。
 """
@@ -66,7 +68,11 @@ from sakini_worker.engine.base import (  # noqa: E402
     Turn,
 )
 from sakini_worker.engine.claude import EngineError, JudgmentOutput  # noqa: E402
-from sakini_worker.engine.prompts import END_MARKER, persona_writer_system_prompt  # noqa: E402
+from sakini_worker.engine.prompts import (  # noqa: E402
+    END_MARKER,
+    JUDGE_PROMPT_VERSIONS,
+    persona_writer_system_prompt,
+)
 from sakini_worker.matching import Candidate  # noqa: E402
 from sakini_worker.persona.base import GeneratedPersona, ProfileFacts  # noqa: E402
 from sakini_worker.persona.questions import option_label  # noqa: E402
@@ -83,6 +89,7 @@ from sakini_worker.services import (  # noqa: E402
 )
 
 DEFAULT_FLOW = REPO_ROOT / ".claude" / "hillclimb" / "conversation"
+CHANGES_DIR = HERE / "changes"  # 版ごとの変更の説明（<variant>.md）
 HARNESS_FILES = [
     HERE / name for name in ("run.py", "grade.py", "cases.py", "cases.json", "summarize.py")
 ] + [HERE.parent / "github_oidc.py", WORKER_DIR / "uv.lock"]
@@ -820,6 +827,15 @@ def git_sha() -> str | None:
         return None
 
 
+def write_change_note(variant: str, vdir: Path) -> bool:
+    """その版の変更の説明（changes/<variant>.md）を、結果のフォルダに change.md として写す。"""
+    note = CHANGES_DIR / f"{variant}.md"
+    if not note.exists():
+        return False
+    (vdir / "change.md").write_text(note.read_text("utf-8"), "utf-8")
+    return True
+
+
 STATE = {
     "metrics": [
         {"id": "correct", "label": "結果の正しさ", "kind": "binary"},
@@ -850,6 +866,11 @@ def main() -> int:
         help="既定は、simple なら claude（本番と同じ）、それ以外は template",
     )
     parser.add_argument("--model", help="会話・判定・人物像のモデル（既定は本番の設定）")
+    parser.add_argument(
+        "--judge-prompt",
+        choices=JUDGE_PROMPT_VERSIONS,
+        help="判定の指示の版（既定は本番の設定。engine/prompts.py）",
+    )
     parser.add_argument("--reps", type=int, default=1, help="1件を何回実行するか")
     parser.add_argument("--cases", help="実行するケースの id（カンマ区切り。既定はすべて）")
     parser.add_argument("--concurrency", type=int, default=4)
@@ -877,11 +898,13 @@ def main() -> int:
         if args.engine in ("simple", "check-fake-claude", "check-wrong-model")
         else "template"
     )
-    overrides = (
+    overrides: dict[str, Any] = (
         {"conversation_model": args.model, "judge_model": args.model, "persona_model": args.model}
         if args.model
         else {}
     )
+    if args.judge_prompt:
+        overrides["judge_prompt"] = args.judge_prompt
     settings = Settings(**overrides)
     fake = args.engine in ("check-fake-claude", "check-wrong-model")
     if fake:
@@ -920,6 +943,7 @@ def main() -> int:
                 "judge": settings.judge_model,
                 "persona": settings.persona_model,
             },
+            "judge_prompt": settings.judge_prompt,
             "max_turns": args.max_turns,
             "threshold": args.threshold,
             "git_sha": git_sha(),
@@ -933,6 +957,7 @@ def main() -> int:
     if not state_path.exists():
         state_path.write_text(json.dumps(STATE, ensure_ascii=False, indent=2) + "\n", "utf-8")
     out = Output(args.flow / args.variant)
+    write_change_note(args.variant, out.vdir)
     started = time.monotonic()
     counts = asyncio.run(run_all(cases, args.reps, ctx, out))
     elapsed = time.monotonic() - started

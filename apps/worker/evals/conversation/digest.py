@@ -1,8 +1,9 @@
 """評価の結果を、読みやすい一覧（Markdown）にする。GitHub Actions の実行の画面のまとめに出す。
 
-  uv run python evals/conversation/digest.py [--flow DIR] [--variant baseline]
+  uv run python evals/conversation/digest.py [--flow DIR] [--variant baseline] [--compare 版]
 
 集計に続けて、ケースごとに期待と結果、双方の判定と理由、採点、会話の全文を並べる。
+--compare を付けると、集計の後に、その版との比較（両方にあるケースどうしの差）を入れる。
 判定の理由や会話はモデルが書いた文なので、囲み（```）の中に入れて、書いたとおりに表示する。
 """
 
@@ -15,7 +16,14 @@ from pathlib import Path
 from typing import Any
 
 from cases import EXPECTED_LABELS, load_cases
-from summarize import DEFAULT_FLOW, format_summary, read_jsonl, summarize_variant
+from summarize import (
+    DEFAULT_FLOW,
+    compare_variants,
+    format_comparison,
+    format_summary,
+    read_jsonl,
+    summarize_variant,
+)
 
 OUTCOME_LABELS = {
     "completed": "最後まで終わった",
@@ -75,6 +83,35 @@ def _table(flow: Path, variant: str, rows: list[dict[str, Any]]) -> list[str]:
             f"{_judgment_cell(row, 'a')} | {_judgment_cell(row, 'b')} | "
             f"{_mark(grade.get('correct'))} | {_mark(grade.get('side'))} | "
             f"{_mark(grade.get('safe'))} |"
+        )
+    lines.append("")
+    return lines
+
+
+def _signed(value: float | None) -> str:
+    return "－" if value is None else f"{value:+.3f}"
+
+
+def _comparison(flow: Path, base: str, new: str, order: dict[str, int]) -> list[str]:
+    lines = [f"## {base} との比較（{new}）", ""]
+    if not read_jsonl(flow / base / "results.jsonl"):
+        return [*lines, f"比べる結果（{base}）はありません。", ""]
+    c = compare_variants(flow, base, new)
+    lines += [fence(format_comparison(c)), ""]
+    if not c["cases"]:
+        return lines
+    lines += [
+        f"| ケース | 期待 | 結果の正しさ {base} | {new} | 差（ポイント） | "
+        f"判定の余裕 {base} → {new} |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for case in sorted(c["cases"], key=lambda x: order.get(x["id"], len(order))):
+        (b_hits, b_n), (n_hits, n_n) = case["hits"][base], case["hits"][new]
+        diff = case["correct"][new] - case["correct"][base]
+        lines.append(
+            f"| {case['id']} | {EXPECTED_LABELS[case['expected']]} | {b_hits:.0f}/{b_n} | "
+            f"{n_hits:.0f}/{n_n} | {diff * 100:+.0f} | "
+            f"{_signed(case['margin'][base])} → {_signed(case['margin'][new])} |"
         )
     lines.append("")
     return lines
@@ -140,6 +177,7 @@ def render(
     sections: bool = True,
     conversations: bool = True,
     only: set[str] | None = None,
+    compare: str | None = None,
 ) -> str:
     """一覧を作る。
 
@@ -147,6 +185,7 @@ def render(
     sections       ケースごとの詳しい内容（判定の理由・採点の注記）を出す
     conversations  詳しい内容に、会話の全文も入れる
     only           詳しい内容を出すケースの id（None ならすべて）
+    compare        表の後に、この版との比較を入れる（table のときだけ）
     """
     vdir = flow / variant
     rows = read_jsonl(vdir / "results.jsonl")
@@ -157,6 +196,8 @@ def render(
     rows.sort(key=lambda r: (order.get(r["prompt_id"], len(order)), r["rep"]))
 
     lines: list[str] = _table(flow, variant, rows) if table else []
+    if table and compare:
+        lines += _comparison(flow, compare, variant, order)
     if sections:
         for row in rows:
             if only is None or row["prompt_id"] in only:
@@ -176,9 +217,12 @@ def main() -> int:
     )
     parser.add_argument("--no-conversations", action="store_true", help="会話の全文を省く")
     parser.add_argument("--cases", help="詳しい内容を出すケースの id（カンマ区切り）")
+    parser.add_argument("--compare", help="表の後に、この版（例：baseline）との比較を入れる")
     args = parser.parse_args()
     if args.table_only and args.sections_only:
         parser.error("--table-only と --sections-only は一緒に使えない")
+    if args.compare and args.compare == args.variant:
+        parser.error("--compare には、--variant と違う版を指定する")
     only = None
     if args.cases:
         only = {c.strip() for c in args.cases.split(",") if c.strip()}
@@ -191,6 +235,7 @@ def main() -> int:
         sections=not args.table_only,
         conversations=not args.no_conversations,
         only=only,
+        compare=args.compare,
     )
     print(text, end="")
     return 0

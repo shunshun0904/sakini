@@ -157,11 +157,13 @@ def test_cost_uses_cache_rates() -> None:
     assert eval_summarize.cost_usd("mock", usage) is None
 
 
-def _context(engine: str, generator: str = "template", base_factory=None) -> eval_run.RunContext:
+def _context(
+    engine: str, generator: str = "template", base_factory=None, settings: Settings | None = None
+) -> eval_run.RunContext:
     return eval_run.RunContext(
         engine=engine,
         persona_generator=generator,
-        settings=Settings(),
+        settings=settings or Settings(),
         max_turns=12,
         threshold=0.6,
         timeout_s=60,
@@ -409,3 +411,78 @@ def test_digest_options_for_the_log(tmp_path: Path) -> None:
     one = eval_digest.render(tmp_path, "baseline", table=False, only={"dealbreaker-01"})
     assert "### dealbreaker-01" in one and "### match-01" not in one
     assert "会話の全文" in one
+
+
+def test_runner_uses_the_chosen_judge_prompt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(registry, "_claude_client", eval_run._routed_claude_client)
+    fake = eval_run._SharedClient(lambda _s: eval_run._FakeClaude(lambda model: model))
+    ctx = _context(
+        "check-fake-claude",
+        generator="claude",
+        base_factory=fake,
+        settings=Settings(judge_prompt="v1"),
+    )
+    out = eval_run.Output(tmp_path / "v1")
+    assert asyncio.run(eval_run.run_all(CASES[:1], 1, ctx, out)) == {"ok": 1}
+    trace = json.loads((tmp_path / "v1" / "traces" / f"{CASES[0].id}_rep0.json").read_text("utf-8"))
+    judges = [t["content"] for t in trace if t["role"] == "tool_call" and t["name"] == "相性の判定"]
+    assert len(judges) == 2
+    assert all("### システムが確かめ済み" in j and "お相手の年齢" in j for j in judges)
+
+
+def test_change_note_is_copied_for_the_variant(tmp_path: Path) -> None:
+    assert eval_run.write_change_note("v1", tmp_path)
+    first = (tmp_path / "change.md").read_text("utf-8").splitlines()[0]
+    assert first.startswith("判定の指示 v1")
+    assert not eval_run.write_change_note("v99", tmp_path / "v99")
+
+
+def test_unconfirmed_reasons_are_counted_per_side() -> None:
+    rows = [
+        {"judgments": {"a": {"reasons": ["年齢が会話で確認できていない"]}, "b": {"reasons": []}}},
+        {"judgments": {"a": {"reasons": ["たばこは未確認"]}, "b": {"reasons": ["趣味が近い"]}}},
+        {"judgments": None},
+    ]
+    assert eval_summarize.unconfirmed_judgments(rows) == {"rate": 0.5, "n": 4, "hits": 2.0}
+    assert eval_summarize.unconfirmed_judgments([]) is None
+
+
+def _two_variants(tmp_path: Path) -> list:
+    picked = [c for c in CASES if c.id in ("match-01", "mismatch-01", "dealbreaker-01")]
+    extra = [c for c in CASES if c.id == "pleasant-01"]
+    base = eval_run.Output(tmp_path / "baseline")
+    asyncio.run(eval_run.run_all(picked, 2, _context("check-oracle"), base))
+    new = eval_run.Output(tmp_path / "v1")
+    asyncio.run(eval_run.run_all(picked + extra, 2, _context("check-always-ok"), new))
+    return picked
+
+
+def test_compare_variants_uses_only_the_cases_in_both(tmp_path: Path) -> None:
+    _two_variants(tmp_path)
+    c = eval_summarize.compare_variants(tmp_path, "baseline", "v1")
+    assert [case["id"] for case in c["cases"]] == ["dealbreaker-01", "match-01", "mismatch-01"]
+    assert c["rows"] == {"baseline": 6, "v1": 6}  # v1 だけにある pleasant-01 は入れない
+    assert c["correct_mean"] == {"baseline": 1.0, "v1": pytest.approx(1 / 3)}
+    assert c["correct_diff"] == pytest.approx(-2 / 3)
+    lo, hi = c["correct_diff_ci95"]
+    assert lo < c["correct_diff"] < hi
+    assert c["rates"]["baseline"]["specificity"]["rate"] == 1.0
+    assert c["rates"]["v1"]["specificity"]["rate"] == 0.0
+    assert c["rates"]["v1"]["recall"]["rate"] == 1.0
+    text = eval_summarize.format_comparison(c)
+    assert "結果の正しさ 100% → 33%（-67ポイント" in text
+    assert "合わない組を見送った：100%（4/4） → 0%（0/4）（-100ポイント）" in text
+
+
+def test_digest_shows_the_comparison_after_the_table(tmp_path: Path) -> None:
+    _two_variants(tmp_path)
+    text = eval_digest.render(tmp_path, "v1", sections=False, compare="baseline")
+    assert text.index("| ケース | 回 |") < text.index("## baseline との比較（v1）")
+    assert "| mismatch-01 | 合わない（どちらかが NG） | 2/2 | 0/2 | -100 |" in text
+    # ケースの順（cases.json の順）に並ぶ
+    assert text.index("| match-01 | 合う（双方 OK） | 2/2") < text.index("| dealbreaker-01 | 合わ")
+    missing = eval_digest.render(tmp_path, "v1", sections=False, compare="v2")
+    assert "比べる結果（v2）はありません" in missing
+    assert "との比較" not in eval_digest.render(tmp_path, "v1", table=False, compare="baseline")

@@ -35,6 +35,7 @@ def _simple(settings: Settings | None) -> ConversationEngine:
         client=_claude_client(settings),
         conversation_model=(settings.conversation_model if settings else None) or DEFAULT_MODEL,
         judge_model=(settings.judge_model if settings else None) or DEFAULT_MODEL,
+        judge_prompt=settings.judge_prompt if settings else "v0",
     )
 
 
