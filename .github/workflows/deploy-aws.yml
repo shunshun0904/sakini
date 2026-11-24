@@ -1,0 +1,161 @@
+# AWS（ECS）へのデプロイ。手で動かす（Actions → Deploy to AWS → Run workflow）。
+# main ブランチだけ。AWS の鍵は置かず、OIDC で一時的なロール（Terraform の github_deploy_role_arn）を使う。
+# できるのは、イメージを ECR に載せることと、ECS のサービスを入れ替えることだけ（構成は Terraform で変える）。
+#   - 画面とワーカーのイメージを作り、コミットのタグと main のタグで ECR に載せる
+#   - ECS の画面とワーカーのサービスを、新しい main のイメージで入れ替える（日次バッチは次の実行から使う）
+#   - rollback_to にコミットを入れると、そのコミットのイメージを main に戻して入れ替える（作り直さない）
+# 使う変数（Settings → Secrets and variables → Actions → Variables。秘密ではない値だけ）は docs/deployment.md
+name: Deploy to AWS
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 入れ替えるもの
+        type: choice
+        options: [all, web, worker]
+        default: all
+      rollback_to:
+        description: 戻す先のコミット（40桁。空なら今の main を作って出す）
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write # GitHub の OIDC トークンを取り、AWS の一時的な権限に換える
+
+concurrency:
+  group: deploy-aws
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: デプロイ（${{ inputs.target }}）
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+      ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+      ECR_WEB_REPOSITORY: ${{ vars.ECR_WEB_REPOSITORY }}
+      ECR_WORKER_REPOSITORY: ${{ vars.ECR_WORKER_REPOSITORY }}
+      TARGET: ${{ inputs.target }}
+      ROLLBACK_TO: ${{ inputs.rollback_to }}
+      IMAGE_TAG: main
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: 入力と変数を確かめる
+        run: |
+          set -euo pipefail
+          for name in AWS_REGION AWS_DEPLOY_ROLE_ARN ECS_CLUSTER ECR_WEB_REPOSITORY ECR_WORKER_REPOSITORY; do
+            if [ -z "${!name}" ]; then echo "リポジトリの変数 $name がありません（docs/deployment.md）" >&2; exit 2; fi
+          done
+          if [ -n "$ROLLBACK_TO" ] && ! [[ "$ROLLBACK_TO" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "rollback_to は40桁のコミットにしてください" >&2
+            exit 2
+          fi
+
+      - name: AWS に OIDC で入る（鍵を置かない）
+        run: |
+          set -euo pipefail
+          token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          creds=$(aws sts assume-role-with-web-identity --region "$AWS_REGION" \
+            --role-arn "$AWS_DEPLOY_ROLE_ARN" --role-session-name "github-deploy-$GITHUB_RUN_ID" \
+            --web-identity-token "$token" --duration-seconds 3600 --query Credentials --output json)
+          for key in AccessKeyId SecretAccessKey SessionToken; do
+            echo "::add-mask::$(jq -r ".$key" <<<"$creds")"
+          done
+          {
+            echo "AWS_ACCESS_KEY_ID=$(jq -r .AccessKeyId <<<"$creds")"
+            echo "AWS_SECRET_ACCESS_KEY=$(jq -r .SecretAccessKey <<<"$creds")"
+            echo "AWS_SESSION_TOKEN=$(jq -r .SessionToken <<<"$creds")"
+          } >> "$GITHUB_ENV"
+
+      - name: ECR に入る
+        run: |
+          set -euo pipefail
+          registry="${ECR_WEB_REPOSITORY%%/*}"
+          aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$registry"
+
+      - name: イメージを作って載せる（戻すときは、そのコミットのイメージを main にする）
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+          NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
+          NEXT_PUBLIC_AUTH_GOOGLE_ENABLED: ${{ vars.NEXT_PUBLIC_AUTH_GOOGLE_ENABLED || 'false' }}
+          NEXT_PUBLIC_SENTRY_DSN: ${{ vars.NEXT_PUBLIC_SENTRY_DSN }}
+        run: |
+          set -euo pipefail
+          commit="${ROLLBACK_TO:-$GITHUB_SHA}"
+
+          # repository の commit のイメージに、main のタグを付け直す
+          retag() {
+            local repo_url=$1 name=${1#*/} manifest media
+            manifest=$(aws ecr batch-get-image --region "$AWS_REGION" --repository-name "$name" \
+              --image-ids imageTag="$commit" --query 'images[0].imageManifest' --output text)
+            media=$(aws ecr batch-get-image --region "$AWS_REGION" --repository-name "$name" \
+              --image-ids imageTag="$commit" --query 'images[0].imageManifestMediaType' --output text)
+            if [ "$manifest" = "None" ] || [ -z "$manifest" ]; then
+              echo "$name に $commit のイメージがありません" >&2
+              return 1
+            fi
+            aws ecr put-image --region "$AWS_REGION" --repository-name "$name" --image-tag "$IMAGE_TAG" \
+              --image-manifest "$manifest" --image-manifest-media-type "$media" >/dev/null 2>"$RUNNER_TEMP/put-image.err" \
+              || grep -q ImageAlreadyExistsException "$RUNNER_TEMP/put-image.err"
+          }
+
+          exists() {
+            local name=${1#*/}
+            aws ecr describe-images --region "$AWS_REGION" --repository-name "$name" \
+              --image-ids imageTag="$commit" >/dev/null 2>&1
+          }
+
+          build_web() {
+            for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY NEXT_PUBLIC_SITE_URL; do
+              if [ -z "${!name}" ]; then echo "リポジトリの変数 $name がありません" >&2; exit 2; fi
+            done
+            docker build -f apps/web/Dockerfile \
+              --build-arg NEXT_PUBLIC_SUPABASE_URL \
+              --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY \
+              --build-arg NEXT_PUBLIC_SITE_URL \
+              --build-arg NEXT_PUBLIC_AUTH_GOOGLE_ENABLED \
+              --build-arg NEXT_PUBLIC_SENTRY_DSN \
+              --build-arg NEXT_PUBLIC_SENTRY_ENVIRONMENT=production \
+              --build-arg DEPLOYMENT_VERSION="$commit" \
+              -t "$ECR_WEB_REPOSITORY:$commit" .
+            docker push "$ECR_WEB_REPOSITORY:$commit"
+          }
+
+          build_worker() {
+            docker build -t "$ECR_WORKER_REPOSITORY:$commit" apps/worker
+            docker push "$ECR_WORKER_REPOSITORY:$commit"
+          }
+
+          for app in web worker; do
+            if [ "$TARGET" != "all" ] && [ "$TARGET" != "$app" ]; then continue; fi
+            repo_var="ECR_$(tr '[:lower:]' '[:upper:]' <<<"$app")_REPOSITORY"
+            repo="${!repo_var}"
+            if [ -z "$ROLLBACK_TO" ] && ! exists "$repo"; then
+              "build_$app"
+            fi
+            retag "$repo"
+            echo "$app：$commit を $IMAGE_TAG にしました"
+          done
+
+      - name: ECS のサービスを入れ替える
+        run: |
+          set -euo pipefail
+          services=()
+          for app in web worker; do
+            if [ "$TARGET" = "all" ] || [ "$TARGET" = "$app" ]; then services+=("$app"); fi
+          done
+          for service in "${services[@]}"; do
+            aws ecs update-service --region "$AWS_REGION" --cluster "$ECS_CLUSTER" --service "$service" \
+              --force-new-deployment --query 'service.deployments[0].id' --output text
+          done
+          # 失敗したら、ECS が前の版に自動で戻す（deployment circuit breaker）
+          aws ecs wait services-stable --region "$AWS_REGION" --cluster "$ECS_CLUSTER" --services "${services[@]}"
+          echo "入れ替えが終わりました：${services[*]}"

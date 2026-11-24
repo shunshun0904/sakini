@@ -1,0 +1,48 @@
+# syntax=docker/dockerfile:1
+# 画面（Next.js）のコンテナ。AWS の ECS（Fargate）で動かす（docs/deployment.md）。
+# 共有パッケージ（packages/*）を使うので、リポジトリの根で作る：
+#   docker build -f apps/web/Dockerfile --build-arg NEXT_PUBLIC_SUPABASE_URL=... -t sakini-web .
+# NEXT_PUBLIC_ で始まる値は、ビルドのときに画面のコードへ埋め込まれる（公開してよい値だけを渡す）。
+# 秘密の値（Supabase の secret キーなど）は入れない。動かすときに ECS が Secrets Manager から渡す。
+
+FROM node:22-slim AS base
+# pnpm の版は package.json の packageManager と CI（.github/workflows/ci.yml）にそろえる
+ARG PNPM_VERSION=10.28.0
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN npm install -g pnpm@${PNPM_VERSION}
+
+FROM base AS build
+WORKDIR /repo
+COPY . .
+RUN pnpm install --frozen-lockfile --filter "@sakini/web..."
+ARG NEXT_PUBLIC_SUPABASE_URL
+ARG NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+ARG NEXT_PUBLIC_SITE_URL
+ARG NEXT_PUBLIC_AUTH_GOOGLE_ENABLED=false
+ARG NEXT_PUBLIC_SENTRY_DSN=
+ARG NEXT_PUBLIC_SENTRY_ENVIRONMENT=production
+ARG DEPLOYMENT_VERSION=
+ENV NEXT_OUTPUT=standalone \
+    NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL \
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY \
+    NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
+    NEXT_PUBLIC_AUTH_GOOGLE_ENABLED=$NEXT_PUBLIC_AUTH_GOOGLE_ENABLED \
+    NEXT_PUBLIC_SENTRY_DSN=$NEXT_PUBLIC_SENTRY_DSN \
+    NEXT_PUBLIC_SENTRY_ENVIRONMENT=$NEXT_PUBLIC_SENTRY_ENVIRONMENT \
+    DEPLOYMENT_VERSION=$DEPLOYMENT_VERSION
+RUN pnpm --filter @sakini/web build
+
+FROM node:22-slim AS runner
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=3000 \
+    HOSTNAME=0.0.0.0
+WORKDIR /app
+# standalone は、モノレポの形のまま（apps/web/server.js と、使う node_modules だけ）を出す
+COPY --from=build --chown=node:node /repo/apps/web/.next/standalone ./
+COPY --from=build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next/static
+COPY --from=build --chown=node:node /repo/apps/web/public ./apps/web/public
+# node イメージに入っている、root ではない利用者で動かす
+USER node
+EXPOSE 3000
+CMD ["node", "apps/web/server.js"]

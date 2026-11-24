@@ -11,7 +11,8 @@ import { notifyAllUsers } from "@/lib/notifications";
 import { phaseAnnouncementMail } from "@/lib/phase-announcement";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-// 登録している利用者へのお知らせを送り終えるまで待つ（人数が多いと時間がかかる）
+// 登録している利用者へのお知らせを送り終えるまで待つ（人数が多いと時間がかかる）。
+// AWS ではロードバランサーの待ち時間（infra/terraform の alb_idle_timeout、300秒）をこれに合わせている
 export const maxDuration = 300;
 
 /**

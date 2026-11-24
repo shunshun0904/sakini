@@ -14,10 +14,12 @@
 | Supabase        | `supabase/`                              | Auth、Postgres（RLS）、Storage（非公開バケット）、Realtime       |
 | Python ワーカー | `apps/worker`                            | 内部API（`/internal/*`）、会話エンジン、ペルソナ生成、日次バッチ |
 | 共有パッケージ  | `packages/shared`, `packages/api-client` | Web と将来の Expo アプリで共有するコード                         |
+| 本番の構成      | `infra/terraform`                        | AWS（ECS・ロードバランサー・WAF・SES など）を Terraform で作る   |
 
 - 利用者のブラウザは RLS 付きで Supabase に直接つなぎ、状態遷移や外部呼び出しを伴う処理だけを API にしています。
 - LLM（Claude Haiku 5.5）を呼ぶ処理はすべてワーカーに集めています。Next.js からは共有シークレット付きの内部APIで呼びます。
 - Supabase の secret（service role）キーは、Next.js のサーバー側とワーカーにだけ置いています。
+- 本番は、画面とワーカーを AWS の ECS（東京）で動かし、ワーカーはインターネットに出しません（`docs/deployment.md`、設計判断 60）。
 
 ## 画面（設計書「画面一覧」）
 
@@ -151,6 +153,7 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 | 57  | 取り除きの抜けを直す：自由記述の「LINEのID …」「インスタのアカウントは …」（サービスの名前と ID の間に「の」や「アカウント」が入る書き方）を連絡先として消し、相手の年収・勤務先・住所や AI の設定を「聞き出して」と指示する文は、文ごと消す。会話の検査でも、同じ書き方が出たら会話を破棄する。「オンライン」の中の「ライン」、「（やる気を）引き出す」、「聞き出すつもりはない」は対象にしない                                                                                                                                              | オーナーの判断（評価 v3 で今のままの基準を取った後に、別の PR で直す。単体テストで確かめ、評価は動かさない。次に評価を動かすときに、誤って破棄された会話がないかも見る）                                                                       |
 | 58  | AI の話し方を評価の記録から測る（`evals/conversation/style.py`。Claude は呼ばない）：長さ・口調・絵文字・冗談が質問票の設定どおりか、同じ会話で設定の違う2人の話し方が違うか、多くの人の AI が同じ言い回しを使っていないか、相手にない自分の趣味を話したか、人物像に回答にない性格の言葉が足されていないか。eval と report のたびに出す。v3 では、絵文字・冗談・丁寧語は設定どおり、長さとくだけた口調は設定が効いていなかった                                                                                                                | オーナーの判断（どの AI も同じになっていないかの確認。話し方の指示を直す前に、本番の運営のモニタリング画面を作る）                                                                                                                             |
 | 59  | 運営の画面「AIの様子」（`/admin/agents`）：直近7・14・30日の会話から、AI の話し方が設定どおりか（評価と同じ数え方。`sakini_worker/style_metrics.py`）、本人らしさの5段階評価（平均・分布・話し方の設定ごと）、判定の点数の分布と提案・破棄の割合、設定とずれた AI の一覧（会話の画面へのリンク）を出す。数えるのはワーカーで、画面を開いたとき（DB は変えない。会話の本文は返さない）。会話が増えて遅くなったら、夜のバッチで数えて保存する形に移す                                                                                           | オーナーの判断（数える場所はワーカーで画面を開いたとき、出す内容は4つすべて、期間は 7・14・30日から選ぶ）                                                                                                                                      |
+| 60  | 本番を AWS（東京）で動かす：画面とワーカーは ECS（Fargate）、ワーカーの内部API は VPC の中だけ（Service Connect）、入口はロードバランサー（HTTPS）と WAF、日次バッチは EventBridge Scheduler、秘密は Secrets Manager（Terraform の状態に残さない）、メールは Amazon SES の SMTP、デプロイは GitHub Actions の OIDC（鍵を置かない）。構成は Terraform（`infra/terraform`）。Supabase と Claude API はそのまま                                                                                                                                  | オーナーの判断（セキュアにするため。移すのは画面とワーカー、Claude は今の API のまま、構成は Terraform、メールは SES）                                                                                                                         |
 
 ## 会話エンジン
 
@@ -175,7 +178,7 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 
 ## 日次バッチ（設計書「マッチング処理フロー」）
 
-`apps/worker/src/sakini_worker/batch.py`。Cloud Scheduler が毎晩 Cloud Run Jobs として起動します（`python -m sakini_worker.batch`）。
+`apps/worker/src/sakini_worker/batch.py`。EventBridge Scheduler が毎晩 ECS のタスクとして起動します（`python -m sakini_worker.batch`）。
 
 0. サービスの段階が事前登録（`service_phase` が `prelaunch`）の間は、何もしない（AIマッチングはβ版から）
 1. 期限切れの提案を閉じ、前回のバッチが途中で止まって running のまま残った会話を戻す
@@ -205,7 +208,7 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 - 本人確認（顔認証）を外部のサービス（eKYC）に替える時期と、どのサービスにするか（いまは運営の目視）
 - 写真の上限枚数（仮に6枚）
 - 判定の閾値（仮に 0.6）、日次のトークン上限（仮に1000万）、通報による対象外の閾値（仮に未対応3件）。いずれも `service_settings` で変更できる
-- 日次バッチの実行時刻（Cloud Scheduler で設定する。手順書では仮に毎晩21時）
+- 日次バッチの実行時刻（EventBridge Scheduler で設定する。`infra/terraform` の `batch_schedule`、仮に毎晩21時）
 - 特定商取引法に基づく表記の事業者情報と、定期購入の申し込みの最終確認画面に必要な表示（弁護士と確認する）
 - iOS アプリで有料会員を販売するときの課金方法（App Store の規約を確認する）
 - 身分証の審査記録の保存期間、退会者の会話ログとメッセージの扱い

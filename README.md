@@ -11,8 +11,8 @@ AIエージェント同士が利用者の代わりに先に会話し、双方が
 
 ```
 apps/
-  web/          Next.js 16（App Router）。画面、利用者向けAPI、管理画面。Vercel で公開
-  worker/       Python（FastAPI）。会話エンジン、ペルソナ生成、日次バッチ。Cloud Run で動かす
+  web/          Next.js 16（App Router）。画面、利用者向けAPI、管理画面。AWS の ECS で動かす
+  worker/       Python（FastAPI）。会話エンジン、ペルソナ生成、日次バッチ。AWS の ECS で動かす
 packages/
   shared/       Web と将来の Expo アプリで共有する定数・入力スキーマ・質問票・画面遷移の判定・DB型
   api-client/   利用者向けAPIの型付きクライアント（Web は Cookie、Expo は Bearer トークン）
@@ -20,6 +20,8 @@ supabase/
   migrations/   DB（15テーブル、RLS、関数、Storage）
   tests/        pgTAP による RLS と関数のテスト
   templates/    ログイン用メールのテンプレート
+infra/
+  terraform/    本番の AWS の構成（bootstrap：状態の置き場所、app：VPC・ECS・ロードバランサー・WAF・SES など）
 scripts/        環境変数の作成、DBテストの実行
 ```
 
@@ -72,7 +74,7 @@ E2E では、登録から運営による年齢確認の承認、ホームに入�
 
 ## 本番環境
 
-手順は [docs/deployment.md](docs/deployment.md) にまとめています（Supabase・Cloud Run・Cloud Scheduler・Vercel・運営者の作成・公開前の確認）。
+手順は [docs/deployment.md](docs/deployment.md) にまとめています（Supabase・AWS（Terraform・SES・GitHub Actions からのデプロイ）・運営者の作成・公開前の確認）。
 本番の Supabase（東京）は作成済みで、最初の3つのマイグレーションを適用済みです。残りは `supabase db push --remote` で適用します。
 設計書の「公開前チェックリスト」（届出、規約、審査体制など）も合わせて進めます。
 

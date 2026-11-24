@@ -1,0 +1,7 @@
+# terraform -chdir=infra/terraform/app init -backend-config=backend.hcl
+# （このファイルを backend.hcl に写して値を入れる。backend.hcl はコミットしない）
+bucket       = "<bootstrap で作った S3 バケットの名前>"
+key          = "sakini/production/terraform.tfstate"
+region       = "ap-northeast-1"
+use_lockfile = true
+encrypt      = true

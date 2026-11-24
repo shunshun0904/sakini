@@ -34,6 +34,75 @@ jobs:
       - run: pnpm format:check
       - run: pnpm turbo run lint typecheck test
 
+  terraform:
+    name: Terraform（書式と検査）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      TF_VERSION: 1.17.2
+    steps:
+      - uses: actions/checkout@v6
+      - name: Terraform を入れる（HashiCorp の署名とチェックサムを確かめる）
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          base="https://releases.hashicorp.com/terraform/${TF_VERSION}"
+          curl -sSfLO "$base/terraform_${TF_VERSION}_linux_amd64.zip"
+          curl -sSfLO "$base/terraform_${TF_VERSION}_SHA256SUMS"
+          curl -sSfLO "$base/terraform_${TF_VERSION}_SHA256SUMS.sig"
+          curl -sSfL https://www.hashicorp.com/.well-known/pgp-key.txt -o hashicorp.asc
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          gpg --batch --quiet --import hashicorp.asc
+          # HashiCorp の署名の鍵の指紋（https://www.hashicorp.com/security）
+          gpg --batch --with-colons --fingerprint | grep -q "^fpr:::::::::C874011F0AB405110D02105534365D9472D7468F:"
+          gpg --batch --verify "terraform_${TF_VERSION}_SHA256SUMS.sig" "terraform_${TF_VERSION}_SHA256SUMS"
+          grep "_linux_amd64.zip" "terraform_${TF_VERSION}_SHA256SUMS" | sha256sum -c -
+          mkdir -p "$HOME/.local/bin"
+          unzip -q "terraform_${TF_VERSION}_linux_amd64.zip" -d "$HOME/.local/bin"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: terraform fmt -check -recursive infra/terraform
+      - name: 検査（状態は使わない。プロバイダーはロックファイルのチェックサムで確かめる）
+        run: |
+          for dir in infra/terraform/bootstrap infra/terraform/app; do
+            terraform -chdir="$dir" init -backend=false -input=false -lockfile=readonly
+            terraform -chdir="$dir" validate
+          done
+
+  images:
+    name: コンテナのイメージ（AWS 用）を作って動かす
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: 画面のイメージを作る（公開してよい値だけを入れる）
+        run: |
+          docker build -f apps/web/Dockerfile \
+            --build-arg NEXT_PUBLIC_SUPABASE_URL=https://example.supabase.co \
+            --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci \
+            --build-arg NEXT_PUBLIC_SITE_URL=https://example.com \
+            --build-arg DEPLOYMENT_VERSION=ci \
+            -t sakini-web:ci .
+      - name: ワーカーのイメージを作る
+        run: docker build -t sakini-worker:ci apps/worker
+      - name: 動かして、見張りの窓口と、root でないこと・.env が入っていないことを確かめる
+        run: |
+          set -euo pipefail
+          docker run -d --name web -p 3000:3000 sakini-web:ci
+          docker run -d --name worker -p 8080:8080 -e PORT=8080 sakini-worker:ci
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:3000/api/health/live && break; sleep 2; done
+          curl -sf http://127.0.0.1:3000/api/health/live | grep -q '"ok"'
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8080/healthz && break; sleep 2; done
+          curl -sf http://127.0.0.1:8080/healthz | grep -q '"ok"'
+          test "$(docker exec web id -u)" != "0"
+          test "$(docker exec worker id -u)" != "0"
+          if docker exec web find /app -name '.env*' -not -path '*/node_modules/*' | grep .; then exit 1; fi
+          if docker exec worker find /app -name '.env*' -not -path '*/.venv/*' | grep .; then exit 1; fi
+      - if: failure()
+        run: |
+          docker logs web || true
+          docker logs worker || true
+
   database:
     name: DB（マイグレーション・RLSのテスト・型の整合）
     runs-on: ubuntu-24.04

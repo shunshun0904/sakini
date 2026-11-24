@@ -1,4 +1,4 @@
-# Cloud Run 用。内部API と日次バッチ（Cloud Run Jobs）で同じイメージを使う。
+# ワーカーのコンテナ。AWS の ECS で、内部API（サービス）と日次バッチ（タスク）に同じイメージを使う。
 #   内部API：既定の CMD
 #   日次バッチ：コマンドを `python -m sakini_worker.batch` に上書きして実行
 FROM python:3.13-slim

@@ -1,0 +1,295 @@
+# ECS（Fargate）：画面（Next.js）、ワーカーの内部API、日次バッチ（ワーカーと同じイメージ）。
+# 画面からワーカーへは Service Connect（VPC の中だけの名前 worker）で呼ぶ。ワーカーは公開しない
+
+resource "aws_ecs_cluster" "main" {
+  name = local.name
+
+  setting {
+    name  = "containerInsights"
+    value = var.container_insights
+  }
+}
+
+resource "aws_service_discovery_http_namespace" "main" {
+  name        = "${local.name}.internal"
+  description = "Service Connect namespace for the web app and the worker"
+}
+
+locals {
+  image = { for key, repo in aws_ecr_repository.app : key => "${repo.repository_url}:${var.image_tag}" }
+
+  secret_refs = {
+    SUPABASE_SECRET_KEY   = aws_secretsmanager_secret.app["supabase_secret_key"].arn
+    WORKER_SHARED_SECRET  = aws_secretsmanager_secret.app["worker_shared_secret"].arn
+    ANTHROPIC_API_KEY     = aws_secretsmanager_secret.app["anthropic_api_key"].arn
+    MAIL_SMTP_URL         = aws_secretsmanager_secret.app["mail_smtp_url"].arn
+    STRIPE_SECRET_KEY     = aws_secretsmanager_secret.app["stripe_secret_key"].arn
+    STRIPE_WEBHOOK_SECRET = aws_secretsmanager_secret.app["stripe_webhook_secret"].arn
+  }
+
+  # 画面：NEXT_PUBLIC_ の値はイメージを作るときに入れる（.github/workflows/deploy-aws.yml）
+  web_environment = {
+    WORKER_URL       = "http://worker:8080"
+    MAIL_TRANSPORT   = "smtp"
+    MAIL_FROM        = local.mail_from
+    MAIL_OPERATOR_TO = var.mail_operator_to
+    STRIPE_PRICE_ID  = var.stripe_price_id
+  }
+  web_secrets = ["SUPABASE_SECRET_KEY", "WORKER_SHARED_SECRET", "MAIL_SMTP_URL", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"]
+
+  worker_environment = {
+    PORT                = "8080"
+    SUPABASE_URL        = var.supabase_url
+    CONVERSATION_ENGINE = "simple"
+    PERSONA_GENERATOR   = "claude"
+    JUDGE_PROMPT        = var.judge_prompt
+    MAIL_TRANSPORT      = "smtp"
+    MAIL_FROM           = local.mail_from
+    MAIL_OPERATOR_TO    = var.mail_operator_to
+    SITE_URL            = local.site_url
+    BATCH_CONCURRENCY   = tostring(var.batch_concurrency)
+    BATCH_CRON          = var.batch_cron
+    SENTRY_DSN          = var.worker_sentry_dsn
+    SENTRY_ENVIRONMENT  = var.environment
+  }
+  worker_secrets = ["SUPABASE_SECRET_KEY", "WORKER_SHARED_SECRET", "ANTHROPIC_API_KEY", "MAIL_SMTP_URL"]
+  # 日次バッチは内部API を受けないので、共有シークレットは渡さない
+  batch_secrets = ["SUPABASE_SECRET_KEY", "ANTHROPIC_API_KEY", "MAIL_SMTP_URL"]
+}
+
+resource "aws_ecs_task_definition" "web" {
+  family                   = "${local.name}-web"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = var.web_cpu
+  memory                   = var.web_memory
+  execution_role_arn       = aws_iam_role.execution["web"].arn
+  task_role_arn            = local.task_role_arn
+
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "X86_64"
+  }
+
+  container_definitions = jsonencode([{
+    name      = "web"
+    image     = local.image["web"]
+    essential = true
+    portMappings = [{
+      name          = "http"
+      containerPort = 3000
+      protocol      = "tcp"
+      appProtocol   = "http"
+    }]
+    environment = [for key, value in local.web_environment : { name = key, value = value }]
+    secrets     = [for key in local.web_secrets : { name = key, valueFrom = local.secret_refs[key] }]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        awslogs-group         = aws_cloudwatch_log_group.app["web"].name
+        awslogs-region        = var.region
+        awslogs-stream-prefix = "web"
+      }
+    }
+    stopTimeout = 30
+  }])
+}
+
+resource "aws_ecs_task_definition" "worker" {
+  family                   = "${local.name}-worker"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = var.worker_cpu
+  memory                   = var.worker_memory
+  execution_role_arn       = aws_iam_role.execution["worker"].arn
+  task_role_arn            = local.task_role_arn
+
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "X86_64"
+  }
+
+  container_definitions = jsonencode([{
+    name      = "worker"
+    image     = local.image["worker"]
+    essential = true
+    portMappings = [{
+      name          = "worker"
+      containerPort = 8080
+      protocol      = "tcp"
+      appProtocol   = "http"
+    }]
+    environment = [for key, value in local.worker_environment : { name = key, value = value }]
+    secrets     = [for key in local.worker_secrets : { name = key, valueFrom = local.secret_refs[key] }]
+    # イメージに curl がないので、Python で /healthz を呼ぶ
+    healthCheck = {
+      command     = ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"]
+      interval    = 30
+      timeout     = 5
+      retries     = 3
+      startPeriod = 20
+    }
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        awslogs-group         = aws_cloudwatch_log_group.app["worker"].name
+        awslogs-region        = var.region
+        awslogs-stream-prefix = "worker"
+      }
+    }
+    stopTimeout = 30
+  }])
+}
+
+resource "aws_ecs_task_definition" "batch" {
+  family                   = "${local.name}-batch"
+  requires_compatibilities = ["FARGATE"]
+  network_mode             = "awsvpc"
+  cpu                      = var.batch_cpu
+  memory                   = var.batch_memory
+  execution_role_arn       = aws_iam_role.execution["worker"].arn
+  task_role_arn            = local.task_role_arn
+
+  runtime_platform {
+    operating_system_family = "LINUX"
+    cpu_architecture        = "X86_64"
+  }
+
+  container_definitions = jsonencode([{
+    name        = "batch"
+    image       = local.image["worker"]
+    essential   = true
+    command     = ["python", "-m", "sakini_worker.batch"]
+    environment = [for key, value in local.worker_environment : { name = key, value = value }]
+    secrets     = [for key in local.batch_secrets : { name = key, valueFrom = local.secret_refs[key] }]
+    logConfiguration = {
+      logDriver = "awslogs"
+      options = {
+        awslogs-group         = aws_cloudwatch_log_group.app["batch"].name
+        awslogs-region        = var.region
+        awslogs-stream-prefix = "batch"
+      }
+    }
+  }])
+}
+
+locals {
+  service_connect_logs = {
+    awslogs-group         = aws_cloudwatch_log_group.app["service-connect"].name
+    awslogs-region        = var.region
+    awslogs-stream-prefix = "service-connect"
+  }
+}
+
+resource "aws_ecs_service" "worker" {
+  name                               = "worker"
+  cluster                            = aws_ecs_cluster.main.id
+  task_definition                    = aws_ecs_task_definition.worker.arn
+  desired_count                      = var.worker_desired_count
+  launch_type                        = "FARGATE"
+  enable_execute_command             = var.enable_ecs_exec
+  propagate_tags                     = "SERVICE"
+  deployment_minimum_healthy_percent = 100
+  deployment_maximum_percent         = 200
+
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
+  }
+
+  network_configuration {
+    subnets          = aws_subnet.private[*].id
+    security_groups  = [aws_security_group.worker.id]
+    assign_public_ip = false
+  }
+
+  service_connect_configuration {
+    enabled   = true
+    namespace = aws_service_discovery_http_namespace.main.arn
+
+    service {
+      port_name      = "worker"
+      discovery_name = "worker"
+      client_alias {
+        port     = 8080
+        dns_name = "worker"
+      }
+    }
+
+    log_configuration {
+      log_driver = "awslogs"
+      options    = local.service_connect_logs
+    }
+  }
+}
+
+resource "aws_ecs_service" "web" {
+  name                               = "web"
+  cluster                            = aws_ecs_cluster.main.id
+  task_definition                    = aws_ecs_task_definition.web.arn
+  desired_count                      = var.web_min_count
+  launch_type                        = "FARGATE"
+  enable_execute_command             = var.enable_ecs_exec
+  propagate_tags                     = "SERVICE"
+  health_check_grace_period_seconds  = 60
+  deployment_minimum_healthy_percent = 100
+  deployment_maximum_percent         = 200
+
+  deployment_circuit_breaker {
+    enable   = true
+    rollback = true
+  }
+
+  network_configuration {
+    subnets          = aws_subnet.private[*].id
+    security_groups  = [aws_security_group.web.id]
+    assign_public_ip = false
+  }
+
+  load_balancer {
+    target_group_arn = aws_lb_target_group.web.arn
+    container_name   = "web"
+    container_port   = 3000
+  }
+
+  # 画面はワーカーを呼ぶだけ（自分は名前を出さない）
+  service_connect_configuration {
+    enabled   = true
+    namespace = aws_service_discovery_http_namespace.main.arn
+
+    log_configuration {
+      log_driver = "awslogs"
+      options    = local.service_connect_logs
+    }
+  }
+
+  # 数は下の自動の増減に任せる
+  lifecycle {
+    ignore_changes = [desired_count]
+  }
+
+  depends_on = [aws_lb_listener.https, aws_ecs_service.worker]
+}
+
+resource "aws_appautoscaling_target" "web" {
+  service_namespace  = "ecs"
+  resource_id        = "service/${aws_ecs_cluster.main.name}/${aws_ecs_service.web.name}"
+  scalable_dimension = "ecs:service:DesiredCount"
+  min_capacity       = var.web_min_count
+  max_capacity       = var.web_max_count
+}
+
+resource "aws_appautoscaling_policy" "web_cpu" {
+  name               = "${local.name}-web-cpu"
+  policy_type        = "TargetTrackingScaling"
+  service_namespace  = aws_appautoscaling_target.web.service_namespace
+  resource_id        = aws_appautoscaling_target.web.resource_id
+  scalable_dimension = aws_appautoscaling_target.web.scalable_dimension
+
+  target_tracking_scaling_policy_configuration {
+    target_value = 60
+    predefined_metric_specification {
+      predefined_metric_type = "ECSServiceAverageCPUUtilization"
+    }
+  }
+}

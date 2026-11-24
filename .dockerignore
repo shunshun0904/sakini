@@ -1,0 +1,22 @@
+# 画面のコンテナ（apps/web/Dockerfile）はリポジトリの根で作る。要らないものと、秘密を含みうるものを入れない
+.git
+.github
+.claude
+**/node_modules
+**/.next
+**/.turbo
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/coverage
+**/test-results
+**/playwright-report
+**/.env
+**/.env.*
+!**/.env.example
+infra
+supabase/.temp
+supabase/.branches
+*.tfstate
+*.tfstate.*

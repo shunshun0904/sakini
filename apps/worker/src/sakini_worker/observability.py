@@ -55,7 +55,7 @@ def init_sentry(settings: Settings, component: str) -> bool:
 
 
 def batch_monitor_config(settings: Settings) -> dict[str, Any]:
-    """日次バッチの予定（Cloud Scheduler と同じ時刻にする）。"""
+    """日次バッチの予定（EventBridge Scheduler と同じ時刻にする）。"""
     return {
         "schedule": {"type": "crontab", "value": settings.batch_cron},
         "timezone": "Asia/Tokyo",
