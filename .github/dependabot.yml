@@ -1,0 +1,79 @@
+# 依存パッケージの更新の PR を、毎週月曜の朝に作る（設計判断 68）。
+# 小さな更新（マイナー・パッチ）は、種類ごとに1つの PR にまとめる。メジャーの更新は手で行う
+# （Next.js・React・Expo・AWS の Terraform などは、移行の手順を読んでから上げる）。
+# 脆弱性の修正は、リポジトリの設定で Dependabot alerts と security updates を有効にすると、別にすぐ PR が作られる。
+version: 2
+updates:
+  # JavaScript（pnpm のワークスペース。共通のカタログ pnpm-workspace.yaml を含む）
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    open-pull-requests-limit: 5
+    groups:
+      javascript:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # Expo のアプリは SDK 58 に合う版だけを使う（npx expo install --fix で上げる）。
+      # React も Expo が版を決めるため、画面（Next.js）と一緒に手で上げる
+      - dependency-name: "expo"
+      - dependency-name: "expo-*"
+      - dependency-name: "@expo/*"
+      - dependency-name: "jest-expo"
+      - dependency-name: "react-native"
+      - dependency-name: "react-native-*"
+      - dependency-name: "@react-native/*"
+      - dependency-name: "react"
+      - dependency-name: "react-dom"
+      - dependency-name: "@types/react"
+      - dependency-name: "@types/react-dom"
+
+  # Python（ワーカー。uv.lock）
+  - package-ecosystem: uv
+    directory: /apps/worker
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    open-pull-requests-limit: 5
+    groups:
+      python:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  # GitHub Actions の actions/checkout などの版
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Terraform の AWS のプロバイダ（.terraform.lock.hcl）
+  - package-ecosystem: terraform
+    directories:
+      - /infra/terraform/app
+      - /infra/terraform/bootstrap
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    groups:
+      terraform:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

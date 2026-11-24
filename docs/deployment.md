@@ -184,6 +184,8 @@ GitHub のリポジトリの Settings → Secrets and variables → Actions → 
 
 GitHub の Actions → **Deploy to AWS** → Run workflow（ブランチは main）。
 
+- 今の main を出すときは、そのコミットの CI（`ci.yml`）が通っているかを最初に確かめ、通っていなければ止まります（設計判断 68）。
+  main に入った直後は CI が終わるのを待ってから動かします（戻すとき（`rollback_to`）は確かめません）
 - 画面とワーカーのイメージを作り、コミットのタグと `main` のタグで ECR に載せ、ECS のサービスを入れ替えて、落ち着くまで待ちます
 - 入れ替えに失敗したときは、ECS が前の版に自動で戻します
 - 日次バッチは、次の実行から新しいイメージを使います
@@ -304,6 +306,11 @@ NEXT_PUBLIC_SUPABASE_URL=https://<プロジェクトの ref>.supabase.co SUPABAS
 - 調べ物でコンテナに入るときだけ、`enable_ecs_exec` を true にして `terraform apply` し、終わったら false に戻す
 - 画面の CSP（設計判断 67）：画面が読み込んだり通信したりしてよい先は、Supabase と Sentry だけ（`apps/web/src/lib/csp.ts`）。
   広告や解析のタグを足すときは、ここに送り先を足す。止められたものは、ブラウザの開発者ツールのコンソールに出る
+- 依存パッケージ（設計判断 68）：CI の「依存パッケージの脆弱性の検査」が、JavaScript は重大・高の脆弱性、Python は知られた脆弱性で落ちる。
+  上げて直すのが基本で、直せないときは理由を書いて見送る（pip-audit は `--ignore-vuln`）。Dependabot は毎週月曜に更新の PR を作る
+  （`.github/dependabot.yml`。メジャーの更新と、Expo・React の版は手で上げる）。
+  **オーナー**：GitHub のリポジトリの Settings → Code security（または Advanced Security）で、Dependabot alerts と
+  Dependabot security updates を有効にする（脆弱性の知らせと、その修正の PR が届くようになる）
 - 回数制限：API ごとの上限は `apps/web/src/lib/rate-limit.ts`。超えると 429 と「操作が続いたため…」の文言を返す。
   書き込む API を足したら制限も足す（足していないとユニットテストが落ちる）
 
