@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 from sakini_worker.api import app, get_repository
 from sakini_worker.config import Settings, get_settings
 
-from .fakes import FakeRepository, complete_answers
+from .fakes import FakeMonitoringSource, FakeRepository, complete_answers
 
 USER = "11111111-1111-1111-1111-111111111111"
 SECRET = "test-secret"
@@ -89,3 +89,38 @@ def test_preview_requires_persona(client: TestClient, repo: FakeRepository) -> N
 def test_rejects_malformed_user_id(client: TestClient) -> None:
     response = client.post("/internal/persona/generate", json={"user_id": "x"}, headers=headers())
     assert response.status_code == 422
+
+
+def test_monitoring_requires_the_secret_and_a_listed_period(client: TestClient) -> None:
+    source = FakeMonitoringSource()
+    source.add_persona("persona-u1", "u1", style={"tone": "polite"})
+    source.add_persona("persona-u2", "u2", style={"tone": "casual"})
+    source.add_session(
+        "s1",
+        "u1",
+        "u2",
+        "2099-01-01",
+        messages=[("a", "はじめまして。"), ("b", "よろしくね！")],
+        judgments={"a": ("ok", 0.7), "b": ("ok", 0.8)},
+    )
+    app.dependency_overrides[get_repository] = lambda: source
+    path = "/internal/monitoring/agents"
+    assert client.post(path, json={"days": 14}).status_code == 401
+    assert client.post(path, json={"days": 10}, headers=headers()).status_code == 422
+
+    response = client.post(path, json={"days": 7}, headers=headers())
+    assert response.status_code == 200
+    body = response.json()
+    assert body["days"] == 7
+    assert set(body) == {
+        "days",
+        "from",
+        "to",
+        "sessions",
+        "judgments",
+        "likeness",
+        "style",
+        "outliers",
+    }
+    # 既定は14日
+    assert client.post(path, json={}, headers=headers()).json()["days"] == 14

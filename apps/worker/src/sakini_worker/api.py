@@ -8,7 +8,7 @@ GET  /healthz                     稼働確認
 import hmac
 import logging
 from collections.abc import Iterator
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
@@ -17,6 +17,7 @@ from sakini_worker import __version__
 from sakini_worker.config import Settings, get_settings
 from sakini_worker.engine import ConversationEngine, get_engine
 from sakini_worker.engine.registry import get_persona_generator
+from sakini_worker.monitoring import agent_monitoring, today_in_japan
 from sakini_worker.observability import init_sentry
 from sakini_worker.persona import PersonaGenerator
 from sakini_worker.repository import Repository, RepositoryError, SupabaseRepository
@@ -39,6 +40,10 @@ app = FastAPI(
 
 class UserRequest(BaseModel):
     user_id: str = Field(pattern=r"^[0-9a-fA-F-]{36}$")
+
+
+class MonitoringRequest(BaseModel):
+    days: Literal[7, 14, 30] = 14
 
 
 def require_internal_secret(
@@ -117,4 +122,16 @@ def sessions_preview(
         raise HTTPException(status_code=409, detail="conversation discarded") from error
     except RepositoryError as error:
         logger.exception("preview failed")
+        raise HTTPException(status_code=502, detail="database error") from error
+
+
+@app.post("/internal/monitoring/agents", dependencies=[Depends(require_internal_secret)])
+def monitoring_agents(
+    body: MonitoringRequest, repo: Annotated[Repository, Depends(get_repository)]
+) -> dict:
+    """運営の画面（AIの様子）：直近の会話の、AI の話し方・本人らしさ・判定の点数の集計。"""
+    try:
+        return agent_monitoring(repo, body.days, today_in_japan())
+    except RepositoryError as error:
+        logger.exception("agent monitoring failed")
         raise HTTPException(status_code=502, detail="database error") from error

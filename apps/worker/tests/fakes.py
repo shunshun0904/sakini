@@ -356,3 +356,77 @@ class FakeBatchRepository(FakeRepository):
             for u in sorted(set(user_ids))
             if u in self.emails and u not in self.notifications_off
         ]
+
+
+# ---------------------------------------------------------------------------- 運営のモニタリング用
+
+
+class FakeMonitoringSource:
+    """monitoring.MonitoringSource の偽物（テストで行を直接入れる）。"""
+
+    def __init__(self) -> None:
+        self.sessions: list[dict[str, Any]] = []
+        self.messages: list[dict[str, Any]] = []
+        self.personas: list[dict[str, Any]] = []
+        self.judgments: list[dict[str, Any]] = []
+        self.proposals: list[dict[str, Any]] = []
+        self.answers: list[dict[str, Any]] = []
+
+    def add_persona(self, persona_id: str, user_id: str, **fields: Any) -> None:
+        self.personas.append(
+            {
+                "id": persona_id,
+                "user_id": user_id,
+                "style": fields.get("style", {}),
+                "persona_text": fields.get("persona_text", f"{user_id}の人物像"),
+                "generator_name": fields.get("generator_name", "claude"),
+            }
+        )
+
+    def add_session(
+        self, session_id: str, user_a: str, user_b: str, run_date: str, **fields: Any
+    ) -> None:
+        self.sessions.append(
+            {
+                "id": session_id,
+                "user_a": user_a,
+                "user_b": user_b,
+                "persona_a_id": fields.get("persona_a_id", f"persona-{user_a}"),
+                "persona_b_id": fields.get("persona_b_id", f"persona-{user_b}"),
+                "status": fields.get("status", "done"),
+                "error": fields.get("error"),
+                "run_date": run_date,
+            }
+        )
+        for turn, (speaker, content) in enumerate(fields.get("messages", [])):
+            self.messages.append(
+                {"session_id": session_id, "turn": turn, "speaker": speaker, "content": content}
+            )
+        for side, (decision, score) in fields.get("judgments", {}).items():
+            self.judgments.append(
+                {"session_id": session_id, "side": side, "decision": decision, "score": score}
+            )
+
+    def list_sessions_since(self, start: Any, limit: int) -> list[dict[str, Any]]:
+        rows = [s for s in self.sessions if s["run_date"] >= start.isoformat()]
+        rows.sort(key=lambda s: s["run_date"], reverse=True)
+        return rows[:limit]
+
+    def list_session_messages(self, session_ids: Any) -> list[dict[str, Any]]:
+        return [m for m in self.messages if m["session_id"] in set(session_ids)]
+
+    def list_personas_by_id(self, persona_ids: Any) -> list[dict[str, Any]]:
+        return [p for p in self.personas if p["id"] in set(persona_ids)]
+
+    def list_session_judgments(self, session_ids: Any) -> list[dict[str, Any]]:
+        return [j for j in self.judgments if j["session_id"] in set(session_ids)]
+
+    def list_session_proposals(self, session_ids: Any) -> list[dict[str, Any]]:
+        return [p for p in self.proposals if p["session_id"] in set(session_ids)]
+
+    def list_free_text_answers(self, user_ids: Any, question_ids: Any) -> list[dict[str, Any]]:
+        return [
+            a
+            for a in self.answers
+            if a["user_id"] in set(user_ids) and a["question_id"] in set(question_ids)
+        ]

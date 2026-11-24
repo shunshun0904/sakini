@@ -1,4 +1,7 @@
-"""AI の話し方の分析（evals/conversation/style.py）の確認（LLM は使わない）。"""
+"""AI の話し方の分析（evals/conversation/style.py）の、記録の読み込みと表の確認。
+
+数え方そのものは tests/test_style_metrics.py で確かめる。
+"""
 
 import json
 import sys
@@ -11,48 +14,6 @@ import cases as eval_cases  # noqa: E402
 import style as eval_style  # noqa: E402
 
 CASES = eval_cases.load_cases()
-
-
-def _agent(**overrides: object) -> eval_style.AgentRun:
-    values: dict[str, object] = {
-        "case_id": "match-01",
-        "rep": 0,
-        "side": "a",
-        "split": "train",
-        "answers": {},
-        "partner_answers": {},
-        "messages": ("はじめまして。",),
-        "persona_text": None,
-    }
-    values.update(overrides)
-    return eval_style.AgentRun(**values)  # type: ignore[arg-type]
-
-
-def test_sentence_endings_separate_polite_and_casual_speech() -> None:
-    assert eval_style.ending_of("そうなんですね！") == "polite"
-    assert eval_style.ending_of("ぜひお話ししましょう😊") == "polite"
-    assert eval_style.ending_of("映画が好きだよ〜") == "casual"
-    assert eval_style.ending_of("楽しかった笑") == "casual"
-    assert eval_style.ending_of("なるほど") == "other"
-
-
-def test_sentences_keep_emoji_with_the_sentence_before() -> None:
-    assert eval_style.sentences("はじめまして！ゆうたです。よろしく😊\nまたね") == [
-        "はじめまして！",
-        "ゆうたです。",
-        "よろしく😊",
-        "またね",
-    ]
-    assert eval_style.sentences("楽しかったです！😊") == ["楽しかったです！😊"]
-
-
-def test_message_features_count_emoji_laughs_and_questions() -> None:
-    features = eval_style.message_features("楽しかったです笑！😊 映画は好きですか？")
-    assert features["emoji"] == 1
-    assert features["laugh"] == 1
-    assert features["exclaim"] == 1
-    assert features["questions"] == 1
-    assert features["polite"] == 2
 
 
 def _write_run(
@@ -149,30 +110,19 @@ def test_failed_runs_and_template_personas_are_left_out(tmp_path: Path) -> None:
     assert "会話の記録がありません" in eval_style.render(tmp_path, "v9")
 
 
-def test_own_interests_count_only_the_ones_the_partner_does_not_have() -> None:
-    talked = _agent(
-        answers={"interests": ["movies", "travel"]},
-        partner_answers={"interests": ["travel"]},
-        messages=("最近は映画をよく観ます。",),
-    )
-    silent = _agent(
+def test_agent_run_becomes_a_speaker_with_its_free_text() -> None:
+    case = next(c for c in CASES if c.split == "train")
+    run = eval_style.AgentRun(
+        case_id=case.id,
+        rep=2,
         side="b",
-        answers={"interests": ["reading"]},
-        partner_answers={"interests": []},
-        messages=("旅行が好きです。",),
+        split=case.split,
+        answers={"self_intro": "穏やかです", "values_note": "誠実でいたい", "tone": "polite"},
+        partner_answers={"tone": "casual"},
+        messages=("はじめまして。",),
+        persona_text="穏やかな人です。",
     )
-    shared_only = _agent(
-        answers={"interests": ["travel"]}, partner_answers={"interests": ["travel"]}
-    )
-    assert eval_style.own_interests([talked, silent, shared_only]) == (2, 1, 0.5)
-
-
-def test_added_traits_ignore_words_from_the_answers() -> None:
-    added = _agent(
-        persona_text="ゆうたさんは穏やかで誠実な人です。", answers={"self_intro": "誠実です"}
-    )
-    plain = _agent(side="b", persona_text="あやねさんは市役所で働いています。")
-    template = _agent(case_id="match-02")
-    written, with_added, words = eval_style.added_traits([added, plain, template])
-    assert (written, with_added) == (2, 1)
-    assert words == {"穏やか": 1}
+    speaker = run.speaker()
+    assert (speaker.conversation, speaker.person) == (f"{case.id}:2", f"{case.id}:b")
+    assert speaker.settings["tone"] == "polite" and speaker.partner_settings["tone"] == "casual"
+    assert "穏やかです" in speaker.free_text and "誠実でいたい" in speaker.free_text
