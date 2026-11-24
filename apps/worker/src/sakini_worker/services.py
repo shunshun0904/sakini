@@ -106,7 +106,7 @@ _TEST_NAMES = {"female": "ハルカ", "male": "ミナト", "other": "ソラ"}
 def _test_persona_text(name: str, age: int, prefecture: str, interests: list[str]) -> str:
     labels = "、".join(option_labels("interests", list(dict.fromkeys(interests))))
     return (
-        f"{name}さんは、サンプル会話のためにサキニが用意した架空の人物です。"
+        f"{name}さんは、サンプル会話のためにSakiniが用意した架空の人物です。"
         f"{prefecture_label(prefecture)}に住む{age}歳の会社員で、休日は{labels}を楽しんでいます。"
         "穏やかで聞き上手な性格で、相手の話に興味を持って質問するのが好きです。"
         "たばこは吸わず、お酒はときどき飲む程度です。"

@@ -16,7 +16,7 @@ export default async function WaitlistPage() {
     <div className="space-y-6">
       <PageTitle
         title="待機リストに登録しました"
-        lead={`${name}でサキニの提供を始めたら、登録したメールアドレスにお知らせします。`}
+        lead={`${name}でSakiniの提供を始めたら、登録したメールアドレスにお知らせします。`}
       />
       <Card>
         <p className="text-sm text-muted">現在の提供エリア</p>

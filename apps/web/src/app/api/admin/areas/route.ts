@@ -44,9 +44,9 @@ export const PUT = withErrorHandling(async (request: Request) => {
     for (const { user_id, email } of emails ?? []) {
       const sent = await sendMailSafely({
         to: email,
-        subject: "【サキニ】お住まいの地域で提供を始めました",
+        subject: "【Sakini】お住まいの地域で提供を始めました",
         text: [
-          `${prefectureName(prefectureByUser.get(user_id)) ?? "お住まいの地域"}でサキニの提供を始めました。`,
+          `${prefectureName(prefectureByUser.get(user_id)) ?? "お住まいの地域"}でSakiniの提供を始めました。`,
           `現在の提供エリア：${formatServiceArea(prefectures)}`,
           "",
           "次のページから、年齢確認とプロフィールの登録に進めます。",

@@ -406,9 +406,9 @@ class DailyMatchingBatch:
                 f"{site}/home\n\n"
                 "回答には期限があります。期限を過ぎると「いいね」できなくなります。\n"
                 f"メールの通知は設定から止められます：{site}/settings\n\n"
-                "サキニ"
+                "Sakini"
             )
-            if self._notifier.send(target.email, "【サキニ】AIマッチングしました", text):
+            if self._notifier.send(target.email, "【Sakini】AIマッチングしました", text):
                 sent += 1
         return sent
 
@@ -427,7 +427,7 @@ class DailyMatchingBatch:
             f"会話エンジン：{report.engine}\n\n"
             "上限は service_settings の daily_token_limit で変えられます。"
         )
-        self._notifier.send(to, "【サキニ運営】日次トークン上限の警告", text)
+        self._notifier.send(to, "【Sakini運営】日次トークン上限の警告", text)
 
 
 def run_daily_matching(settings: Settings | None = None) -> BatchReport:

@@ -11,7 +11,7 @@ describe("段階を切り替えたときのお知らせ", () => {
       displayName: "ひより",
       siteUrl: SITE,
     });
-    expect(mail.subject).toBe("【サキニ】β版を公開しました");
+    expect(mail.subject).toBe("【Sakini】β版を公開しました");
     expect(mail.text).toMatch(/^ひよりさん\n/);
     expect(mail.text).toContain("今夜から、あなたのAIがお相手のAIと話し始めます");
     expect(mail.text).toContain("すべての機能をどなたも無料");
@@ -26,7 +26,7 @@ describe("段階を切り替えたときのお知らせ", () => {
       displayName: "",
       siteUrl: SITE,
     });
-    expect(mail.subject).toBe("【サキニ】正式公開のお知らせ");
+    expect(mail.subject).toBe("【Sakini】正式公開のお知らせ");
     expect(mail.text).toMatch(/^こんにちは\n/);
     expect(mail.text).toContain("有料会員（月額 2,980円・税込）");
     expect(mail.text).toContain(`${SITE}/pricing`);

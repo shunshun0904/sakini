@@ -9,7 +9,7 @@ export default function TermsPage() {
     <LegalPage title="利用規約" updatedAt={TERMS_VERSION}>
       <section>
         <h2>第1条（適用）</h2>
-        <p>本規約は、サキニ（以下「本サービス」）の利用に関する条件を定めるものです。</p>
+        <p>本規約は、Sakini（サキニ。以下「本サービス」）の利用に関する条件を定めるものです。</p>
       </section>
       <section>
         <h2>第2条（利用資格）</h2>

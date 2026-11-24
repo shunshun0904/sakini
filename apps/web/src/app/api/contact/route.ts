@@ -17,7 +17,7 @@ export const POST = withErrorHandling(async (request: Request) => {
   await sendMail({
     to: serverEnv.mailOperatorTo,
     replyTo: body.email,
-    subject: `【サキニ 問い合わせ】${category}`,
+    subject: `【Sakini 問い合わせ】${category}`,
     text: [
       `種類: ${category}`,
       `お名前: ${body.name || "（未入力）"}`,

@@ -14,7 +14,7 @@ type Mode =
   | { kind: "enroll"; factorId: string; qrCode: string; secret: string }
   | { kind: "verify"; factorId: string };
 
-const FRIENDLY_NAME = "サキニの管理画面";
+const FRIENDLY_NAME = "Sakiniの管理画面";
 
 /** 認証アプリの登録（初回）と、6桁のコードの確認 */
 export function MfaForm() {

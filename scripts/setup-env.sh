@@ -31,7 +31,7 @@ WORKER_URL=http://127.0.0.1:8000
 WORKER_SHARED_SECRET=$SHARED_SECRET
 MAIL_TRANSPORT=smtp
 MAIL_SMTP_URL=smtp://127.0.0.1:54325
-MAIL_FROM=サキニ <no-reply@sakini.local>
+MAIL_FROM=Sakini <no-reply@sakini.local>
 MAIL_OPERATOR_TO=ops@sakini.local
 ENV
   echo "apps/web/.env.local を作成しました"
@@ -51,7 +51,7 @@ PERSONA_GENERATOR=template
 ANTHROPIC_API_KEY=
 MAIL_TRANSPORT=smtp
 MAIL_SMTP_URL=smtp://127.0.0.1:54325
-MAIL_FROM=サキニ <no-reply@sakini.local>
+MAIL_FROM=Sakini <no-reply@sakini.local>
 MAIL_OPERATOR_TO=ops@sakini.local
 SITE_URL=http://localhost:3000
 ENV

@@ -254,14 +254,14 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
-# サキニのメールテンプレート。リンクは /auth/confirm で token_hash を検証する方式
+# Sakiniのメールテンプレート。リンクは /auth/confirm で token_hash を検証する方式
 # （別のブラウザで開いても使える）。Expo版のために6桁のコードも併記する。
 [auth.email.template.confirmation]
-subject = "【サキニ】ログイン用のリンク"
+subject = "【Sakini】ログイン用のリンク"
 content_path = "./supabase/templates/magic_link.html"
 
 [auth.email.template.magic_link]
-subject = "【サキニ】ログイン用のリンク"
+subject = "【Sakini】ログイン用のリンク"
 content_path = "./supabase/templates/magic_link.html"
 
 # Uncomment to customize notification email template

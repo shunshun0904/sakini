@@ -30,7 +30,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 export const metadata: Metadata = {
   title: "料金プラン",
   description:
-    "サキニのマッチングは、AIマッチングと本マッチングの二段階。どちらも無料です。本マッチング後のメッセージは、女性は無料、男性・その他の方は有料会員です。",
+    "Sakiniのマッチングは、AIマッチングと本マッチングの二段階。どちらも無料です。本マッチング後のメッセージは、女性は無料、男性・その他の方は有料会員です。",
 };
 
 type Price = { label: string; free: boolean };
@@ -280,7 +280,7 @@ export default async function PricingPage() {
     <div className="space-y-10">
       <PageTitle
         title="料金プラン"
-        lead="サキニのマッチングは二段階。AIマッチングと本マッチングは、どなたも無料です。"
+        lead="Sakiniのマッチングは二段階。AIマッチングと本マッチングは、どなたも無料です。"
       />
 
       <FreePeriodNotice phase={phase} />

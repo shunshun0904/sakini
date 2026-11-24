@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     # 通知メール（Next.js と同じ設定。console はログに出すだけ）
     mail_transport: str = Field(default="console")
     mail_smtp_url: str = Field(default="smtp://127.0.0.1:54325")
-    mail_from: str = Field(default="サキニ <no-reply@sakini.local>")
+    mail_from: str = Field(default="Sakini <no-reply@sakini.local>")
     mail_operator_to: str = Field(default="")  # 運営への警告（トークン上限など）の宛先
     # エラー監視（Sentry）。DSN がなければ送らない
     sentry_dsn: str = Field(default="")

@@ -90,7 +90,7 @@ function drawShareCard(canvas: HTMLCanvasElement, content: CardContent): void {
   let y = content.format === "story" ? 132 : 84;
   ctx.fillStyle = COLORS.brand;
   ctx.font = font(48, 800);
-  ctx.fillText("サキニ", PAD, y);
+  ctx.fillText("Sakini", PAD, y);
   ctx.font = font(28, 700);
   const tagline = "次世代マッチングアプリ";
   ctx.fillText(tagline, W - PAD - measure(tagline, font(28, 700)), y + 14);
@@ -307,7 +307,7 @@ export function ShareCardDialog({
 
   const shareText = invite
     ? referralShareText(invite.url)
-    : `AIどうしが先に話す次世代マッチングアプリ「サキニ」で、わたしのAIが話してみました。\n${publicEnv.siteUrl}`;
+    : `AIどうしが先に話す次世代マッチングアプリ「Sakini」で、わたしのAIが話してみました。\n${publicEnv.siteUrl}`;
   const fileName = `sakini-my-ai-${format}.png`;
 
   async function share() {

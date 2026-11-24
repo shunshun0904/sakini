@@ -18,7 +18,7 @@ export default async function ConsentPage() {
       <OnboardingSteps current="consent" />
       <PageTitle
         title={isRenewal ? "規約が改定されました" : "はじめに、ご確認ください"}
-        lead="サキニでは、「あなたのAI」があなたの代わりにお相手のAIと先に会話します。次の内容を確認し、すべてに同意してください。"
+        lead="Sakiniでは、「あなたのAI」があなたの代わりにお相手のAIと先に会話します。次の内容を確認し、すべてに同意してください。"
       />
       <ConsentForm showInvite={!isRenewal} initialInviteCode={inviteCode ?? ""} />
     </div>

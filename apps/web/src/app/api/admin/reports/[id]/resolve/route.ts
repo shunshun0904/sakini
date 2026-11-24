@@ -42,7 +42,7 @@ export const POST = withErrorHandling(
       for (const { email } of emails ?? []) {
         await sendMailSafely({
           to: email,
-          subject: "【サキニ】ご利用の停止について",
+          subject: "【Sakini】ご利用の停止について",
           text: [
             "利用規約に基づき、あなたのアカウントのご利用を停止しました。",
             "成立していた本マッチングと、回答前のAIマッチングは終了しています。",
