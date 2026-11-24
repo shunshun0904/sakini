@@ -189,19 +189,21 @@ def agent_style(messages: tuple[str, ...] | list[str]) -> dict[str, float | None
 
 # ---------------------------------------------------------------- 1. 設定どおりか
 
-# (質問, 見る値, 値の説明, 単位, {設定: (下限, 上限)})。上限 None は上限なし
+# (質問, 見る値, 表の行の名前, 単位, {設定: (下限, 上限)})。上限 None は上限なし。
+# 目安がない値は、設定ごとの並びだけを見る
 CHECKS: tuple[tuple[str, str, str, str, dict[str, tuple[float, float | None]]], ...] = (
     (
         "message_length",
         "sentences_per_msg",
-        "1回の発言の文の数",
+        "長さ（1回の発言の文の数）",
         "文",
         {"short": (1, 2), "medium": (2, 3), "long": (3, 5)},
     ),
+    ("message_length", "chars_per_msg", "長さ（1回の発言の文字数）", "字", {}),
     (
         "tone",
         "polite_share",
-        "言い切る文のうち、です・ますの割合",
+        "口調（言い切る文のうち、です・ますの割合）",
         "",
         {
             "polite": (0.8, 1.0),
@@ -211,11 +213,11 @@ CHECKS: tuple[tuple[str, str, str, str, dict[str, tuple[float, float | None]]], 
     (
         "emoji",
         "emoji_per_msg",
-        "1回の発言の絵文字の数",
+        "絵文字（1回の発言の数）",
         "個",
         {"none": (0, 0), "sometimes": (0.1, 0.6), "often": (0.5, None)},
     ),
-    ("humor", "humor_per_msg", "1回の発言の笑い（笑・w）と感嘆符の数", "個", {}),
+    ("humor", "humor_per_msg", "冗談（1回の発言の、笑い（笑・w）と感嘆符の数）", "個", {}),
 )
 _GUIDE_TEXT = {
     "message_length": {"short": "1〜2文", "medium": "2〜3文", "long": "3〜5文"},
@@ -229,6 +231,8 @@ def _fmt(value: float | None, unit: str) -> str:
         return "－"
     if unit == "":
         return f"{value * 100:.0f}%"
+    if unit == "字":
+        return f"{value:.0f}{unit}"
     return f"{value:.1f}{unit}"
 
 
@@ -243,14 +247,14 @@ def adherence(agents: list[AgentRun]) -> list[str]:
         "| 設定 | 人数 | のべ | 平均 | 範囲 | 目安 | 目安に入った割合 |",
         "| --- | --- | --- | --- | --- | --- | --- |",
     ]
-    for question, key, _, unit, guides in CHECKS:
+    for question, key, title, unit, guides in CHECKS:
         options = [o["value"] for o in questions_by_id()[question]["options"]]
         for value in options:
             group = [(a, s) for a, s in styles if a.answers.get(question) == value]
             if not group:
                 continue
             values = [s[key] for _, s in group if s[key] is not None]
-            label = f"{questions_by_id()[question]['label']}：{option_label(question, value)}"
+            label = f"{title}：{option_label(question, value)}"
             people = len({a.person for a, _ in group})
             mean = statistics.fmean(values) if values else None
             spread = f"{_fmt(min(values), unit)}〜{_fmt(max(values), unit)}" if values else "－"
