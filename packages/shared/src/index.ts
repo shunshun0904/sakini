@@ -1,5 +1,6 @@
 export * from "./age";
 export * from "./ai-report";
+export * from "./app-version";
 export * from "./app-view";
 export * from "./api/errors";
 export * from "./api/schemas";
