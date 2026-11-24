@@ -11,6 +11,7 @@ const active: SettingsData = {
   canPause: true,
   inService: true,
   blocked: false,
+  canOpenAgent: true,
 };
 
 // RNTL 14 では render と fireEvent が非同期（await する）
@@ -32,17 +33,19 @@ async function renderSettings(
   } = {},
 ) {
   const onOpenPage = jest.fn();
+  const onOpenProfile = jest.fn();
   const onSignOut = jest.fn();
   await render(
     <SettingsView
       data={data}
       onUpdate={onUpdate}
       onOpenPage={onOpenPage}
+      onOpenProfile={onOpenProfile}
       onSignOut={onSignOut}
       onDelete={onDelete}
     />,
   );
-  return { onUpdate, onOpenPage, onSignOut, onDelete };
+  return { onUpdate, onOpenPage, onOpenProfile, onSignOut, onDelete };
 }
 
 describe("SettingsView", () => {
@@ -86,6 +89,22 @@ describe("SettingsView", () => {
       true,
     );
     expect(screen.queryByText("プロフィール")).toBeNull();
+  });
+
+  it("プロフィールの変更（質問票・写真・あなたのAI・地域）は、アプリの画面で開く", async () => {
+    const { onOpenProfile, onOpenPage } = await renderSettings(active);
+    await fireEvent.press(screen.getByRole("link", { name: "プロフィール（質問票）と写真の編集" }));
+    await fireEvent.press(screen.getByRole("link", { name: "写真の追加・削除" }));
+    await fireEvent.press(screen.getByRole("link", { name: "あなたのAIの確認・作り直し" }));
+    await fireEvent.press(screen.getByRole("link", { name: "お住まいの地域" }));
+    expect(onOpenProfile.mock.calls).toEqual([["questionnaire"], ["photos"], ["agent"], ["area"]]);
+    expect(onOpenPage).not.toHaveBeenCalled();
+    expect(screen.queryByText(/ブラウザ/)).toBeNull();
+  });
+
+  it("質問票を答え終える前は、あなたのAIの画面を出さない", async () => {
+    await renderSettings({ ...active, canOpenAgent: false });
+    expect(screen.queryByRole("link", { name: "あなたのAIの確認・作り直し" })).toBeNull();
   });
 
   it("規約などは、決めた画面だけをアプリ用の表示で開く", async () => {

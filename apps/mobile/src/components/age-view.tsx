@@ -24,6 +24,7 @@ import { formatDateTime } from "@/lib/format";
 import type { PickResult, PickedImage } from "@/lib/images";
 import type { AgeSubmission, LatestAgeVerification } from "@/lib/registration";
 import { colors, font, radius, space } from "@/theme";
+import { CameraDenied } from "./camera-denied";
 import { OnboardingSteps } from "./onboarding-steps";
 import { SelectField } from "./select-field";
 import { Button, Card, Field, Muted, Notice, RadioRow, Title } from "./ui";
@@ -97,30 +98,6 @@ function Preview({ image, label }: { image: PickedImage; label: string }) {
       resizeMode="contain"
       accessibilityLabel={label}
     />
-  );
-}
-
-/** カメラを使えないときの案内 */
-function CameraDenied({
-  canAskAgain,
-  onOpenSettings,
-}: {
-  canAskAgain: boolean;
-  onOpenSettings: () => void;
-}) {
-  return (
-    <>
-      <Notice tone="warn" title="カメラを使えません">
-        {canAskAgain
-          ? "撮影するには、カメラの使用を許可してください。"
-          : "端末の設定で、Sakini にカメラの使用を許可してください。"}
-      </Notice>
-      {canAskAgain ? null : (
-        <Button variant="secondary" onPress={onOpenSettings}>
-          端末の設定を開く
-        </Button>
-      )}
-    </>
   );
 }
 

@@ -32,6 +32,7 @@ describe("loadSettings", () => {
       canPause: true,
       inService: true,
       blocked: false,
+      canOpenAgent: true,
     });
   });
 
@@ -42,6 +43,14 @@ describe("loadSettings", () => {
       "a@example.com",
     );
     expect(settings).toMatchObject({ canPause: false, inService: false, blocked: false });
+    // 質問票を答え終える前は、あなたのAIの画面を開けない
+    expect(
+      await loadSettings(
+        fakeSupabase({ ...activeProfile, questionnaire_completed_at: null }),
+        "u1",
+        null,
+      ),
+    ).toMatchObject({ canOpenAgent: false });
   });
 
   it("お休み中も切り替えられる。利用停止なら blocked", async () => {

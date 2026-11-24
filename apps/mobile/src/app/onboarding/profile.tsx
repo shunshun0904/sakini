@@ -1,0 +1,80 @@
+import { ApiError } from "@sakini/api-client";
+import { PATHS } from "@sakini/shared";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { Linking } from "react-native";
+import { QuestionnaireView, type SaveResult } from "@/components/questionnaire-view";
+import { RegistrationFrame } from "@/components/registration-frame";
+import { chooseFromLibrary, takePhoto } from "@/lib/images";
+import { routeAfterStep } from "@/lib/onboarding";
+import { addPhoto, loadProfileData, removePhoto } from "@/lib/profile";
+import { useServices } from "@/lib/services";
+import { useRegistrationScreen, type RegistrationContext } from "@/lib/use-registration";
+
+async function loadProfile({ supabase, userId, state }: RegistrationContext) {
+  return loadProfileData(supabase, userId, state);
+}
+
+/**
+ * 質問票と写真（Web の /onboarding/profile と同じ）。登録のあとの直しにも使う。
+ * 設定の「写真の追加・削除」からは、写真の段から始める（?step=photos）
+ */
+export default function ProfileScreen() {
+  const router = useRouter();
+  const { supabase, api } = useServices();
+  const { step } = useLocalSearchParams<{ step?: string }>();
+  const { result, reload, userId } = useRegistrationScreen(PATHS.profile, loadProfile);
+
+  async function save(answers: Record<string, unknown>): Promise<SaveResult> {
+    try {
+      const response = await api.saveQuestionnaire({ answers });
+      return { ok: true, next: response.next };
+    } catch (e) {
+      if (e instanceof ApiError) {
+        return { ok: false, message: e.message, ...(e.details ? { fieldErrors: e.details } : {}) };
+      }
+      return { ok: false, message: "保存できませんでした。" };
+    }
+  }
+
+  async function finish(alreadyCompleted: boolean, next: string) {
+    if (alreadyCompleted) {
+      // 直したときは、あなたのAIを作り直す（変わっていなければ何もしない）。
+      // 失敗しても、日次バッチが会話の前に作り直すので、画面は先へ進める
+      try {
+        await api.refreshAgent();
+      } catch {
+        // 日次バッチに任せる
+      }
+      if (router.canGoBack()) router.back();
+      else router.replace("/");
+      return;
+    }
+    router.replace(next === PATHS.profile ? "/" : routeAfterStep(next));
+  }
+
+  return (
+    <RegistrationFrame result={result} onReload={() => void reload()}>
+      {(data) => (
+        <QuestionnaireView
+          initialAnswers={data.answers}
+          serviceArea={data.serviceArea}
+          homePrefecture={data.homePrefecture}
+          alreadyCompleted={data.alreadyCompleted}
+          // 途中から始めるのは、登録のあとの直しのときだけ（Web と同じ）
+          {...(data.alreadyCompleted && typeof step === "string" ? { start: step } : {})}
+          photos={data.photos}
+          onSave={save}
+          onPickPhoto={(source) => (source === "camera" ? takePhoto("back") : chooseFromLibrary())}
+          onUploadPhoto={async (uri, sortOrder) =>
+            userId
+              ? addPhoto(supabase, userId, uri, sortOrder)
+              : { ok: false, message: "ログインし直してください。" }
+          }
+          onRemovePhoto={(photo) => removePhoto(supabase, photo)}
+          onOpenSettings={() => void Linking.openSettings()}
+          onFinish={(next) => finish(data.alreadyCompleted, next)}
+        />
+      )}
+    </RegistrationFrame>
+  );
+}
