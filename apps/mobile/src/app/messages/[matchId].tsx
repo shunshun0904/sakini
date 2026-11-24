@@ -49,7 +49,12 @@ export default function ChatScreen() {
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         {result?.status === "ready" && userId ? (
-          <ChatRoom data={result.data} me={userId} onBack={back} />
+          <ChatRoom
+            data={result.data}
+            me={userId}
+            onBack={back}
+            onChanged={() => setAttempt((n) => n + 1)}
+          />
         ) : (
           <View style={styles.status}>
             <BackLink label="メッセージ" onPress={back} />
@@ -76,7 +81,18 @@ export default function ChatScreen() {
   );
 }
 
-function ChatRoom({ data, me, onBack }: { data: ChatData; me: string; onBack: () => void }) {
+function ChatRoom({
+  data,
+  me,
+  onBack,
+  onChanged,
+}: {
+  data: ChatData;
+  me: string;
+  onBack: () => void;
+  /** 本マッチングを終えたときなど、読み直す */
+  onChanged: () => void;
+}) {
   const router = useRouter();
   const { supabase, api } = useServices();
   const { messages, send } = useChatRoom({
@@ -105,6 +121,10 @@ function ChatRoom({ data, me, onBack }: { data: ChatData; me: string; onBack: ()
       }}
       onBlock={async () => {
         await api.block({ blockedId: data.counterpartId });
+      }}
+      onEndMatch={async () => {
+        await api.endMatch(data.matchId);
+        onChanged();
       }}
     />
   );

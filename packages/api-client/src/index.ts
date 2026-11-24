@@ -210,6 +210,10 @@ export function createApiClient(options: ApiClientOptions = {}) {
     block: (body: BlockRequest): Promise<OkResponse> =>
       request("POST", "/api/blocks", okResponseSchema, body),
 
+    /** 本マッチングを終える（お互いにメッセージを送れなくなる。理由は聞かず、運営にも知らせない） */
+    endMatch: (matchId: string): Promise<OkResponse> =>
+      request("POST", `/api/matches/${encodeURIComponent(matchId)}/end`, okResponseSchema, {}),
+
     billing: {
       /** 有料会員の申し込み（Stripe Checkout の URL を返す） */
       checkout: (body: BillingCheckoutRequest = {}): Promise<BillingSessionResponse> =>

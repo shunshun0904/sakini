@@ -9,6 +9,7 @@ import {
 import { chatDateKey, formatChatDate, formatTime } from "@/lib/format";
 import type { ChatData } from "@/lib/messages";
 import { colors, font, radius, space } from "@/theme";
+import { EndMatchAction } from "./end-match";
 import { Avatar } from "./photo";
 import { SafetyActions, type ReportInput } from "./safety-actions";
 import { Notice } from "./ui";
@@ -24,6 +25,8 @@ type Props = {
   onSend: (body: string) => Promise<string | null>;
   onReport: (input: ReportInput) => Promise<void>;
   onBlock: () => Promise<void>;
+  /** 本マッチングを終える（設計判断 81）。終えたら呼ぶ側が読み直す */
+  onEndMatch: () => Promise<void>;
 };
 
 /**
@@ -40,6 +43,7 @@ export function ChatView({
   onSend,
   onReport,
   onBlock,
+  onEndMatch,
 }: Props) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
@@ -103,6 +107,7 @@ export function ChatView({
               <Text style={styles.menuLink}>プロフィールとAIどうしの会話を見る</Text>
             </Pressable>
           ) : null}
+          <EndMatchAction counterpartName={name} closed={data.closed} onEnd={onEndMatch} />
           <SafetyActions
             counterpartName={name}
             canBlock={!data.closed}

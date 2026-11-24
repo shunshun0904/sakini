@@ -15,6 +15,7 @@ export const RATE_LIMITS = {
   report: { limit: 10, windowSeconds: 60 * 60 },
   aiReport: { limit: 10, windowSeconds: 60 * 60 },
   block: { limit: 30, windowSeconds: 60 * 60 },
+  endMatch: { limit: 30, windowSeconds: 60 * 60 },
   proposalRespond: { limit: 60, windowSeconds: 60 * 60 },
   // 設計判断 67：これまで制限がなかった API（ふつうの使い方では届かない回数にする）
   consent: { limit: 20, windowSeconds: 60 * 60 },

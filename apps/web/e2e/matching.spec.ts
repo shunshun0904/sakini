@@ -2,7 +2,12 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { devices, expect, test, type Page } from "@playwright/test";
-import { HIDDEN_MESSAGE_BODY, MESSAGE_CAUTION_NOTES, TERMS_VERSION } from "@sakini/shared";
+import {
+  END_MATCH_TEXT,
+  HIDDEN_MESSAGE_BODY,
+  MESSAGE_CAUTION_NOTES,
+  TERMS_VERSION,
+} from "@sakini/shared";
 import {
   adminClient,
   choose,
@@ -591,6 +596,98 @@ test.describe("お相手の地域を広げる案内", () => {
       await expect(page.getByText("お相手の地域を広げてみませんか？")).toHaveCount(0);
     } finally {
       await admin.from("profiles").update({ status: "paused" }).eq("user_id", member.id);
+    }
+  });
+});
+
+test.describe("本マッチングを終える（設計判断 81）", () => {
+  test("終えるとお互いにメッセージを送れなくなり、お相手には終了とだけ出る（通報・ブロックにはならない）", async ({
+    page,
+    browser,
+  }) => {
+    const a = await prepareMember("ひなた", "1995-02-02", "female");
+    const b = await prepareMember("れん", "1993-03-03", "male");
+    const admin = adminClient();
+    try {
+      // 本マッチングが成立している（ここまでの流れは上のテストで確かめている）
+      const { data: session, error: sessionError } = await admin
+        .from("agent_sessions")
+        .insert({
+          user_a: a.id,
+          user_b: b.id,
+          engine_name: "mock",
+          engine_version: "test",
+          status: "done",
+        })
+        .select("id")
+        .single();
+      if (sessionError) throw sessionError;
+      const { data: match, error: matchError } = await admin
+        .from("matches")
+        .insert({ user_a: a.id, user_b: b.id, session_id: session.id })
+        .select("id")
+        .single();
+      if (matchError) throw matchError;
+
+      // ひなた：メッセージを送ってから、メニューで本マッチングを終える（確かめてから）
+      await loginWithEmail(page, a.email);
+      await page.goto(`/messages/${match.id}`);
+      const history = page.getByRole("list", { name: "これまでのメッセージ" });
+      await page.getByLabel("メッセージを入力").fill("週末は美術館に行きました");
+      await page.getByRole("button", { name: "送信" }).click();
+      await expect(history.getByText("週末は美術館に行きました")).toBeVisible();
+      await page.getByRole("button", { name: "メニュー" }).click();
+      await page.getByRole("button", { name: END_MATCH_TEXT.action }).click();
+      await expect(page.getByText(END_MATCH_TEXT.confirm("れん"))).toBeVisible();
+      await page.getByRole("button", { name: END_MATCH_TEXT.submit, exact: true }).click();
+      await expect(page.getByText(END_MATCH_TEXT.done)).toBeVisible();
+      await expect(page.getByText("この本マッチングは終了しました")).toBeVisible();
+      await expect(page.getByLabel("メッセージを入力")).toHaveCount(0);
+      // これまでのメッセージは残る
+      await expect(history.getByText("週末は美術館に行きました")).toBeVisible();
+
+      // れん：終了とだけ出て、送れない。終える・ブロックは出ず、通報はできる
+      const otherContext = await browser.newContext();
+      const other = await otherContext.newPage();
+      await loginWithEmail(other, b.email);
+      await other.goto("/messages");
+      await expect(other.getByRole("link", { name: /ひなた\s*終了/ })).toBeVisible();
+      await other.goto(`/messages/${match.id}`);
+      await expect(other.getByText("この本マッチングは終了しました")).toBeVisible();
+      await expect(other.getByLabel("メッセージを入力")).toHaveCount(0);
+      await expect(
+        other.getByRole("button", { name: "有料会員になってメッセージする" }),
+      ).toHaveCount(0);
+      await other.getByRole("button", { name: "メニュー" }).click();
+      await expect(other.getByRole("button", { name: "通報する" })).toBeVisible();
+      await expect(other.getByRole("button", { name: END_MATCH_TEXT.action })).toHaveCount(0);
+      await expect(other.getByRole("button", { name: "ブロックする" })).toHaveCount(0);
+      // もう一度終えても、何も起きない（エラーにしない）
+      const again = await other.request.post(`/api/matches/${match.id}/end`, { data: {} });
+      expect(again.status()).toBe(200);
+      await otherContext.close();
+
+      // 通報にもブロックにもならない（運営には知らせない）
+      const { count: reports } = await admin
+        .from("reports")
+        .select("id", { count: "exact", head: true })
+        .or(`reporter_id.in.(${a.id},${b.id}),reported_id.in.(${a.id},${b.id})`);
+      expect(reports).toBe(0);
+      const { count: blocks } = await admin
+        .from("blocks")
+        .select("blocker_id", { count: "exact", head: true })
+        .or(`blocker_id.in.(${a.id},${b.id}),blocked_id.in.(${a.id},${b.id})`);
+      expect(blocks).toBe(0);
+      const { data: ended } = await admin
+        .from("matches")
+        .select("status, closed_at")
+        .eq("id", match.id)
+        .single();
+      expect(ended?.status).toBe("closed");
+      expect(ended?.closed_at).not.toBeNull();
+    } finally {
+      // 後の実行の日次バッチに混ざらないよう、作った利用者を一時停止にする
+      await admin.from("profiles").update({ status: "paused" }).in("user_id", [a.id, b.id]);
     }
   });
 });

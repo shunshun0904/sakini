@@ -1330,6 +1330,7 @@ export type Database = {
         Args: { p_body: string };
         Returns: Database["public"]["Enums"]["message_caution"];
       };
+      end_match: { Args: { p_match_id: string }; Returns: undefined };
       expire_proposals: { Args: Record<PropertyKey, never>; Returns: number };
       get_match_detail: {
         Args: { p_match_id: string };
