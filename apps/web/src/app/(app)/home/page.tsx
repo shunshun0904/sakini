@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PATHS, prefectureName, proposalView } from "@sakini/shared";
+import { PATHS, greetingFor, prefectureName, proposalView } from "@sakini/shared";
 import { Avatar } from "@/components/avatar";
 import { ChatIcon, ChevronRightIcon, SparkleIcon, UserIcon } from "@/components/icons";
 import { ProfileCompletenessNudge } from "@/components/profile-completeness";
@@ -14,7 +14,6 @@ import { firstPhotoUrls } from "@/lib/photos";
 import { loadProfileCompleteness } from "@/lib/profile-completeness";
 import { getServiceArea } from "@/lib/service-area";
 import { getServicePhase } from "@/lib/service-phase";
-import { greetingFor } from "@/lib/time";
 
 export const metadata: Metadata = { title: "ホーム" };
 

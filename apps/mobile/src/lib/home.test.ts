@@ -1,0 +1,128 @@
+import { TERMS_VERSION } from "@sakini/shared";
+import { loadHome, summarizeHome, type MatchRow, type ProposalRow } from "./home";
+import type { AppSupabase } from "./supabase";
+
+const NOW = new Date("2026-11-24T12:00:00Z"); // 日本時間 21:00
+
+function proposal(overrides: Partial<ProposalRow>): ProposalRow {
+  return {
+    counterpart_age: 30,
+    counterpart_id: "u2",
+    counterpart_interests: [],
+    counterpart_name: "あやね",
+    counterpart_prefecture: "13",
+    created_at: "2026-11-24T00:00:00Z",
+    expires_at: "2026-11-27T00:00:00Z",
+    match_id: null as unknown as string,
+    match_status: null as unknown as MatchRow["status"],
+    my_reasons: [],
+    proposal_id: "p1",
+    status: "pending",
+    ...overrides,
+  };
+}
+
+function match(overrides: Partial<MatchRow>): MatchRow {
+  return {
+    counterpart_id: "u3",
+    counterpart_name: "けんた",
+    created_at: "2026-11-20T00:00:00Z",
+    last_message: null as unknown as string,
+    last_message_at: null as unknown as string,
+    match_id: "m1",
+    status: "active",
+    unread_count: 0,
+    ...overrides,
+  };
+}
+
+describe("summarizeHome", () => {
+  it("Web のホームと同じ数え方で、返事待ち・新しい本マッチング・やり取り中を数える", () => {
+    const summary = summarizeHome(
+      [
+        proposal({ proposal_id: "new" }),
+        proposal({ proposal_id: "expired", expires_at: "2026-11-24T11:00:00Z" }),
+        proposal({ proposal_id: "accepted", status: "accepted" }),
+        proposal({ proposal_id: "matched", match_id: "m9", match_status: "active" }),
+      ],
+      [
+        match({ match_id: "fresh" }),
+        match({ match_id: "talk", last_message_at: "2026-11-24T10:00:00Z", unread_count: 2 }),
+        match({ match_id: "closed", status: "closed" }),
+      ],
+      NOW,
+    );
+    expect(summary).toEqual({ awaitingYou: 1, newMatches: 1, talks: 1, unread: 2 });
+  });
+});
+
+/** Supabase の読み取りの代わり（テーブルと関数ごとに返す値を決める） */
+function fakeSupabase(tables: Record<string, unknown>, rpcs: Record<string, unknown>) {
+  const query = (table: string) => {
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      order: () => chain,
+      limit: () => chain,
+      maybeSingle: async () => ({ data: tables[table] ?? null, error: null }),
+    };
+    return chain;
+  };
+  return {
+    from: query,
+    rpc: async (name: string) => ({ data: rpcs[name] ?? null, error: null }),
+  } as unknown as AppSupabase;
+}
+
+const readyProfile = {
+  user_id: "u1",
+  display_name: "ゆうた",
+  status: "active",
+  consented_at: "2026-11-01T00:00:00Z",
+  terms_version: TERMS_VERSION,
+  prefecture: "13",
+  age_verified_at: "2026-11-02T00:00:00Z",
+  questionnaire_completed_at: "2026-11-02T00:00:00Z",
+};
+
+describe("loadHome", () => {
+  it("登録が済んだ人には、件数と段階を返す", async () => {
+    const supabase = fakeSupabase(
+      {
+        profiles: readyProfile,
+        age_verifications: { status: "approved" },
+        agent_personas: { id: "persona-1" },
+      },
+      {
+        service_phase: "beta",
+        list_my_proposals: [proposal({})],
+        list_my_matches: [match({})],
+      },
+    );
+    const home = await loadHome(supabase, "u1", NOW);
+    expect(home).toEqual({
+      greeting: "こんばんは",
+      name: "ゆうた",
+      step: { kind: "home" },
+      phase: "beta",
+      paused: false,
+      summary: { awaitingYou: 1, newMatches: 1, talks: 0, unread: 0 },
+    });
+  });
+
+  it("登録の途中なら件数は読まず、次の手続きを返す", async () => {
+    const supabase = fakeSupabase(
+      { profiles: { ...readyProfile, consented_at: null } },
+      { service_phase: "prelaunch" },
+    );
+    const home = await loadHome(supabase, "u1", NOW);
+    expect(home?.summary).toBeNull();
+    expect(home?.phase).toBe("prelaunch");
+    expect(home?.step).toMatchObject({ kind: "continue_on_web", path: "/onboarding/consent" });
+  });
+
+  it("プロフィールがなければ null", async () => {
+    const supabase = fakeSupabase({}, { service_phase: "live" });
+    expect(await loadHome(supabase, "u1", NOW)).toBeNull();
+  });
+});

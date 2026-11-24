@@ -1,0 +1,94 @@
+import { router, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
+import { Brand, Button, Card, Muted, Notice, Screen, TextField, Title } from "@/components/ui";
+import {
+  VERIFY_ERROR_MESSAGE,
+  isValidCode,
+  normalizeCode,
+  sendCodeErrorMessage,
+} from "@/lib/auth-messages";
+import { useServices } from "@/lib/services";
+
+/** 確認コードを入れてログインする。成功するとセッションが入り、ホームへ移る（src/app/_layout.tsx） */
+export default function VerifyScreen() {
+  const { email } = useLocalSearchParams<{ email?: string }>();
+  const { supabase } = useServices();
+  const [code, setCode] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [resent, setResent] = useState(false);
+  const [pending, setPending] = useState(false);
+
+  if (!email) {
+    return (
+      <Screen>
+        <Brand />
+        <Notice tone="danger">メールアドレスを入力し直してください。</Notice>
+        <Button onPress={() => router.replace("/login")}>メールアドレスを入力する</Button>
+      </Screen>
+    );
+  }
+  const address = email;
+
+  async function verify() {
+    const token = normalizeCode(code);
+    if (!isValidCode(token)) {
+      setError("メールに記載の6桁の数字を入力してください。");
+      return;
+    }
+    setError(null);
+    setPending(true);
+    const { error: verifyError } = await supabase.auth.verifyOtp({
+      email: address,
+      token,
+      type: "email",
+    });
+    setPending(false);
+    if (verifyError) setError(VERIFY_ERROR_MESSAGE);
+  }
+
+  async function resend() {
+    setError(null);
+    setResent(false);
+    const { error: sendError } = await supabase.auth.signInWithOtp({
+      email: address,
+      options: { shouldCreateUser: true },
+    });
+    if (sendError) setError(sendCodeErrorMessage(sendError.status));
+    else setResent(true);
+  }
+
+  return (
+    <Screen>
+      <Brand />
+      <Title title="確認コードを入力" lead={`${address} にメールを送りました。`} />
+      <Card>
+        <TextField
+          label="確認コード（6桁）"
+          help="メールに記載の6桁のコードを入力してください。"
+          value={code}
+          onChangeText={setCode}
+          keyboardType="number-pad"
+          autoComplete="one-time-code"
+          textContentType="oneTimeCode"
+          maxLength={6}
+          returnKeyType="done"
+          onSubmitEditing={() => void verify()}
+        />
+        {error ? <Notice tone="danger">{error}</Notice> : null}
+        {resent ? <Notice tone="ok">メールを送り直しました。</Notice> : null}
+        <Button onPress={() => void verify()} loading={pending}>
+          ログインする
+        </Button>
+      </Card>
+      <Muted>
+        メールのボタンを押すと、ブラウザ（Web）でログインします。アプリでは確認コードを使ってください。
+      </Muted>
+      <Button variant="text" onPress={() => void resend()}>
+        コードを送り直す
+      </Button>
+      <Button variant="text" onPress={() => router.back()}>
+        メールアドレスを入力し直す
+      </Button>
+    </Screen>
+  );
+}

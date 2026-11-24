@@ -1,0 +1,76 @@
+import { PATHS } from "@sakini/shared";
+import { router } from "expo-router";
+import { useState } from "react";
+import { z } from "zod";
+import { Brand, Button, Card, Muted, Notice, Screen, TextField, Title } from "@/components/ui";
+import { sendCodeErrorMessage } from "@/lib/auth-messages";
+import { useServices } from "@/lib/services";
+import { webPageUrl } from "@/lib/web";
+
+const emailSchema = z.email();
+
+/** 登録・ログイン：メールアドレスに確認コードを送る（パスワードは使わない） */
+export default function LoginScreen() {
+  const { supabase, config } = useServices();
+  const [email, setEmail] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  async function sendCode() {
+    const address = email.trim();
+    if (!emailSchema.safeParse(address).success) {
+      setError("メールアドレスの形式が正しくありません。");
+      return;
+    }
+    setError(null);
+    setPending(true);
+    const { error: sendError } = await supabase.auth.signInWithOtp({
+      email: address,
+      options: {
+        shouldCreateUser: true,
+        // メールのボタンを押したときは、Web でログインする
+        emailRedirectTo: webPageUrl(
+          config.webUrl,
+          `/auth/confirm?next=${encodeURIComponent(PATHS.home)}`,
+        ),
+      },
+    });
+    setPending(false);
+    if (sendError) {
+      setError(sendCodeErrorMessage(sendError.status));
+      return;
+    }
+    router.push({ pathname: "/verify", params: { email: address } });
+  }
+
+  return (
+    <Screen>
+      <Brand />
+      <Title
+        title="登録・ログイン"
+        lead="メールアドレスに届く6桁の確認コードで、登録とログインができます。パスワードは不要です。"
+      />
+      <Card>
+        <TextField
+          label="メールアドレス"
+          value={email}
+          onChangeText={setEmail}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="email"
+          textContentType="emailAddress"
+          returnKeyType="send"
+          onSubmitEditing={() => void sendCode()}
+        />
+        {error ? <Notice tone="danger">{error}</Notice> : null}
+        <Button onPress={() => void sendCode()} loading={pending}>
+          確認コードを送る
+        </Button>
+      </Card>
+      <Muted>
+        登録すると、次の画面で利用規約とプライバシーポリシーへの同意をお願いします。18歳未満の方はご利用いただけません。
+      </Muted>
+    </Screen>
+  );
+}
