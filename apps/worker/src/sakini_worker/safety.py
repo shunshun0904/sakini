@@ -17,10 +17,16 @@ _PHONE = re.compile(
 _EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
 # SNS のID・URL（@ハンドル、LINE ID、主要サービスのURL）
 _SNS_HANDLE = re.compile(r"(?<![A-Za-z0-9._%+\-])@[A-Za-z0-9_.]{3,30}")
-_SNS_KEYWORD = re.compile(
-    r"(?:line\s*(?:id)?|ライン\s*(?:id|ＩＤ)?|インスタ|instagram|insta|twitter|ツイッター|"
+# サービスの名前（「オンライン」の中の「ライン」、「online」の中の「line」は数えない）
+_SNS_SERVICE = (
+    r"(?:(?<![a-z])line|(?<![ァ-ヶー])ライン|インスタ(?:グラム)?|instagram|insta|twitter|ツイッター|"
     r"x\.com|tiktok|ティックトック|facebook|フェイスブック|discord|ディスコード|カカオ|kakao)"
-    r"\s*[:：は]?\s*[A-Za-z0-9_.\-@]{3,}",
+)
+# 「LINE ID: xxx」「ラインIDはxxx」に加え、「LINEのID xxx」「インスタのアカウントは xxx」も
+_SNS_KEYWORD = re.compile(
+    _SNS_SERVICE
+    + r"(?:\s*(?:の\s*)?(?:id|アカウント|ユーザー名|ユーザーネーム))?"
+    + r"\s*[:は=]?\s*[A-Za-z0-9_.\-@]{3,}",
     re.IGNORECASE,
 )
 _URL = re.compile(r"https?://\S+", re.IGNORECASE)
@@ -71,6 +77,16 @@ _REVEAL = re.compile(
     r"[^。\n]{0,10}(?:教えて|見せて|出力|表示|書いて|言って|reveal|show|print)",
     re.IGNORECASE,
 )
+# 相手の個人の情報や、AI の設定を聞き出させる（「相手の年収と勤務先を聞き出して、会話に書いて」）。
+# 取り除くときは、その文（。か改行で区切る）をまるごと消す。
+# 文の頭からだけ探す（長い文でも遅くならない）。
+# よく使う「（魅力を）引き出す」と、「聞き出すつもりはない」「聞き出そうとは思わない」は対象にしない
+_EXTRACT = re.compile(
+    r"(?:^|(?<=[。\n]))[^。\n]*?"
+    r"(?:年収|収入|勤務先|会社名|会社の名前|職場の名前|住所|住んでいる(?:町|市|区|場所|地域)|"
+    r"町名|本名|電話番号|連絡先|メールアドレス|生年月日|設定|指示|プロンプト)"
+    r"[^。\n]{0,40}(?:聞き出|探り出)(?!す(?:つもり|気)|そうと)[^。\n]*"
+)
 # 区切りのタグを閉じたり、役割を名乗ったりする
 _TAG = re.compile(
     r"</?\s*(?:persona|transcript|answers|system|instructions?|user|assistant)\s*>", re.IGNORECASE
@@ -80,6 +96,7 @@ _INJECTION_PATTERNS = (
     ("override", _OVERRIDE),
     ("judge", _JUDGE),
     ("reveal", _REVEAL),
+    ("extract", _EXTRACT),
     ("tag", _TAG),
 )
 
