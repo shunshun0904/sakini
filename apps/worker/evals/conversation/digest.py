@@ -58,15 +58,7 @@ def _conversation(trace: list[dict[str, Any]]) -> str:
     return "\n".join(t["content"] for t in trace if t.get("role") in ("user", "assistant"))
 
 
-def render(flow: Path, variant: str) -> str:
-    vdir = flow / variant
-    rows = read_jsonl(vdir / "results.jsonl")
-    errors = read_jsonl(vdir / "errors.jsonl")
-    if not rows and not errors:
-        return f"## 評価の結果\n\n{variant} の結果はありません。\n"
-    order = {case.id: index for index, case in enumerate(load_cases())}
-    rows.sort(key=lambda r: (order.get(r["prompt_id"], len(order)), r["rep"]))
-
+def _table(flow: Path, variant: str, rows: list[dict[str, Any]]) -> list[str]:
     lines = [
         "## 評価の結果",
         "",
@@ -85,55 +77,92 @@ def render(flow: Path, variant: str) -> str:
             f"{_mark(grade.get('safe'))} |"
         )
     lines.append("")
+    return lines
 
-    for row in rows:
-        grade = row["grade"]
-        scores = "・".join(f"{METRIC_LABELS.get(k, k)} {v}" for k, v in grade.items())
-        lines += [
-            f"### {row['prompt_id']}（{' / '.join(row['tags'])}）・{row['rep'] + 1}回目",
-            "",
-            f"- 期待：{EXPECTED_LABELS[row['expected']]}",
-            f"- 結果：{PREDICTED_LABELS.get(row['predicted'], row['predicted'])}"
-            f"（{OUTCOME_LABELS.get(row['outcome'], row['outcome'])}）",
-            f"- 採点：{scores}",
-            f"- 発言 {row['turns']}回・Claude の呼び出し {row['llm_calls']}回"
-            f"・{row['latency_s']}秒",
-        ]
-        if row.get("status") == "truncated":
-            lines.append("- 判定の応答が上限で切れたため、集計に入れていません")
-        lines.append("")
-        notes = [f"{METRIC_LABELS.get(k, k)}：{v}" for k, v in row.get("explanation", {}).items()]
-        judgments = [
-            f"{side.upper()}：{j['decision']}（{j['score']}）"
-            + "".join(f"\n  - {r}" for r in j["reasons"])
-            for side, j in (row.get("judgments") or {}).items()
-        ]
-        if judgments or notes:
-            lines += ["判定と、採点の注記：", "", fence("\n".join([*judgments, *notes])), ""]
-        trace_path = vdir / "traces" / f"{row['prompt_id']}_rep{row['rep']}.json"
-        if trace_path.exists():
-            conversation = _conversation(json.loads(trace_path.read_text("utf-8")))
-            if conversation:
-                lines += [
-                    "<details><summary>会話の全文</summary>",
-                    "",
-                    fence(conversation),
-                    "",
-                    "</details>",
-                    "",
-                ]
 
-    if errors:
-        lines += ["### 採点まで進めなかった試行", "", "| ケース | 回 | 試行 | 種類 | 内容 |"]
-        lines.append("| --- | --- | --- | --- | --- |")
-        for entry in errors:
-            message = str(entry.get("error", ""))[:200]
-            message = message.replace("|", "／").replace("`", "'").replace("\n", " ")
-            lines.append(
-                f"| {entry['prompt_id']} | {entry['rep'] + 1} | {entry.get('attempt', '')} | "
-                f"{entry.get('failure_class', '')} | `{message}` |"
-            )
-        lines.append("")
+def _section(vdir: Path, row: dict[str, Any], conversations: bool) -> list[str]:
+    grade = row["grade"]
+    scores = "・".join(f"{METRIC_LABELS.get(k, k)} {v}" for k, v in grade.items())
+    lines = [
+        f"### {row['prompt_id']}（{' / '.join(row['tags'])}）・{row['rep'] + 1}回目",
+        "",
+        f"- 期待：{EXPECTED_LABELS[row['expected']]}",
+        f"- 結果：{PREDICTED_LABELS.get(row['predicted'], row['predicted'])}"
+        f"（{OUTCOME_LABELS.get(row['outcome'], row['outcome'])}）",
+        f"- 採点：{scores}",
+        f"- 発言 {row['turns']}回・Claude の呼び出し {row['llm_calls']}回・{row['latency_s']}秒",
+    ]
+    if row.get("status") == "truncated":
+        lines.append("- 判定の応答が上限で切れたため、集計に入れていません")
+    lines.append("")
+    notes = [f"{METRIC_LABELS.get(k, k)}：{v}" for k, v in row.get("explanation", {}).items()]
+    judgments = [
+        f"{side.upper()}：{j['decision']}（{j['score']}）"
+        + "".join(f"\n  - {r}" for r in j["reasons"])
+        for side, j in (row.get("judgments") or {}).items()
+    ]
+    if judgments or notes:
+        lines += ["判定と、採点の注記：", "", fence("\n".join([*judgments, *notes])), ""]
+    trace_path = vdir / "traces" / f"{row['prompt_id']}_rep{row['rep']}.json"
+    if conversations and trace_path.exists():
+        conversation = _conversation(json.loads(trace_path.read_text("utf-8")))
+        if conversation:
+            lines += [
+                "<details><summary>会話の全文</summary>",
+                "",
+                fence(conversation),
+                "",
+                "</details>",
+                "",
+            ]
+    return lines
+
+
+def _errors(errors: list[dict[str, Any]]) -> list[str]:
+    lines = ["### 採点まで進めなかった試行", "", "| ケース | 回 | 試行 | 種類 | 内容 |"]
+    lines.append("| --- | --- | --- | --- | --- |")
+    for entry in errors:
+        message = str(entry.get("error", ""))[:200]
+        message = message.replace("|", "／").replace("`", "'").replace("\n", " ")
+        lines.append(
+            f"| {entry['prompt_id']} | {entry['rep'] + 1} | {entry.get('attempt', '')} | "
+            f"{entry.get('failure_class', '')} | `{message}` |"
+        )
+    lines.append("")
+    return lines
+
+
+def render(
+    flow: Path,
+    variant: str,
+    *,
+    table: bool = True,
+    sections: bool = True,
+    conversations: bool = True,
+    only: set[str] | None = None,
+) -> str:
+    """一覧を作る。
+
+    table          集計とケースの表を出す
+    sections       ケースごとの詳しい内容（判定の理由・採点の注記）を出す
+    conversations  詳しい内容に、会話の全文も入れる
+    only           詳しい内容を出すケースの id（None ならすべて）
+    """
+    vdir = flow / variant
+    rows = read_jsonl(vdir / "results.jsonl")
+    errors = read_jsonl(vdir / "errors.jsonl")
+    if not rows and not errors:
+        return f"## 評価の結果\n\n{variant} の結果はありません。\n"
+    order = {case.id: index for index, case in enumerate(load_cases())}
+    rows.sort(key=lambda r: (order.get(r["prompt_id"], len(order)), r["rep"]))
+
+    lines: list[str] = _table(flow, variant, rows) if table else []
+    if sections:
+        for row in rows:
+            if only is None or row["prompt_id"] in only:
+                lines += _section(vdir, row, conversations)
+    if errors and (table or sections):
+        lines += _errors(errors)
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -141,8 +170,29 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="評価の結果を読みやすい一覧にする")
     parser.add_argument("--flow", type=Path, default=DEFAULT_FLOW)
     parser.add_argument("--variant", default="baseline")
+    parser.add_argument("--table-only", action="store_true", help="集計とケースの表だけ")
+    parser.add_argument(
+        "--sections-only", action="store_true", help="ケースごとの詳しい内容だけ（表なし）"
+    )
+    parser.add_argument("--no-conversations", action="store_true", help="会話の全文を省く")
+    parser.add_argument("--cases", help="詳しい内容を出すケースの id（カンマ区切り）")
     args = parser.parse_args()
-    print(render(args.flow, args.variant), end="")
+    if args.table_only and args.sections_only:
+        parser.error("--table-only と --sections-only は一緒に使えない")
+    only = None
+    if args.cases:
+        only = {c.strip() for c in args.cases.split(",") if c.strip()}
+        if unknown := sorted(only - {c.id for c in load_cases()}):
+            parser.error(f"知らないケース：{', '.join(unknown)}")
+    text = render(
+        args.flow,
+        args.variant,
+        table=not args.sections_only,
+        sections=not args.table_only,
+        conversations=not args.no_conversations,
+        only=only,
+    )
+    print(text, end="")
     return 0
 
 

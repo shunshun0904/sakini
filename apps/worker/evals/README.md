@@ -32,9 +32,11 @@ Workload Identity Federation で認証します）。Actions → Anthropic WIF t
 
 - `mode: smoke`：「Hello, Claude」を1回だけ送り、認証と接続を確かめる
 - `mode: eval`：評価セットを動かす。`cases` で一部だけ（カンマ区切り）、`reps` で1件を何回実行するか（1〜5）
+- `mode: report`：過去の eval の成果物（`run_id` に実行番号）から、集計とケースごとの判定をログと実行の画面に
+  出し直す。Claude は呼ばないので費用はかからない。`cases` を指定すると、そのケースだけ会話の全文までログに出す
 
 結果は、実行の画面のまとめ（Summary）で見ます。集計に続けて、ケースごとの期待と結果・双方の判定と理由・採点・
-会話の全文が並びます（同じものがログにも出ます）。元のデータは成果物 `eval-conversation-<variant>-<実行番号>`
+会話の全文が並びます。ログには、ケースごとの判定（会話の全文は省く）と、最後に集計とケースの表が出ます。元のデータは成果物 `eval-conversation-<variant>-<実行番号>`
 （`report.html`、`baseline/results.jsonl`、`baseline/traces/`）にあります。
 
 ### 準備（済み）
