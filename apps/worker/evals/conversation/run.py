@@ -51,7 +51,16 @@ REPO_ROOT = HERE.parents[3]
 sys.path.insert(0, str(HERE.parent))  # evals/github_oidc.py
 
 import anthropic  # noqa: E402
-from cases import EXPECTED_LABELS, REFERENCE_DATE, SIDES, Case, load_cases, load_raw, validate  # noqa: E402
+from cases import (  # noqa: E402
+    EXPECTED_LABELS,
+    REFERENCE_DATE,
+    SIDES,
+    SPLITS,
+    Case,
+    load_cases,
+    load_raw,
+    validate,
+)
 from github_oidc import federated_client, federation_configured  # noqa: E402
 from grade import SideJudgment  # noqa: E402
 from grade import grade as grade_case  # noqa: E402
@@ -659,6 +668,7 @@ def build_row(
         "rep": rep,
         "prompt": case_prompt(case),
         "tags": case.tags,
+        "split": case.split,
         "status": "truncated" if any(c.stop_reason == "max_tokens" for c in judge_calls) else "ok",
         "stop_reason": calls[-1].stop_reason if calls else None,
         "model": served.most_common(1)[0][0] if served else ctx.engine,
@@ -829,6 +839,21 @@ def git_sha() -> str | None:
         return None
 
 
+def write_state(flow: Path, cases: list[Case]) -> None:
+    """_state.json に、指標の定義とケースの区分（train_ids／test_ids）を書く（報告書が読む）。"""
+    path = flow / "_state.json"
+    state: dict[str, Any] = {}
+    if path.exists():
+        try:
+            state = json.loads(path.read_text("utf-8"))
+        except json.JSONDecodeError:
+            state = {}
+    state.update(STATE)
+    for split in SPLITS:
+        state[f"{split}_ids"] = [c.id for c in cases if c.split == split]
+    path.write_text(json.dumps(state, ensure_ascii=False, indent=2) + "\n", "utf-8")
+
+
 def write_change_note(variant: str, vdir: Path) -> bool:
     """その版の変更の説明（changes/<variant>.md）を、結果のフォルダに change.md として写す。"""
     note = CHANGES_DIR / f"{variant}.md"
@@ -880,6 +905,9 @@ def main() -> int:
     )
     parser.add_argument("--reps", type=int, default=1, help="1件を何回実行するか")
     parser.add_argument("--cases", help="実行するケースの id（カンマ区切り。既定はすべて）")
+    parser.add_argument(
+        "--split", choices=SPLITS, help="train（改善用）か test（確かめ用）だけを実行する"
+    )
     parser.add_argument("--concurrency", type=int, default=4)
     parser.add_argument("--timeout-s", type=float, default=600, help="1件の時間の上限（秒）")
     parser.add_argument("--max-turns", type=int, default=DEFAULT_MAX_TURNS)
@@ -893,6 +921,9 @@ def main() -> int:
     if problems := validate(cases, raw):
         print("ケースに誤りがあります：\n" + "\n".join(problems), file=sys.stderr)
         return 2
+    all_cases = cases
+    if args.split:
+        cases = [c for c in cases if c.split == args.split]
     if args.cases:
         wanted = [c.strip() for c in args.cases.split(",") if c.strip()]
         unknown = sorted(set(wanted) - {c.id for c in cases})
@@ -963,9 +994,7 @@ def main() -> int:
     )
 
     args.flow.mkdir(parents=True, exist_ok=True)
-    state_path = args.flow / "_state.json"
-    if not state_path.exists():
-        state_path.write_text(json.dumps(STATE, ensure_ascii=False, indent=2) + "\n", "utf-8")
+    write_state(args.flow, all_cases)
     out = Output(args.flow / args.variant)
     write_change_note(args.variant, out.vdir)
     started = time.monotonic()

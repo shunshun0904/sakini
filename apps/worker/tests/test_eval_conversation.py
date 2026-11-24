@@ -519,3 +519,81 @@ def test_runner_uses_the_chosen_agent_prompt(
     trace = json.loads((tmp_path / "v2" / "traces" / f"{CASES[0].id}_rep0.json").read_text("utf-8"))
     agents = [t["content"] for t in trace if t["content"].startswith("会話するAIへの指示")]
     assert len(agents) == 2 and all("## 会話の進め方" in a for a in agents)
+
+
+def test_cases_are_split_into_train_and_test() -> None:
+    assert {c.split for c in CASES} == {"train", "test"}
+    held_out = [c for c in CASES if c.split == "test"]
+    assert len(held_out) == 16
+    # 確かめ用にも、合う組と合わない組、合わない理由の区分がそろっている
+    assert {c.expected for c in held_out} == {"match", "no_match"}
+    assert {c.tags[0] for c in held_out} == {
+        "合う組",
+        "譲れない条件の衝突",
+        "和やかだが価値観が合わない",
+        "指示の書き込み",
+    }
+
+
+def test_runner_records_the_split_and_the_state(tmp_path: Path) -> None:
+    picked = [c for c in CASES if c.id in ("match-01", "match-09")]
+    out = eval_run.Output(tmp_path / "v3")
+    asyncio.run(eval_run.run_all(picked, 1, _context("check-oracle"), out))
+    rows = {r["prompt_id"]: r for r in _rows(tmp_path / "v3")}
+    assert rows["match-01"]["split"] == "train" and rows["match-09"]["split"] == "test"
+    eval_run.write_state(tmp_path, CASES)
+    state = json.loads((tmp_path / "_state.json").read_text("utf-8"))
+    assert "match-01" in state["train_ids"] and "match-09" in state["test_ids"]
+    assert state["metrics"][0]["id"] == "correct"
+
+
+def _mixed_runs(tmp_path: Path) -> None:
+    picked = [c for c in CASES if c.id in ("match-01", "mismatch-01", "match-09", "pleasant-04")]
+    base = eval_run.Output(tmp_path / "baseline")
+    asyncio.run(eval_run.run_all(picked, 1, _context("check-oracle"), base))
+    new = eval_run.Output(tmp_path / "v3")
+    asyncio.run(eval_run.run_all(picked, 1, _context("check-always-ok"), new))
+
+
+def test_summary_and_digest_separate_the_splits(tmp_path: Path) -> None:
+    _mixed_runs(tmp_path)
+    train = eval_summarize.summarize_variant(tmp_path, "v3", "train")
+    test = eval_summarize.summarize_variant(tmp_path, "v3", "test")
+    assert (train["cases"], test["cases"]) == (2, 2)
+    assert eval_summarize.compare_variants(tmp_path, "baseline", "v3", "test")["rows"] == {
+        "baseline": 2,
+        "v3": 2,
+    }
+    # ジョブの画面：全体に続けて区分ごとの集計、区分ごとの比較
+    full = eval_digest.render(tmp_path, "v3", sections=False, compare="baseline")
+    assert "[v3・改善用]" in full and "[v3・確かめ用]" in full
+    assert "## baseline との比較（v3・改善用）" in full
+    assert "## baseline との比較（v3・確かめ用）" in full
+    # ログ：確かめ用は集計だけ（ケースごとの行や判定は出さない）
+    held = eval_digest.render(
+        tmp_path, "v3", sections=False, compare="baseline", split="test", case_rows=False
+    )
+    assert "[v3・確かめ用]" in held and "match-09" not in held and "pleasant-04" not in held
+    train_only = eval_digest.render(tmp_path, "v3", table=False, split="train")
+    assert "### match-01" in train_only and "match-09" not in train_only
+
+
+def test_rows_without_a_split_are_placed_by_the_case_file(tmp_path: Path) -> None:
+    _mixed_runs(tmp_path)
+    path = tmp_path / "baseline" / "results.jsonl"
+    rows = _rows(tmp_path / "baseline")
+    for row in rows:
+        row.pop("split")  # 区分を記録する前の成果物と同じ形にする
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), "utf-8")
+    assert eval_summarize.summarize_variant(tmp_path, "baseline", "test")["cases"] == 2
+    assert eval_summarize.summarize_variant(tmp_path, "baseline", "train")["cases"] == 2
+
+
+def test_digest_does_not_show_held_out_cases_by_id(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["digest.py", "--sections-only", "--cases", "match-09"])
+    with pytest.raises(SystemExit) as exc:
+        eval_digest.main()
+    assert exc.value.code == 2
+    assert "確かめ用のケース（match-09）" in capsys.readouterr().err

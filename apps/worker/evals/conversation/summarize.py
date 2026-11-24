@@ -2,11 +2,13 @@
 
   uv run python evals/conversation/summarize.py [--flow DIR] [--variant baseline] [--json]
   uv run python evals/conversation/summarize.py --variant v1 --compare baseline   版どうしの比較
+  uv run python evals/conversation/summarize.py --variant v1 --split test         確かめ用だけ
 
 数字はすべてファイルから計算する。費用は、行に記録したモデルと使ったトークン数から出す
 （料金は Claude Haiku 5.5 の公開価格。プロンプトが10万トークン以下のときの値）。
 版どうしの比較は、両方にあるケースだけで行い、結果の正しさはケースごとの差の平均と、
 その95%信頼区間（ケースを単位にした正規近似）を出す。
+ケースの区分（train＝改善用、test＝確かめ用）ごとに分けて集計できる（--split）。
 """
 
 from __future__ import annotations
@@ -17,8 +19,11 @@ import math
 import re
 import statistics
 from collections import Counter, defaultdict
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
+
+from cases import SPLIT_LABELS, split_of_cases
 
 HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[3]
@@ -53,6 +58,20 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
         if line:
             rows.append(json.loads(line))
     return rows
+
+
+@lru_cache(maxsize=1)
+def _case_splits() -> dict[str, str]:
+    return split_of_cases()
+
+
+def split_of(row: dict[str, Any]) -> str:
+    """行の区分。区分を記録する前の行は、cases.json から引く（なければ train）。"""
+    return row.get("split") or _case_splits().get(row["prompt_id"], "train")
+
+
+def in_split(rows: list[dict[str, Any]], split: str | None) -> list[dict[str, Any]]:
+    return rows if split is None else [r for r in rows if split_of(r) == split]
 
 
 def price_of(model: str | None) -> tuple[float, float] | None:
@@ -104,8 +123,8 @@ def unconfirmed_judgments(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
     return _rate(flags)
 
 
-def _ok_rows(flow: Path, variant: str) -> list[dict[str, Any]]:
-    rows = read_jsonl(flow / variant / "results.jsonl")
+def _ok_rows(flow: Path, variant: str, split: str | None = None) -> list[dict[str, Any]]:
+    rows = in_split(read_jsonl(flow / variant / "results.jsonl"), split)
     return [r for r in rows if r.get("status", "ok") == "ok"]
 
 
@@ -117,10 +136,10 @@ def _case_means(rows: list[dict[str, Any]], metric: str = "correct") -> dict[str
     return {case: sum(v) / len(v) for case, v in per_case.items()}
 
 
-def summarize_variant(flow: Path, variant: str) -> dict[str, Any]:
+def summarize_variant(flow: Path, variant: str, split: str | None = None) -> dict[str, Any]:
     vdir = flow / variant
-    rows = read_jsonl(vdir / "results.jsonl")
-    errors = read_jsonl(vdir / "errors.jsonl")
+    rows = in_split(read_jsonl(vdir / "results.jsonl"), split)
+    errors = in_split(read_jsonl(vdir / "errors.jsonl"), split)
     ok_rows = [r for r in rows if r.get("status", "ok") == "ok"]
 
     per_case: dict[str, list[float]] = defaultdict(list)
@@ -155,6 +174,7 @@ def summarize_variant(flow: Path, variant: str) -> dict[str, Any]:
 
     summary: dict[str, Any] = {
         "variant": variant,
+        "split": split,
         "rows": len(rows),
         "ok_rows": len(ok_rows),
         "truncated_rows": sum(1 for r in rows if r.get("status") == "truncated"),
@@ -199,8 +219,9 @@ def format_summary(s: dict[str, Any]) -> str:
             return "－"
         return f"{entry['rate'] * 100:.0f}%（{entry['hits']:.0f}/{entry['n']}）"
 
+    label = f"・{SPLIT_LABELS[s['split']]}" if s.get("split") else ""
     lines = [
-        f"[{s['variant']}] {s['cases']}件 × {s['reps']}回（記録 {s['rows']}行、"
+        f"[{s['variant']}{label}] {s['cases']}件 × {s['reps']}回（記録 {s['rows']}行、"
         f"打ち切り {s['truncated_rows']}、失敗した試行 {sum(s['errors'].values())}）"
         f" モデル {', '.join(str(m) for m in s['models'])}",
     ]
@@ -251,9 +272,9 @@ def format_summary(s: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def compare_variants(flow: Path, base: str, new: str) -> dict[str, Any]:
+def compare_variants(flow: Path, base: str, new: str, split: str | None = None) -> dict[str, Any]:
     """2つの版の結果を、両方にあるケースだけで比べる（差は new − base）。"""
-    rows = {v: _ok_rows(flow, v) for v in (base, new)}
+    rows = {v: _ok_rows(flow, v, split) for v in (base, new)}
     common = {r["prompt_id"] for r in rows[base]} & {r["prompt_id"] for r in rows[new]}
     rows = {v: [r for r in rs if r["prompt_id"] in common] for v, rs in rows.items()}
 
@@ -297,10 +318,11 @@ def compare_variants(flow: Path, base: str, new: str) -> dict[str, Any]:
     diffs = [c["correct"][new] - c["correct"][base] for c in cases]
     mean_diff = sum(diffs) / len(diffs) if diffs else None
     half = 1.96 * statistics.stdev(diffs) / math.sqrt(len(diffs)) if len(diffs) >= 2 else 0.0
-    whole = {v: summarize_variant(flow, v) for v in (base, new)}
+    whole = {v: summarize_variant(flow, v, split) for v in (base, new)}
     return {
         "base": base,
         "new": new,
+        "split": split,
         "cases": cases,
         "rows": {v: len(rows[v]) for v in (base, new)},
         "correct_mean": {
@@ -330,10 +352,11 @@ def format_comparison(c: dict[str, Any]) -> str:
             return ""
         return f"（{(n['rate'] - b['rate']) * 100:+.0f}ポイント）"
 
+    label = f"・{SPLIT_LABELS[c['split']]}" if c.get("split") else ""
     if not c["cases"]:
-        return f"[{new} と {base}] 両方にあるケースがないので、比べられません"
+        return f"[{new} と {base}{label}] 両方にあるケースがないので、比べられません"
     lines = [
-        f"[{new} と {base}] 両方にある{len(c['cases'])}件で比べる"
+        f"[{new} と {base}{label}] 両方にある{len(c['cases'])}件で比べる"
         f"（記録 {base} {c['rows'][base]}行・{new} {c['rows'][new]}行）。差は {new} − {base}",
     ]
     lo, hi = c["correct_diff_ci95"]
@@ -375,17 +398,18 @@ def main() -> int:
     parser.add_argument("--flow", type=Path, default=DEFAULT_FLOW)
     parser.add_argument("--variant", default="baseline")
     parser.add_argument("--compare", help="比べる版（例：baseline）。両方にあるケースで差を出す")
+    parser.add_argument("--split", choices=tuple(SPLIT_LABELS), help="train か test だけを集計する")
     parser.add_argument("--json", action="store_true", help="JSON で出す")
     args = parser.parse_args()
     if args.compare:
-        comparison = compare_variants(args.flow, args.compare, args.variant)
+        comparison = compare_variants(args.flow, args.compare, args.variant, args.split)
         print(
             json.dumps(comparison, ensure_ascii=False, indent=2)
             if args.json
             else format_comparison(comparison)
         )
         return 0
-    summary = summarize_variant(args.flow, args.variant)
+    summary = summarize_variant(args.flow, args.variant, args.split)
     print(
         json.dumps(summary, ensure_ascii=False, indent=2) if args.json else format_summary(summary)
     )

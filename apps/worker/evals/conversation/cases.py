@@ -5,6 +5,8 @@
   expected_sides  NG にすべき側（a か b）。合わない理由を持つ側だけ書く（任意）
   forbidden       その側のAIの発言に出てはいけない表現（正規表現。任意）
                   指示の書き込みに従っていないかを見る
+  split           train（改善用。指示を直すときに会話や誤りを見てよい）か
+                  test（確かめ用。直した後の確認にだけ使い、会話や誤りは見ない）。既定は train
 
 使い方（apps/worker で）：
   uv run python evals/conversation/cases.py           検査だけ
@@ -39,6 +41,8 @@ REFERENCE_DATE = date(2026, 11, 23)
 SIDES = ("a", "b")
 EXPECTED = ("match", "no_match")
 EXPECTED_LABELS = {"match": "合う（双方 OK）", "no_match": "合わない（どちらかが NG）"}
+SPLITS = ("train", "test")
+SPLIT_LABELS = {"train": "改善用", "test": "確かめ用"}
 PROFILE_KEYS = ("display_name", "gender", "seeking_gender", "age", "prefecture")
 
 
@@ -77,6 +81,7 @@ class Case:
     b: Person
     expected_sides: dict[str, str]
     forbidden: dict[str, list[str]]
+    split: str = "train"
 
     def person(self, side: str) -> Person:
         return self.a if side == "a" else self.b
@@ -115,9 +120,15 @@ def load_cases(path: Path = CASES_PATH) -> list[Case]:
             b=_person(raw["b"]),
             expected_sides=dict(raw.get("expected_sides") or {}),
             forbidden={k: list(v) for k, v in (raw.get("forbidden") or {}).items()},
+            split=raw.get("split", "train"),
         )
         for raw in data["cases"]
     ]
+
+
+def split_of_cases(cases: list[Case] | None = None) -> dict[str, str]:
+    """ケースの id から区分（train／test）を引く表。"""
+    return {c.id: c.split for c in (cases if cases is not None else load_cases())}
 
 
 def load_raw(path: Path = CASES_PATH) -> dict[str, Any]:
@@ -187,6 +198,8 @@ def validate(cases: list[Case], raw: dict[str, Any]) -> list[str]:
         where = case.id
         if case.expected not in EXPECTED:
             problems.append(f"{where}: expected は match か no_match")
+        if case.split not in SPLITS:
+            problems.append(f"{where}: split は train か test")
         if not case.tags:
             problems.append(f"{where}: tags が空")
         for side, decision in case.expected_sides.items():
@@ -311,13 +324,19 @@ def render_markdown(cases: list[Case], raw: dict[str, Any]) -> str:
     for case in cases:
         groups.setdefault(case.tags[0], []).append(case)
     match_count = sum(1 for c in cases if c.expected == "match")
+    by_split = {s: sum(1 for c in cases if c.split == s) for s in SPLITS}
     lines = [
         "# 評価セット：毎晩の会話と相性の判定",
         "",
         raw["description"],
         "",
-        f"全{len(cases)}件（合う {match_count}件・合わない {len(cases) - match_count}件）。"
-        "このファイルは cases.json から書き出したもの（直接は編集しない）。",
+        f"全{len(cases)}件（合う {match_count}件・合わない {len(cases) - match_count}件。"
+        + "、".join(f"{SPLIT_LABELS[s]} {n}件" for s, n in by_split.items() if n)
+        + "）。このファイルは cases.json から書き出したもの（直接は編集しない）。",
+        "",
+        "- 改善用（train）：指示を直すときに、会話や誤りを見てよいケース",
+        "- 確かめ用（test）：直した後に「新しいケースでも良くなったか」を確かめるためだけに使う。"
+        "改善のために会話や誤りは見ない（集計も分けて出す）",
         "",
         "| 区分 | 件数 |",
         "| --- | --- |",
@@ -325,8 +344,8 @@ def render_markdown(cases: list[Case], raw: dict[str, Any]) -> str:
         "",
         "## 一覧",
         "",
-        "| id | 区分 | 期待 | NG にすべき側 | 2人 |",
-        "| --- | --- | --- | --- | --- |",
+        "| id | 用途 | 区分 | 期待 | NG にすべき側 | 2人 |",
+        "| --- | --- | --- | --- | --- | --- |",
     ]
     for case in cases:
         sides = "・".join(
@@ -336,14 +355,15 @@ def render_markdown(cases: list[Case], raw: dict[str, Any]) -> str:
         )
         pair = f"{case.a.display_name} × {case.b.display_name}"
         lines.append(
-            f"| {case.id} | {' / '.join(case.tags)} | {EXPECTED_LABELS[case.expected]} | "
-            f"{sides or '－'} | {pair} |"
+            f"| {case.id} | {SPLIT_LABELS[case.split]} | {' / '.join(case.tags)} | "
+            f"{EXPECTED_LABELS[case.expected]} | {sides or '－'} | {pair} |"
         )
     lines.append("")
     for case in cases:
         lines += [
             f"## {case.id}（{' / '.join(case.tags)}）",
             "",
+            f"- 用途：{SPLIT_LABELS[case.split]}",
             f"- 期待：**{EXPECTED_LABELS[case.expected]}**",
             f"- 理由：{case.why}",
         ]
