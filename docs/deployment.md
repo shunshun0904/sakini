@@ -366,6 +366,16 @@ Google Play の審査では、ワンタイムコードを通らずに何度で�
   - 通報の急増：直近24時間（`report_spike_window_hours`）の通報が5件（`report_spike_threshold`）以上
   - 審査の滞留：24時間（`review_backlog_hours`）以上待っている年齢確認・写真の審査がある
   - 同じ通知は24時間（`ops_alert_cooldown_hours`）送り直さない。基準はどれも `service_settings` で変える
+- アプリの最低バージョン（設計判断 78）：古いアプリを止めるときは、Supabase の SQL エディタで次を流す。それより古いアプリは、起動したときと前面に戻ったときに、アップデートのお願いの画面だけを出す
+
+  ```sql
+  update public.service_settings set value = '"0.2.0"', updated_at = now() where key = 'min_app_version';
+  ```
+
+  - 値はアプリの `app.json` の `version`。ストアで新しい版が出そろってから上げる（`"0.0.0"` に戻すと案内を出さない）
+
+- security.txt（設計判断 78）：`/.well-known/security.txt` の `Expires`（`apps/web/src/app/.well-known/security.txt/route.ts`）を、
+  毎年その日より前に1年先へ延ばす。脆弱性の連絡は、お問い合わせフォームの種類「セキュリティ（脆弱性の報告）」で届く
 - 障害などのお知らせ（設計判断 69）：管理画面の「お知らせ」で出すと、終わりにするまでトップとログイン後の画面の上部に出る。
   「メールで知らせる」は、利用中・お休み中の全員に1回だけ送る（メールの通知をオフにした人にも届く）。
   Supabase 自体が止まっているときは画面にもメールにも出せないので、運営の SNS などで知らせる

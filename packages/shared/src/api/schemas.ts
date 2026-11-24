@@ -164,13 +164,14 @@ export const CONTACT_CATEGORIES = [
   { value: "account", label: "登録・ログイン・退会" },
   { value: "safety", label: "安全・トラブル" },
   { value: "privacy", label: "個人情報" },
+  { value: "security", label: "セキュリティ（脆弱性の報告）" },
   { value: "other", label: "その他" },
 ] as const;
 
 export const contactRequestSchema = z.object({
   name: z.string().trim().max(50, { error: "50文字以内で入力してください" }).optional(),
   email: z.email({ error: "メールアドレスの形式が正しくありません" }),
-  category: z.enum(["general", "account", "safety", "privacy", "other"], {
+  category: z.enum(["general", "account", "safety", "privacy", "security", "other"], {
     error: "種類を選んでください",
   }),
   message: z

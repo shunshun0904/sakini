@@ -1165,6 +1165,12 @@ export type Database = {
           verified_users: number;
         }[];
       };
+      app_requirements: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          min_app_version: string;
+        }[];
+      };
       batch_daily_summary: {
         Args: { p_days?: number };
         Returns: {
