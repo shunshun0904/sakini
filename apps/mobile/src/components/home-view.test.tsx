@@ -16,6 +16,7 @@ const base: HomeData = {
 async function renderHome(data: HomeData) {
   const onOpenPage = jest.fn();
   const onOpenProposals = jest.fn();
+  const onOpenMessages = jest.fn();
   const onOpenSettings = jest.fn();
   const onSignOut = jest.fn();
   await render(
@@ -23,23 +24,26 @@ async function renderHome(data: HomeData) {
       data={data}
       onOpenPage={onOpenPage}
       onOpenProposals={onOpenProposals}
+      onOpenMessages={onOpenMessages}
       onOpenSettings={onOpenSettings}
       onSignOut={onSignOut}
     />,
   );
-  return { onOpenPage, onOpenProposals, onOpenSettings, onSignOut };
+  return { onOpenPage, onOpenProposals, onOpenMessages, onOpenSettings, onSignOut };
 }
 
 describe("HomeView", () => {
-  it("登録が済んでいれば、あいさつと件数を出し、お相手の一覧を開ける。メッセージはブラウザでと案内し、Web は開かない", async () => {
-    const { onOpenPage, onOpenProposals } = await renderHome(base);
+  it("登録が済んでいれば、あいさつと件数を出し、お相手とメッセージを開ける。Web は開かない", async () => {
+    const { onOpenPage, onOpenProposals, onOpenMessages } = await renderHome(base);
     expect(screen.getByText("こんばんは、ゆうたさん")).toBeTruthy();
     expect(screen.getByText("AIが先に話しておきました")).toBeTruthy();
     expect(screen.getByText("2人")).toBeTruthy();
     expect(screen.getByText("未読 4件")).toBeTruthy();
     await fireEvent.press(screen.getByText("お相手を見る"));
     expect(onOpenProposals).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/メッセージは、アプリでは準備中です/)).toBeTruthy();
+    await fireEvent.press(screen.getByText("メッセージを見る"));
+    expect(onOpenMessages).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/準備中/)).toBeNull();
     // ログイン後の Web は開かない（有料会員の申し込みへ進めてしまうため。設計判断 70）
     expect(screen.queryByText("Web で見る")).toBeNull();
     expect(onOpenPage).not.toHaveBeenCalled();

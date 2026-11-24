@@ -1,0 +1,117 @@
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { ChatView } from "@/components/chat-view";
+import { BackLink, Button, Notice } from "@/components/ui";
+import { loadChat, type ChatData } from "@/lib/messages";
+import { useServices, useSession } from "@/lib/services";
+import { useChatRoom } from "@/lib/use-chat-room";
+import { colors, space } from "@/theme";
+
+type Result = { status: "ready"; data: ChatData } | { status: "missing" } | { status: "error" };
+
+/** 本マッチング後のやり取り（Web の /messages/[matchId]）。本マッチングの当事者だけが開ける（RLS） */
+export default function ChatScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams<{ matchId: string }>();
+  const matchId = typeof params.matchId === "string" ? params.matchId : "";
+  const { supabase } = useServices();
+  const { session } = useSession();
+  const userId = session?.user.id ?? null;
+  const [result, setResult] = useState<Result | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    loadChat(supabase, userId, matchId)
+      .then((data) => {
+        if (active) setResult(data ? { status: "ready", data } : { status: "missing" });
+      })
+      .catch(() => {
+        if (active) setResult({ status: "error" });
+      });
+    return () => {
+      active = false;
+    };
+  }, [supabase, userId, matchId, attempt]);
+
+  function back() {
+    if (router.canGoBack()) router.back();
+    else router.replace("/messages");
+  }
+
+  return (
+    <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        {result?.status === "ready" && userId ? (
+          <ChatRoom data={result.data} me={userId} onBack={back} />
+        ) : (
+          <View style={styles.status}>
+            <BackLink label="メッセージ" onPress={back} />
+            {result === null ? <ActivityIndicator color={colors.brand} /> : null}
+            {result?.status === "error" ? (
+              <>
+                <Notice tone="danger" title="読み込めませんでした">
+                  電波の良いところで、もう一度お試しください。
+                </Notice>
+                <Button variant="secondary" onPress={() => setAttempt((n) => n + 1)}>
+                  読み込み直す
+                </Button>
+              </>
+            ) : null}
+            {result?.status === "missing" ? (
+              <Notice tone="warn" title="このやり取りは表示できません">
+                メッセージの一覧から、もう一度開いてください。
+              </Notice>
+            ) : null}
+          </View>
+        )}
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+function ChatRoom({ data, me, onBack }: { data: ChatData; me: string; onBack: () => void }) {
+  const router = useRouter();
+  const { supabase, api } = useServices();
+  const { messages, send } = useChatRoom({
+    supabase,
+    matchId: data.matchId,
+    me,
+    initialMessages: data.messages,
+    locked: data.locked,
+  });
+  const { proposalId } = data;
+
+  return (
+    <ChatView
+      data={data}
+      me={me}
+      messages={messages}
+      onBack={onBack}
+      onOpenProfile={
+        proposalId
+          ? () => router.push({ pathname: "/proposals/[id]", params: { id: proposalId } })
+          : null
+      }
+      onSend={send}
+      onReport={async (reason, block) => {
+        await api.report({ reportedId: data.counterpartId, matchId: data.matchId, reason, block });
+      }}
+      onBlock={async () => {
+        await api.block({ blockedId: data.counterpartId });
+      }}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: colors.surface },
+  flex: { flex: 1 },
+  status: { flex: 1, gap: space.lg, padding: space.xl, backgroundColor: colors.canvas },
+});

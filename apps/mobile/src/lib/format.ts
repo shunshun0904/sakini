@@ -12,3 +12,42 @@ export function formatDateTime(iso: string): string {
   const d = new Date(new Date(iso).getTime() + JST_OFFSET_MS);
   return `${d.getUTCFullYear()}/${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())} ${d.getUTCHours()}:${pad(d.getUTCMinutes())}`;
 }
+
+const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
+
+/** 日本時間に直した日時（UTC の get 系で日本時間の値を読む） */
+function jst(value: string | Date): Date {
+  return new Date(new Date(value).getTime() + JST_OFFSET_MS);
+}
+
+/** 時刻（Web と同じ「09:05」の形） */
+export function formatTime(iso: string): string {
+  const d = jst(iso);
+  return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+}
+
+/** 月日（Web と同じ「1/5」の形） */
+export function formatDay(iso: string): string {
+  const d = jst(iso);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`;
+}
+
+/** チャットの日付の区切り（Web と同じ「11月23日(月)」の形） */
+export function formatChatDate(iso: string): string {
+  const d = jst(iso);
+  return `${d.getUTCMonth() + 1}月${d.getUTCDate()}日(${WEEKDAYS[d.getUTCDay()]})`;
+}
+
+/** 日本時間の日付（YYYY-MM-DD）。チャットの日付の区切りに使う */
+export function chatDateKey(value: string | Date): string {
+  const d = jst(value);
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+}
+
+/** メッセージ一覧の時刻：今日は時刻、昨日は「昨日」、それより前は月日（Web と同じ） */
+export function formatChatListTime(iso: string, now: Date = new Date()): string {
+  const key = chatDateKey(iso);
+  if (key === chatDateKey(now)) return formatTime(iso);
+  if (key === chatDateKey(new Date(now.getTime() - 86_400_000))) return "昨日";
+  return formatDay(iso);
+}

@@ -1,0 +1,126 @@
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import type { ChatMessage } from "@sakini/shared";
+import type { ChatData } from "@/lib/messages";
+import { ChatView } from "./chat-view";
+
+const base: ChatData = {
+  matchId: "m1",
+  counterpartId: "u2",
+  name: "あやね",
+  photoUrl: null,
+  proposalId: "p1",
+  topics: ["休日の過ごし方が近い"],
+  messages: [],
+  closed: false,
+  locked: false,
+  lockedUnread: 0,
+  myName: "ゆうた",
+};
+
+function message(
+  id: string,
+  sender: string,
+  body: string,
+  createdAt: string,
+  hiddenAt: string | null = null,
+): ChatMessage {
+  return { id, sender_id: sender, body, created_at: createdAt, hidden_at: hiddenAt };
+}
+
+// RNTL 14 では render と fireEvent が非同期（await する）
+async function renderChat(
+  data: ChatData,
+  messages: ChatMessage[] = [],
+  onSend: jest.Mock = jest.fn(async () => null),
+) {
+  const handlers = {
+    onBack: jest.fn(),
+    onOpenProfile: jest.fn(),
+    onSend,
+    onReport: jest.fn(async () => undefined),
+    onBlock: jest.fn(async () => undefined),
+  };
+  await render(<ChatView data={data} me="u1" messages={messages} {...handlers} />);
+  return handlers;
+}
+
+describe("ChatView", () => {
+  it("まだメッセージがなければ、話題のヒントと最初のメッセージの例を出し、押すと入力欄に入る", async () => {
+    const { onSend } = await renderChat(base);
+    expect(screen.getByText("あやねさんと本マッチングしました！")).toBeTruthy();
+    expect(screen.getByText("・休日の過ごし方が近い")).toBeTruthy();
+    await fireEvent.press(screen.getByText(/はじめまして、ゆうたです！/));
+    expect(screen.getByLabelText("メッセージを入力").props.value).toContain(
+      "はじめまして、ゆうたです！",
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "送信" }));
+    expect(onSend).toHaveBeenCalledWith(expect.stringContaining("はじめまして、ゆうたです！"));
+  });
+
+  it("送ると入力欄を空にし、送れなければ理由を出して入力を残す", async () => {
+    const onSend = jest
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce("続けて送信しています。少し時間をおいてから送ってください。");
+    await renderChat(base, [], onSend);
+    const input = () => screen.getByLabelText("メッセージを入力");
+    await fireEvent.changeText(input(), "  こんにちは  ");
+    await fireEvent.press(screen.getByRole("button", { name: "送信" }));
+    expect(onSend).toHaveBeenLastCalledWith("こんにちは");
+    expect(input().props.value).toBe("");
+
+    await fireEvent.changeText(input(), "もう一通");
+    await fireEvent.press(screen.getByRole("button", { name: "送信" }));
+    expect(
+      screen.getByText("続けて送信しています。少し時間をおいてから送ってください。"),
+    ).toBeTruthy();
+    expect(input().props.value).toBe("もう一通");
+  });
+
+  it("やり取りは日付で区切り、運営が非表示にしたものもそのまま出す", async () => {
+    await renderChat(base, [
+      message("a", "u1", "こんにちは", "2026-11-23T10:00:00Z"),
+      message(
+        "b",
+        "u2",
+        "このメッセージは運営が非表示にしました",
+        "2026-11-24T01:00:00Z",
+        "2026-11-24T02:00:00Z",
+      ),
+    ]);
+    expect(screen.getByText("11月23日(月)")).toBeTruthy();
+    expect(screen.getByText("11月24日(火)")).toBeTruthy();
+    expect(screen.getByLabelText("あなた：こんにちは")).toBeTruthy();
+    expect(
+      screen.getByLabelText("あやねさん：このメッセージは運営が非表示にしました"),
+    ).toBeTruthy();
+  });
+
+  it("鍵の画面では、有料会員が必要なことと届いている件数だけを出し、申し込みや入力欄は出さない", async () => {
+    await renderChat({ ...base, locked: true, lockedUnread: 2 });
+    expect(screen.getByText("あやねさんからメッセージが2件届いています")).toBeTruthy();
+    expect(
+      screen.getByText("メッセージを読む・送るには、有料会員への登録が必要です。"),
+    ).toBeTruthy();
+    // 料金・申し込み・Web への案内は出さない（ストアの決まり。設計判断 71）
+    expect(screen.queryByText(/円|申し込|料金|ブラウザ|Web/)).toBeNull();
+    expect(screen.queryByLabelText("メッセージを入力")).toBeNull();
+  });
+
+  it("終了した本マッチングでは送れないことを伝え、入力欄を出さない", async () => {
+    await renderChat({ ...base, closed: true }, [
+      message("a", "u2", "こんにちは", "2026-11-24T01:00:00Z"),
+    ]);
+    expect(screen.getByText("この本マッチングは終了しました")).toBeTruthy();
+    expect(screen.queryByLabelText("メッセージを入力")).toBeNull();
+  });
+
+  it("メニューからプロフィールを開き、通報できる（終了したマッチではブロックは出さない）", async () => {
+    const handlers = await renderChat({ ...base, closed: true });
+    await fireEvent.press(screen.getByRole("button", { name: "メニュー" }));
+    await fireEvent.press(screen.getByText("プロフィールとAIどうしの会話を見る"));
+    expect(handlers.onOpenProfile).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("通報する")).toBeTruthy();
+    expect(screen.queryByText("ブロックする")).toBeNull();
+  });
+});

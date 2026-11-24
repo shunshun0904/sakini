@@ -69,7 +69,12 @@ export default function ProposalsScreen() {
       {result?.status === "ready" ? (
         <ProposalListView
           data={result.data}
-          onOpen={(id) => router.push({ pathname: "/proposals/[id]", params: { id } })}
+          onOpen={(item) =>
+            // 本マッチングしたお相手は、やり取りを開く（Web と同じ）
+            (item.view === "matched" || item.view === "ended") && item.matchId
+              ? router.push({ pathname: "/messages/[matchId]", params: { matchId: item.matchId } })
+              : router.push({ pathname: "/proposals/[id]", params: { id: item.id } })
+          }
         />
       ) : null}
     </Screen>

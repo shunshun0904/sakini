@@ -5,7 +5,7 @@ import { colors, font, radius, space } from "@/theme";
 import { ConversationLog } from "./conversation-log";
 import { ProfilePhoto } from "./photo";
 import { SafetyActions } from "./safety-actions";
-import { Card, Muted, Notice } from "./ui";
+import { Button, Card, Muted, Notice } from "./ui";
 
 /**
  * お相手のプロフィール（Web の /proposals/[id] と同じ）。写真・自己紹介・AIどうしの会話と、
@@ -15,10 +15,13 @@ export function ProposalDetailView({
   data,
   onReport,
   onBlock,
+  onOpenChat,
 }: {
   data: ProposalDetail;
   onReport: (reason: string, block: boolean) => Promise<void>;
   onBlock: () => Promise<void>;
+  /** 本マッチングのやり取りを開く */
+  onOpenChat: (matchId: string) => void;
 }) {
   const { name } = data;
   return (
@@ -47,7 +50,7 @@ export function ProposalDetailView({
         ) : null}
       </View>
 
-      <StatusNotice data={data} />
+      <StatusNotice data={data} onOpenChat={onOpenChat} />
 
       {data.reasons.length > 0 ? (
         <Card>
@@ -121,7 +124,13 @@ function Photos({ name, urls }: { name: string; urls: string[] }) {
   );
 }
 
-function StatusNotice({ data }: { data: ProposalDetail }) {
+function StatusNotice({
+  data,
+  onOpenChat,
+}: {
+  data: ProposalDetail;
+  onOpenChat: (matchId: string) => void;
+}) {
   const { name } = data;
   switch (data.view) {
     case "awaiting_partner":
@@ -132,18 +141,17 @@ function StatusNotice({ data }: { data: ProposalDetail }) {
           {formatDateTime(data.expiresAt)}）。
         </Notice>
       );
-    case "matched":
+    case "matched": {
+      const { matchId } = data;
       return (
         <View style={styles.matched}>
           <Notice tone="ok" title="本マッチングしました！">
             {name}さんも、あなたに「いいね」しました。
           </Notice>
-          <Muted>
-            メッセージは、アプリでは準備中です。いまはパソコンやスマートフォンのブラウザで Sakini
-            を開いて送ってください。
-          </Muted>
+          {matchId ? <Button onPress={() => onOpenChat(matchId)}>メッセージを送る</Button> : null}
         </View>
       );
+    }
     case "not_matched":
       return (
         <Notice title="今回は本マッチングしませんでした">

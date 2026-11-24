@@ -101,13 +101,14 @@ describe("loadProposalList", () => {
         highlight: "休日の過ごし方が近い",
         expiresAt: "2026-11-27T00:00:00Z",
         view: "awaiting_you",
+        matchId: null,
         photoUrl: "https://signed/u2/a.jpg",
       },
     ]);
-    expect(list.past.map((p) => [p.id, p.view, p.photoUrl])).toEqual([
+    expect(list.past.map((p) => [p.id, p.view, p.matchId, p.photoUrl])).toEqual([
       // 審査中の写真は出さない
-      ["p-matched", "matched", null],
-      ["p-expired", "expired", "https://signed/u2/a.jpg"],
+      ["p-matched", "matched", "m1", null],
+      ["p-expired", "expired", null, "https://signed/u2/a.jpg"],
     ]);
   });
 

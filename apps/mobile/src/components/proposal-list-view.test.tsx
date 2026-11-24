@@ -11,6 +11,7 @@ const fresh: ProposalItem = {
   highlight: "休日の過ごし方が近い",
   expiresAt: "2026-11-27T00:00:00Z",
   view: "awaiting_you",
+  matchId: null,
   photoUrl: null,
 };
 
@@ -29,7 +30,7 @@ describe("ProposalListView", () => {
     expect(screen.getByText("休日の過ごし方が近い")).toBeTruthy();
     expect(screen.getByText("回答期限：2026/11/27 9:00")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "あやねさん 30歳 東京都" }));
-    expect(onOpen).toHaveBeenCalledWith("p1");
+    expect(onOpen).toHaveBeenCalledWith(fresh);
   });
 
   it("これまでのお相手には、状態のラベルを出す", async () => {
@@ -37,7 +38,7 @@ describe("ProposalListView", () => {
       phase: "live",
       fresh: [],
       past: [
-        { ...fresh, id: "p2", name: "けんた", view: "matched" },
+        { ...fresh, id: "p2", name: "けんた", view: "matched", matchId: "m2" },
         { ...fresh, id: "p3", name: "そうた", view: "expired" },
       ],
     });
@@ -45,7 +46,7 @@ describe("ProposalListView", () => {
     expect(screen.getByText("本マッチング")).toBeTruthy();
     expect(screen.getByText("期限切れ")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "そうたさん 期限切れ" }));
-    expect(onOpen).toHaveBeenCalledWith("p3");
+    expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: "p3", view: "expired" }));
   });
 
   it("お相手がいなければ、段階に合わせて案内する", async () => {

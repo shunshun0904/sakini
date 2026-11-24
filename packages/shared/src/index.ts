@@ -8,6 +8,7 @@ export * from "./constants/legal";
 export * from "./constants/prefectures";
 export * from "./face-check";
 export * from "./interests";
+export * from "./messages";
 export * from "./onboarding";
 export * from "./partner-area";
 export * from "./phase";

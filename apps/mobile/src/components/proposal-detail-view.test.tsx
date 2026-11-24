@@ -38,8 +38,16 @@ async function renderDetail(
     onBlock = jest.fn(async () => undefined),
   }: { onReport?: jest.Mock; onBlock?: jest.Mock } = {},
 ) {
-  await render(<ProposalDetailView data={data} onReport={onReport} onBlock={onBlock} />);
-  return { onReport, onBlock };
+  const onOpenChat = jest.fn();
+  await render(
+    <ProposalDetailView
+      data={data}
+      onReport={onReport}
+      onBlock={onBlock}
+      onOpenChat={onOpenChat}
+    />,
+  );
+  return { onReport, onBlock, onOpenChat };
 }
 
 describe("ProposalDetailView", () => {
@@ -62,10 +70,11 @@ describe("ProposalDetailView", () => {
     expect(screen.getByText(/あやねさんの返事を待っています/)).toBeTruthy();
   });
 
-  it("本マッチングしたら知らせ、メッセージはブラウザでと案内する", async () => {
-    await renderDetail({ ...base, view: "matched", matchId: "m1" });
+  it("本マッチングしたら知らせ、「メッセージを送る」でやり取りを開く", async () => {
+    const { onOpenChat } = await renderDetail({ ...base, view: "matched", matchId: "m1" });
     expect(screen.getByText("本マッチングしました！")).toBeTruthy();
-    expect(screen.getByText(/メッセージは、アプリでは準備中です/)).toBeTruthy();
+    await fireEvent.press(screen.getByText("メッセージを送る"));
+    expect(onOpenChat).toHaveBeenCalledWith("m1");
   });
 
   it.each([

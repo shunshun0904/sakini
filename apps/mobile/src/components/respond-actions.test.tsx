@@ -9,6 +9,7 @@ async function renderActions(result: ProposalRespondResponse | Error) {
     return result;
   });
   const onDone = jest.fn();
+  const onOpenChat = jest.fn();
   await render(
     <RespondActions
       counterpartName="あやね"
@@ -18,14 +19,18 @@ async function renderActions(result: ProposalRespondResponse | Error) {
       expiresLabel="2026/11/27 9:00"
       onRespond={onRespond}
       onDone={onDone}
+      onOpenChat={onOpenChat}
     />,
   );
-  return { onRespond, onDone };
+  return { onRespond, onDone, onOpenChat };
 }
 
 describe("RespondActions", () => {
-  it("いいねは、本人らしさを選んでから送る。双方がいいねなら本マッチングの画面を出す", async () => {
-    const { onRespond, onDone } = await renderActions({ status: "accepted", matchId: "m1" });
+  it("いいねは、本人らしさを選んでから送る。双方がいいねなら本マッチングの画面を出し、メッセージへ移れる", async () => {
+    const { onRespond, onDone, onOpenChat } = await renderActions({
+      status: "accepted",
+      matchId: "m1",
+    });
     expect(screen.getByText("回答期限：2026/11/27 9:00")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "いいね" }));
     expect(screen.getByText("いいねを送る前に")).toBeTruthy();
@@ -39,7 +44,18 @@ describe("RespondActions", () => {
     expect(screen.getByText("本マッチングしました！")).toBeTruthy();
     expect(onDone).not.toHaveBeenCalled();
 
-    await fireEvent.press(screen.getByText("閉じる"));
+    await fireEvent.press(screen.getByText("メッセージを送る"));
+    expect(onOpenChat).toHaveBeenCalledWith("m1");
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it("本マッチングの画面は「あとで」で閉じられる", async () => {
+    const { onDone, onOpenChat } = await renderActions({ status: "accepted", matchId: "m1" });
+    await fireEvent.press(screen.getByRole("button", { name: "いいね" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "5：とても自分らしい" }));
+    await fireEvent.press(screen.getByText("いいねを送る"));
+    await fireEvent.press(screen.getByText("あとで"));
+    expect(onOpenChat).not.toHaveBeenCalled();
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 

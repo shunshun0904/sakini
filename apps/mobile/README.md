@@ -8,8 +8,9 @@ iOS と Android のアプリです。Expo SDK 58 と Expo Router（`src/app`）�
 - 登録・ログイン（メールに届く6桁の確認コード）
 - ホーム：登録の状態、サービスの段階、AIマッチング・本マッチング・メッセージの件数
 - お相手：AIマッチングしたお相手の一覧とプロフィール、「見送る／いいね」（本人らしさの評価つき）、本マッチングのお知らせ、通報・ブロック
+- メッセージ：本マッチングしたお相手との一覧とやり取り（リアルタイムで届く、既読、運営の非表示の表示）。読む・送る権利がない人には鍵の画面だけを出す（料金・申し込みは出さない。設計判断 71）
 - 設定：メール通知、お相手探しのお休み、規約などの表示、ログアウト、退会
-- アプリでまだ作っていない手続き（同意から あなたのAI まで、メッセージ、プロフィールの変更）は、ブラウザで Sakini を開くよう案内する
+- アプリでまだ作っていない手続き（同意から あなたのAI まで、プロフィールの変更）は、ブラウザで Sakini を開くよう案内する
 
 ## 支払いへ行き着く Web を開かない（設計判断 70）
 
@@ -54,20 +55,22 @@ PC と同じ Wi-Fi につないでください。本番の Supabase と Web に�
 
 ## 作り
 
-| 場所                        | 中身                                                                                                                                                            |
-| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/app/`                  | 画面（`_layout.tsx` でログインの有無による出し分け、`login`・`verify`・`index`・`settings`・`proposals`・`proposals/[id]`）                                     |
-| `src/components/`           | 見た目の部品（`ui.tsx`・`photo.tsx`）、各画面の中身（`home-view.tsx`・`settings-view.tsx`・`proposal-*-view.tsx`・`respond-actions.tsx`・`safety-actions.tsx`） |
-| `src/lib/env.ts`            | 設定（`EXPO_PUBLIC_*`）の読み取りと確かめ                                                                                                                       |
-| `src/lib/secure-storage.ts` | ログインの状態の保存（SecureStore に分けて保存）                                                                                                                |
-| `src/lib/supabase.ts`       | Supabase のクライアント（アプリが前面にある間だけ期限を延ばす）                                                                                                 |
-| `src/lib/api.ts`            | 利用者向けAPI のクライアント（Bearer トークン）                                                                                                                 |
-| `src/lib/home.ts`           | ホームのデータ（Web のホームと同じ数え方）                                                                                                                      |
-| `src/lib/settings.ts`       | 設定のデータ（Web の設定と同じ条件）                                                                                                                            |
-| `src/lib/proposals.ts`      | お相手の一覧とプロフィールのデータ（Web の `/proposals` と同じ読み方）                                                                                          |
-| `src/lib/photos.ts`         | 写真の署名付きURL（見える写真は RLS が決める）                                                                                                                  |
-| `src/lib/format.ts`         | 日時の表示（日本時間。Web と同じ形）                                                                                                                            |
-| `src/lib/web.ts`            | 規約などを、アプリの中のブラウザ（アプリ用の表示）で開く                                                                                                        |
-| `assets/`                   | アイコンと起動画面（Web のアイコン `apps/web/public/icons/sakini.svg` から作った PNG）                                                                          |
+| 場所                        | 中身                                                                                                                                                                                                      |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/app/`                  | 画面（`_layout.tsx` でログインの有無による出し分け、`login`・`verify`・`index`・`settings`・`proposals`・`proposals/[id]`・`messages`・`messages/[matchId]`）                                             |
+| `src/components/`           | 見た目の部品（`ui.tsx`・`photo.tsx`）、各画面の中身（`home-view.tsx`・`settings-view.tsx`・`proposal-*-view.tsx`・`respond-actions.tsx`・`safety-actions.tsx`・`message-list-view.tsx`・`chat-view.tsx`） |
+| `src/lib/env.ts`            | 設定（`EXPO_PUBLIC_*`）の読み取りと確かめ                                                                                                                                                                 |
+| `src/lib/secure-storage.ts` | ログインの状態の保存（SecureStore に分けて保存）                                                                                                                                                          |
+| `src/lib/supabase.ts`       | Supabase のクライアント（アプリが前面にある間だけ期限を延ばす）                                                                                                                                           |
+| `src/lib/api.ts`            | 利用者向けAPI のクライアント（Bearer トークン）                                                                                                                                                           |
+| `src/lib/home.ts`           | ホームのデータ（Web のホームと同じ数え方）                                                                                                                                                                |
+| `src/lib/settings.ts`       | 設定のデータ（Web の設定と同じ条件）                                                                                                                                                                      |
+| `src/lib/proposals.ts`      | お相手の一覧とプロフィールのデータ（Web の `/proposals` と同じ読み方）                                                                                                                                    |
+| `src/lib/messages.ts`       | メッセージの一覧とやり取りのデータ（Web の `/messages` と同じ読み方）                                                                                                                                     |
+| `src/lib/use-chat-room.ts`  | やり取りのリアルタイム（購読・取り直し・既読・送信）                                                                                                                                                      |
+| `src/lib/photos.ts`         | 写真の署名付きURL（見える写真は RLS が決める）                                                                                                                                                            |
+| `src/lib/format.ts`         | 日時の表示（日本時間。Web と同じ形）                                                                                                                                                                      |
+| `src/lib/web.ts`            | 規約などを、アプリの中のブラウザ（アプリ用の表示）で開く                                                                                                                                                  |
+| `assets/`                   | アイコンと起動画面（Web のアイコン `apps/web/public/icons/sakini.svg` から作った PNG）                                                                                                                    |
 
 `src/app` の中のフォルダには `index.tsx` を置かず、`proposals.tsx` のようにフォルダと同じ名前のファイルにします。開発用の Web の書き出し（`expo export --platform web --dev`）では、画面ごとのファイル名が名前だけで決まるため、`index.tsx` が2つあると片方が上書きされ、Web 版が動かなくなります。

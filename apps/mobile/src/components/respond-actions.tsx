@@ -25,6 +25,7 @@ export function RespondActions({
   expiresLabel,
   onRespond,
   onDone,
+  onOpenChat,
 }: {
   counterpartName: string;
   counterpartPhotoUrl: string | null;
@@ -34,6 +35,8 @@ export function RespondActions({
   onRespond: (decision: Decision, likenessRating: number) => Promise<ProposalRespondResponse>;
   /** 返事を送り終えたとき（画面を読み直す） */
   onDone: () => void;
+  /** 本マッチングのやり取りを開く */
+  onOpenChat: (matchId: string) => void;
 }) {
   const [decision, setDecision] = useState<Decision | null>(null);
   // 評価の画面の文言は、開いたときの答えのまま出す（閉じていく間に「見送る」の文言へ変わらないように）
@@ -41,7 +44,8 @@ export function RespondActions({
   const [rating, setRating] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [matched, setMatched] = useState(false);
+  /** 本マッチングが成立したら、その id（お祝いの画面を出す） */
+  const [matchedId, setMatchedId] = useState<string | null>(null);
 
   function open(next: Decision) {
     setShown(next);
@@ -51,6 +55,12 @@ export function RespondActions({
   function close() {
     setDecision(null);
     setError(null);
+  }
+
+  /** お祝いの画面を閉じて、画面を読み直す */
+  function later() {
+    setMatchedId(null);
+    onDone();
   }
 
   async function submit() {
@@ -65,7 +75,7 @@ export function RespondActions({
         return;
       }
       setDecision(null);
-      if (result.matchId) setMatched(true);
+      if (result.matchId) setMatchedId(result.matchId);
       else onDone();
     } catch (e) {
       setError(messageOf(e, "送れませんでした。もう一度お試しください。"));
@@ -145,14 +155,7 @@ export function RespondActions({
         </Pressable>
       </Modal>
 
-      <Modal
-        visible={matched}
-        animationType="fade"
-        onRequestClose={() => {
-          setMatched(false);
-          onDone();
-        }}
-      >
+      <Modal visible={matchedId !== null} animationType="fade" onRequestClose={later}>
         <View style={styles.celebration}>
           <View style={styles.pair}>
             <Avatar name={myName} url={myPhotoUrl} size={104} ring />
@@ -167,19 +170,25 @@ export function RespondActions({
           <Text style={styles.matchedBody}>
             {counterpartName}さんも、あなたに「いいね」しました。
           </Text>
-          <Text style={styles.matchedNote}>
-            メッセージは、アプリでは準備中です。いまはパソコンやスマートフォンのブラウザで Sakini
-            を開いて送ってください。
-          </Text>
+          <Text style={styles.matchedBody}>さっそくメッセージを送ってみましょう。</Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => {
-              setMatched(false);
+              const id = matchedId;
+              setMatchedId(null);
+              if (id) onOpenChat(id);
               onDone();
             }}
             style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}
           >
-            <Text style={styles.closeLabel}>閉じる</Text>
+            <Text style={styles.closeLabel}>メッセージを送る</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={later}
+            style={({ pressed }) => [styles.laterButton, pressed && styles.pressed]}
+          >
+            <Text style={styles.laterLabel}>あとで</Text>
           </Pressable>
         </View>
       </Modal>
@@ -284,12 +293,6 @@ const styles = StyleSheet.create({
   heartLabel: { color: colors.brand, fontSize: 24, fontWeight: "800" },
   matchedTitle: { color: colors.white, fontSize: 28, fontWeight: "800", marginTop: space.lg },
   matchedBody: { color: colors.white, fontSize: font.body, lineHeight: 24, textAlign: "center" },
-  matchedNote: {
-    color: colors.brandSoft,
-    fontSize: font.small,
-    lineHeight: 20,
-    textAlign: "center",
-  },
   closeButton: {
     marginTop: space.xl,
     alignSelf: "stretch",
@@ -300,4 +303,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   closeLabel: { color: colors.brandStrong, fontSize: font.lead, fontWeight: "700" },
+  laterButton: { alignSelf: "stretch", height: 48, alignItems: "center", justifyContent: "center" },
+  laterLabel: { color: colors.white, fontSize: font.body, fontWeight: "700", opacity: 0.9 },
 });
