@@ -295,6 +295,39 @@ export type Database = {
           },
         ];
       };
+      hidden_messages: {
+        Row: {
+          hidden_at: string;
+          hidden_by: string | null;
+          message_id: string;
+          original_body: string;
+          reason: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          hidden_at?: string;
+          hidden_by?: string | null;
+          message_id: string;
+          original_body: string;
+          reason: string;
+        };
+        Update: {
+          hidden_at?: string;
+          hidden_by?: string | null;
+          message_id?: string;
+          original_body?: string;
+          reason?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "hidden_messages_message_id_fkey";
+            columns: ["message_id"];
+            isOneToOne: true;
+            referencedRelation: "messages";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       matches: {
         Row: {
           a_last_read_at: string | null;
@@ -364,6 +397,7 @@ export type Database = {
         Row: {
           body: string;
           created_at: string;
+          hidden_at: string | null;
           id: string;
           match_id: string;
           sender_id: string;
@@ -372,6 +406,7 @@ export type Database = {
         Insert: {
           body: string;
           created_at?: string;
+          hidden_at?: string | null;
           id?: string;
           match_id: string;
           sender_id: string;
@@ -379,6 +414,7 @@ export type Database = {
         Update: {
           body?: string;
           created_at?: string;
+          hidden_at?: string | null;
           id?: string;
           match_id?: string;
           sender_id?: string;
@@ -394,6 +430,58 @@ export type Database = {
           {
             foreignKeyName: "messages_sender_id_fkey";
             columns: ["sender_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      moderation_actions: {
+        Row: {
+          action: string;
+          created_at: string;
+          id: string;
+          message_id: string | null;
+          operator_id: string | null;
+          photo_id: string | null;
+          reason: string;
+          report_id: string | null;
+          target_user_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: string;
+          created_at?: string;
+          id?: string;
+          message_id?: string | null;
+          operator_id?: string | null;
+          photo_id?: string | null;
+          reason: string;
+          report_id?: string | null;
+          target_user_id?: string | null;
+        };
+        Update: {
+          action?: string;
+          created_at?: string;
+          id?: string;
+          message_id?: string | null;
+          operator_id?: string | null;
+          photo_id?: string | null;
+          reason?: string;
+          report_id?: string | null;
+          target_user_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "moderation_actions_report_id_fkey";
+            columns: ["report_id"];
+            isOneToOne: false;
+            referencedRelation: "reports";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "moderation_actions_target_user_id_fkey";
+            columns: ["target_user_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
             referencedColumns: ["user_id"];
@@ -1025,6 +1113,7 @@ export type Database = {
           user_id: string;
         }[];
       };
+      hidden_message_body: { Args: Record<PropertyKey, never>; Returns: string };
       is_operator: { Args: Record<PropertyKey, never>; Returns: boolean };
       issue_selfie_pose: { Args: Record<PropertyKey, never>; Returns: string };
       list_excluded_pairs: {
@@ -1096,6 +1185,22 @@ export type Database = {
           reason: string;
           subscription_status: string;
         }[];
+      };
+      moderation_hide_message: {
+        Args: { p_message_id: string; p_operator: string; p_reason: string; p_report_id?: string };
+        Returns: undefined;
+      };
+      moderation_hide_photo: {
+        Args: { p_operator: string; p_photo_id: string; p_reason: string; p_report_id?: string };
+        Returns: undefined;
+      };
+      moderation_reset_display_name: {
+        Args: { p_operator: string; p_reason: string; p_report_id?: string; p_user_id: string };
+        Returns: undefined;
+      };
+      moderation_restore_message: {
+        Args: { p_message_id: string; p_operator: string; p_reason: string; p_report_id?: string };
+        Returns: undefined;
       };
       my_referral_code: { Args: Record<PropertyKey, never>; Returns: string };
       persona_interests: { Args: { p_persona_id: string; p_user_id: string }; Returns: string[] };

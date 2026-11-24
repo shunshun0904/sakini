@@ -330,3 +330,33 @@ export const adminReportResolveRequestSchema = z
     path: ["suspendUser"],
   });
 export type AdminReportResolveRequest = z.infer<typeof adminReportResolveRequestSchema>;
+
+// POST /api/admin/moderation ---------------------------------------------------
+/** 運営による非表示（設計判断 65）。メッセージは元に戻せる */
+export const MODERATION_ACTIONS = [
+  "hide_message",
+  "restore_message",
+  "hide_photo",
+  "reset_display_name",
+] as const;
+export type ModerationAction = (typeof MODERATION_ACTIONS)[number];
+
+export const MODERATION_ACTION_LABELS: Record<ModerationAction, string> = {
+  hide_message: "メッセージを非表示",
+  restore_message: "メッセージを元に戻す",
+  hide_photo: "写真を非表示",
+  reset_display_name: "ニックネームを初期化",
+};
+
+/** 非表示にしたメッセージの本文（DB 関数 hidden_message_body と同じ） */
+export const HIDDEN_MESSAGE_BODY = "このメッセージは運営が非表示にしました";
+
+export const adminModerationRequestSchema = z.object({
+  action: z.enum(MODERATION_ACTIONS),
+  /** メッセージ・写真の ID、または表示名を初期化する利用者の ID */
+  targetId: z.uuid(),
+  /** 対応のもとになった通報 */
+  reportId: z.uuid().optional(),
+  reason: z.string().trim().min(1).max(500).optional(),
+});
+export type AdminModerationRequest = z.infer<typeof adminModerationRequestSchema>;

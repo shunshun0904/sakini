@@ -72,6 +72,7 @@
 | `PUT /api/admin/areas`                                   | 済                                                        |
 | `PATCH /api/settings`                                    | 追加（下記）                                              |
 | `POST /api/admin/reports/{id}/resolve`                   | 追加（通報の対応と利用停止）                              |
+| `POST /api/admin/moderation`                             | 追加（メッセージ・写真・ニックネームの非表示）            |
 | `POST /api/billing/checkout`, `POST /api/billing/portal` | 追加（有料会員の申し込み、支払い・解約の管理。Stripe）    |
 | `POST /api/billing/webhook`                              | 追加（Stripe の通知。署名を確かめて有料会員の状態を記録） |
 | `GET /api/referrals/me`                                  | 追加（自分の招待コードと、紹介・特典の状況）              |
@@ -86,7 +87,7 @@
 
 ## データモデル（設計書「データモデル」）
 
-設計書の15テーブルに、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）を加えた20テーブルをマイグレーションで定義し、すべてで RLS を有効にしています（`supabase/migrations/`）。
+設計書の15テーブルに、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）、運営の非表示（hidden_messages・moderation_actions）を加えた22テーブルをマイグレーションで定義し、すべてで RLS を有効にしています（`supabase/migrations/`）。
 設計書の「利用者からの参照（RLS）」は、行は RLS ポリシー、列は GRANT で実現しています。
 たとえば利用者は profiles の表示名などは変えられますが、plan、status、居住地、生年月日、同意・審査の記録は変えられません。
 
@@ -160,6 +161,7 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 | 62  | アプリ（iOS・Android）で有料会員を売るときは、各ストアの課金（Apple のアプリ内課金、Google Play の課金）を使い、Web はいまの Stripe のまま（二本立て）。Apple は小規模事業者の制度（Small Business Program）に申し込む。日本の制度で使える Web の購入ページへのリンクと Apple 以外の決済は、最初は使わない                                                                                                                                                                                                                                    | オーナーの判断（アプリで有料会員を使わせるには、アプリ内課金でも売る必要がある（3.1.1・3.1.3(b)）。Apple の課金は制度で15%、リンク＋Stripe は13.6%と差が小さい。2026年11月時点）                                                               |
 | 63  | スマホアプリ（`apps/mobile`）を Expo SDK 58・Expo Router で始める。最初はログイン（6桁のコード）とホームまで。ログインの状態は SecureStore に分けて保存し、アプリでまだ作っていない手続きは Web を開く                                                                                                                                                                                                                                                                                                                                        | オーナーの判断（最初の範囲は土台とログイン・ホームまで。続きの画面は次から）                                                                                                                                                                   |
 | 64  | メッセージのメール通知：新しいメッセージを15分読まなかった人に1回知らせ、同じお相手からは読むまで次を送らない。ワーカーの定期のジョブ（`sakini_worker.message_notifications`、10分ごと、夜のバッチと同じタスク定義）が送る。対象と記録は DB 関数 `claim_message_notifications`（通知オフ・利用停止・ブロックを除き、同時に動いても二重に送らない）。送れなかった分は記録を戻す                                                                                                                                                                | オーナーの判断（設定画面は「メッセージをメールでお知らせ」と書いていたが、送っていなかった）                                                                                                                                                   |
+| 65  | 運営による非表示：通報の詳細画面から、通報された人のメッセージ・写真・ニックネームを非表示にできる。メッセージは元の本文を運営だけが読める `hidden_messages` に移し、2人の画面では決まった文言に置き換える（元に戻せる。開いたままのチャットにも Realtime で届く）。写真は審査を「却下」にし、ニックネームはプロフィールと質問票の回答から消す（あなたのAIは夜のバッチで作り直す）。写真とニックネームは本人にメールで知らせる。操作は誰が・いつ・何を・なぜと一緒に `moderation_actions` に残す。DB 関数は service role だけが呼べる         | オーナーの判断（範囲はメッセージ・写真・表示名と、その記録）。設計書の法令の欄の「禁止誘引行為の削除」に当たる。これまでは利用停止しかできず、問題のある投稿だけを消せなかった                                                                 |
 
 ## 会話エンジン
 

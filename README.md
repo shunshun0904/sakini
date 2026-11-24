@@ -18,7 +18,7 @@ packages/
   shared/       Web とアプリで共有する定数・入力スキーマ・質問票・画面遷移の判定・DB型
   api-client/   利用者向けAPIの型付きクライアント（Web は Cookie、Expo は Bearer トークン）
 supabase/
-  migrations/   DB（20テーブル、RLS、関数、Storage）
+  migrations/   DB（22テーブル、RLS、関数、Storage）
   tests/        pgTAP による RLS と関数のテスト
   templates/    ログイン用メールのテンプレート
 infra/
