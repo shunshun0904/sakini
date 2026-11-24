@@ -73,6 +73,7 @@ E2E では、登録から運営による年齢確認の承認、ホームに入�
 | `pnpm db:types`                                     | DB から TypeScript の型を生成（`packages/shared/src/database.types.ts`） |
 | `pnpm --filter @sakini/shared export:questionnaire` | 質問票の定義をワーカー用の JSON に書き出す                               |
 | `pnpm --filter @sakini/worker batch`                | 日次バッチを手動で実行（候補選定・会話・判定・提案の作成と通知）         |
+| `pnpm --filter @sakini/worker notify:messages`      | 未読のメッセージのメール通知を手動で実行（15分読まれていない分）         |
 
 ## 本番環境
 
@@ -97,3 +98,4 @@ E2E では、登録から運営による年齢確認の承認、ホームに入�
 | 運営者の二要素認証（認証アプリ）                                                | 実装済み・E2E で確認済み                                              |
 | エラー監視（Sentry）と死活監視の窓口                                            | 実装済み（DSN の設定後に有効）                                        |
 | スマホアプリ（Expo）：土台・ログイン（6桁のコード）・ホーム                     | 実装済み（単体テストと iOS・Android のバンドルの作成を CI で確認）    |
+| メッセージのメール通知（15分読まれなかったら1回、読むまで次は送らない）         | 実装済み（pgTAP・単体テストと、ローカルで送信まで確認）               |

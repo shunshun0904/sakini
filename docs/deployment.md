@@ -104,7 +104,7 @@ terraform apply plan.tfplan
 - WAF（同じ IP から5分間に3000回まで、悪い評判の IP、よくある攻撃、既知の悪い入力。ログは CloudWatch Logs に、Cookie と Authorization は伏せて残す）
 - ECR（画面とワーカーのイメージ。載せたときに脆弱性を調べる。`main` 以外のタグは上書きできない）
 - ECS（画面1つ〜4つ・ワーカーの内部API 1つ・日次バッチのタスク定義）、Service Connect、CPU による画面の数の増減
-- EventBridge Scheduler（毎晩21時、日本時間。`batch_schedule` で変える）
+- EventBridge Scheduler（毎晩21時、日本時間。`batch_schedule` で変える）と、未読のメッセージのメール通知（10分ごと。`message_notifications_schedule`）
 - Secrets Manager の入れ物（値は空。次の手順で入れる）
 - Amazon SES（ドメインの確認の DKIM、送り元のドメイン `mail.<ドメイン>`、DMARC）
 - GuardDuty と CloudTrail（組織でまとめて有効にしているなら `enable_guardduty`・`enable_cloudtrail` を false）
@@ -279,6 +279,8 @@ NEXT_PUBLIC_SUPABASE_URL=https://<プロジェクトの ref>.supabase.co SUPABAS
   評価（v3）の実測では1会話 $0.0033（判定込み）。全体の見積もりは「9. 費用の目安」。
   実際の額は管理画面の「バッチと費用」と Anthropic の管理画面で確かめる
 - 通報：未対応の通報が `report_suspend_threshold`（既定3件）に達した人は、日次バッチの対象から自動で外れる
+- メッセージの通知：新しいメッセージを15分読まなかった人に、メールで1回知らせる（同じお相手からは、読むまで次を送らない。設計判断 64）。
+  10分ごとのタスク（`python -m sakini_worker.message_notifications`）で、ログは `/sakini/production/batch`。失敗すると運営に通知が届く
 - サービスの段階：事前登録 → β版（全員無料）→ 正式公開（料金あり）。管理画面の「サービスの段階」で切り替える
   - β版の公開と正式公開のときは、登録している利用者（利用中・お休み中で、メールの通知がオンの人）にお知らせのメールを送れる。
     送信は切り替えの API の中で行う（同時に5通ずつ。ロードバランサーは300秒まで応答を待つ。`alb_idle_timeout`）。数千人を超えたら、ワーカーのジョブに移すことを考える
@@ -308,12 +310,13 @@ NEXT_PUBLIC_SUPABASE_URL=https://<プロジェクトの ref>.supabase.co SUPABAS
 | Secrets Manager                                           | $2.4          | 1つ月 $0.40 × 6つ                                                                                     |
 | CloudWatch Logs                                           | $1〜3         | 使った量で変わる。取り込み 1GB $0.76、保存 1GB 月 $0.033                                              |
 | 日次バッチ                                                | $0.3〜1.4     | 毎晩20〜90分                                                                                          |
+| メッセージの通知（10分ごとのタスク）                      | $2.2          | 1回1分（Fargate の最小の請求）×1日144回                                                               |
 | その他（Route 53・ECR・SES・CloudTrail の保存・アラーム） | $1〜3         | SES は1,000通 $0.10、ホストゾーンは月 $0.50                                                           |
-| **AWS の合計**                                            | **$134〜147** | 1ドル159円で約2.1〜2.3万円                                                                            |
+| **AWS の合計**                                            | **$136〜149** | 1ドル159円で約2.2〜2.4万円                                                                            |
 | Supabase Pro                                              | $25           | 計算資源 $10 分の枠が付き、いちばん小さい Micro が賄える。利用者（MAU）10万人・DB 8GB・通信250GB まで |
 | Claude API（Haiku 5.5）                                   | $15〜31       | 下を参照                                                                                              |
 | Sentry                                                    | $0            | 無料の Developer プラン（1人・エラーは月5,000件まで）                                                 |
-| **全体**                                                  | **$174〜203** | 約2.8〜3.2万円。Stripe は決済ごとの手数料だけ                                                         |
+| **全体**                                                  | **$176〜205** | 約2.8〜3.3万円。Stripe は決済ごとの手数料だけ                                                         |
 
 - インターネットへの送信は、月100GBまでの無料枠に収まる見込み（超えた分は 1GB $0.114）
 - Claude：評価（v3）の実測で1会話 $0.0033（判定込み）。1人1晩3会話まで、1会話に2人なので、100人で月 約 $15。
