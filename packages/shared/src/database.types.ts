@@ -967,6 +967,46 @@ export type Database = {
         };
         Relationships: [];
       };
+      site_notices: {
+        Row: {
+          body: string;
+          created_at: string;
+          created_by: string | null;
+          emailed_at: string | null;
+          emailed_by: string | null;
+          emailed_count: number | null;
+          ended_at: string | null;
+          ended_by: string | null;
+          id: string;
+          title: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          body: string;
+          created_at?: string;
+          created_by?: string | null;
+          emailed_at?: string | null;
+          emailed_by?: string | null;
+          emailed_count?: number | null;
+          ended_at?: string | null;
+          ended_by?: string | null;
+          id?: string;
+          title: string;
+        };
+        Update: {
+          body?: string;
+          created_at?: string;
+          created_by?: string | null;
+          emailed_at?: string | null;
+          emailed_by?: string | null;
+          emailed_count?: number | null;
+          ended_at?: string | null;
+          ended_by?: string | null;
+          id?: string;
+          title?: string;
+        };
+        Relationships: [];
+      };
       subscriptions: {
         Row: {
           cancel_at_period_end: boolean;
@@ -1127,6 +1167,15 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      current_site_notice: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          body: string;
+          created_at: string;
+          id: string;
+          title: string;
+        }[];
+      };
       expire_proposals: { Args: Record<PropertyKey, never>; Returns: number };
       get_match_detail: {
         Args: { p_match_id: string };
@@ -1251,6 +1300,10 @@ export type Database = {
       my_referral_code: { Args: Record<PropertyKey, never>; Returns: string };
       persona_interests: { Args: { p_persona_id: string; p_user_id: string }; Returns: string[] };
       persona_is_stale: { Args: { p_user_id: string }; Returns: boolean };
+      post_site_notice: {
+        Args: { p_body: string; p_operator: string; p_title: string };
+        Returns: string;
+      };
       purge_user_data: {
         Args: { p_user_id: string };
         Returns: {

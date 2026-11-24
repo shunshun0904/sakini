@@ -360,3 +360,21 @@ export const adminModerationRequestSchema = z.object({
   reason: z.string().trim().min(1).max(500).optional(),
 });
 export type AdminModerationRequest = z.infer<typeof adminModerationRequestSchema>;
+
+// POST /api/admin/notices ------------------------------------------------------
+/** 障害などのお知らせ（設計判断 69）。出すと、終わりにするまでトップとログイン後の画面の上部に出る */
+export const adminSiteNoticeRequestSchema = z.object({
+  title: z.string().trim().min(1).max(60),
+  body: z.string().trim().min(1).max(1000),
+});
+export type AdminSiteNoticeRequest = z.infer<typeof adminSiteNoticeRequestSchema>;
+
+export const adminSiteNoticeResponseSchema = z.object({ id: z.uuid() });
+export type AdminSiteNoticeResponse = z.infer<typeof adminSiteNoticeResponseSchema>;
+
+// POST /api/admin/notices/{id}/email ---------------------------------------------
+/** お知らせをメールで知らせた人数（利用中・お休み中の全員。メールの通知の設定によらない） */
+export const adminSiteNoticeEmailResponseSchema = z.object({
+  sent: z.number().int().nonnegative(),
+});
+export type AdminSiteNoticeEmailResponse = z.infer<typeof adminSiteNoticeEmailResponseSchema>;

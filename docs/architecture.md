@@ -77,6 +77,9 @@
 | `POST /api/billing/webhook`                              | 追加（Stripe の通知。署名を確かめて有料会員の状態を記録） |
 | `GET /api/referrals/me`                                  | 追加（自分の招待コードと、紹介・特典の状況）              |
 | `PUT /api/admin/phase`                                   | 追加（サービスの段階の切り替えと、利用者へのお知らせ）    |
+| `POST /api/admin/notices`                                | 追加（障害などのお知らせを出す。設計判断 69）             |
+| `POST /api/admin/notices/{id}/end`                       | 追加（お知らせを終わりにする）                            |
+| `POST /api/admin/notices/{id}/email`                     | 追加（お知らせを全員にメールで知らせる）                  |
 | `POST /internal/persona/generate`                        | 済（Claude またはテンプレート）                           |
 | `POST /internal/sessions/preview`                        | 済（設定した会話エンジン）                                |
 | `POST /internal/monitoring/agents`                       | 追加（運営の画面「AIの様子」の集計）                      |
@@ -87,7 +90,7 @@
 
 ## データモデル（設計書「データモデル」）
 
-設計書の15テーブルに、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）、運営の非表示（hidden_messages・moderation_actions）、運営への通知の記録（ops_alerts）を加えた23テーブルをマイグレーションで定義し、すべてで RLS を有効にしています（`supabase/migrations/`）。
+設計書の15テーブルに、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）、運営の非表示（hidden_messages・moderation_actions）、運営への通知の記録（ops_alerts）、障害などのお知らせ（site_notices）を加えた24テーブルをマイグレーションで定義し、すべてで RLS を有効にしています（`supabase/migrations/`）。
 設計書の「利用者からの参照（RLS）」は、行は RLS ポリシー、列は GRANT で実現しています。
 たとえば利用者は profiles の表示名などは変えられますが、plan、status、居住地、生年月日、同意・審査の記録は変えられません。
 
@@ -165,6 +168,7 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 | 66  | 運営への通知と公開後に追う指標：1時間ごとのワーカーのジョブ（`sakini_worker.ops_alerts`）が、通報の急増（直近24時間で5件以上）と審査の滞留（24時間以上待っている年齢確認・写真）を `MAIL_OPERATOR_TO` にメールする。同じ通知は24時間送り直さない（DB 関数 `claim_ops_alerts` が記録する）。基準は service_settings で変える。管理画面の概要に、設計書の6つの指標を出す（直近7日。LLM費用は直近30日の会話のトークン数から計算した目安。DB 関数 `admin_metrics`）                                                                               | オーナーの判断（基準は通報が24時間で5件、審査が24時間。指標は概要に出す）。設計書の非機能要件の「通報の急増、審査待ちの滞留を運営に通知」と「公開後に追う指標」                                                                                |
 | 67  | Content-Security-Policy を入れる：リクエストごとに nonce を作り（`proxy.ts`）、nonce の付いたスクリプトと、それが読み込んだものだけを動かす（'strict-dynamic'）。読み込み先は Supabase（Realtime を含む）と Sentry だけ。style は React の style 属性のため 'unsafe-inline' を残す。nonce のため、すべての画面をリクエストごとに描く（`app/layout.tsx` の `connection()`）。広告や解析のタグを足すときは CSP に送り先を足す。回数制限のなかった API（同意・地域・設定・退会・有料会員の申し込みと管理）にも制限を掛け、テストで漏れを見る     | オーナーの判断（β版で身分証と自撮りを扱う前に守りを固める）。回数制限は設計書の非機能要件「不正利用の防止」。CSP は Notion のタスク（#51）                                                                                                     |
 | 68  | 依存パッケージとデプロイの守り：CI に「依存パッケージの脆弱性の検査」を足す（`pnpm audit` は重大・高で落とす。中・低は Expo のテストの道具の中だけで、結果に出す。`pip-audit` は uv.lock から書き出したハッシュ付きの一覧を見て、知られた脆弱性で落とす）。Dependabot は毎週、小さな更新を種類ごとに1つの PR にまとめる（メジャーと、Expo・React は手で上げる）。AWS へのデプロイは、そのコミットの CI が通っていなければ止める（戻すときは確かめない）                                                                                       | オーナーの判断（Notion #52・#67）。脆弱性のある部品を出さないため。CI が通っていない main を、手で出してしまわないため                                                                                                                         |
+| 69  | 障害などのお知らせ：運営が管理画面（`/admin/notice`）で出すと、終わりにするまでトップとログイン後の画面の上部に出る（画面に出るのは1つ。新しく出すと前のものは終わる）。「メールで知らせる」を押すと、利用中・お休み中の全員に1回だけ送る（メールの通知をオフにした人にも送る。先に送った時刻を記録するので二重に送らない）。読み出しは誰でも呼べる DB 関数 `current_site_notice`。Supabase 自体が止まったときは出せないので、運営の SNS などでも知らせる                                                                                     | オーナーの判断（メールは利用中・お休み中の全員、出す場所はトップとログイン後の画面）。設計書の非機能要件「障害時：トップ画面とメールで告知する」（Notion #64）                                                                                 |
 
 ## 会話エンジン
 

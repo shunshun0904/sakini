@@ -2,6 +2,8 @@ import {
   DEFAULT_ERROR_MESSAGES,
   adminAreasResponseSchema,
   adminPhaseResponseSchema,
+  adminSiteNoticeEmailResponseSchema,
+  adminSiteNoticeResponseSchema,
   billingSessionResponseSchema,
   ageVerificationResponseSchema,
   agentGenerateResponseSchema,
@@ -23,6 +25,9 @@ import {
   type AdminPhaseResponse,
   type AdminReportResolveRequest,
   type AdminReviewRequest,
+  type AdminSiteNoticeEmailResponse,
+  type AdminSiteNoticeRequest,
+  type AdminSiteNoticeResponse,
   type AgeVerificationRequest,
   type AgeVerificationResponse,
   type AgentGenerateResponse,
@@ -250,6 +255,20 @@ export function createApiClient(options: ApiClientOptions = {}) {
           `/api/admin/reports/${encodeURIComponent(id)}/resolve`,
           okResponseSchema,
           body,
+        ),
+      /** 障害などのお知らせを出す（出していたお知らせは終わる） */
+      postNotice: (body: AdminSiteNoticeRequest): Promise<AdminSiteNoticeResponse> =>
+        request("POST", "/api/admin/notices", adminSiteNoticeResponseSchema, body),
+      /** お知らせを終わりにする（画面に出なくなる） */
+      endNotice: (id: string): Promise<OkResponse> =>
+        request("POST", `/api/admin/notices/${encodeURIComponent(id)}/end`, okResponseSchema, {}),
+      /** お知らせを、利用中・お休み中の全員にメールで知らせる（1回だけ） */
+      emailNotice: (id: string): Promise<AdminSiteNoticeEmailResponse> =>
+        request(
+          "POST",
+          `/api/admin/notices/${encodeURIComponent(id)}/email`,
+          adminSiteNoticeEmailResponseSchema,
+          {},
         ),
     },
   };

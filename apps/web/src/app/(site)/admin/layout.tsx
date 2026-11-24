@@ -14,6 +14,7 @@ const LINKS = [
   { href: "/admin/agents", label: "AIの様子" },
   { href: "/admin/areas", label: "提供エリア" },
   { href: "/admin/phase", label: "サービスの段階" },
+  { href: "/admin/notice", label: "お知らせ" },
 ];
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
