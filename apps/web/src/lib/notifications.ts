@@ -5,6 +5,11 @@ import { sendMailSafely } from "@/lib/mailer";
 
 type Recipient = { userId: string; email: string; displayName: string };
 type Compose = (recipient: Recipient) => { subject: string; text: string };
+/**
+ * 送る相手。ふだんはメールの通知をオンにした人だけ。
+ * 障害などの大事なお知らせ（設計判断 69）は、オフにした人にも送る（includeOptedOut）。
+ */
+type Audience = { includeOptedOut?: boolean };
 
 /** 同時に送るメールの数（配信サービスの送信の上限に当たりにくくする） */
 const MAIL_CONCURRENCY = 5;
@@ -19,14 +24,16 @@ export async function notifyUsers(
   admin: SupabaseClient<Database>,
   userIds: string[],
   compose: Compose,
+  { includeOptedOut = false }: Audience = {},
 ): Promise<number> {
   if (userIds.length === 0) return 0;
-  const { data: profiles, error } = await admin
+  let query = admin
     .from("profiles")
     .select("user_id, display_name")
     .in("user_id", userIds)
-    .eq("email_notifications", true)
     .in("status", ["active", "paused"]);
+  if (!includeOptedOut) query = query.eq("email_notifications", true);
+  const { data: profiles, error } = await query;
   if (error) {
     console.error("[notify] failed to load profiles", error);
     return 0;
@@ -55,22 +62,19 @@ export async function notifyUsers(
 }
 
 /**
- * 登録している利用者（利用中・お休み中）の全員に送る（メールの通知をオフにした人には送らない）。
- * 段階の切り替えのお知らせに使う。admin は service role のクライアント。呼ぶ側で運営者であることを確かめる。
+ * 登録している利用者（利用中・お休み中）の全員に送る（ふだんは、メールの通知をオフにした人には送らない）。
+ * 段階の切り替えと、障害などのお知らせに使う。admin は service role のクライアント。呼ぶ側で運営者であることを確かめる。
  */
 export async function notifyAllUsers(
   admin: SupabaseClient<Database>,
   compose: Compose,
+  audience: Audience = {},
 ): Promise<number> {
   let sent = 0;
   for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, error } = await admin
-      .from("profiles")
-      .select("user_id")
-      .eq("email_notifications", true)
-      .in("status", ["active", "paused"])
-      .order("user_id")
-      .range(from, from + PAGE_SIZE - 1);
+    let query = admin.from("profiles").select("user_id").in("status", ["active", "paused"]);
+    if (!audience.includeOptedOut) query = query.eq("email_notifications", true);
+    const { data, error } = await query.order("user_id").range(from, from + PAGE_SIZE - 1);
     if (error) {
       console.error("[notify] failed to load users", error);
       break;
@@ -80,6 +84,7 @@ export async function notifyAllUsers(
       admin,
       data.map((p) => p.user_id),
       compose,
+      audience,
     );
     if (data.length < PAGE_SIZE) break;
   }
