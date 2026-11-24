@@ -35,6 +35,8 @@ def show_identity() -> None:
 
 
 def main() -> int:
+    # 表示とエラーの順番がログで入れ替わらないよう、1行ごとに書き出す
+    sys.stdout.reconfigure(line_buffering=True)  # type: ignore[union-attr]
     if missing := missing_settings():
         print(f"フェデレーションの設定が足りません：{', '.join(missing)}", file=sys.stderr)
         return 2
