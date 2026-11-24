@@ -23,6 +23,10 @@ export const PATHS = {
   privacy: "/privacy",
   about: "/about",
   contact: "/contact",
+  /** 安全への取り組み（子どもの安全の基準、詐欺の注意、会うときの注意） */
+  safety: "/safety",
+  /** アカウントの削除（退会）の方法と、消すデータ・残すデータ */
+  accountDeletion: "/account-deletion",
   commerce: "/commerce",
   pricing: "/pricing",
   admin: "/admin",

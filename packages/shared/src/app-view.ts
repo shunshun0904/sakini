@@ -7,7 +7,14 @@ import { PATHS } from "./onboarding";
  * アプリ用の表示には、料金プランや有料会員の申し込みへのリンクを置かない。
  * ログイン後の画面（ホーム・提案・メッセージ・マイページ・登録の手続き）は、アプリから開かない。
  */
-export const APP_WEB_PAGES = [PATHS.terms, PATHS.privacy, PATHS.about, PATHS.contact] as const;
+export const APP_WEB_PAGES = [
+  PATHS.terms,
+  PATHS.privacy,
+  PATHS.about,
+  PATHS.contact,
+  PATHS.safety,
+  PATHS.accountDeletion,
+] as const;
 export type AppWebPage = (typeof APP_WEB_PAGES)[number];
 
 /** アプリ用の表示を求めるクエリの名前と値（?view=app） */

@@ -58,6 +58,8 @@ export function SiteFooter() {
           <Link href={PATHS.privacy}>プライバシーポリシー</Link>
           <Link href={PATHS.about}>運営者情報</Link>
           <Link href={PATHS.contact}>お問い合わせ</Link>
+          <Link href={PATHS.safety}>安全への取り組み</Link>
+          <Link href={PATHS.accountDeletion}>アカウントの削除</Link>
           <Link href={PATHS.commerce}>特定商取引法に基づく表記</Link>
         </nav>
         <p>© Sakini</p>

@@ -3,8 +3,15 @@ import { APP_WEB_PAGES, appViewPath, isAppWebPage, wantsAppView } from "../src/a
 import { PATHS } from "../src/onboarding";
 
 describe("アプリから開く Web の画面（設計判断 70）", () => {
-  it("開けるのは、規約・プライバシーポリシー・運営者情報・お問い合わせだけ", () => {
-    expect(APP_WEB_PAGES).toEqual([PATHS.terms, PATHS.privacy, PATHS.about, PATHS.contact]);
+  it("開けるのは、規約・プライバシーポリシー・運営者情報・お問い合わせ・安全への取り組み・アカウントの削除だけ", () => {
+    expect(APP_WEB_PAGES).toEqual([
+      PATHS.terms,
+      PATHS.privacy,
+      PATHS.about,
+      PATHS.contact,
+      PATHS.safety,
+      PATHS.accountDeletion,
+    ]);
     // 料金プラン・特定商取引法の表記・ログイン後の画面は開かない（支払いへ行き着くため）
     for (const path of [
       PATHS.pricing,

@@ -22,7 +22,7 @@ iOS と Android のアプリです。Expo SDK 58 と Expo Router（`src/app`）�
 
 ストアの決まりで、アプリからストアの課金以外の支払い（Web の Stripe）へ導けません。リンク先のページから支払いに行き着くのも不可です。そのため次のようにしています。
 
-- Web を開くのは `src/lib/web.ts` の `openWebPage` だけ。開けるのは規約・プライバシーポリシー・運営者情報・お問い合わせで、上下のメニュー（料金プランへのリンク）を出さない `?view=app` の表示で開く
+- Web を開くのは `src/lib/web.ts` の `openWebPage` だけ。開けるのは規約・プライバシーポリシー・運営者情報・お問い合わせ・安全への取り組み・アカウントの削除で、上下のメニュー（料金プランへのリンク）を出さない `?view=app` の表示で開く
 - ログイン後の Web（ホーム・提案・メッセージ・マイページ・登録の手続き）は開かない
 - アプリの API クライアント（`src/lib/api.ts`）には、有料会員の申し込みとお支払いの管理（`billing`）を入れない。呼ぼうとすると型チェックで止まる
 - ESLint で、`expo-web-browser` を web.ts の外で読み込むことと、`Linking.openURL`・`PATHS.pricing`・`PATHS.commerce`・`PATHS.mypage` を止める

@@ -3,7 +3,7 @@ const { defineConfig } = require("eslint/config");
 const expoConfig = require("eslint-config-expo/flat");
 
 // ストアの決まり（設計判断 70）：アプリから、ストアの課金以外の支払い（Stripe）へ導かない。
-// Web の画面を開くのは src/lib/web.ts の openWebPage（規約・プライバシーポリシー・運営者情報・お問い合わせ）だけ
+// Web の画面を開くのは src/lib/web.ts の openWebPage（規約・プライバシーポリシー・運営者情報・お問い合わせ・安全への取り組み・アカウントの削除）だけ
 const STORE_POLICY = "アプリから支払いへ行き着く Web を開かない（設計判断 70）";
 
 module.exports = defineConfig([

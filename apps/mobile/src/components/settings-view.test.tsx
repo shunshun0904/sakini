@@ -114,11 +114,12 @@ describe("SettingsView", () => {
       ["プライバシーポリシー", PATHS.privacy],
       ["運営者情報", PATHS.about],
       ["お問い合わせ", PATHS.contact],
+      ["安全への取り組み", PATHS.safety],
     ] as const) {
       await fireEvent.press(screen.getByRole("link", { name: label }));
       expect(onOpenPage).toHaveBeenLastCalledWith(page);
     }
-    expect(onOpenPage).toHaveBeenCalledTimes(4);
+    expect(onOpenPage).toHaveBeenCalledTimes(5);
   });
 
   it("ログアウトを押すと、ログアウトする", async () => {
