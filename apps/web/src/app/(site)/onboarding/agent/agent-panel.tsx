@@ -3,7 +3,15 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ApiError } from "@sakini/api-client";
-import { PATHS, personaStyleLabels, type AgentPreviewResponse, type Persona } from "@sakini/shared";
+import {
+  PATHS,
+  personaStyleLabels,
+  previewExcerpt,
+  truncateAiReportExcerpt,
+  type AgentPreviewResponse,
+  type Persona,
+} from "@sakini/shared";
+import { AiReport } from "@/components/ai-report";
 import { ShareCardDialog } from "@/components/share-card-dialog";
 import { Alert } from "@/components/ui/alert";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -91,6 +99,10 @@ export function AgentPanel({
             ))}
           </ul>
         ) : null}
+        <AiReport
+          key={`persona-${persona.version}`}
+          target={{ source: "persona", excerpt: truncateAiReportExcerpt(persona.personaText) }}
+        />
       </Card>
 
       <section className="space-y-3">
@@ -138,6 +150,12 @@ export function AgentPanel({
             <Button type="button" variant="secondary" onClick={() => setSharing(true)}>
               画像にしてシェア
             </Button>
+            <AiReport
+              target={{
+                source: "preview",
+                excerpt: previewExcerpt(preview.messages, preview.judgment.reasons),
+              }}
+            />
           </Card>
         ) : (
           <Button type="button" variant="secondary" onClick={runPreview} loading={previewing}>

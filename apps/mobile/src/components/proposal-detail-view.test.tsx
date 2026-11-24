@@ -5,6 +5,7 @@ import { ProposalDetailView } from "./proposal-detail-view";
 
 const base: ProposalDetail = {
   id: "p1",
+  sessionId: "s1",
   counterpartId: "u2",
   name: "あやね",
   age: 30,
@@ -35,19 +36,21 @@ async function renderDetail(
   data: ProposalDetail,
   {
     onReport = jest.fn(async () => undefined),
+    onReportAi = jest.fn(async () => undefined),
     onBlock = jest.fn(async () => undefined),
-  }: { onReport?: jest.Mock; onBlock?: jest.Mock } = {},
+  }: { onReport?: jest.Mock; onReportAi?: jest.Mock; onBlock?: jest.Mock } = {},
 ) {
   const onOpenChat = jest.fn();
   await render(
     <ProposalDetailView
       data={data}
       onReport={onReport}
+      onReportAi={onReportAi}
       onBlock={onBlock}
       onOpenChat={onOpenChat}
     />,
   );
-  return { onReport, onBlock, onOpenChat };
+  return { onReport, onReportAi, onBlock, onOpenChat };
 }
 
 describe("ProposalDetailView", () => {
@@ -87,19 +90,90 @@ describe("ProposalDetailView", () => {
     expect(screen.getByText(title)).toBeTruthy();
   });
 
-  it("通報は理由を書くまで送れず、送るとブロックも一緒にする（外すこともできる）", async () => {
+  it("通報は種類を選ぶまで送れず、送るとブロックも一緒にする（くわしい内容は任意）", async () => {
     const { onReport } = await renderDetail(base);
     await fireEvent.press(screen.getByText("通報する"));
+    expect(screen.getByText("あやねさんを通報する理由")).toBeTruthy();
     const submit = () => screen.getAllByText("通報する").at(-1)!;
     await fireEvent.press(submit());
     expect(onReport).not.toHaveBeenCalled();
 
-    await fireEvent.changeText(screen.getByLabelText("あやねさんを通報する理由"), "  不快な発言  ");
+    await fireEvent.press(screen.getByRole("radio", { name: "18歳未満かもしれない" }));
     await fireEvent.press(submit());
-    expect(onReport).toHaveBeenCalledWith("不快な発言", true);
+    expect(onReport).toHaveBeenCalledWith({ category: "minor", block: true });
     expect(
       screen.getByText("通報を受け付け、ブロックしました。運営が内容を確認します。"),
     ).toBeTruthy();
+  });
+
+  it("「その他」はくわしい内容を書くまで送れない。ブロックは外せる", async () => {
+    const { onReport } = await renderDetail(base);
+    await fireEvent.press(screen.getByText("通報する"));
+    await fireEvent.press(screen.getByRole("radio", { name: "その他" }));
+    const submit = () => screen.getAllByText("通報する").at(-1)!;
+    await fireEvent.press(submit());
+    expect(onReport).not.toHaveBeenCalled();
+
+    await fireEvent.changeText(screen.getByLabelText("くわしい内容"), "  不快な発言  ");
+    await fireEvent.press(
+      screen.getByRole("checkbox", {
+        name: "この方をブロックする（メッセージは終了し、今後ペアになりません）",
+      }),
+    );
+    await fireEvent.press(submit());
+    expect(onReport).toHaveBeenCalledWith({
+      category: "other",
+      reason: "不快な発言",
+      block: false,
+    });
+    expect(screen.getByText("通報を受け付けました。運営が内容を確認します。")).toBeTruthy();
+  });
+
+  it("AIどうしの会話とお相手の自己紹介を、理由を選んで報告できる", async () => {
+    const { onReportAi } = await renderDetail(base);
+    const links = screen.getAllByRole("button", { name: "AI の内容を報告する" });
+    expect(links).toHaveLength(2);
+
+    // 下にある AIどうしの会話の報告（会話はサーバーが会話ログから写すので、内容は送らない）
+    await fireEvent.press(links[1]!);
+    const submit = () => screen.getByRole("button", { name: "報告する" });
+    await fireEvent.press(submit());
+    expect(onReportAi).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("radio", { name: "不快・攻撃的な内容" }));
+    await fireEvent.changeText(screen.getByLabelText("くわしい内容"), "  言い方がきつい  ");
+    await fireEvent.press(submit());
+    expect(onReportAi).toHaveBeenCalledWith({
+      source: "conversation",
+      sessionId: "s1",
+      category: "offensive",
+      detail: "言い方がきつい",
+    });
+    expect(
+      screen.getByText("報告を受け付けました。運営が確認し、AI の改善に使います。"),
+    ).toBeTruthy();
+
+    // 自己紹介の報告は、画面に出ていた内容を送る
+    await fireEvent.press(screen.getByRole("button", { name: "AI の内容を報告する" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "本人らしくない・事実と違う" }));
+    await fireEvent.press(submit());
+    expect(onReportAi).toHaveBeenLastCalledWith({
+      source: "profile",
+      sessionId: "s1",
+      excerpt: "都内で働いています。",
+      category: "not_me",
+    });
+  });
+
+  it("AI の内容の報告に失敗したら、理由を出して送り直せる", async () => {
+    const onReportAi = jest.fn(async () => {
+      throw new ApiError("rate_limited", "しばらく時間をおいてお試しください。", 429);
+    });
+    await renderDetail({ ...base, personaText: null }, { onReportAi });
+    await fireEvent.press(screen.getByRole("button", { name: "AI の内容を報告する" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "その他" }));
+    await fireEvent.press(screen.getByRole("button", { name: "報告する" }));
+    expect(screen.getByText("しばらく時間をおいてお試しください。")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "報告する" })).toBeTruthy();
   });
 
   it("ブロックは確かめてから行い、失敗したら理由を出す", async () => {

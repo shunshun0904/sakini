@@ -1,10 +1,12 @@
 import { z } from "zod";
+import { AI_REPORT_CATEGORY_VALUES, AI_REPORT_EXCERPT_MAX } from "../ai-report";
 import { isAdult } from "../age";
 import { DOCUMENT_TYPE_VALUES } from "../constants/labels";
 import { TERMS_VERSION } from "../constants/legal";
 import { PREFECTURE_CODES, type PrefectureCode } from "../constants/prefectures";
 import { SERVICE_PHASES } from "../phase";
 import { normalizeReferralCode } from "../referral";
+import { REPORT_CATEGORY_VALUES, reportNeedsReason } from "../report";
 
 /**
  * 利用者向けAPI（設計書「API一覧」の Next.js 側）のリクエストとレスポンス。
@@ -229,19 +231,62 @@ export const proposalRespondResponseSchema = z.object({
 export type ProposalRespondResponse = z.infer<typeof proposalRespondResponseSchema>;
 
 // POST /api/reports、POST /api/blocks ------------------------------------------
-export const reportRequestSchema = z.object({
-  reportedId: z.uuid({ error: "相手が正しくありません" }),
-  /** マッチ後のメッセージについての通報なら、そのマッチ（運営はこのマッチのメッセージだけを読む） */
-  matchId: z.uuid().optional(),
-  reason: z
-    .string()
-    .trim()
-    .min(1, { error: "通報の理由を入力してください" })
-    .max(2000, { error: "2000文字以内で入力してください" }),
-  /** 通報と同時にブロックする */
-  block: z.boolean(),
-});
+export const reportRequestSchema = z
+  .object({
+    reportedId: z.uuid({ error: "相手が正しくありません" }),
+    /** マッチ後のメッセージについての通報なら、そのマッチ（運営はこのマッチのメッセージだけを読む） */
+    matchId: z.uuid().optional(),
+    /** 通報の種類（設計判断 75。18歳未満の疑いは運営が急いで確かめる） */
+    category: z.enum(REPORT_CATEGORY_VALUES, { error: "通報の理由を選んでください" }),
+    /** くわしい内容（「その他」のときは必須。空なら送らない） */
+    reason: z.string().trim().max(2000, { error: "2000文字以内で入力してください" }).optional(),
+    /** 通報と同時にブロックする */
+    block: z.boolean(),
+  })
+  .refine((v) => !reportNeedsReason(v.category) || Boolean(v.reason), {
+    error: "「その他」のときは、くわしい内容を入力してください",
+    path: ["reason"],
+  });
 export type ReportRequest = z.infer<typeof reportRequestSchema>;
+
+// POST /api/ai-reports：AI が作った内容の報告（設計判断 74） ----------------------
+const aiReportDetail = {
+  category: z.enum(AI_REPORT_CATEGORY_VALUES, { error: "報告の理由を選んでください" }),
+  /** くわしい内容（任意） */
+  detail: z.string().trim().max(1000, { error: "1000文字以内で入力してください" }).optional(),
+};
+const aiReportExcerpt = z
+  .string()
+  .trim()
+  .min(1, { error: "報告する内容がありません" })
+  .max(AI_REPORT_EXCERPT_MAX, { error: "報告する内容が長すぎます" });
+
+export const aiReportRequestSchema = z.discriminatedUnion("source", [
+  /** AIどうしの会話。内容はサーバーが会話ログから写す（当事者だけが読める） */
+  z.object({
+    source: z.literal("conversation"),
+    sessionId: z.uuid({ error: "会話が正しくありません" }),
+    /** どの発言か（なければ会話全体） */
+    turn: z.number().int().min(0).optional(),
+    ...aiReportDetail,
+  }),
+  /** お相手の自己紹介（AI がまとめたもの）。どの提案の会話かと、画面に出ていた内容を送る */
+  z.object({
+    source: z.literal("profile"),
+    sessionId: z.uuid({ error: "会話が正しくありません" }),
+    excerpt: aiReportExcerpt,
+    ...aiReportDetail,
+  }),
+  /** あなたのAIのサンプル会話（保存しないので、画面に出ていた内容を送る） */
+  z.object({ source: z.literal("preview"), excerpt: aiReportExcerpt, ...aiReportDetail }),
+  /** あなたのAIの設定（AI が作った自己紹介） */
+  z.object({ source: z.literal("persona"), excerpt: aiReportExcerpt, ...aiReportDetail }),
+]);
+export type AiReportRequest = z.infer<typeof aiReportRequestSchema>;
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+/** 報告する AI の内容（画面が渡す。理由とくわしい内容は、報告の欄で利用者が選ぶ） */
+export type AiReportTarget = DistributiveOmit<AiReportRequest, "category" | "detail">;
 
 export const blockRequestSchema = z.object({
   blockedId: z.uuid({ error: "相手が正しくありません" }),
@@ -330,6 +375,12 @@ export const adminReportResolveRequestSchema = z
     path: ["suspendUser"],
   });
 export type AdminReportResolveRequest = z.infer<typeof adminReportResolveRequestSchema>;
+
+/** AI が作った内容の報告の対応（設計判断 74）。AI の直しは報告の内容をもとに別に行う */
+export const adminAiReportResolveRequestSchema = z.object({
+  decision: z.enum(["resolved", "dismissed"]),
+});
+export type AdminAiReportResolveRequest = z.infer<typeof adminAiReportResolveRequestSchema>;
 
 // POST /api/admin/moderation ---------------------------------------------------
 /** 運営による非表示（設計判断 65）。メッセージは元に戻せる */

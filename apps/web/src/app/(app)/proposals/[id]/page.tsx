@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { PATHS, prefectureName, proposalView } from "@sakini/shared";
+import { PATHS, prefectureName, proposalView, truncateAiReportExcerpt } from "@sakini/shared";
+import { AiReport } from "@/components/ai-report";
 import { PhotoPlaceholder } from "@/components/avatar";
 import { ConversationLog } from "@/components/conversation-log";
 import { CheckIcon, ChevronLeftIcon, SparkleIcon } from "@/components/icons";
@@ -207,6 +208,13 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
           <h2 className="font-bold">自己紹介</h2>
           <p className="whitespace-pre-line text-sm leading-relaxed">{counterpart.persona_text}</p>
           <p className="text-xs text-muted">質問票の回答をもとに、AIがまとめました。</p>
+          <AiReport
+            target={{
+              source: "profile",
+              sessionId: proposal.session_id,
+              excerpt: truncateAiReportExcerpt(counterpart.persona_text),
+            }}
+          />
         </Card>
       ) : null}
 
@@ -218,6 +226,7 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
           labels={labels}
           collapseAfter={4}
         />
+        <AiReport target={{ source: "conversation", sessionId: proposal.session_id }} />
       </Card>
 
       <SafetyActions

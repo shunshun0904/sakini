@@ -1,7 +1,15 @@
-import { personaStyleLabels, type AgentPreviewResponse, type Persona } from "@sakini/shared";
+import {
+  personaStyleLabels,
+  previewExcerpt,
+  truncateAiReportExcerpt,
+  type AgentPreviewResponse,
+  type AiReportRequest,
+  type Persona,
+} from "@sakini/shared";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { colors, font, radius, space } from "@/theme";
+import { AiReportAction } from "./ai-report";
 import { OnboardingSteps } from "./onboarding-steps";
 import { Button, Card, Chip, Muted, Notice, Title } from "./ui";
 
@@ -11,7 +19,13 @@ export type PreviewResult =
   { ok: true; preview: AgentPreviewResponse } | { ok: false; message: string };
 
 /** テスト相手とのサンプル会話と、あなたのAIの判定 */
-function SamplePreview({ preview }: { preview: AgentPreviewResponse }) {
+function SamplePreview({
+  preview,
+  onReportAi,
+}: {
+  preview: AgentPreviewResponse;
+  onReportAi: (request: AiReportRequest) => Promise<void>;
+}) {
   return (
     <Card>
       <Muted>
@@ -45,6 +59,13 @@ function SamplePreview({ preview }: { preview: AgentPreviewResponse }) {
         会話エンジン：{preview.engine.name} {preview.engine.version}
         {preview.engine.name === "mock" ? "（仮の会話エンジンで、LLMは使っていません）" : ""}
       </Text>
+      <AiReportAction
+        target={{
+          source: "preview",
+          excerpt: previewExcerpt(preview.messages, preview.judgment.reasons),
+        }}
+        onSubmit={onReportAi}
+      />
     </Card>
   );
 }
@@ -61,6 +82,7 @@ export function AgentView({
   onPreview,
   onStart,
   onEditQuestionnaire,
+  onReportAi,
 }: {
   initialPersona: Persona | null;
   /** 登録の手続きの途中か（手順の表示を出す） */
@@ -70,6 +92,8 @@ export function AgentView({
   /** 「このAIではじめる」。作り直したときは、そのとき返った次の画面を渡す */
   onStart: (next: string | null) => void;
   onEditQuestionnaire: () => void;
+  /** AI が作った内容（設定・サンプル会話）の報告 */
+  onReportAi: (request: AiReportRequest) => Promise<void>;
 }) {
   const [persona, setPersona] = useState(initialPersona);
   const [preview, setPreview] = useState<AgentPreviewResponse | null>(null);
@@ -126,6 +150,11 @@ export function AgentView({
                 ))}
               </View>
             ) : null}
+            <AiReportAction
+              key={`persona-${persona.version}`}
+              target={{ source: "persona", excerpt: truncateAiReportExcerpt(persona.personaText) }}
+              onSubmit={onReportAi}
+            />
           </Card>
 
           <View style={styles.section}>
@@ -133,7 +162,7 @@ export function AgentView({
               サンプル会話
             </Text>
             {preview ? (
-              <SamplePreview preview={preview} />
+              <SamplePreview preview={preview} onReportAi={onReportAi} />
             ) : (
               <Button variant="secondary" onPress={() => void runPreview()} loading={previewing}>
                 サンプル会話を見る

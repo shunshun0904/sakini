@@ -90,6 +90,8 @@ export type LogMessage = { turn: number; speaker: "a" | "b"; content: string };
 /** お相手のプロフィール（Web の apps/web/src/app/(app)/proposals/[id]/page.tsx と同じ中身） */
 export type ProposalDetail = {
   id: string;
+  /** AIどうしの会話（AI の内容の報告に使う） */
+  sessionId: string;
   counterpartId: string;
   name: string;
   age: number | null;
@@ -174,6 +176,7 @@ export async function loadProposalDetail(
 
   return {
     id: proposal.id,
+    sessionId: proposal.session_id,
     counterpartId: proposal.counterpart_id,
     name,
     age: counterpart.age ?? null,

@@ -6,6 +6,8 @@ import {
   PROFILE_STATUS_LABELS,
   REVIEW_STATUS_LABELS,
   STORAGE_BUCKETS,
+  isUrgentReport,
+  reportCategoryShortLabel,
   type ModerationAction,
 } from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
@@ -126,10 +128,17 @@ export default async function ReportDetailPage(props: PageProps<"/admin/reports/
           </dd>
           <dt className="text-muted">未対応の通報</dt>
           <dd>{openResult.count ?? 0}件（この人への通報）</dd>
+          <dt className="text-muted">種類</dt>
+          <dd className="font-bold">{reportCategoryShortLabel(report.category)}</dd>
         </dl>
+        {report.status === "open" && isUrgentReport(report.category) ? (
+          <Alert tone="danger" title="18歳未満の疑い（至急）">
+            この人は、この通報に対応するまで日次バッチの対象から外れています。年齢確認の書類と写真、メッセージを確かめ、18歳未満と確かめたら利用停止にしてください。
+          </Alert>
+        ) : null}
         <div>
-          <p className="text-sm font-bold">理由</p>
-          <p className="whitespace-pre-line text-sm">{report.reason}</p>
+          <p className="text-sm font-bold">くわしい内容</p>
+          <p className="whitespace-pre-line text-sm">{report.reason ?? "（書かれていません）"}</p>
         </div>
         {sessionResult.data ? (
           <Link href={`/admin/sessions/${sessionResult.data.id}`} className="text-sm underline">

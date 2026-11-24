@@ -261,6 +261,67 @@ export type Database = {
           },
         ];
       };
+      ai_content_reports: {
+        Row: {
+          category: Database["public"]["Enums"]["ai_report_category"];
+          created_at: string;
+          detail: string | null;
+          excerpt: string;
+          id: string;
+          reporter_id: string;
+          resolved_at: string | null;
+          resolved_by: string | null;
+          session_id: string | null;
+          source: Database["public"]["Enums"]["ai_report_source"];
+          status: Database["public"]["Enums"]["report_status"];
+          turn: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          category: Database["public"]["Enums"]["ai_report_category"];
+          created_at?: string;
+          detail?: string | null;
+          excerpt: string;
+          id?: string;
+          reporter_id: string;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          session_id?: string | null;
+          source: Database["public"]["Enums"]["ai_report_source"];
+          status?: Database["public"]["Enums"]["report_status"];
+          turn?: number | null;
+        };
+        Update: {
+          category?: Database["public"]["Enums"]["ai_report_category"];
+          created_at?: string;
+          detail?: string | null;
+          excerpt?: string;
+          id?: string;
+          reporter_id?: string;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          session_id?: string | null;
+          source?: Database["public"]["Enums"]["ai_report_source"];
+          status?: Database["public"]["Enums"]["report_status"];
+          turn?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_content_reports_reporter_id_fkey";
+            columns: ["reporter_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "ai_content_reports_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "agent_sessions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       blocks: {
         Row: {
           blocked_id: string;
@@ -858,10 +919,11 @@ export type Database = {
       };
       reports: {
         Row: {
+          category: Database["public"]["Enums"]["report_category"];
           created_at: string;
           id: string;
           match_id: string | null;
-          reason: string;
+          reason: string | null;
           reported_id: string;
           reporter_id: string;
           resolved_at: string | null;
@@ -870,10 +932,11 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          category?: Database["public"]["Enums"]["report_category"];
           created_at?: string;
           id?: string;
           match_id?: string | null;
-          reason: string;
+          reason?: string | null;
           reported_id: string;
           reporter_id: string;
           resolved_at?: string | null;
@@ -881,10 +944,11 @@ export type Database = {
           status?: Database["public"]["Enums"]["report_status"];
         };
         Update: {
+          category?: Database["public"]["Enums"]["report_category"];
           created_at?: string;
           id?: string;
           match_id?: string | null;
-          reason?: string;
+          reason?: string | null;
           reported_id?: string;
           reporter_id?: string;
           resolved_at?: string | null;
@@ -1349,12 +1413,16 @@ export type Database = {
       unread_message_count: { Args: Record<PropertyKey, never>; Returns: number };
     };
     Enums: {
+      ai_report_category:
+        "offensive" | "sexual" | "discriminatory" | "personal_info" | "not_me" | "other";
+      ai_report_source: "conversation" | "profile" | "preview" | "persona";
       document_type: "drivers_license" | "my_number_card" | "passport" | "residence_card";
       gender: "female" | "male" | "other";
       judgment_decision: "ok" | "ng";
       match_status: "active" | "closed";
       profile_status: "onboarding" | "waitlisted" | "active" | "paused" | "banned" | "deleted";
       proposal_status: "pending" | "accepted" | "declined" | "expired";
+      report_category: "minor" | "scam" | "married" | "impersonation" | "harassment" | "other";
       report_status: "open" | "resolved" | "dismissed";
       review_status: "pending" | "approved" | "rejected";
       session_side: "a" | "b";
@@ -1470,12 +1538,22 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      ai_report_category: [
+        "offensive",
+        "sexual",
+        "discriminatory",
+        "personal_info",
+        "not_me",
+        "other",
+      ],
+      ai_report_source: ["conversation", "profile", "preview", "persona"],
       document_type: ["drivers_license", "my_number_card", "passport", "residence_card"],
       gender: ["female", "male", "other"],
       judgment_decision: ["ok", "ng"],
       match_status: ["active", "closed"],
       profile_status: ["onboarding", "waitlisted", "active", "paused", "banned", "deleted"],
       proposal_status: ["pending", "accepted", "declined", "expired"],
+      report_category: ["minor", "scam", "married", "impersonation", "harassment", "other"],
       report_status: ["open", "resolved", "dismissed"],
       review_status: ["pending", "approved", "rejected"],
       session_side: ["a", "b"],

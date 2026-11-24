@@ -314,7 +314,9 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     // 10. あおいが通報（同時にブロック）→ 本マッチングは終了し、運営にメールが届く
     await page.getByRole("button", { name: "メニュー" }).click();
     await page.getByRole("button", { name: "通報する" }).click();
-    await page.getByLabel(/通報する理由/).fill("E2E テスト：不適切な発言がありました");
+    await expect(page.getByRole("button", { name: "通報する" })).toBeDisabled();
+    await choose(page, /通報する理由/, "暴言・嫌がらせ・性的な言動");
+    await page.getByLabel("くわしい内容").fill("E2E テスト：不適切な発言がありました");
     await page.getByRole("button", { name: "通報する" }).click();
     await expect(page.getByText("通報を受け付け、ブロックしました。")).toBeVisible();
     await waitForMail(process.env.MAIL_OPERATOR_TO ?? "ops@sakini.local", "通報がありました");
@@ -446,22 +448,40 @@ test.describe("見送る・通報を「問題なし」で閉じる", () => {
       .or(`and(user_a.eq.${c.id},user_b.eq.${d.id}),and(user_a.eq.${d.id},user_b.eq.${c.id})`);
     expect(matches).toBe(0);
 
-    // 3. そうたがみおを通報する（ブロックはしない）
+    // 3. そうた：AIどうしの会話を報告する（AI が作った内容の報告。理由を選ぶまで送れない）
+    const operatorMail = process.env.MAIL_OPERATOR_TO ?? "ops@sakini.local";
+    await dPage.getByRole("button", { name: "AI の内容を報告する" }).last().click();
+    await expect(dPage.getByRole("button", { name: "報告する", exact: true })).toBeDisabled();
+    await choose(dPage, /AI の内容を報告する理由/, "不快・攻撃的な内容");
+    await dPage.getByLabel("くわしい内容").fill("E2E テスト：AI の会話の報告です");
+    await dPage.getByRole("button", { name: "報告する", exact: true }).click();
+    await expect(
+      dPage.getByText("報告を受け付けました。運営が確認し、AI の改善に使います。"),
+    ).toBeVisible();
+    await waitForMail(operatorMail, "AI の内容の報告がありました");
+
+    // 4. そうたがみおを「18歳未満かもしれない」で通報する（ブロックはしない。くわしい内容は任意）。
+    //    運営には至急のメールが届き、みおは対応まで日次バッチの対象から外れる（DB のテスト）
     await dPage.getByRole("button", { name: "通報する" }).click();
-    await dPage.getByLabel(/通報する理由/).fill("E2E テスト：確かめるための通報です");
+    await choose(dPage, /通報する理由/, "18歳未満かもしれない");
     await dPage.getByLabel(/この方をブロックする/).uncheck();
     await dPage.getByRole("button", { name: "通報する" }).click();
     await expect(dPage.getByText("通報を受け付けました。運営が内容を確認します。")).toBeVisible();
+    await waitForMail(operatorMail, "18歳未満の疑いの通報がありました");
 
-    // 4. 運営が「問題なし」で閉じる。みおは利用停止にならず、そのまま使える
+    // 5. 運営：18歳未満の疑いは一覧の先頭に「至急」で出る。確かめて「問題なし」で閉じる。
+    //    みおは利用停止にならず、そのまま使える
     const operatorContext = await browser.newContext();
     const operator = await operatorContext.newPage();
     await loginAsOperator(operator);
     await operator.goto("/admin/reports");
+    await expect(operator.getByText(/18歳未満の疑いの通報が \d+件あります/)).toBeVisible();
     await operator
       .getByRole("link", { name: /みおさんへの通報/ })
       .first()
       .click();
+    await expect(operator.getByText("18歳未満の疑い（至急）")).toBeVisible();
+    await snap(operator, "m3-16-admin-urgent-report");
     await operator.getByRole("button", { name: "問題なしとして閉じる" }).click();
     await expect(operator.getByText("問題なしとして閉じました")).toBeVisible();
     const admin = adminClient();
@@ -480,6 +500,29 @@ test.describe("見送る・通報を「問題なし」で閉じる", () => {
     expect(profile?.status).toBe("active");
     await page.goto("/home");
     await expect(page).toHaveURL(/\/home$/);
+
+    // 6. 運営：AI の内容の報告は、報告したときの内容と会話のページへのリンクを見て、対応済みにする
+    await operator.goto("/admin/ai-reports");
+    const aiReport = operator
+      .getByRole("listitem")
+      .filter({ hasText: "E2E テスト：AI の会話の報告です" })
+      .first();
+    await expect(aiReport.getByText("AIどうしの会話・不快・攻撃的な内容")).toBeVisible();
+    await expect(aiReport.getByRole("link", { name: "この会話のページを見る" })).toBeVisible();
+    await aiReport.getByRole("button", { name: "対応済みにする" }).click();
+    await expect(aiReport.getByText("対応済み", { exact: true })).toBeVisible();
+    const { data: aiReports } = await admin
+      .from("ai_content_reports")
+      .select("source, category, status, session_id, excerpt")
+      .eq("reporter_id", d.id);
+    expect(aiReports).toHaveLength(1);
+    expect(aiReports?.[0]).toMatchObject({
+      source: "conversation",
+      category: "offensive",
+      status: "resolved",
+    });
+    expect(aiReports?.[0]?.session_id).not.toBeNull();
+    expect(aiReports?.[0]?.excerpt).toMatch(/^1\. \[[AB]\] /);
 
     await operatorContext.close();
     await dContext.close();

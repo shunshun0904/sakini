@@ -1,4 +1,5 @@
 export * from "./age";
+export * from "./ai-report";
 export * from "./app-view";
 export * from "./api/errors";
 export * from "./api/schemas";
@@ -16,6 +17,7 @@ export * from "./phase";
 export * from "./profile-completeness";
 export * from "./proposals";
 export * from "./referral";
+export * from "./report";
 export * from "./questionnaire/definition";
 export * from "./questionnaire/validate";
 export * from "./storage";

@@ -98,13 +98,15 @@ export default function ProposalScreen() {
       {data ? (
         <ProposalDetailView
           data={data}
-          onReport={async (reason, block) => {
+          onReport={async (input) => {
             await api.report({
               reportedId: data.counterpartId,
               ...(data.matchId ? { matchId: data.matchId } : {}),
-              reason,
-              block,
+              ...input,
             });
+          }}
+          onReportAi={async (request) => {
+            await api.reportAiContent(request);
           }}
           onBlock={async () => {
             await api.block({ blockedId: data.counterpartId });
