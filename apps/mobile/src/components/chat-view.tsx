@@ -1,0 +1,400 @@
+import { useRef, useState, type ComponentRef } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { MESSAGE_MAX_LENGTH, firstMessageIdeas, type ChatMessage } from "@sakini/shared";
+import { chatDateKey, formatChatDate, formatTime } from "@/lib/format";
+import type { ChatData } from "@/lib/messages";
+import { colors, font, radius, space } from "@/theme";
+import { Avatar } from "./photo";
+import { SafetyActions } from "./safety-actions";
+import { Notice } from "./ui";
+
+type Props = {
+  data: ChatData;
+  me: string;
+  messages: ChatMessage[];
+  onBack: () => void;
+  /** お相手のプロフィール（提案の画面）を開く。自分宛ての提案がなければ null */
+  onOpenProfile: (() => void) | null;
+  /** 送る。送れなかったら理由の文言を返す */
+  onSend: (body: string) => Promise<string | null>;
+  onReport: (reason: string, block: boolean) => Promise<void>;
+  onBlock: () => Promise<void>;
+};
+
+/**
+ * 本マッチング後のやり取り（Web の /messages/[matchId] と同じ中身）。データを受け取って描くだけ。
+ * 読む・送る権利がない人（正式公開で、女性以外の有料会員でない人）には鍵の画面だけを出す。
+ * 料金・申し込み・Web への案内は出さない（ストアの決まり。オーナーの判断。設計判断 71）。
+ */
+export function ChatView({
+  data,
+  me,
+  messages,
+  onBack,
+  onOpenProfile,
+  onSend,
+  onReport,
+  onBlock,
+}: Props) {
+  const [draft, setDraft] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const { name } = data;
+
+  async function send() {
+    const body = draft.trim();
+    if (!body || sending) return;
+    setSending(true);
+    setError(null);
+    const failed = await onSend(body);
+    if (failed) setError(failed);
+    else setDraft("");
+    setSending(false);
+  }
+
+  return (
+    <View style={styles.root}>
+      <View style={styles.header}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="メッセージ一覧へ戻る"
+          onPress={onBack}
+          hitSlop={space.sm}
+          style={styles.iconButton}
+        >
+          <Text style={styles.icon}>‹</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole={onOpenProfile ? "button" : undefined}
+          accessibilityLabel={onOpenProfile ? `${name}さんのプロフィール` : undefined}
+          disabled={!onOpenProfile}
+          onPress={onOpenProfile ?? undefined}
+          style={styles.headerName}
+        >
+          <Avatar name={name} url={data.photoUrl} size={36} />
+          <Text style={styles.name} numberOfLines={1} accessibilityRole="header">
+            {name}
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="メニュー"
+          accessibilityState={{ expanded: menuOpen }}
+          onPress={() => setMenuOpen((open) => !open)}
+          hitSlop={space.sm}
+          style={styles.iconButton}
+        >
+          <Text style={styles.icon}>⋯</Text>
+        </Pressable>
+      </View>
+
+      {menuOpen ? (
+        <View style={styles.menu}>
+          {onOpenProfile ? (
+            <Pressable accessibilityRole="link" onPress={onOpenProfile}>
+              <Text style={styles.menuLink}>プロフィールとAIどうしの会話を見る</Text>
+            </Pressable>
+          ) : null}
+          <SafetyActions
+            counterpartName={name}
+            canBlock={!data.closed}
+            onReport={onReport}
+            onBlock={onBlock}
+          />
+        </View>
+      ) : null}
+
+      <ScrollView
+        ref={scrollRef}
+        style={styles.body}
+        contentContainerStyle={styles.bodyContent}
+        keyboardShouldPersistTaps="handled"
+        onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
+      >
+        {data.locked ? (
+          <View style={styles.intro}>
+            <MatchedMark name={name} url={data.photoUrl} />
+            <Text style={styles.introTitle}>{name}さんと本マッチングしました！</Text>
+            {data.lockedUnread > 0 ? (
+              <Text style={styles.lockedUnread}>
+                {name}さんからメッセージが{data.lockedUnread}件届いています
+              </Text>
+            ) : null}
+            <Text style={styles.body14}>
+              メッセージを読む・送るには、有料会員への登録が必要です。
+            </Text>
+          </View>
+        ) : messages.length === 0 ? (
+          <View style={styles.intro}>
+            <MatchedMark name={name} url={data.photoUrl} />
+            <Text style={styles.introTitle}>{name}さんと本マッチングしました！</Text>
+            <Text style={styles.muted}>ここからは、本人どうしのメッセージです。</Text>
+            {data.topics.length > 0 ? (
+              <View style={styles.topics}>
+                <Text style={styles.topicsTitle}>✦ AIどうしの会話から</Text>
+                {data.topics.slice(0, 2).map((topic) => (
+                  <Text key={topic} style={styles.body14}>
+                    ・{topic}
+                  </Text>
+                ))}
+              </View>
+            ) : null}
+            {!data.closed ? (
+              <View style={styles.ideas}>
+                <Text style={styles.ideasTitle}>
+                  最初のメッセージの例（タップで入力欄に入ります）
+                </Text>
+                {firstMessageIdeas(data.myName, name).map((idea) => (
+                  <Pressable
+                    key={idea}
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setDraft(idea);
+                      inputRef.current?.focus();
+                    }}
+                    style={({ pressed }) => [styles.idea, pressed && styles.pressed]}
+                  >
+                    <Text style={styles.body14}>{idea}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+          </View>
+        ) : (
+          <View accessibilityLabel="これまでのメッセージ">
+            {messages.map((m, i) => {
+              const mine = m.sender_id === me;
+              const prev = messages[i - 1];
+              const newDay = !prev || chatDateKey(prev.created_at) !== chatDateKey(m.created_at);
+              const firstOfGroup = newDay || !prev || prev.sender_id !== m.sender_id;
+              const hidden = m.hidden_at !== null;
+              return (
+                <View key={m.id}>
+                  {newDay ? <Text style={styles.day}>{formatChatDate(m.created_at)}</Text> : null}
+                  <View style={[styles.line, mine ? styles.lineMine : styles.lineTheirs]}>
+                    {!mine ? (
+                      firstOfGroup ? (
+                        <Avatar name={name} url={data.photoUrl} size={32} />
+                      ) : (
+                        <View style={styles.avatarSpace} />
+                      )
+                    ) : null}
+                    {mine ? <Text style={styles.time}>{formatTime(m.created_at)}</Text> : null}
+                    <Text
+                      accessibilityLabel={`${mine ? "あなた" : `${name}さん`}：${m.body}`}
+                      style={[
+                        styles.bubble,
+                        hidden
+                          ? styles.bubbleHidden
+                          : mine
+                            ? styles.bubbleMine
+                            : styles.bubbleTheirs,
+                      ]}
+                    >
+                      {m.body}
+                    </Text>
+                    {!mine ? <Text style={styles.time}>{formatTime(m.created_at)}</Text> : null}
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        )}
+        {error ? <Notice tone="danger">{error}</Notice> : null}
+      </ScrollView>
+
+      {data.closed ? (
+        <View style={styles.footer}>
+          <Notice title="この本マッチングは終了しました">メッセージは送れません。</Notice>
+        </View>
+      ) : data.locked ? null : (
+        <View style={[styles.footer, styles.composer]}>
+          <TextInput
+            ref={inputRef}
+            accessibilityLabel="メッセージを入力"
+            placeholder="メッセージを入力"
+            placeholderTextColor={colors.muted}
+            value={draft}
+            onChangeText={setDraft}
+            maxLength={MESSAGE_MAX_LENGTH}
+            multiline
+            style={styles.input}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="送信"
+            accessibilityState={{ disabled: !draft.trim() || sending, busy: sending }}
+            disabled={!draft.trim() || sending}
+            onPress={() => void send()}
+            style={({ pressed }) => [
+              styles.send,
+              (!draft.trim() || sending || pressed) && styles.sendDimmed,
+            ]}
+          >
+            <Text style={styles.sendLabel}>送信</Text>
+          </Pressable>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** 本マッチングのしるし（お相手の顔写真とハート） */
+function MatchedMark({ name, url }: { name: string; url: string | null }) {
+  return (
+    <View style={styles.mark}>
+      <Avatar name={name} url={url} size={72} />
+      <View style={styles.heart}>
+        <Text style={styles.heartLabel}>♥</Text>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.canvas },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.sm,
+    paddingHorizontal: space.sm,
+    paddingVertical: space.sm,
+    borderBottomColor: colors.line,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    backgroundColor: colors.surface,
+  },
+  iconButton: { width: 40, height: 40, alignItems: "center", justifyContent: "center" },
+  icon: { color: colors.ink, fontSize: 26, fontWeight: "700" },
+  headerName: { flex: 1, flexDirection: "row", alignItems: "center", gap: space.sm },
+  name: { flexShrink: 1, color: colors.ink, fontSize: font.lead, fontWeight: "800" },
+  menu: {
+    gap: space.md,
+    padding: space.lg,
+    backgroundColor: colors.surface,
+    borderBottomColor: colors.line,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  menuLink: { color: colors.brand, fontSize: font.body, fontWeight: "700" },
+  body: { flex: 1 },
+  bodyContent: { padding: space.lg, gap: space.sm },
+  intro: {
+    alignItems: "center",
+    gap: space.md,
+    padding: space.lg,
+    borderRadius: radius.lg,
+    backgroundColor: colors.brandSoft,
+  },
+  mark: { flexDirection: "row", alignItems: "flex-end" },
+  heart: {
+    marginLeft: -10,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heartLabel: { color: colors.brand, fontSize: 18, fontWeight: "800" },
+  introTitle: { color: colors.ink, fontSize: 18, fontWeight: "800", textAlign: "center" },
+  lockedUnread: {
+    alignSelf: "stretch",
+    textAlign: "center",
+    color: colors.brandStrong,
+    fontWeight: "700",
+    fontSize: font.body,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    paddingVertical: space.md,
+    paddingHorizontal: space.lg,
+    overflow: "hidden",
+  },
+  body14: { color: colors.ink, fontSize: font.small, lineHeight: 21 },
+  muted: { color: colors.muted, fontSize: font.small },
+  topics: {
+    alignSelf: "stretch",
+    gap: 2,
+    backgroundColor: colors.surface,
+    borderRadius: radius.md,
+    padding: space.md,
+  },
+  topicsTitle: { color: colors.brandStrong, fontSize: 12, fontWeight: "700" },
+  ideas: { alignSelf: "stretch", gap: space.sm },
+  ideasTitle: { color: colors.muted, fontSize: 12, fontWeight: "700" },
+  idea: {
+    backgroundColor: colors.surface,
+    borderColor: colors.line,
+    borderWidth: 1,
+    borderRadius: radius.lg,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+  },
+  pressed: { opacity: 0.7 },
+  day: {
+    alignSelf: "center",
+    marginVertical: space.md,
+    color: colors.muted,
+    fontSize: 12,
+    backgroundColor: colors.surface,
+    borderRadius: radius.pill,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+    overflow: "hidden",
+  },
+  line: { flexDirection: "row", alignItems: "flex-end", gap: space.sm, marginVertical: 2 },
+  lineMine: { justifyContent: "flex-end" },
+  lineTheirs: { justifyContent: "flex-start" },
+  avatarSpace: { width: 32 },
+  time: { color: colors.muted, fontSize: 11, paddingBottom: 2 },
+  bubble: {
+    maxWidth: "72%",
+    fontSize: font.small,
+    lineHeight: 21,
+    borderRadius: 20,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+    overflow: "hidden",
+  },
+  bubbleMine: { color: colors.white, backgroundColor: colors.brand },
+  bubbleTheirs: { color: colors.ink, backgroundColor: colors.surface },
+  // 運営が非表示にしたメッセージ（本文は決まった文言）。ふつうの吹き出しと見分けられるようにする
+  bubbleHidden: {
+    color: colors.muted,
+    fontStyle: "italic",
+    borderColor: colors.line,
+    borderWidth: 1,
+    borderStyle: "dashed",
+  },
+  footer: {
+    borderTopColor: colors.line,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    backgroundColor: colors.surface,
+    padding: space.md,
+  },
+  composer: { flexDirection: "row", alignItems: "flex-end", gap: space.sm },
+  input: {
+    flex: 1,
+    minHeight: 44,
+    maxHeight: 140,
+    borderColor: colors.line,
+    borderWidth: 1,
+    borderRadius: 22,
+    backgroundColor: colors.canvas,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+    fontSize: 16,
+    color: colors.ink,
+  },
+  send: {
+    height: 44,
+    paddingHorizontal: space.lg,
+    borderRadius: 22,
+    backgroundColor: colors.brand,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  sendDimmed: { opacity: 0.4 },
+  sendLabel: { color: colors.white, fontSize: font.body, fontWeight: "700" },
+});

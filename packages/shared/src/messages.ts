@@ -1,0 +1,56 @@
+/**
+ * 本マッチング後のメッセージ（Web とアプリで共通）。
+ * 送信は RLS 付きで messages に直接書き、お相手の送信と運営の非表示は Realtime で受け取る。
+ */
+export type ChatMessage = {
+  id: string;
+  sender_id: string;
+  body: string;
+  created_at: string;
+  /** 運営が非表示にした時刻。本文は DB で決まった文言に置き換わっている（設計判断 65） */
+  hidden_at: string | null;
+};
+
+/** 最初の表示・Realtime・送信で同じ列を読む */
+export const CHAT_MESSAGE_COLUMNS = "id, sender_id, body, created_at, hidden_at";
+
+/** 1通の長さの上限（DB の messages.body の制約と同じ） */
+export const MESSAGE_MAX_LENGTH = 2000;
+
+/** 届いたメッセージを、重複を除いて時刻順に加える（新しいものがなければ元の配列のまま） */
+export function mergeChatMessages(prev: ChatMessage[], rows: ChatMessage[]): ChatMessage[] {
+  const known = new Set(prev.map((m) => m.id));
+  const fresh = rows.filter((r) => !known.has(r.id));
+  if (fresh.length === 0) return prev;
+  return [...prev, ...fresh].sort(
+    (x, y) => new Date(x.created_at).getTime() - new Date(y.created_at).getTime(),
+  );
+}
+
+/** 運営が非表示にした・元に戻したメッセージを差し替える */
+export function replaceChatMessage(prev: ChatMessage[], row: ChatMessage): ChatMessage[] {
+  return prev.map((m) => (m.id === row.id ? { ...m, ...row } : m));
+}
+
+/** 最初のメッセージの例（タップで入力欄に入る） */
+export function firstMessageIdeas(myName: string, counterpartName: string): string[] {
+  return [
+    `はじめまして、${myName}です！AIどうしの会話を読んで、${counterpartName}さんと話してみたいと思いました。よろしくお願いします😊`,
+    `はじめまして！${counterpartName}さんは、お休みの日はどんなふうに過ごすことが多いですか？`,
+    "マッチングありがとうございます！AIどうしが盛り上がっていた話、ぜひ本人どうしでも聞かせてください。",
+  ];
+}
+
+/** 送れなかったときの文言（DB のエラーの hint と code から。回数の制限は hint が rate_limited） */
+export function messageSendErrorText(error: {
+  hint?: string | null;
+  code?: string | null;
+}): string {
+  if (error.hint === "rate_limited") {
+    return "続けて送信しています。少し時間をおいてから送ってください。";
+  }
+  if (error.code === "42501") {
+    return "この本マッチングは終了しているため、メッセージを送れません。";
+  }
+  return "送信できませんでした。通信状態を確認して、もう一度お試しください。";
+}

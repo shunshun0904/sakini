@@ -25,6 +25,8 @@ export type ProposalItem = {
   highlight: string | null;
   expiresAt: string;
   view: ProposalView;
+  /** 本マッチングが成立していれば、その id（一覧から押すとやり取りを開く） */
+  matchId: string | null;
   photoUrl: string | null;
 };
 
@@ -54,6 +56,7 @@ function toItem(row: ProposalRow, photos: Map<string, string>, now: Date): Propo
       },
       now,
     ),
+    matchId: row.match_id ?? null,
     photoUrl: photos.get(row.counterpart_id) ?? null,
   };
 }

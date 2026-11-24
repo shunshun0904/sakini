@@ -16,7 +16,7 @@ export function ProposalListView({
   onOpen,
 }: {
   data: ProposalList;
-  onOpen: (proposalId: string) => void;
+  onOpen: (item: ProposalItem) => void;
 }) {
   const empty = data.fresh.length === 0 && data.past.length === 0;
   return (
@@ -36,7 +36,7 @@ export function ProposalListView({
         <View style={styles.section}>
           <SectionTitle>新しいAIマッチング</SectionTitle>
           {data.fresh.map((item) => (
-            <FreshCard key={item.id} item={item} onPress={() => onOpen(item.id)} />
+            <FreshCard key={item.id} item={item} onPress={() => onOpen(item)} />
           ))}
         </View>
       ) : null}
@@ -46,7 +46,7 @@ export function ProposalListView({
           <SectionTitle>これまでのお相手</SectionTitle>
           <View style={styles.grid}>
             {data.past.map((item) => (
-              <PastCard key={item.id} item={item} onPress={() => onOpen(item.id)} />
+              <PastCard key={item.id} item={item} onPress={() => onOpen(item)} />
             ))}
           </View>
         </View>

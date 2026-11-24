@@ -55,6 +55,10 @@ export default function ProposalScreen() {
     else router.replace("/proposals");
   }
 
+  function openChat(matchId: string) {
+    router.push({ pathname: "/messages/[matchId]", params: { matchId } });
+  }
+
   const data = result?.status === "ready" ? result.data : null;
   const footer =
     data && data.view === "awaiting_you" ? (
@@ -68,6 +72,7 @@ export default function ProposalScreen() {
           api.respondToProposal(data.id, { decision, likenessRating })
         }
         onDone={() => void refresh()}
+        onOpenChat={openChat}
       />
     ) : undefined;
 
@@ -104,6 +109,7 @@ export default function ProposalScreen() {
           onBlock={async () => {
             await api.block({ blockedId: data.counterpartId });
           }}
+          onOpenChat={openChat}
         />
       ) : null}
     </Screen>

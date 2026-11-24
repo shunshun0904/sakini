@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import {
+  firstMessageIdeas,
+  mergeChatMessages,
+  messageSendErrorText,
+  replaceChatMessage,
+  type ChatMessage,
+} from "../src/messages";
+
+function message(id: string, createdAt: string, overrides: Partial<ChatMessage> = {}): ChatMessage {
+  return { id, sender_id: "u1", body: id, created_at: createdAt, hidden_at: null, ...overrides };
+}
+
+describe("本マッチング後のメッセージ", () => {
+  it("届いたメッセージは重複を除いて時刻順に加え、新しいものがなければ元の配列のまま", () => {
+    const prev = [message("a", "2026-11-24T10:00:00Z"), message("c", "2026-11-24T10:02:00Z")];
+    const merged = mergeChatMessages(prev, [
+      message("b", "2026-11-24T10:01:00Z"),
+      message("c", "2026-11-24T10:02:00Z"),
+    ]);
+    expect(merged.map((m) => m.id)).toEqual(["a", "b", "c"]);
+    expect(mergeChatMessages(prev, [message("a", "2026-11-24T10:00:00Z")])).toBe(prev);
+  });
+
+  it("運営が非表示にしたメッセージは、同じ id のものを差し替える", () => {
+    const prev = [message("a", "2026-11-24T10:00:00Z"), message("b", "2026-11-24T10:01:00Z")];
+    const next = replaceChatMessage(prev, {
+      ...message("b", "2026-11-24T10:01:00Z"),
+      body: "このメッセージは運営が非表示にしました",
+      hidden_at: "2026-11-24T11:00:00Z",
+    });
+    expect(next[0]).toBe(prev[0]);
+    expect(next[1]).toMatchObject({ hidden_at: "2026-11-24T11:00:00Z" });
+  });
+
+  it("最初のメッセージの例に、自分とお相手の名前を入れる", () => {
+    const ideas = firstMessageIdeas("ゆうた", "あやね");
+    expect(ideas).toHaveLength(3);
+    expect(ideas[0]).toContain("はじめまして、ゆうたです！");
+    expect(ideas[1]).toContain("あやねさんは");
+  });
+
+  it("送れなかった理由を、回数の制限・終了した本マッチング・そのほかで分ける", () => {
+    expect(messageSendErrorText({ hint: "rate_limited", code: "P0001" })).toContain("続けて送信");
+    expect(messageSendErrorText({ code: "42501" })).toContain("終了している");
+    expect(messageSendErrorText({ code: "08006" })).toContain("通信状態を確認");
+  });
+});

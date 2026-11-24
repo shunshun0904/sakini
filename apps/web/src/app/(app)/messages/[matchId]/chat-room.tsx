@@ -3,7 +3,14 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { PATHS } from "@sakini/shared";
+import {
+  MESSAGE_MAX_LENGTH,
+  PATHS,
+  firstMessageIdeas,
+  mergeChatMessages,
+  messageSendErrorText,
+  replaceChatMessage,
+} from "@sakini/shared";
 import { Avatar } from "@/components/avatar";
 import { ChevronLeftIcon, HeartIcon, MoreIcon, SendIcon, SparkleIcon } from "@/components/icons";
 import { MembershipButton } from "@/components/membership-button";
@@ -13,17 +20,6 @@ import { Alert } from "@/components/ui/alert";
 import { chatDateKey, formatChatDate, formatTime } from "@/lib/format";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { CHAT_MESSAGE_COLUMNS, type ChatMessage } from "./chat-message";
-
-const MAX_LENGTH = 2000;
-
-/** 最初のメッセージの例（タップで入力欄に入る） */
-function firstMessageIdeas(myName: string, counterpartName: string): string[] {
-  return [
-    `はじめまして、${myName}です！AIどうしの会話を読んで、${counterpartName}さんと話してみたいと思いました。よろしくお願いします😊`,
-    `はじめまして！${counterpartName}さんは、お休みの日はどんなふうに過ごすことが多いですか？`,
-    "マッチングありがとうございます！AIどうしが盛り上がっていた話、ぜひ本人どうしでも聞かせてください。",
-  ];
-}
 
 /**
  * 本マッチング後のメッセージ（普通のマッチングアプリのやりとり）。
@@ -74,19 +70,12 @@ export function ChatRoom({
 
   /** 運営が非表示にした・元に戻したメッセージを差し替える */
   const replaceMessage = useCallback((row: ChatMessage) => {
-    setMessages((prev) => prev.map((m) => (m.id === row.id ? { ...m, ...row } : m)));
+    setMessages((prev) => replaceChatMessage(prev, row));
   }, []);
 
   /** 届いたメッセージを、重複を除いて時刻順に加える */
   const addMessages = useCallback((rows: ChatMessage[]) => {
-    setMessages((prev) => {
-      const known = new Set(prev.map((m) => m.id));
-      const fresh = rows.filter((r) => !known.has(r.id));
-      if (fresh.length === 0) return prev;
-      return [...prev, ...fresh].sort(
-        (x, y) => new Date(x.created_at).getTime() - new Date(y.created_at).getTime(),
-      );
-    });
+    setMessages((prev) => mergeChatMessages(prev, rows));
   }, []);
 
   useEffect(() => {
@@ -206,13 +195,7 @@ export function ChatRoom({
       .select(CHAT_MESSAGE_COLUMNS)
       .single();
     if (insertError) {
-      setError(
-        insertError.hint === "rate_limited"
-          ? "続けて送信しています。少し時間をおいてから送ってください。"
-          : insertError.code === "42501"
-            ? "この本マッチングは終了しているため、メッセージを送れません。"
-            : "送信できませんでした。通信状態を確認して、もう一度お試しください。",
-      );
+      setError(messageSendErrorText(insertError));
     } else if (data) {
       addMessages([data]);
       setDraft("");
@@ -432,7 +415,7 @@ export function ChatRoom({
               ref={inputRef}
               id="message"
               value={draft}
-              maxLength={MAX_LENGTH}
+              maxLength={MESSAGE_MAX_LENGTH}
               rows={1}
               onChange={(e) => setDraft(e.target.value)}
               placeholder="メッセージを入力"
