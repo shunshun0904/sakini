@@ -1,0 +1,261 @@
+# ---------------------------------------------------------------- 全体
+
+variable "project" {
+  description = "名前の頭に付ける（AWS のリソース名・タグ）"
+  type        = string
+  default     = "sakini"
+}
+
+variable "environment" {
+  description = "環境の名前（production など）。状態はこの名前ごとに分ける（backend.hcl の key）"
+  type        = string
+  default     = "production"
+}
+
+variable "region" {
+  description = "AWS のリージョン。Supabase と同じ東京にそろえる"
+  type        = string
+  default     = "ap-northeast-1"
+}
+
+variable "deletion_protection" {
+  description = "ロードバランサーを誤って消さないようにする（本番は true のまま）"
+  type        = bool
+  default     = true
+}
+
+variable "log_retention_days" {
+  description = "CloudWatch Logs にログを残す日数"
+  type        = number
+  default     = 90
+}
+
+# ---------------------------------------------------------------- ドメイン
+
+variable "domain_name" {
+  description = "本番のドメイン（例：sakini.example.jp）。画面の URL とメールの差出人に使う"
+  type        = string
+}
+
+variable "route53_zone_id" {
+  description = "domain_name を置く Route 53 のホストゾーンの ID（証明書の確認・ロードバランサー・メールの DNS レコードを作る）"
+  type        = string
+}
+
+# ---------------------------------------------------------------- ネットワーク
+
+variable "vpc_cidr" {
+  description = "VPC のアドレスの範囲"
+  type        = string
+  default     = "10.20.0.0/16"
+}
+
+variable "nat_gateway_count" {
+  description = "NAT ゲートウェイの数（1 は安く、2 は片方のゾーンが止まっても外へ出られる）"
+  type        = number
+  default     = 1
+  validation {
+    condition     = contains([1, 2], var.nat_gateway_count)
+    error_message = "nat_gateway_count は 1 か 2 にしてください。"
+  }
+}
+
+variable "enable_interface_endpoints" {
+  description = "ECR・CloudWatch Logs・Secrets Manager への通信を VPC エンドポイント経由にする（NAT を通さない。月の費用が増える）"
+  type        = bool
+  default     = false
+}
+
+variable "flow_log_traffic_type" {
+  description = "VPC フローログに残す通信（REJECT＝断ったものだけ、ALL＝すべて）"
+  type        = string
+  default     = "REJECT"
+  validation {
+    condition     = contains(["REJECT", "ALL", "ACCEPT"], var.flow_log_traffic_type)
+    error_message = "flow_log_traffic_type は REJECT・ALL・ACCEPT のどれかにしてください。"
+  }
+}
+
+# ---------------------------------------------------------------- コンテナ
+
+variable "image_tag" {
+  description = "ECS が使うイメージのタグ。デプロイのワークフローが同じタグに新しいイメージを載せて入れ替える"
+  type        = string
+  default     = "main"
+}
+
+variable "web_cpu" {
+  description = "画面のタスクの CPU（1024 = 1 vCPU）"
+  type        = number
+  default     = 512
+}
+
+variable "web_memory" {
+  description = "画面のタスクのメモリ（MiB）"
+  type        = number
+  default     = 1024
+}
+
+variable "web_min_count" {
+  description = "画面のタスクの最小の数（2 以上で、片方のゾーンが止まっても動き続ける）"
+  type        = number
+  default     = 2
+}
+
+variable "web_max_count" {
+  description = "画面のタスクの最大の数（CPU の使用率で増減する）"
+  type        = number
+  default     = 4
+}
+
+variable "worker_cpu" {
+  description = "ワーカーの内部API のタスクの CPU"
+  type        = number
+  default     = 512
+}
+
+variable "worker_memory" {
+  description = "ワーカーの内部API のタスクのメモリ（MiB）"
+  type        = number
+  default     = 1024
+}
+
+variable "worker_desired_count" {
+  description = "ワーカーの内部API のタスクの数"
+  type        = number
+  default     = 1
+}
+
+variable "batch_cpu" {
+  description = "日次バッチのタスクの CPU"
+  type        = number
+  default     = 512
+}
+
+variable "batch_memory" {
+  description = "日次バッチのタスクのメモリ（MiB）"
+  type        = number
+  default     = 1024
+}
+
+variable "enable_ecs_exec" {
+  description = "ECS Exec（動いているコンテナに入る）を許す。調べ物のときだけ true にする"
+  type        = bool
+  default     = false
+}
+
+variable "container_insights" {
+  description = "ECS の Container Insights（enabled・enhanced・disabled）"
+  type        = string
+  default     = "enabled"
+}
+
+# ---------------------------------------------------------------- アプリの設定（秘密でないもの）
+
+variable "supabase_url" {
+  description = "Supabase の URL（https://<プロジェクトの ref>.supabase.co）"
+  type        = string
+}
+
+variable "judge_prompt" {
+  description = "判定の指示の版（v1＝今の本番。戻すときは v0）"
+  type        = string
+  default     = "v1"
+}
+
+variable "batch_concurrency" {
+  description = "日次バッチで同時に走らせる会話の数"
+  type        = number
+  default     = 4
+}
+
+variable "batch_schedule" {
+  description = "日次バッチを動かす時刻（EventBridge Scheduler の cron。日本時間）"
+  type        = string
+  default     = "cron(0 21 * * ? *)"
+}
+
+variable "batch_cron" {
+  description = "日次バッチの時刻（Sentry Crons の見張り用。日本時間の crontab。batch_schedule と同じ時刻にする）"
+  type        = string
+  default     = "0 21 * * *"
+}
+
+variable "mail_operator_to" {
+  description = "問い合わせ・通報・トークン上限の通知を受ける運営の宛先"
+  type        = string
+}
+
+variable "stripe_price_id" {
+  description = "有料会員（月額）の Stripe の Price の ID（秘密ではない）"
+  type        = string
+  default     = ""
+}
+
+variable "worker_sentry_dsn" {
+  description = "ワーカーの Sentry の DSN（公開されても問題ない値。空なら送らない）"
+  type        = string
+  default     = ""
+}
+
+# ---------------------------------------------------------------- 入口（WAF・ロードバランサー）
+
+variable "waf_rate_limit" {
+  description = "同じ IP から5分間に受ける上限（超えたら止める）。携帯回線は多くの人が同じ IP を使うので、低くしすぎない"
+  type        = number
+  default     = 3000
+}
+
+variable "waf_log_all_requests" {
+  description = "WAF のログに、通したアクセスも残す（既定は、止めたものと数えたものだけ）"
+  type        = bool
+  default     = false
+}
+
+variable "alb_idle_timeout" {
+  description = "ロードバランサーが応答を待つ秒数。管理画面のサービスの段階の切り替え（お知らせのメール、最大300秒）に合わせる"
+  type        = number
+  default     = 300
+}
+
+# ---------------------------------------------------------------- メール（Amazon SES）
+
+variable "dmarc_record" {
+  description = "_dmarc の TXT レコード（空なら作らない）。まずは p=none で様子を見る"
+  type        = string
+  default     = "v=DMARC1; p=none;"
+}
+
+variable "ses_tls_policy" {
+  description = "受け取る側のメールサーバーとの TLS（OPTIONAL か REQUIRE。REQUIRE は TLS に対応しない宛先に届かなくなる）"
+  type        = string
+  default     = "OPTIONAL"
+}
+
+# ---------------------------------------------------------------- 見張り
+
+variable "enable_guardduty" {
+  description = "GuardDuty（怪しい動きの検知）を有効にする。組織で一括して有効にしているなら false"
+  type        = bool
+  default     = true
+}
+
+variable "enable_cloudtrail" {
+  description = "CloudTrail の記録を S3 に残す（操作の記録。組織で一括して残しているなら false）"
+  type        = bool
+  default     = true
+}
+
+# ---------------------------------------------------------------- GitHub Actions からのデプロイ
+
+variable "create_github_oidc_provider" {
+  description = "GitHub Actions の OIDC の発行元を作る（このアカウントにもうあるなら false）"
+  type        = bool
+  default     = true
+}
+
+variable "github_oidc_subject" {
+  description = "デプロイを許す GitHub のトークンの subject（このリポジトリの main ブランチだけ。番号つきの形は evals の README を参照）"
+  type        = string
+  default     = "repo:shunshun0904@25298659/sakini@1468711743:ref:refs/heads/main"
+}

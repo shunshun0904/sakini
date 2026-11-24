@@ -1,4 +1,4 @@
-"""日次バッチ run_daily_matching（Cloud Scheduler が毎晩 Cloud Run Jobs として起動する）。
+"""日次バッチ run_daily_matching（EventBridge Scheduler が毎晩 ECS のタスクとして起動する）。
 
   python -m sakini_worker.batch
 

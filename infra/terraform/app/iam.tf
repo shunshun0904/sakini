@@ -1,0 +1,94 @@
+# ECS のタスクは、それぞれが要る秘密だけを読める。タスクそのもの（アプリ）には AWS の権限を持たせない
+# （タスクのロールを付けない。ECS Exec を許すときだけ付ける）
+
+data "aws_iam_policy_document" "ecs_tasks_assume" {
+  statement {
+    actions = ["sts:AssumeRole"]
+    principals {
+      type        = "Service"
+      identifiers = ["ecs-tasks.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:SourceAccount"
+      values   = [local.account_id]
+    }
+  }
+}
+
+locals {
+  # 実行のロールごとに読ませる秘密
+  execution_secrets = {
+    web = [
+      "supabase_secret_key",
+      "worker_shared_secret",
+      "mail_smtp_url",
+      "stripe_secret_key",
+      "stripe_webhook_secret",
+    ]
+    # ワーカーの内部API と日次バッチは同じロール（Stripe のキーは読めない）
+    worker = [
+      "supabase_secret_key",
+      "worker_shared_secret",
+      "anthropic_api_key",
+      "mail_smtp_url",
+    ]
+  }
+}
+
+resource "aws_iam_role" "execution" {
+  for_each           = local.execution_secrets
+  name               = "${local.name}-${each.key}-execution"
+  assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume.json
+}
+
+resource "aws_iam_role_policy_attachment" "execution" {
+  for_each   = aws_iam_role.execution
+  role       = each.value.name
+  policy_arn = "arn:${local.partition}:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+}
+
+data "aws_iam_policy_document" "execution_secrets" {
+  for_each = local.execution_secrets
+  statement {
+    actions   = ["secretsmanager:GetSecretValue"]
+    resources = [for key in each.value : aws_secretsmanager_secret.app[key].arn]
+  }
+}
+
+resource "aws_iam_role_policy" "execution_secrets" {
+  for_each = local.execution_secrets
+  name     = "read-secrets"
+  role     = aws_iam_role.execution[each.key].id
+  policy   = data.aws_iam_policy_document.execution_secrets[each.key].json
+}
+
+# ECS Exec を許すときだけ、タスクのロールを付ける（Systems Manager でコンテナに入るための最小の権限）
+resource "aws_iam_role" "task_exec" {
+  count              = var.enable_ecs_exec ? 1 : 0
+  name               = "${local.name}-task-exec"
+  assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume.json
+}
+
+data "aws_iam_policy_document" "task_exec" {
+  statement {
+    actions = [
+      "ssmmessages:CreateControlChannel",
+      "ssmmessages:CreateDataChannel",
+      "ssmmessages:OpenControlChannel",
+      "ssmmessages:OpenDataChannel",
+    ]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role_policy" "task_exec" {
+  count  = var.enable_ecs_exec ? 1 : 0
+  name   = "ecs-exec"
+  role   = aws_iam_role.task_exec[0].id
+  policy = data.aws_iam_policy_document.task_exec.json
+}
+
+locals {
+  task_role_arn = var.enable_ecs_exec ? aws_iam_role.task_exec[0].arn : null
+}

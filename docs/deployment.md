@@ -1,30 +1,41 @@
 # 本番環境の手順
 
-サキニを本番で動かすための手順です。構成は設計書の「システム構成」のとおりで、地域はすべて東京にそろえます。
+Sakini を本番で動かすための手順です。画面（Next.js）とワーカー（Python）は AWS の ECS（Fargate）、
+データベース・認証・写真の保存は Supabase です。地域はすべて東京（ap-northeast-1）にそろえます（設計判断 60）。
 
 ```
-利用者のブラウザ ──> Vercel（Next.js：画面と利用者向けAPI）──> Supabase（Auth・DB・Storage・Realtime）
-                         │                                          ↑
-                         └─ 共有シークレット付き ─> Cloud Run サービス（ワーカーの内部API）─┤──> Claude API
-Cloud Scheduler（毎晩）──> Cloud Run ジョブ（日次バッチ。同じイメージ）───────────────┘──> SMTP（通知メール）
+利用者のブラウザ ──> WAF ──> ロードバランサー（HTTPS）──> ECS：画面（Next.js：画面と利用者向けAPI）
+                                                            │ VPC の中だけ（Service Connect の名前 worker）
+                                                            └─> ECS：ワーカーの内部API ─────────┐
+EventBridge Scheduler（毎晩）──> ECS：日次バッチ（ワーカーと同じイメージ）─────────────────┤
+                                                                                          ├─> Supabase（Auth・DB・Storage・Realtime）
+画面・ワーカー・日次バッチは、非公開のサブネットから NAT を通って外へ出る ──────────────────┤─> Claude API
+                                                                                          ├─> Amazon SES（通知メール。SMTP）
+                                                                                          └─> Stripe・Sentry
 ```
 
-コマンドは、リポジトリに入っている Supabase CLI 3.3.0 と、Google Cloud CLI 570.0.0 のヘルプで引数を確かめています。
+- ワーカーの内部API はインターネットに出しません。画面のタスクからだけ届きます（セキュリティグループ）。
+  そのうえで、`/internal/*` には共有シークレット（`X-Internal-Secret`）も求めます
+- 秘密の値は Secrets Manager に置き、ECS がそれぞれのタスクに要るものだけを渡します。Terraform の状態には秘密を残しません
+- 構成は Terraform（`infra/terraform`）で作ります。デプロイは GitHub Actions（`.github/workflows/deploy-aws.yml`）から、
+  AWS の鍵を置かずに OIDC で行います
+
+コマンドは Terraform 1.17.2、AWS プロバイダー 6.74.0、Supabase CLI 3.3.0 で確かめています（Terraform の構成は `terraform validate` まで）。
 CLI の版が違うときは `--help` で確かめてから実行してください。
 
-## 1. 秘密情報の置き場所
+## 1. 秘密情報と設定の置き場所
 
-リポジトリには入れません（`.env` と `.env.local` は git の対象外）。
+リポジトリには入れません（`.env`・`.env.local`・`terraform.tfvars`・`backend.hcl`・Terraform の状態は git の対象外）。
 
-| 値                                                      | 置く場所                                     | 作り方                                                      |
-| ------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------------- |
-| Supabase の secret キー                                 | Vercel、Cloud Run（Secret Manager）          | Supabase のダッシュボード（Project Settings → API Keys）    |
-| Supabase の publishable キー（公開）                    | Vercel                                       | 同上                                                        |
-| `WORKER_SHARED_SECRET`                                  | Vercel と Cloud Run に同じ値                 | `openssl rand -hex 32`                                      |
-| `ANTHROPIC_API_KEY`                                     | Cloud Run（Secret Manager）だけ              | Claude Console で発行                                       |
-| SMTP の接続先（`MAIL_SMTP_URL`）                        | Vercel、Cloud Run、Supabase Auth の SMTP設定 | メール配信サービスで発行（`smtps://user:pass@host:465` 等） |
-| Stripe のシークレットキー・Webhook の署名シークレット   | Vercel                                       | Stripe のダッシュボード（開発はテストモード）               |
-| Sentry の DSN（`NEXT_PUBLIC_SENTRY_DSN`・`SENTRY_DSN`） | Vercel、Cloud Run                            | Sentry のプロジェクトの設定（公開されても問題ない値）       |
+| 値                                                       | 置く場所                                                         | 作り方                                                   |
+| -------------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------- |
+| Supabase の secret キー                                  | Secrets Manager `sakini/production/supabase-secret-key`          | Supabase のダッシュボード（Project Settings → API Keys） |
+| `WORKER_SHARED_SECRET`                                   | Secrets Manager `sakini/production/worker-shared-secret`         | `openssl rand -hex 32`                                   |
+| `ANTHROPIC_API_KEY`                                      | Secrets Manager `sakini/production/anthropic-api-key`            | Claude Console で発行                                    |
+| SES の SMTP の接続先（`MAIL_SMTP_URL`）                  | Secrets Manager `sakini/production/mail-smtp-url`、Supabase Auth | 下の「メール（Amazon SES）」                             |
+| Stripe のシークレットキー・Webhook の署名シークレット    | Secrets Manager `stripe-secret-key`・`stripe-webhook-secret`     | Stripe のダッシュボード（開発はテストモード）            |
+| 公開してよい値（Supabase の URL・publishable キー など） | GitHub のリポジトリの変数（画面のイメージを作るときに入れる）    | 下の「GitHub の変数」                                    |
+| 秘密でない設定（ドメイン・運営の宛先・Price の ID など） | `infra/terraform/app/terraform.tfvars`（手元だけ）               | `terraform.tfvars.example` を写す                        |
 
 ## 2. Supabase
 
@@ -45,148 +56,161 @@ pnpm exec supabase db push --remote
 `supabase/config.toml` はローカル開発用です（サイトURLが localhost など）。**そのまま `supabase config push` しないでください**。
 認証まわりはダッシュボードで設定します。
 
-| 画面（Authentication）     | 設定                                                                                                                            |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| URL Configuration          | Site URL を `https://<本番のドメイン>`、Redirect URLs に `https://<本番のドメイン>/**`                                          |
-| Email Templates            | 「Confirm signup」と「Magic Link」の件名を `【Sakini】ログイン用のリンク`、本文を `supabase/templates/magic_link.html` の内容に |
-| メールのワンタイムコード   | 桁数を 6 にする（ログイン画面は6桁のコードを前提にしている）                                                                    |
-| SMTP Settings              | 独自の SMTP を設定する（Supabase 標準のメール送信は送信数の上限が小さく、本番向けではない）                                     |
-| Rate Limits                | 認証メールの送信上限を、見込みの登録数に合わせる                                                                                |
-| Multi-Factor               | 認証アプリ（TOTP）を有効にする（運営者の管理画面で必須）。                                                                      |
-| Providers → Google（任意） | Google ログインを使うときだけ有効にし、Vercel の `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED` を `true` にする                             |
+| 画面（Authentication）     | 設定                                                                                                                             |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| URL Configuration          | Site URL を `https://<本番のドメイン>`、Redirect URLs に `https://<本番のドメイン>/**`                                           |
+| Email Templates            | 「Confirm signup」と「Magic Link」の件名を `【Sakini】ログイン用のリンク`、本文を `supabase/templates/magic_link.html` の内容に  |
+| メールのワンタイムコード   | 桁数を 6 にする（ログイン画面は6桁のコードを前提にしている）                                                                     |
+| SMTP Settings              | Amazon SES の SMTP を設定する（下の「メール（Amazon SES）」）。Supabase 標準のメール送信は送信数の上限が小さく、本番向けではない |
+| Rate Limits                | 認証メールの送信上限を、見込みの登録数に合わせる                                                                                 |
+| Multi-Factor               | 認証アプリ（TOTP）を有効にする（運営者の管理画面で必須）。                                                                       |
+| Providers → Google（任意） | Google ログインを使うときだけ有効にし、GitHub の変数 `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED` を `true` にしてデプロイし直す            |
 
-メール配信サービスのリンクの書き換え（クリック計測）は止めてください。ログイン用のリンクが使えなくなることがあります。
+メール配信のリンクの書き換え（クリック計測）は使わないでください。ログイン用のリンクが使えなくなることがあります。
 
-## 3. Cloud Run（ワーカー）
+## 3. AWS
 
-内部API（サービス）と日次バッチ（ジョブ）を、同じイメージ（`apps/worker/Dockerfile`）から作ります。
+### 3.1 はじめに用意するもの
+
+- AWS のアカウント。ふだんの操作にルートユーザーは使わず（ルートユーザーには MFA を付ける）、IAM Identity Center などの管理者で操作する
+- 本番のドメインと、それを置く Route 53 のホストゾーン（ゾーンの ID を控える）。ほかの会社で買ったドメインなら、ネームサーバーを Route 53 に向ける
+- 手元に Terraform（1.10 以降）と AWS CLI v2。`aws sts get-caller-identity` で、使うアカウントに入れていることを確かめる
+
+### 3.2 Terraform の状態を置く S3 バケット（最初に1回だけ）
 
 ```bash
-PROJECT_ID=<Google Cloud のプロジェクト>
-REGION=asia-northeast1
-gcloud config set project "$PROJECT_ID"
-gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com \
-  secretmanager.googleapis.com cloudscheduler.googleapis.com
+terraform -chdir=infra/terraform/bootstrap init
+terraform -chdir=infra/terraform/bootstrap apply -var bucket_name=<世界で一意の名前（例：sakini-tfstate-<アカウントID>）>
+```
 
-# イメージ
-gcloud artifacts repositories create sakini --repository-format=docker --location="$REGION"
-IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/sakini/worker:$(git rev-parse --short HEAD)"
-gcloud builds submit apps/worker --tag="$IMAGE"
+版の保存・暗号化・公開の禁止・HTTP の拒否を付けたバケットができます。このバケットの状態だけは手元（`bootstrap/terraform.tfstate`）に残ります。
+手元のファイルは消さずに保管します（中に秘密はありません）。
 
-# 秘密情報（値は標準入力から渡し、シェルの履歴に残さない）
-for name in supabase-secret-key worker-shared-secret anthropic-api-key mail-smtp-url; do
+### 3.3 Terraform で作る
+
+```bash
+cd infra/terraform/app
+cp backend.hcl.example backend.hcl            # bucket に 3.2 のバケットの名前を入れる
+cp terraform.tfvars.example terraform.tfvars  # ドメイン・ゾーンの ID・Supabase の URL・運営の宛先など
+terraform init -backend-config=backend.hcl
+terraform plan -out=plan.tfplan
+terraform apply plan.tfplan
+```
+
+作られるもの（`infra/terraform/app/*.tf`）：
+
+- VPC（2つのアベイラビリティゾーン。公開のサブネットにロードバランサーと NAT、非公開のサブネットに ECS のタスク）、VPC フローログ
+- ロードバランサー（HTTPS。TLS 1.2 以上、HTTP は HTTPS へ転送、形のおかしいヘッダーは捨てる）と ACM の証明書、ドメインの A レコード
+- WAF（同じ IP から5分間に3000回まで、悪い評判の IP、よくある攻撃、既知の悪い入力。ログは CloudWatch Logs に、Cookie と Authorization は伏せて残す）
+- ECR（画面とワーカーのイメージ。載せたときに脆弱性を調べる。`main` 以外のタグは上書きできない）
+- ECS（画面2つ〜4つ・ワーカーの内部API 1つ・日次バッチのタスク定義）、Service Connect、CPU による画面の数の増減
+- EventBridge Scheduler（毎晩21時、日本時間。`batch_schedule` で変える）
+- Secrets Manager の入れ物（値は空。次の手順で入れる）
+- Amazon SES（ドメインの確認の DKIM、送り元のドメイン `mail.<ドメイン>`、DMARC）
+- GuardDuty と CloudTrail（組織でまとめて有効にしているなら `enable_guardduty`・`enable_cloudtrail` を false）
+- GitHub Actions がデプロイに使うロール（このリポジトリの main ブランチだけ。イメージを載せてサービスを入れ替えることだけができる）
+
+最初の `apply` の直後は、イメージも秘密の値もまだないため、ECS のタスクは起動に失敗します（3.7 のデプロイで直ります）。
+出力は `terraform output` で見られます（次の手順で使います）。
+
+### 3.4 秘密の値を入れる
+
+値はコマンドの引数にもシェルの履歴にも残さないよう、標準入力から渡します。
+
+```bash
+for name in supabase-secret-key worker-shared-secret anthropic-api-key mail-smtp-url stripe-secret-key stripe-webhook-secret; do
   read -rs -p "$name: " value && echo
-  printf '%s' "$value" | gcloud secrets create "$name" --data-file=-
+  printf '%s' "$value" | aws secretsmanager put-secret-value --region ap-northeast-1 \
+    --secret-id "sakini/production/$name" --secret-string file:///dev/stdin >/dev/null
 done
-
-# ワーカー用のサービスアカウント（秘密情報を読めるようにする）
-gcloud iam service-accounts create sakini-worker
-WORKER_SA="sakini-worker@$PROJECT_ID.iam.gserviceaccount.com"
-for name in supabase-secret-key worker-shared-secret anthropic-api-key mail-smtp-url; do
-  gcloud secrets add-iam-policy-binding "$name" \
-    --member="serviceAccount:$WORKER_SA" --role=roles/secretmanager.secretAccessor
-done
+unset value
 ```
 
-秘密でない設定は、リポジトリの外に YAML で作ります（例：`~/sakini-worker.env.yaml`）。
+- `worker-shared-secret` は `openssl rand -hex 32` で作った値
+- `mail-smtp-url` は次の「メール（Amazon SES）」で作る。Stripe の2つは「5. Stripe」で作る（まだなら仮の値を入れ、後で入れ直す）
+- 値を変えたら、ECS のタスクを入れ替える（3.7 のワークフローか、`aws ecs update-service --force-new-deployment`）。動いているタスクは古い値のまま
 
-```yaml
-SUPABASE_URL: "https://<プロジェクトの ref>.supabase.co"
-CONVERSATION_ENGINE: "simple"
-PERSONA_GENERATOR: "claude"
-# 判定の指示の版（v1＝今の本番。以前の指示に戻すときは "v0" にしてデプロイし直す）
-JUDGE_PROMPT: "v1"
-MAIL_TRANSPORT: "smtp"
-MAIL_FROM: "Sakini <no-reply@<本番のドメイン>>"
-MAIL_OPERATOR_TO: "<運営の宛先>"
-SITE_URL: "https://<本番のドメイン>"
-BATCH_CONCURRENCY: "4"
-```
+### 3.5 メール（Amazon SES）
 
-### 内部API（サービス）
+Terraform がドメインの確認（DKIM）と DNS のレコードを作ります。確認が済んだかは `aws sesv2 get-email-identity --email-identity <ドメイン>`
+（`VerifiedForSendingStatus` が true）で確かめます。
 
-```bash
-gcloud run deploy sakini-worker --image="$IMAGE" --region="$REGION" \
-  --service-account="$WORKER_SA" \
-  --allow-unauthenticated \
-  --env-vars-file="$HOME/sakini-worker.env.yaml" \
-  --set-secrets=SUPABASE_SECRET_KEY=supabase-secret-key:latest,WORKER_SHARED_SECRET=worker-shared-secret:latest,ANTHROPIC_API_KEY=anthropic-api-key:latest,MAIL_SMTP_URL=mail-smtp-url:latest
-```
+1. **本番アクセスの申請**：作ったばかりの SES は、確かめた宛先にしか送れません（サンドボックス）。
+   SES のコンソールのアカウントのダッシュボードから、本番アクセスを申請します（用途：会員の登録・ログインと、マッチングのお知らせのメール）
+2. **SMTP の認証情報**：SES のコンソールの「SMTP 設定」から SMTP の認証情報を作り、表示されたユーザー名とパスワードを控えます（パスワードは一度しか見られません）
+3. **`MAIL_SMTP_URL`**：パスワードに `/` や `+` が入ることがあるので、URL 用に符号化してから組み立て、Secrets Manager に入れます
 
-- Vercel からインターネット経由で呼ぶため、Cloud Run の IAM 認証は外し（`--allow-unauthenticated`）、
-  アプリの側で `/internal/*` のすべてに共有シークレット（`X-Internal-Secret`）を求めています。
-  シークレットが未設定のときは、すべて拒否します
-- 表示された URL を、Vercel の `WORKER_URL` に入れます
-- `curl https://<サービスのURL>/healthz` の結果が `"status":"ok"` で、`"engine":"simple"`（Claude を使う会話エンジン）になっていることを確かめます
+   ```bash
+   read -rs -p "SMTP のパスワード: " pass && echo
+   encoded=$(printf '%s' "$pass" | python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.stdin.read(), safe=""))')
+   printf 'smtps://<SMTP のユーザー名>:%s@email-smtp.ap-northeast-1.amazonaws.com:465' "$encoded" \
+     | aws secretsmanager put-secret-value --region ap-northeast-1 \
+         --secret-id sakini/production/mail-smtp-url --secret-string file:///dev/stdin >/dev/null
+   unset pass encoded
+   ```
 
-### 日次バッチ（ジョブ）と毎晩の起動
+   画面（nodemailer）とワーカー（Python）は、どちらも符号化した値を元に戻して使います
 
-```bash
-gcloud run jobs deploy sakini-daily-matching --image="$IMAGE" --region="$REGION" \
-  --service-account="$WORKER_SA" \
-  --command=python --args=-m,sakini_worker.batch \
-  --tasks=1 --max-retries=1 --task-timeout=3h \
-  --env-vars-file="$HOME/sakini-worker.env.yaml" \
-  --set-secrets=SUPABASE_SECRET_KEY=supabase-secret-key:latest,ANTHROPIC_API_KEY=anthropic-api-key:latest,MAIL_SMTP_URL=mail-smtp-url:latest
+4. **Supabase Auth の SMTP**（ダッシュボードの Authentication → SMTP Settings）：ホスト `email-smtp.ap-northeast-1.amazonaws.com`、ポート `465`、
+   ユーザー名とパスワード（符号化しない元の値）、送り主 `no-reply@<ドメイン>`、名前 `Sakini`
+5. 迷惑メールの報告や宛先の不在が多いと、SES の送信が止められます。SES のコンソールの評価の指標を、ときどき見ます。
+   DMARC は `p=none` で始めているので、届き方が落ち着いたら `dmarc_record` を `quarantine` などに強めます
 
-# 起動用のサービスアカウントに、ジョブの実行を許す
-gcloud iam service-accounts create sakini-scheduler
-SCHEDULER_SA="sakini-scheduler@$PROJECT_ID.iam.gserviceaccount.com"
-gcloud run jobs add-iam-policy-binding sakini-daily-matching --region="$REGION" \
-  --member="serviceAccount:$SCHEDULER_SA" --role=roles/run.invoker
+### 3.6 GitHub の変数（デプロイに使う。秘密ではない値だけ）
 
-# 毎晩21時（日本時間）に起動する。時刻は仮（docs/architecture.md の未決事項）
-gcloud scheduler jobs create http sakini-daily-matching --location="$REGION" \
-  --schedule="0 21 * * *" --time-zone="Asia/Tokyo" \
-  --uri="https://run.googleapis.com/v2/projects/$PROJECT_ID/locations/$REGION/jobs/sakini-daily-matching:run" \
-  --http-method=POST \
-  --oauth-service-account-email="$SCHEDULER_SA"
-```
-
-- Cloud Run の API（`*.googleapis.com`）を呼ぶので、トークンは OIDC ではなく OAuth（`--oauth-service-account-email`）です
-- `--time-zone` を付けないと UTC で解釈されます
-- ジョブは途中で止まっても、完了した組を二重に実行しません。続きは再試行（`--max-retries=1`）か翌日の実行で進みます
-- 利用者が増えて3時間で終わらなくなったら、`--task-timeout` か `BATCH_CONCURRENCY` を見直します
-- 手動で動かすとき：`gcloud run jobs execute sakini-daily-matching --region="$REGION"`。結果は管理画面の「バッチと費用」とジョブのログ（最後の行に集計の JSON）で確かめます
-
-イメージを更新したら、サービスは `gcloud run deploy`、ジョブは `gcloud run jobs deploy` を同じイメージで実行し直します。
-
-## 4. Vercel（Next.js）
-
-1. GitHub のリポジトリを読み込んでプロジェクトを作り、Root Directory を `apps/web` にする
-2. Root Directory の設定にある「Include source files outside of the Root Directory in the Build Step」を有効にする
-   （`packages/shared` と `packages/api-client` をビルドで使うため）
-3. 関数のリージョンを東京にする（Supabase と同じ地域にして、往復を短くする）
-4. 環境変数（Production）を入れる
+GitHub のリポジトリの Settings → Secrets and variables → Actions → **Variables** に入れます（Secrets ではなく Variables）。
 
 | 変数                                   | 値                                              |
 | -------------------------------------- | ----------------------------------------------- |
+| `AWS_REGION`                           | `ap-northeast-1`                                |
+| `AWS_DEPLOY_ROLE_ARN`                  | `terraform output github_deploy_role_arn`       |
+| `ECS_CLUSTER`                          | `terraform output ecs_cluster`                  |
+| `ECR_WEB_REPOSITORY`                   | `terraform output ecr_repositories` の `web`    |
+| `ECR_WORKER_REPOSITORY`                | `terraform output ecr_repositories` の `worker` |
 | `NEXT_PUBLIC_SUPABASE_URL`             | `https://<プロジェクトの ref>.supabase.co`      |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase の publishable キー                    |
 | `NEXT_PUBLIC_SITE_URL`                 | `https://<本番のドメイン>`                      |
 | `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED`      | `false`（Google ログインを有効にしたら `true`） |
-| `SUPABASE_SECRET_KEY`                  | Supabase の secret キー                         |
-| `WORKER_URL`                           | Cloud Run サービスの URL                        |
-| `WORKER_SHARED_SECRET`                 | Cloud Run と同じ値                              |
-| `MAIL_TRANSPORT`                       | `smtp`                                          |
-| `MAIL_SMTP_URL`                        | SMTP の接続先                                   |
-| `MAIL_FROM`                            | `Sakini <no-reply@<本番のドメイン>>`            |
-| `MAIL_OPERATOR_TO`                     | 問い合わせ・通報の通知を受ける運営の宛先        |
-| `STRIPE_SECRET_KEY`                    | Stripe のシークレットキー（下記「Stripe」）     |
-| `STRIPE_WEBHOOK_SECRET`                | Stripe の Webhook の署名シークレット            |
-| `STRIPE_PRICE_ID`                      | 有料会員（月額）の Price の ID                  |
+| `NEXT_PUBLIC_SENTRY_DSN`               | 画面の Sentry の DSN（使わないなら入れない）    |
 
-5. デプロイ後、ビルドログで pnpm によるインストールと `next build` が通っていることを確かめる
-6. 独自ドメインを設定したら、Supabase の Site URL・Redirect URLs、ワーカーの `SITE_URL` も同じドメインにそろえる
+`NEXT_PUBLIC_` の値は、画面のイメージを作るときに埋め込まれます。変えたらデプロイし直します。
+秘密でない画面の設定（`MAIL_FROM`・`MAIL_OPERATOR_TO`・`STRIPE_PRICE_ID`・`WORKER_URL`）は Terraform が ECS のタスクに入れます。
+
+### 3.7 デプロイ
+
+GitHub の Actions → **Deploy to AWS** → Run workflow（ブランチは main）。
+
+- 画面とワーカーのイメージを作り、コミットのタグと `main` のタグで ECR に載せ、ECS のサービスを入れ替えて、落ち着くまで待ちます
+- 入れ替えに失敗したときは、ECS が前の版に自動で戻します
+- 日次バッチは、次の実行から新しいイメージを使います
+- **戻す**：`rollback_to` に戻したいコミット（40桁）を入れて動かすと、そのコミットのイメージを `main` に戻して入れ替えます（作り直しません）
+- 構成（タスクの数・CPU・設定の値など）を変えるときは、`terraform.tfvars` を直して `terraform apply` します。タスク定義が変わると、ECS が入れ替えます
+
+### 3.8 確かめる
+
+- `https://<本番のドメイン>/api/health` が `{"status":"ok"}`（DB まで届く）。ロードバランサーは DB を見ない `/api/health/live` で見張っています
+- ECS のコンソールで、サービス `web` と `worker` のタスクが動いていること。ログは CloudWatch Logs の `/sakini/production/web`・`/worker`・`/batch`
+- ワーカーには外から届かない（公開の URL がない）。オンボーディングの「あなたのAI」のサンプル会話が作れれば、画面からワーカーに届いています
+- 日次バッチを手で動かす（サブネットとセキュリティグループは `terraform output batch_network`）：
+
+  ```bash
+  aws ecs run-task --region ap-northeast-1 --cluster sakini-production --launch-type FARGATE \
+    --task-definition sakini-production-batch \
+    --network-configuration 'awsvpcConfiguration={subnets=[<subnet-…>,<subnet-…>],securityGroups=[<sg-…>],assignPublicIp=DISABLED}'
+  ```
+
+  結果は管理画面の「バッチと費用」と、ロググループ `/sakini/production/batch`（最後の行に集計の JSON）で確かめます。
+  ECS のタスクには時間の上限がないので、終わらないときは `aws ecs stop-task` で止めます
+  （途中で止めても、完了した組を二重に動かしません。続きは翌日の実行で進みます）
 
 ## 5. Stripe（有料会員の決済）
 
 女性以外のマッチング後のメッセージは、有料会員（月額）です。決済は Stripe で受けます。
 キーが未設定のあいだは、申し込みのボタンを押すと「準備中」と表示されます。
 
-1. Stripe のダッシュボードで商品「Sakini 有料会員」と Price を作り、Price の ID を `STRIPE_PRICE_ID` に入れる。Price は **2,980円・日本円・毎月の定期**、税の扱いは「税込み」か未指定にする（画面の「月額 2,980円（税込）」と違うと、申し込みを止めてログに `the Stripe price … does not match` と出す）
-2. シークレットキーを `STRIPE_SECRET_KEY` に入れる（開発とテストではテストモードのキー）
-3. Webhook の送り先に `https://<本番のドメイン>/api/billing/webhook` を登録し、次のイベントを選ぶ。署名シークレットを `STRIPE_WEBHOOK_SECRET` に入れる
+1. Stripe のダッシュボードで商品「Sakini 有料会員」と Price を作り、Price の ID を `terraform.tfvars` の `stripe_price_id` に入れて `terraform apply` する。Price は **2,980円・日本円・毎月の定期**、税の扱いは「税込み」か未指定にする（画面の「月額 2,980円（税込）」と違うと、申し込みを止めてログに `the Stripe price … does not match` と出す）
+2. シークレットキーを Secrets Manager の `sakini/production/stripe-secret-key` に入れる（3.4 の方法。開発とテストではテストモードのキー）
+3. Webhook の送り先に `https://<本番のドメイン>/api/billing/webhook` を登録し、次のイベントを選ぶ。署名シークレットを Secrets Manager の `sakini/production/stripe-webhook-secret` に入れる。入れたら画面のタスクを入れ替える（3.7）
    - `checkout.session.completed`
    - `customer.subscription.created`、`customer.subscription.updated`、`customer.subscription.deleted`
    - `customer.subscription.paused`、`customer.subscription.resumed`
@@ -202,12 +226,13 @@ gcloud scheduler jobs create http sakini-daily-matching --location="$REGION" \
 DSN を入れたときだけ送ります（入れなければ何も送りません）。個人情報は送らない設定にしてあります（`docs/architecture.md` の51）。
 
 1. Sentry で、Web（Next.js）とワーカー（Python）のプロジェクトを作り、それぞれの DSN を控える
-2. Vercel：`NEXT_PUBLIC_SENTRY_DSN` と `NEXT_PUBLIC_SENTRY_ENVIRONMENT=production`
-3. Cloud Run（内部APIのサービスと日次バッチのジョブの両方）：`SENTRY_DSN` と `SENTRY_ENVIRONMENT=production`。
-   ジョブには `BATCH_CRON` も入れる（Cloud Scheduler と同じ時刻。日本時間の crontab。既定は `0 21 * * *`）
+2. 画面：GitHub の変数 `NEXT_PUBLIC_SENTRY_DSN` に入れてデプロイし直す（`NEXT_PUBLIC_SENTRY_ENVIRONMENT` はワークフローが `production` にする）
+3. ワーカー（内部API と日次バッチの両方）：`terraform.tfvars` の `worker_sentry_dsn` に入れて `terraform apply`。
+   日次バッチの時刻を変えたときは、`batch_schedule`（EventBridge Scheduler）と `batch_cron`（Sentry Crons の見張り。日本時間の crontab）を同じ時刻にする
 4. 日次バッチの監視（Crons の `sakini-daily-matching`）は、最初の実行で自動で作られる。始まらない・4時間で終わらない・失敗したときに通知される
 5. 通知の設定で、新しいエラーと Crons の失敗をメールで受け取るようにする
-6. 死活監視：`https://<本番のドメイン>/api/health` とワーカーの `/healthz` を、Google Cloud の稼働時間チェック（Uptime checks）などで定期的に呼ぶ
+6. 死活監視：`https://<本番のドメイン>/api/health` を、Sentry の稼働監視や Route 53 のヘルスチェックなどで定期的に呼ぶ。
+   ワーカーの `/healthz` は外から届かないので、ECS のコンテナの見張り（タスク定義の healthCheck）で見る
 
 ## 6. 運営者を作る
 
@@ -234,7 +259,7 @@ NEXT_PUBLIC_SUPABASE_URL=https://<プロジェクトの ref>.supabase.co SUPABAS
    - 運営者は、初めて管理画面を開いたときに認証アプリを登録し、6桁のコードで入れる
    - 写真を承認すると、位置情報（EXIF）が消えている
 3. あなたのAIの確認：サンプル会話が Claude で生成される（「仮の会話エンジン」の表示が出ない）
-4. 日次バッチ：テスト用の2人を用意し、`gcloud run jobs execute` で動かすと AIマッチングのメールが届く。管理画面の「バッチと費用」に会話とトークン数が出る
+4. 日次バッチ：テスト用の2人を用意し、3.8 の `aws ecs run-task` で動かすと AIマッチングのメールが届く。管理画面の「バッチと費用」に会話とトークン数が出る
 5. AIマッチング（お相手の紹介）→ 双方「いいね」→ 本マッチング → 女性が最初のメッセージ → 男性には有料会員の案内が出る
 6. 男性がテストモードで有料会員になる → Webhook で有料会員になり、メッセージを読める・返信できる（相手の画面に即時に届く）
    - 5〜6 は正式公開（料金あり）の段階の動きです。公開前に本番で確かめるときは、管理画面の「サービスの段階」で一時的に「正式公開」にし（**「メールで知らせる」のチェックは外す**）、終わったら元の段階に戻してください
@@ -252,6 +277,11 @@ NEXT_PUBLIC_SUPABASE_URL=https://<プロジェクトの ref>.supabase.co SUPABAS
 - 通報：未対応の通報が `report_suspend_threshold`（既定3件）に達した人は、日次バッチの対象から自動で外れる
 - サービスの段階：事前登録 → β版（全員無料）→ 正式公開（料金あり）。管理画面の「サービスの段階」で切り替える
   - β版の公開と正式公開のときは、登録している利用者（利用中・お休み中で、メールの通知がオンの人）にお知らせのメールを送れる。
-    送信は切り替えの API の中で行う（同時に5通ずつ。`maxDuration` は300秒）。数千人を超えたら、ワーカーのジョブに移すことを考える
+    送信は切り替えの API の中で行う（同時に5通ずつ。ロードバランサーは300秒まで応答を待つ。`alb_idle_timeout`）。数千人を超えたら、ワーカーのジョブに移すことを考える
   - 正式公開に切り替える日は、利用規約（第6条）のとおり、サイトやメールであらかじめ利用者に知らせる
   - 事前登録の間に受け取った女性の紹介の特典（AIの会話）は、事前登録から切り替えた日から数え直される
+- AWS の見張り：CloudWatch Logs（画面・ワーカー・日次バッチ・WAF・VPC フローログ）、GuardDuty の検出、CloudTrail の操作の記録。
+  WAF に止められた正しいアクセスがないか、最初のうちは WAF のログ（`aws-waf-logs-sakini-production`）を見る
+- AWS の費用：ロードバランサー、NAT ゲートウェイ、常に動かす Fargate のタスク、WAF、GuardDuty などは、使った量によらず毎月かかる。
+  東京の料金で、AWS の料金計算ツール（AWS Pricing Calculator）で見積もる。請求の正は AWS の請求のコンソール
+- 調べ物でコンテナに入るときだけ、`enable_ecs_exec` を true にして `terraform apply` し、終わったら false に戻す

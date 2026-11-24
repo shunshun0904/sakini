@@ -45,3 +45,11 @@ blob-report/
 
 # 評価の結果（GitHub Actions の成果物で見る。ケースと採点のコードは apps/worker/evals にある）
 .claude/hillclimb/
+
+# terraform（状態・設定値・backend の設定はコミットしない。見本の *.example だけ）
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+infra/terraform/**/backend.hcl
+crash.log

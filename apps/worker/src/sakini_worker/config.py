@@ -48,7 +48,8 @@ class Settings(BaseSettings):
     # エラー監視（Sentry）。DSN がなければ送らない
     sentry_dsn: str = Field(default="")
     sentry_environment: str = Field(default="development")
-    # 日次バッチの予定（Cloud Scheduler と同じ時刻。Sentry Crons で、起動しない・失敗を見張る）
+    # 日次バッチの予定（EventBridge Scheduler と同じ時刻）。
+    # Sentry Crons で、起動しない・失敗を見張る
     batch_cron: str = Field(default="0 21 * * *")
     site_url: str = Field(default="http://localhost:3000")
 

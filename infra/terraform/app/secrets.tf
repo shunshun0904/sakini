@@ -1,0 +1,20 @@
+# 秘密の値の入れ物（Secrets Manager）。値は Terraform では入れない（状態ファイルに秘密を残さない）。
+# 作った後に、docs/deployment.md の手順で aws secretsmanager put-secret-value を使って入れる
+
+locals {
+  secrets = {
+    supabase_secret_key   = "Supabase の secret キー"
+    worker_shared_secret  = "画面からワーカーの内部API を呼ぶときの共有シークレット"
+    anthropic_api_key     = "Claude API のキー"
+    mail_smtp_url         = "SES の SMTP の接続先（smtps://ユーザー名:パスワード@ホスト:465）"
+    stripe_secret_key     = "Stripe のシークレットキー"
+    stripe_webhook_secret = "Stripe の Webhook の署名シークレット"
+  }
+}
+
+resource "aws_secretsmanager_secret" "app" {
+  for_each                = local.secrets
+  name                    = "${var.project}/${var.environment}/${replace(each.key, "_", "-")}"
+  description             = each.value
+  recovery_window_in_days = 7
+}

@@ -52,7 +52,8 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // 静的ファイル・画像最適化・ホーム画面に追加するときの設定（manifest）は除く
-    "/((?!_next/static|_next/image|favicon.ico|icon.svg|robots.txt|manifest.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    // 静的ファイル・画像最適化・ホーム画面に追加するときの設定（manifest）と、
+    // ロードバランサーの見張り（/api/health/live。セッションを見ない）は除く
+    "/((?!_next/static|_next/image|api/health/live|favicon.ico|icon.svg|robots.txt|manifest.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };
