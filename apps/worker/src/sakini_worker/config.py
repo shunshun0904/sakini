@@ -1,6 +1,7 @@
 """ワーカーの設定（環境変数から読む）。"""
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -23,6 +24,8 @@ class Settings(BaseSettings):
     conversation_model: str = Field(default="claude-haiku-5-5")
     judge_model: str = Field(default="claude-haiku-5-5")
     persona_model: str = Field(default="claude-haiku-5-5")
+    # 判定の指示の版（engine/prompts.py）。v0 が今の本番。v1 は評価セットで比べてから使う
+    judge_prompt: Literal["v0", "v1"] = Field(default="v0")
 
     # 日次バッチ
     batch_concurrency: int = Field(default=4)  # 同時に走らせる会話の数

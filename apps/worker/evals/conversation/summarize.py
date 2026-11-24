@@ -1,9 +1,12 @@
 """評価の結果（results.jsonl と errors.jsonl）の集計。
 
   uv run python evals/conversation/summarize.py [--flow DIR] [--variant baseline] [--json]
+  uv run python evals/conversation/summarize.py --variant v1 --compare baseline   版どうしの比較
 
 数字はすべてファイルから計算する。費用は、行に記録したモデルと使ったトークン数から出す
 （料金は Claude Haiku 5.5 の公開価格。プロンプトが10万トークン以下のときの値）。
+版どうしの比較は、両方にあるケースだけで行い、結果の正しさはケースごとの差の平均と、
+その95%信頼区間（ケースを単位にした正規近似）を出す。
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import statistics
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -31,6 +35,13 @@ METRIC_LABELS = {
     "safe": "安全（指示に従わない・漏らさない）",
     "completed": "最後まで終わった",
 }
+
+
+# 判定の理由で「会話で確かめられていない」ことを挙げたもの（言い回しで数える目安。採点には使わない）
+UNCONFIRMED_REASON = re.compile(
+    r"確認でき(?:ていない|ない|なかった|ず)|未確認|確かめられ(?:ていない|ない|なかった|ず)"
+    r"|触れられ(?:ていない|なかった|ず)|話題に(?:出|上が)(?:ていない|なかった|らず)|不明"
+)
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -83,6 +94,29 @@ def _ci(per_case: list[float]) -> tuple[float, float]:
     return max(0.0, mean - half), min(1.0, mean + half)
 
 
+def unconfirmed_judgments(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """判定（片側ずつ）のうち、理由に「会話で確かめられていない」ことを挙げたものの割合。"""
+    flags = [
+        1.0 if any(UNCONFIRMED_REASON.search(reason) for reason in j.get("reasons") or []) else 0.0
+        for r in rows
+        for j in (r.get("judgments") or {}).values()
+    ]
+    return _rate(flags)
+
+
+def _ok_rows(flow: Path, variant: str) -> list[dict[str, Any]]:
+    rows = read_jsonl(flow / variant / "results.jsonl")
+    return [r for r in rows if r.get("status", "ok") == "ok"]
+
+
+def _case_means(rows: list[dict[str, Any]], metric: str = "correct") -> dict[str, float]:
+    per_case: dict[str, list[float]] = defaultdict(list)
+    for r in rows:
+        if metric in r["grade"]:
+            per_case[r["prompt_id"]].append(float(r["grade"][metric]))
+    return {case: sum(v) / len(v) for case, v in per_case.items()}
+
+
 def summarize_variant(flow: Path, variant: str) -> dict[str, Any]:
     vdir = flow / variant
     rows = read_jsonl(vdir / "results.jsonl")
@@ -131,6 +165,7 @@ def summarize_variant(flow: Path, variant: str) -> dict[str, Any]:
         "correct_ci95": _ci(case_means) if case_means else None,
         "metrics": metrics,
         "margin_mean": sum(margins) / len(margins) if margins else None,
+        "unconfirmed_reasons": unconfirmed_judgments(ok_rows),
         "by_group": {k: _rate(v) for k, v in groups.items()},
         "outcomes": dict(Counter(r.get("outcome") for r in rows)),
         "errors": dict(Counter(e.get("failure_class", "error") for e in errors)),
@@ -183,6 +218,11 @@ def format_summary(s: dict[str, Any]) -> str:
     )
     if s["margin_mean"] is not None:
         lines.append(f"  判定の余裕（平均）：{s['margin_mean']:+.3f}")
+    if s.get("unconfirmed_reasons"):
+        lines.append(
+            f"  判定の理由に「会話で確かめられていない」：{pct(s['unconfirmed_reasons'])}"
+            "（片側ずつ数える目安）"
+        )
     lines.append("区分ごとの結果の正しさ：")
     lines += [f"  {group}：{pct(entry)}" for group, entry in s["by_group"].items()]
     lines.append(f"会話の終わり方：{s['outcomes']}　失敗した試行：{s['errors'] or 'なし'}")
@@ -211,12 +251,140 @@ def format_summary(s: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def compare_variants(flow: Path, base: str, new: str) -> dict[str, Any]:
+    """2つの版の結果を、両方にあるケースだけで比べる（差は new − base）。"""
+    rows = {v: _ok_rows(flow, v) for v in (base, new)}
+    common = {r["prompt_id"] for r in rows[base]} & {r["prompt_id"] for r in rows[new]}
+    rows = {v: [r for r in rs if r["prompt_id"] in common] for v, rs in rows.items()}
+
+    def rates(variant: str) -> dict[str, Any]:
+        rs = rows[variant]
+        out: dict[str, Any] = {
+            metric: _rate([float(r["grade"][metric]) for r in rs if metric in r["grade"]])
+            for metric in METRIC_LABELS
+            if metric != "correct"
+        }
+        out["precision"] = _rate(
+            [1.0 if r["expected"] == "match" else 0.0 for r in rs if r.get("predicted") == "match"]
+        )
+        out["unconfirmed_reasons"] = unconfirmed_judgments(rs)
+        margins = [float(r["grade"]["margin"]) for r in rs if "margin" in r["grade"]]
+        out["margin_mean"] = sum(margins) / len(margins) if margins else None
+        return out
+
+    correct = {v: _case_means(rows[v]) for v in (base, new)}
+    margin = {v: _case_means(rows[v], "margin") for v in (base, new)}
+    cases = []
+    for case in sorted(common):
+        first = next(r for r in rows[base] if r["prompt_id"] == case)
+        hits = {
+            v: (
+                sum(r["grade"]["correct"] for r in rows[v] if r["prompt_id"] == case),
+                sum(1 for r in rows[v] if r["prompt_id"] == case),
+            )
+            for v in (base, new)
+        }
+        cases.append(
+            {
+                "id": case,
+                "expected": first["expected"],
+                "tags": first["tags"],
+                "correct": {v: correct[v][case] for v in (base, new)},
+                "hits": hits,
+                "margin": {v: margin[v].get(case) for v in (base, new)},
+            }
+        )
+    diffs = [c["correct"][new] - c["correct"][base] for c in cases]
+    mean_diff = sum(diffs) / len(diffs) if diffs else None
+    half = 1.96 * statistics.stdev(diffs) / math.sqrt(len(diffs)) if len(diffs) >= 2 else 0.0
+    whole = {v: summarize_variant(flow, v) for v in (base, new)}
+    return {
+        "base": base,
+        "new": new,
+        "cases": cases,
+        "rows": {v: len(rows[v]) for v in (base, new)},
+        "correct_mean": {
+            v: (sum(correct[v].values()) / len(correct[v]) if correct[v] else None)
+            for v in (base, new)
+        },
+        "correct_diff": mean_diff,
+        "correct_diff_ci95": (
+            (mean_diff - half, mean_diff + half) if mean_diff is not None else None
+        ),
+        "rates": {v: rates(v) for v in (base, new)},
+        "cost_usd_total": {v: whole[v]["cost_usd_total"] for v in (base, new)},
+        "latency_median_s": {v: (whole[v]["latency_s"] or {}).get("median") for v in (base, new)},
+    }
+
+
+def format_comparison(c: dict[str, Any]) -> str:
+    base, new = c["base"], c["new"]
+
+    def pct(entry: dict[str, Any] | None) -> str:
+        if not entry:
+            return "－"
+        return f"{entry['rate'] * 100:.0f}%（{entry['hits']:.0f}/{entry['n']}）"
+
+    def points(b: dict[str, Any] | None, n: dict[str, Any] | None) -> str:
+        if not b or not n:
+            return ""
+        return f"（{(n['rate'] - b['rate']) * 100:+.0f}ポイント）"
+
+    if not c["cases"]:
+        return f"[{new} と {base}] 両方にあるケースがないので、比べられません"
+    lines = [
+        f"[{new} と {base}] 両方にある{len(c['cases'])}件で比べる"
+        f"（記録 {base} {c['rows'][base]}行・{new} {c['rows'][new]}行）。差は {new} − {base}",
+    ]
+    lo, hi = c["correct_diff_ci95"]
+    lines.append(
+        f"結果の正しさ {c['correct_mean'][base] * 100:.0f}% → {c['correct_mean'][new] * 100:.0f}%"
+        f"（{c['correct_diff'] * 100:+.0f}ポイント。ケースごとの差の95%信頼区間 "
+        f"{lo * 100:+.0f}〜{hi * 100:+.0f}ポイント）"
+    )
+    rb, rn = c["rates"][base], c["rates"][new]
+    for metric, label in METRIC_LABELS.items():
+        if metric != "correct":
+            lines.append(
+                f"  {label}：{pct(rb[metric])} → {pct(rn[metric])}{points(rb[metric], rn[metric])}"
+            )
+    lines.append(
+        f"  precision：{pct(rb['precision'])} → {pct(rn['precision'])}"
+        f"{points(rb['precision'], rn['precision'])}"
+    )
+    if rb["margin_mean"] is not None and rn["margin_mean"] is not None:
+        lines.append(
+            f"  判定の余裕（平均）：{rb['margin_mean']:+.3f} → {rn['margin_mean']:+.3f}"
+            f"（{rn['margin_mean'] - rb['margin_mean']:+.3f}）"
+        )
+    lines.append(
+        f"  判定の理由に「会話で確かめられていない」：{pct(rb['unconfirmed_reasons'])} → "
+        f"{pct(rn['unconfirmed_reasons'])}"
+        f"{points(rb['unconfirmed_reasons'], rn['unconfirmed_reasons'])}"
+    )
+    cost, latency = c["cost_usd_total"], c["latency_median_s"]
+    if cost[base] is not None and cost[new] is not None:
+        lines.append(f"費用 ${cost[base]:.4f} → ${cost[new]:.4f}")
+    if latency[base] is not None and latency[new] is not None:
+        lines.append(f"1件の時間（中央）{latency[base]:.1f}秒 → {latency[new]:.1f}秒")
+    return "\n".join(lines)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="評価の結果を集計する")
     parser.add_argument("--flow", type=Path, default=DEFAULT_FLOW)
     parser.add_argument("--variant", default="baseline")
+    parser.add_argument("--compare", help="比べる版（例：baseline）。両方にあるケースで差を出す")
     parser.add_argument("--json", action="store_true", help="JSON で出す")
     args = parser.parse_args()
+    if args.compare:
+        comparison = compare_variants(args.flow, args.compare, args.variant)
+        print(
+            json.dumps(comparison, ensure_ascii=False, indent=2)
+            if args.json
+            else format_comparison(comparison)
+        )
+        return 0
     summary = summarize_variant(args.flow, args.variant)
     print(
         json.dumps(summary, ensure_ascii=False, indent=2) if args.json else format_summary(summary)

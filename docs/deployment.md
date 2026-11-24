@@ -94,6 +94,8 @@ done
 SUPABASE_URL: "https://<プロジェクトの ref>.supabase.co"
 CONVERSATION_ENGINE: "simple"
 PERSONA_GENERATOR: "claude"
+# 判定の指示の版（v0＝今の本番。v1 などは、評価セットで比べた結果を見てオーナーが切り替える）
+JUDGE_PROMPT: "v0"
 MAIL_TRANSPORT: "smtp"
 MAIL_FROM: "サキニ <no-reply@<本番のドメイン>>"
 MAIL_OPERATOR_TO: "<運営の宛先>"

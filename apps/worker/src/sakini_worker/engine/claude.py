@@ -3,7 +3,8 @@
 * LangGraph の StateGraph で、ノード agent_a と agent_b を交互に呼ぶ。上限ターン数
   （cfg.max_turns）に達するか、一方が終了を宣言したら判定へ進む
 * 判定ノード judge_a と judge_b は、それぞれ自分の本人のペルソナと会話ログを受け取り、
-  構造化出力（decision, score, reasons）を返す
+  構造化出力（decision, score, reasons）を返す。判定の指示は版を選べる（judge_prompt。
+  v0 以外を使うときは、記録するエンジンの版を 0.1.0+judge-v1 のようにする）
 * 同調しすぎを抑えるため、判定の指示に減点基準を明記し、譲れない条件の衝突は
   コードでも必ず NG にする
 * Claude は公式 SDK（anthropic）で呼ぶ。会話は思考なし・プロンプトキャッシュあり
@@ -23,9 +24,10 @@ from sakini_worker.compatibility import one_way_conflicts
 from sakini_worker.engine.base import EngineConfig, Judgment, PersonaInput, SessionResult, Turn
 from sakini_worker.engine.prompts import (
     END_MARKER,
+    JUDGE_PROMPT_VERSIONS,
     agent_system_prompt,
+    build_judge_system_prompt,
     first_reply_prefix,
-    judge_system_prompt,
     judge_user_message,
     opening_user_message,
 )
@@ -114,12 +116,20 @@ class SimpleClaudeEngine:
         judge_model: str = DEFAULT_MODEL,
         max_tokens_per_turn: int = 400,
         judge_max_tokens: int = 4000,
+        judge_prompt: str = "v0",
     ) -> None:
+        if judge_prompt not in JUDGE_PROMPT_VERSIONS:
+            known = ", ".join(JUDGE_PROMPT_VERSIONS)
+            raise ValueError(f"unknown judge prompt: {judge_prompt} (known: {known})")
         self._client = client if client is not None else anthropic.Anthropic()
         self.conversation_model = conversation_model
         self.judge_model = judge_model
         self.max_tokens_per_turn = max_tokens_per_turn
         self.judge_max_tokens = judge_max_tokens
+        self.judge_prompt = judge_prompt
+        # 判定の指示を変えた会話を、記録で見分けられるようにする（v0 は今までどおり 0.1.0）
+        if judge_prompt != "v0":
+            self.version = f"{SimpleClaudeEngine.version}+judge-{judge_prompt}"
 
     # ------------------------------------------------------------------ 実行
 
@@ -242,7 +252,7 @@ class SimpleClaudeEngine:
         response = self._client.messages.parse(
             model=self.judge_model,
             max_tokens=self.judge_max_tokens,
-            system=judge_system_prompt(me, other_name, cfg.score_threshold),
+            system=build_judge_system_prompt(self.judge_prompt, me, other, cfg.score_threshold),
             messages=[
                 {
                     "role": "user",

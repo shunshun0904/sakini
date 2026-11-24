@@ -5,6 +5,7 @@ name: Anthropic WIF test
 #   smoke：短い呼び出しで、認証と接続を確かめる（費用はごくわずか）
 #   eval ：毎晩の会話と相性の判定の評価セットを動かす（費用がかかる。apps/worker/evals/README.md）
 #   report：過去の eval の成果物（run_id）から、集計とケースごとの判定をログに出し直す（Claude は呼ばない）
+# compare_run_id に過去の eval の実行番号を入れると、その結果と同じケースどうしで比べた差も出す。
 # 認証の ID（ルール・組織・サービスアカウント・ワークスペース）は鍵ではないので、ここに直接書く
 # （Anthropic のドキュメントの例と同じ。オーナーの判断）。ルールはこのリポジトリの main ブランチからの
 # 実行だけを受け付けるため、ID を知られても、ほかのリポジトリやフォーク、ほかのブランチからは認証できない。
@@ -30,8 +31,17 @@ on:
         description: 結果の名前（baseline か v1, v2, ...）
         type: string
         default: baseline
+      judge_prompt:
+        description: eval で使う判定の指示の版（v0＝今の本番、v1＝確かめ済みの条件を伝える版）
+        type: choice
+        options: [v0, v1]
+        default: v0
       run_id:
         description: report で読む、過去の eval の実行番号（Actions の URL の runs/ の後ろの数字）
+        type: string
+        default: ""
+      compare_run_id:
+        description: 比べる相手の、過去の eval の実行番号（空なら比べない。eval と report で使う）
         type: string
         default: ""
 
@@ -87,6 +97,53 @@ jobs:
           path: .claude/hillclimb/conversation
           run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
+      - name: 比べる実行の番号を確かめる
+        if: inputs.compare_run_id != '' && (inputs.mode == 'eval' || inputs.mode == 'report')
+        env:
+          COMPARE_RUN_ID: ${{ inputs.compare_run_id }}
+        run: |
+          if ! [[ "$COMPARE_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "compare_run_id に、過去の eval の実行番号（数字）を入れてください（$COMPARE_RUN_ID）" >&2
+            exit 2
+          fi
+      - name: 比べる実行の成果物を取り出す
+        if: inputs.compare_run_id != '' && (inputs.mode == 'eval' || inputs.mode == 'report')
+        uses: actions/download-artifact@v8
+        with:
+          pattern: eval-conversation-*
+          path: ${{ runner.temp }}/compare
+          run-id: ${{ inputs.compare_run_id }}
+          github-token: ${{ github.token }}
+      - name: 比べる結果を、結果のフォルダに置く
+        if: inputs.compare_run_id != '' && (inputs.mode == 'eval' || inputs.mode == 'report')
+        env:
+          VARIANT: ${{ inputs.variant }}
+          COMPARE_DIR: ${{ runner.temp }}/compare
+        run: |
+          flow=.claude/hillclimb/conversation
+          # 成果物が1つなら path にそのまま、複数なら成果物の名前のフォルダに展開される
+          # （download-artifact v8）。どちらでも、結果のある版のフォルダ（baseline か vN）を探す
+          shopt -s nullglob
+          found=()
+          for dir in "$COMPARE_DIR"/*/ "$COMPARE_DIR"/*/*/; do
+            if [[ "$(basename "$dir")" =~ ^(baseline|v[0-9]+)$ ]] && [ -f "$dir/results.jsonl" ]; then
+              found+=("${dir%/}")
+            fi
+          done
+          if [ "${#found[@]}" -ne 1 ]; then
+            echo "比べる実行に、結果のある版がちょうど1つありません（${#found[@]}個）" >&2
+            exit 2
+          fi
+          compare=$(basename "${found[0]}")
+          if [ "$compare" = "$VARIANT" ]; then
+            echo "比べる実行も $VARIANT です。variant を別の名前（v1, v2, ...）にしてください" >&2
+            exit 2
+          fi
+          mkdir -p "$flow"
+          rm -rf "${flow:?}/$compare"
+          cp -R "${found[0]}" "$flow/$compare"
+          echo "COMPARE_VARIANT=$compare" >> "$GITHUB_ENV"
+          echo "比べる相手：$compare"
       - name: 評価セットの実行（費用がかかる）
         if: inputs.mode == 'eval'
         working-directory: apps/worker
@@ -94,12 +151,13 @@ jobs:
           CASES: ${{ inputs.cases }}
           REPS: ${{ inputs.reps }}
           VARIANT: ${{ inputs.variant }}
+          JUDGE_PROMPT: ${{ inputs.judge_prompt }}
         run: |
           if ! [[ "$REPS" =~ ^[1-5]$ ]]; then
             echo "reps は 1〜5 にしてください（$REPS）" >&2
             exit 2
           fi
-          args=(--reps "$REPS" --variant "$VARIANT")
+          args=(--reps "$REPS" --variant "$VARIANT" --judge-prompt "$JUDGE_PROMPT")
           if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
           uv run python evals/conversation/run.py "${args[@]}"
       - uses: actions/setup-node@v6
@@ -108,13 +166,21 @@ jobs:
           node-version-file: .nvmrc
       - name: 報告書（report.html）を作り、成果物にまとめる
         if: always() && inputs.mode == 'eval'
+        env:
+          VARIANT: ${{ inputs.variant }}
         run: |
           flow=.claude/hillclimb/conversation
           if [ -d "$flow" ]; then
+            # 比べる相手の結果も置いてあれば、報告書は両方を並べる
             node apps/worker/evals/conversation/report/build-report-lite.mjs "$flow/" \
               || echo "報告書を作れませんでした（結果の行がない可能性があります）"
-            mkdir -p "$RUNNER_TEMP/eval-conversation"
-            cp -R "$flow/." "$RUNNER_TEMP/eval-conversation/"
+            # 成果物には、この実行の結果だけを入れる（比べる相手の結果は、その実行の成果物にある）
+            dest="$RUNNER_TEMP/eval-conversation"
+            mkdir -p "$dest"
+            if [ -d "$flow/$VARIANT" ]; then cp -R "$flow/$VARIANT" "$dest/"; fi
+            for item in _state.json report.html trajectory; do
+              if [ -e "$flow/$item" ]; then cp -R "$flow/$item" "$dest/"; fi
+            done
           fi
       - name: 結果（ケースごとの会話・判定・採点）をジョブの画面とログに出す
         if: always() && (inputs.mode == 'eval' || inputs.mode == 'report')
@@ -125,16 +191,18 @@ jobs:
           VARIANT: ${{ inputs.variant }}
         run: |
           digest() { uv run python evals/conversation/digest.py --variant "$VARIANT" "$@"; }
-          # ジョブの画面：会話の全文まで入れた一覧
-          digest >> "$GITHUB_STEP_SUMMARY"
+          compare=()
+          if [ -n "${COMPARE_VARIANT:-}" ]; then compare=(--compare "$COMPARE_VARIANT"); fi
+          # ジョブの画面：会話の全文まで入れた一覧（比べる相手があれば、表の後に比較）
+          digest "${compare[@]}" >> "$GITHUB_STEP_SUMMARY"
           # ログ：ケースごとの判定（report で cases を指定したら、そのケースだけ会話の全文まで）
           if [ "$MODE" = "report" ] && [ -n "$CASES" ]; then
             digest --sections-only --cases "$CASES"
           else
             digest --sections-only --no-conversations
           fi
-          # ログの最後に、集計とケースの表（ログの末尾だけ読めば分かるように）
-          digest --table-only
+          # ログの最後に、集計とケースの表と比較（ログの末尾だけ読めば分かるように）
+          digest --table-only "${compare[@]}"
       - uses: actions/upload-artifact@v7
         if: always() && inputs.mode == 'eval'
         with:
