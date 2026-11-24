@@ -3,12 +3,14 @@ import { requireRequestAuth } from "@/lib/auth";
 import { getStripe } from "@/lib/billing";
 import { publicEnv } from "@/lib/env";
 import { HttpError, jsonResponse, withErrorHandling } from "@/lib/http";
+import { enforceRateLimit } from "@/lib/rate-limit";
 
 /**
  * POST /api/billing/portal：お支払い方法の変更と解約（Stripe のカスタマーポータル）。URL を返す。
  */
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
+  await enforceRateLimit("billingPortal", user.id);
   const stripe = getStripe();
   if (!stripe) throw new HttpError("precondition_failed", "決済の管理は準備中です。");
 

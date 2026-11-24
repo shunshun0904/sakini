@@ -302,6 +302,10 @@ NEXT_PUBLIC_SUPABASE_URL=https://<プロジェクトの ref>.supabase.co SUPABAS
 - AWS の費用：ロードバランサー、NAT ゲートウェイ、常に動かす Fargate のタスク、WAF などは、使った量によらず毎月かかる
   （目安は「9. 費用の目安」）。請求の正は AWS の請求のコンソール
 - 調べ物でコンテナに入るときだけ、`enable_ecs_exec` を true にして `terraform apply` し、終わったら false に戻す
+- 画面の CSP（設計判断 67）：画面が読み込んだり通信したりしてよい先は、Supabase と Sentry だけ（`apps/web/src/lib/csp.ts`）。
+  広告や解析のタグを足すときは、ここに送り先を足す。止められたものは、ブラウザの開発者ツールのコンソールに出る
+- 回数制限：API ごとの上限は `apps/web/src/lib/rate-limit.ts`。超えると 429 と「操作が続いたため…」の文言を返す。
+  書き込む API を足したら制限も足す（足していないとユニットテストが落ちる）
 
 ## 9. 費用の目安（月額）
 
