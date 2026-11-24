@@ -129,18 +129,53 @@ export function Button({
 export function TextField({
   label,
   help,
+  error,
   ...input
-}: { label: string; help?: string } & TextInputProps) {
+}: { label: string; help?: string; error?: string | null } & TextInputProps) {
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={colors.muted}
-        style={styles.input}
+        style={[styles.input, error ? styles.inputError : null]}
         {...input}
       />
+      {error ? (
+        <Text style={styles.fieldError} accessibilityRole="alert">
+          {error}
+        </Text>
+      ) : null}
       {help ? <Text style={styles.help}>{help}</Text> : null}
+    </View>
+  );
+}
+
+/**
+ * 入力欄の名前・説明・誤りの文言（中身は children。一覧から選ぶ欄や画像の欄に使う）。
+ * 説明は中身の前に出す（撮影の注意などを、撮る前に読んでもらう）
+ */
+export function Field({
+  label,
+  help,
+  error,
+  children,
+}: {
+  label: string;
+  help?: string;
+  error?: string | null;
+  children: ReactNode;
+}) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>{label}</Text>
+      {help ? <Text style={styles.help}>{help}</Text> : null}
+      {children}
+      {error ? (
+        <Text style={styles.fieldError} accessibilityRole="alert">
+          {error}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -251,16 +286,24 @@ export function LinkRow({ label, onPress }: { label: string; onPress: () => void
   );
 }
 
-/** 確認のチェック（「理解しました」など） */
+/**
+ * チェック。tone="danger" は取り消せない操作の確認（「理解しました」など）、"brand" は同意など。
+ * description を渡すと、名前の下に説明を出す
+ */
 export function Checkbox({
   label,
+  description,
   checked,
   onChange,
+  tone = "danger",
 }: {
   label: string;
+  description?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  tone?: "danger" | "brand";
 }) {
+  const brand = tone === "brand";
   return (
     <Pressable
       accessibilityRole="checkbox"
@@ -269,8 +312,47 @@ export function Checkbox({
       onPress={() => onChange(!checked)}
       style={styles.checkRow}
     >
-      <View style={[styles.checkBox, checked && styles.checkBoxOn]}>
+      <View
+        style={[
+          styles.checkBox,
+          brand && styles.checkBoxBrand,
+          checked && (brand ? styles.checkBoxBrandOn : styles.checkBoxOn),
+        ]}
+      >
         {checked ? <Text style={styles.checkMark}>✓</Text> : null}
+      </View>
+      <View style={styles.rowText}>
+        <Text style={[styles.body, description ? styles.rowLabel : null]}>{label}</Text>
+        {description ? <Text style={styles.help}>{description}</Text> : null}
+      </View>
+    </Pressable>
+  );
+}
+
+/** ひとつだけ選ぶ行（書類の種類など）。選んでいる行は色を付ける */
+export function RadioRow({
+  label,
+  selected,
+  onPress,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityLabel={label}
+      accessibilityState={{ checked: selected }}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.radioRow,
+        selected && styles.radioRowOn,
+        pressed && styles.buttonDimmed,
+      ]}
+    >
+      <View style={[styles.radioDot, selected && styles.radioDotOn]}>
+        {selected ? <View style={styles.radioDotInner} /> : null}
       </View>
       <Text style={[styles.body, styles.rowText]}>{label}</Text>
     </Pressable>
@@ -338,7 +420,9 @@ const styles = StyleSheet.create({
     fontSize: 17,
     color: colors.ink,
   },
+  inputError: { borderColor: colors.danger },
   help: { color: colors.muted, fontSize: font.small, lineHeight: 19 },
+  fieldError: { color: colors.danger, fontSize: font.small, fontWeight: "700" },
   notice: { borderRadius: radius.md, padding: space.lg, gap: space.xs },
   noticeTitle: { fontSize: font.body, fontWeight: "700" },
   noticeBody: { fontSize: font.body, lineHeight: 22 },
@@ -380,5 +464,31 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   checkBoxOn: { backgroundColor: colors.danger },
+  checkBoxBrand: { borderColor: colors.brand },
+  checkBoxBrandOn: { backgroundColor: colors.brand },
   checkMark: { color: colors.white, fontSize: 15, fontWeight: "800" },
+  radioRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: space.md,
+    minHeight: 52,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+  },
+  radioRowOn: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
+  radioDot: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    borderColor: colors.muted,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  radioDotOn: { borderColor: colors.brand },
+  radioDotInner: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.brand },
 });

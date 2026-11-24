@@ -1,0 +1,57 @@
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { CONSENT_ITEMS, PATHS } from "@sakini/shared";
+import { ConsentView } from "./consent-view";
+
+async function checkAll() {
+  for (const item of CONSENT_ITEMS) {
+    await fireEvent.press(screen.getByRole("checkbox", { name: item.label }));
+  }
+}
+
+describe("ConsentView", () => {
+  it("すべてに同意するまで送れない。同意すると招待コードを付けて送る", async () => {
+    const onSubmit = jest.fn().mockResolvedValue(null);
+    await render(<ConsentView isRenewal={false} onOpenPage={jest.fn()} onSubmit={onSubmit} />);
+    expect(screen.getByText("はじめに、ご確認ください")).toBeTruthy();
+
+    const button = screen.getByRole("button", { name: "同意して次へ" });
+    await fireEvent.press(button);
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    await checkAll();
+    await fireEvent.changeText(screen.getByLabelText("招待コード（お持ちの方）"), " ABCD2345 ");
+    await fireEvent.press(button);
+    expect(onSubmit).toHaveBeenCalledWith("ABCD2345");
+  });
+
+  it("規約と プライバシーポリシーを、アプリの中のブラウザで開ける", async () => {
+    const onOpenPage = jest.fn();
+    await render(<ConsentView isRenewal={false} onOpenPage={onOpenPage} onSubmit={jest.fn()} />);
+    await fireEvent.press(screen.getByRole("link", { name: "利用規約を読む" }));
+    await fireEvent.press(screen.getByRole("link", { name: "プライバシーポリシーを読む" }));
+    expect(onOpenPage.mock.calls).toEqual([[PATHS.terms], [PATHS.privacy]]);
+  });
+
+  it("招待コードの誤りは欄に、それ以外は下に出す", async () => {
+    const onSubmit = jest
+      .fn()
+      .mockResolvedValueOnce({ inviteCode: "招待コードは英数字8文字です" })
+      .mockResolvedValueOnce({ message: "保存できませんでした。" });
+    await render(<ConsentView isRenewal={false} onOpenPage={jest.fn()} onSubmit={onSubmit} />);
+    await checkAll();
+    await fireEvent.press(screen.getByRole("button", { name: "同意して次へ" }));
+    expect(await screen.findByText("招待コードは英数字8文字です")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "同意して次へ" }));
+    expect(await screen.findByText("保存できませんでした。")).toBeTruthy();
+  });
+
+  it("規約の改定で同意し直すときは、招待コードの欄を出さない", async () => {
+    const onSubmit = jest.fn().mockResolvedValue(null);
+    await render(<ConsentView isRenewal onOpenPage={jest.fn()} onSubmit={onSubmit} />);
+    expect(screen.getByText("規約が改定されました")).toBeTruthy();
+    expect(screen.queryByLabelText("招待コード（お持ちの方）")).toBeNull();
+    await checkAll();
+    await fireEvent.press(screen.getByRole("button", { name: "同意して次へ" }));
+    expect(onSubmit).toHaveBeenCalledWith("");
+  });
+});

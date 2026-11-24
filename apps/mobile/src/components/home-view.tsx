@@ -1,6 +1,7 @@
 import { PATHS, type AppWebPage } from "@sakini/shared";
 import { StyleSheet, Text, View } from "react-native";
 import type { HomeData } from "@/lib/home";
+import type { RegistrationScreen } from "@/lib/onboarding";
 import { colors, font, space } from "@/theme";
 import { Button, Card, Muted, Notice, Stat } from "./ui";
 
@@ -11,12 +12,14 @@ type Props = {
   onOpenProposals: () => void;
   onOpenMessages: () => void;
   onOpenSettings: () => void;
+  /** 登録の手続きの画面を開く */
+  onContinue: (screen: RegistrationScreen) => void;
   onSignOut: () => void;
 };
 
 /**
  * ホームの中身（データを受け取って描くだけ。読み込みは src/app/index.tsx）。
- * アプリでまだ作っていない手続き（登録）は、ブラウザで使ってもらうよう案内する。
+ * 登録の手続きは、アプリの画面へ進める。アプリでまだ作っていない手続きは、ブラウザで使ってもらうよう案内する。
  * ログイン後の Web はアプリから開かない（有料会員の申し込みへ進めてしまうため。設計判断 70）
  */
 export function HomeView({
@@ -25,6 +28,7 @@ export function HomeView({
   onOpenProposals,
   onOpenMessages,
   onOpenSettings,
+  onContinue,
   onSignOut,
 }: Props) {
   const { step, summary } = data;
@@ -40,6 +44,14 @@ export function HomeView({
           {headline(data)}
         </Text>
       </View>
+
+      {step.kind === "continue" ? (
+        <Card>
+          <Text style={styles.cardTitle}>{step.title}</Text>
+          <Text style={styles.body}>{step.description}</Text>
+          <Button onPress={() => onContinue(step.screen)}>続ける</Button>
+        </Card>
+      ) : null}
 
       {step.kind === "continue_on_web" ? (
         <Card>
@@ -131,6 +143,7 @@ export function HomeView({
 
 function headline(data: HomeData): string {
   switch (data.step.kind) {
+    case "continue":
     case "continue_on_web":
       return "登録の続きをお願いします";
     case "reviewing":

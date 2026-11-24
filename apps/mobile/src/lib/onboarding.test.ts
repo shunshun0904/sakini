@@ -1,5 +1,5 @@
 import { PATHS, TERMS_VERSION, type OnboardingState } from "@sakini/shared";
-import { describeNextStep } from "./onboarding";
+import { appScreenFor, describeNextStep, routeAfterStep } from "./onboarding";
 
 function state(
   overrides: Partial<OnboardingState["profile"]> = {},
@@ -27,12 +27,20 @@ describe("describeNextStep", () => {
     expect(describeNextStep(state())).toEqual({ kind: "home" });
   });
 
-  it("同意がまだなら、同意を Web で続ける", () => {
+  it("同意・居住地・年齢確認は、アプリの画面で続ける", () => {
     expect(describeNextStep(state({ consented_at: null }))).toMatchObject({
-      kind: "continue_on_web",
+      kind: "continue",
       path: PATHS.consent,
+      screen: "/onboarding/consent",
       title: "利用規約への同意",
     });
+    expect(describeNextStep(state({ prefecture: null }))).toMatchObject({
+      kind: "continue",
+      screen: "/onboarding/area",
+    });
+    expect(
+      describeNextStep(state({ age_verified_at: null }, { latestAgeVerificationStatus: null })),
+    ).toMatchObject({ kind: "continue", screen: "/onboarding/age" });
   });
 
   it("年齢確認の審査待ちで、ほかが済んでいれば「審査中」", () => {
@@ -56,12 +64,28 @@ describe("describeNextStep", () => {
     const step = describeNextStep(
       state({ age_verified_at: null }, { latestAgeVerificationStatus: "rejected" }),
     );
-    expect(step).toMatchObject({ kind: "continue_on_web", path: PATHS.age });
-    if (step.kind === "continue_on_web") expect(step.description).toContain("もう一度提出");
+    expect(step).toMatchObject({ kind: "continue", screen: "/onboarding/age" });
+    if (step.kind === "continue") expect(step.description).toContain("もう一度提出");
   });
 
   it("待機リストと、利用できない状態", () => {
     expect(describeNextStep(state({ status: "waitlisted" }))).toEqual({ kind: "waitlisted" });
     expect(describeNextStep(state({ status: "banned" }))).toEqual({ kind: "unavailable" });
+  });
+});
+
+describe("appScreenFor・routeAfterStep", () => {
+  it("アプリにある登録の画面は、Web と同じパスで開く", () => {
+    expect(appScreenFor(PATHS.consent)).toBe("/onboarding/consent");
+    expect(appScreenFor(PATHS.area)).toBe("/onboarding/area");
+    expect(appScreenFor(PATHS.age)).toBe("/onboarding/age");
+  });
+
+  it("アプリにまだない画面と、ホーム・待機リストは、ホームで案内する", () => {
+    expect(appScreenFor(PATHS.profile)).toBeNull();
+    expect(routeAfterStep(PATHS.profile)).toBe("/");
+    expect(routeAfterStep(PATHS.waitlist)).toBe("/");
+    expect(routeAfterStep(PATHS.home)).toBe("/");
+    expect(routeAfterStep(PATHS.area)).toBe("/onboarding/area");
   });
 });

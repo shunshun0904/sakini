@@ -20,7 +20,7 @@ async function fetchHome(supabase: AppSupabase, userId: string): Promise<Result>
   }
 }
 
-/** ホーム：いまの状態と次にやること。下に引っぱると読み込み直す。設定から戻ったときも読み直す */
+/** ホーム：いまの状態と次にやること。下に引っぱると読み込み直す。設定や登録の手続きから戻ったときも読み直す */
 export default function HomeScreen() {
   const router = useRouter();
   const { supabase, config } = useServices();
@@ -84,6 +84,7 @@ export default function HomeScreen() {
           onOpenProposals={() => router.push("/proposals")}
           onOpenMessages={() => router.push("/messages")}
           onOpenSettings={() => router.push("/settings")}
+          onContinue={(screen) => router.push(screen)}
           onSignOut={() => void signOut()}
         />
       ) : null}

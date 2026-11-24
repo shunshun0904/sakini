@@ -24,6 +24,14 @@
     "plugins": [
       "expo-router",
       [
+        "expo-image-picker",
+        {
+          "cameraPermission": "年齢確認の書類と、本人確認の自撮りを撮影するために、カメラを使います。",
+          "photosPermission": "年齢確認の書類とプロフィール写真を選ぶために、写真を使います。",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",

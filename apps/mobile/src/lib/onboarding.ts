@@ -47,12 +47,38 @@ export async function loadOnboardingState(
   };
 }
 
+/** アプリに作ってある登録の画面（パスは Web と同じ） */
+const APP_SCREENS = [PATHS.consent, PATHS.area, PATHS.age] as const;
+
+export type RegistrationScreen = (typeof APP_SCREENS)[number];
+
+/** Web のパスに当たる、アプリの登録の画面。アプリにまだない画面は null */
+export function appScreenFor(path: string): RegistrationScreen | null {
+  return APP_SCREENS.find((screen) => screen === path) ?? null;
+}
+
+/**
+ * 手続きを終えたあとに移る先（API が返す「次の画面」のパスから決める）。
+ * アプリにまだない画面と、ホーム・待機リスト・利用できない状態は、ホーム（"/"）で案内する
+ */
+export function routeAfterStep(next: string): RegistrationScreen | "/" {
+  return appScreenFor(next) ?? "/";
+}
+
 /** ホームに出す「次にやること」。アプリでまだ作っていない手続きは、Web で続けてもらう */
 export type NextStep =
   | { kind: "home" }
   | { kind: "unavailable" }
   | { kind: "waitlisted" }
   | { kind: "reviewing" }
+  /** アプリの画面で続ける */
+  | {
+      kind: "continue";
+      path: AppPath;
+      screen: RegistrationScreen;
+      title: string;
+      description: string;
+    }
   | { kind: "continue_on_web"; path: AppPath; title: string; description: string };
 
 const STEPS: Partial<Record<AppPath, { title: string; description: string }>> = {
@@ -88,13 +114,12 @@ export function describeNextStep(state: OnboardingState): NextStep {
     return { kind: "reviewing" };
   }
   const step = STEPS[next] ?? { title: "登録の続き", description: "登録の続きをお願いします。" };
-  if (next === PATHS.age && state.latestAgeVerificationStatus === "rejected") {
-    return {
-      kind: "continue_on_web",
-      path: next,
-      title: step.title,
-      description: "提出いただいた書類・自撮りでは確認できませんでした。もう一度提出してください。",
-    };
-  }
-  return { kind: "continue_on_web", path: next, ...step };
+  const description =
+    next === PATHS.age && state.latestAgeVerificationStatus === "rejected"
+      ? "提出いただいた書類・自撮りでは確認できませんでした。もう一度提出してください。"
+      : step.description;
+  const screen = appScreenFor(next);
+  return screen
+    ? { kind: "continue", path: next, screen, title: step.title, description }
+    : { kind: "continue_on_web", path: next, title: step.title, description };
 }
