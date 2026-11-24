@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { devices, expect, test, type Page } from "@playwright/test";
-import { TERMS_VERSION } from "@sakini/shared";
+import { HIDDEN_MESSAGE_BODY, TERMS_VERSION } from "@sakini/shared";
 import {
   adminClient,
   choose,
@@ -14,7 +14,8 @@ import {
 } from "./helpers";
 
 /**
- * M3：日次バッチ → AIマッチング → 双方の「いいね」で本マッチング → メッセージ（Realtime）→ 通報とブロック → 運営の対応。
+ * M3：日次バッチ → AIマッチング → 双方の「いいね」で本マッチング → メッセージ（Realtime）→ 通報とブロック
+ * → 運営の対応（メッセージの非表示・利用停止）。
  * 年齢確認までの手続きは onboarding.spec.ts で確かめているので、ここでは DB に直接用意する。
  */
 
@@ -323,7 +324,7 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await expect(bPage.getByText("この本マッチングは終了しました")).toBeVisible();
     await expect(bPage.getByLabel("メッセージを入力")).toHaveCount(0);
 
-    // 11. 運営：通報に付いた本マッチングのメッセージを確かめ、かなたを利用停止にする
+    // 11. 運営：通報に付いた本マッチングのメッセージを確かめ、かなたのメッセージを非表示にして、利用停止にする
     const operatorContext = await browser.newContext();
     const operator = await operatorContext.newPage();
     await loginAsOperator(operator);
@@ -335,6 +336,17 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await expect(operator.getByText(b.id)).toBeVisible();
     await expect(operator.getByText("週末はカフェ巡りをしています！")).toBeVisible();
     await snap(operator, "m3-10-admin-report");
+    const reported = operator
+      .getByRole("listitem")
+      .filter({ hasText: "週末はカフェ巡りをしています！" });
+    await reported.getByRole("button", { name: "非表示にする" }).click();
+    // 運営には元の本文と「非表示中」が見え、記録が残る。元に戻すボタンに替わる
+    await expect(reported.getByText("非表示中")).toBeVisible();
+    await expect(reported.getByRole("button", { name: "元に戻す" })).toBeVisible();
+    await expect(operator.getByText("メッセージを非表示", { exact: true })).toBeVisible();
+    // あおいの開いたままの画面では、Realtime で決まった文言に置き換わる
+    await expect(page.getByText(HIDDEN_MESSAGE_BODY)).toBeVisible();
+    await expect(page.getByText("週末はカフェ巡りをしています！")).toHaveCount(0);
     await operator.getByRole("button", { name: "利用停止にする" }).click();
     await operator.getByRole("button", { name: "利用停止にして対応済みにする" }).click();
     await expect(operator.getByText("対応済み", { exact: true })).toBeVisible();

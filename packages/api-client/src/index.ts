@@ -18,6 +18,7 @@ import {
   type AccountDeleteRequest,
   type AdminAreasRequest,
   type AdminAreasResponse,
+  type AdminModerationRequest,
   type AdminPhaseRequest,
   type AdminPhaseResponse,
   type AdminReportResolveRequest,
@@ -228,6 +229,9 @@ export function createApiClient(options: ApiClientOptions = {}) {
           okResponseSchema,
           body,
         ),
+      /** 運営による非表示（メッセージ・写真・表示名）。メッセージは元に戻せる */
+      moderate: (body: AdminModerationRequest): Promise<OkResponse> =>
+        request("POST", "/api/admin/moderation", okResponseSchema, body),
       reviewPhoto: (id: string, body: AdminReviewRequest): Promise<OkResponse> =>
         request(
           "POST",

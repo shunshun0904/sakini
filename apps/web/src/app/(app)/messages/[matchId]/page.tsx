@@ -5,6 +5,7 @@ import { MEMBERSHIP_PRICE_LABEL, PATHS } from "@sakini/shared";
 import { toReasons } from "@/lib/interests";
 import { requirePageAccess } from "@/lib/onboarding";
 import { firstPhotoUrls } from "@/lib/photos";
+import { CHAT_MESSAGE_COLUMNS } from "./chat-message";
 import { ChatRoom } from "./chat-room";
 
 export const metadata: Metadata = { title: "メッセージ" };
@@ -35,7 +36,7 @@ export default async function MatchMessagesPage(props: PageProps<"/messages/[mat
   const [latestResult, proposalResult, judgmentResult, photos] = await Promise.all([
     supabase
       .from("messages")
-      .select("id, sender_id, body, created_at")
+      .select(CHAT_MESSAGE_COLUMNS)
       .eq("match_id", matchId)
       .order("created_at", { ascending: false })
       .limit(200),

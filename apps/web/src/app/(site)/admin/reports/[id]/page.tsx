@@ -1,16 +1,24 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { PROFILE_STATUS_LABELS } from "@sakini/shared";
+import {
+  MODERATION_ACTION_LABELS,
+  PROFILE_STATUS_LABELS,
+  REVIEW_STATUS_LABELS,
+  STORAGE_BUCKETS,
+  type ModerationAction,
+} from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
 import { Card, PageTitle } from "@/components/ui/card";
 import { requireOperatorPage } from "@/lib/admin-page";
 import { formatDateTime } from "@/lib/format";
+import { ModerationButton } from "./moderation-button";
 import { ResolveButtons } from "./resolve-buttons";
 
 /**
  * 通報の詳細。人間同士のメッセージは、通報に付けられたマッチのものだけを表示する
  * （設計書「運営が中身を見るのは通報時に限る」）。
+ * 通報された人のメッセージ・写真・ニックネームを非表示にでき、その記録も見られる（設計判断 65）。
  */
 export default async function ReportDetailPage(props: PageProps<"/admin/reports/[id]">) {
   const { admin } = await requireOperatorPage();
@@ -25,34 +33,75 @@ export default async function ReportDetailPage(props: PageProps<"/admin/reports/
   if (error) throw error;
   if (!report) notFound();
 
-  const [profilesResult, openResult, messagesResult, sessionResult] = await Promise.all([
-    admin
-      .from("profiles")
-      .select("user_id, display_name, status")
-      .in("user_id", [report.reporter_id, report.reported_id]),
-    admin
-      .from("reports")
-      .select("id", { count: "exact", head: true })
-      .eq("reported_id", report.reported_id)
-      .eq("status", "open"),
-    report.match_id
-      ? admin
-          .from("messages")
-          .select("id, sender_id, body, created_at")
-          .eq("match_id", report.match_id)
-          .order("created_at")
-          .limit(500)
-      : Promise.resolve({ data: null, error: null }),
-    admin
-      .from("agent_sessions")
-      .select("id")
-      .or(
-        `and(user_a.eq.${report.reporter_id},user_b.eq.${report.reported_id}),and(user_a.eq.${report.reported_id},user_b.eq.${report.reporter_id})`,
-      )
-      .maybeSingle(),
-  ]);
+  const [profilesResult, openResult, messagesResult, sessionResult, photosResult, actionsResult] =
+    await Promise.all([
+      admin
+        .from("profiles")
+        .select("user_id, display_name, status")
+        .in("user_id", [report.reporter_id, report.reported_id]),
+      admin
+        .from("reports")
+        .select("id", { count: "exact", head: true })
+        .eq("reported_id", report.reported_id)
+        .eq("status", "open"),
+      report.match_id
+        ? admin
+            .from("messages")
+            .select("id, sender_id, body, created_at, hidden_at")
+            .eq("match_id", report.match_id)
+            .order("created_at")
+            .limit(500)
+        : Promise.resolve({ data: null, error: null }),
+      admin
+        .from("agent_sessions")
+        .select("id")
+        .or(
+          `and(user_a.eq.${report.reporter_id},user_b.eq.${report.reported_id}),and(user_a.eq.${report.reported_id},user_b.eq.${report.reporter_id})`,
+        )
+        .maybeSingle(),
+      // 通報された人の写真（審査の状態によらず、すべて）
+      admin
+        .from("photos")
+        .select("id, storage_path, review_status, reject_reason")
+        .eq("user_id", report.reported_id)
+        .order("sort_order")
+        .order("created_at"),
+      // 通報された人への、これまでの非表示の記録
+      admin
+        .from("moderation_actions")
+        .select("id, action, reason, report_id, created_at")
+        .eq("target_user_id", report.reported_id)
+        .order("created_at", { ascending: false })
+        .limit(50),
+    ]);
   if (profilesResult.error) throw profilesResult.error;
   if (messagesResult.error) throw messagesResult.error;
+  if (photosResult.error) throw photosResult.error;
+  if (actionsResult.error) throw actionsResult.error;
+
+  const messages = messagesResult.data ?? [];
+  const photos = photosResult.data ?? [];
+  const hiddenIds = messages.filter((m) => m.hidden_at !== null).map((m) => m.id);
+  const [originalsResult, signedResult] = await Promise.all([
+    // 非表示にしたメッセージの元の本文（運営だけが見る）
+    hiddenIds.length > 0
+      ? admin
+          .from("hidden_messages")
+          .select("message_id, original_body")
+          .in("message_id", hiddenIds)
+      : Promise.resolve({ data: [], error: null }),
+    photos.length > 0
+      ? admin.storage.from(STORAGE_BUCKETS.photos).createSignedUrls(
+          photos.map((p) => p.storage_path),
+          300,
+        )
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (originalsResult.error) throw originalsResult.error;
+  const originals = new Map(
+    (originalsResult.data ?? []).map((o) => [o.message_id, o.original_body]),
+  );
+  const photoUrls = new Map((signedResult.data ?? []).map((s) => [s.path, s.signedUrl]));
 
   const profiles = new Map((profilesResult.data ?? []).map((p) => [p.user_id, p]));
   const reporter = profiles.get(report.reporter_id);
@@ -91,24 +140,125 @@ export default async function ReportDetailPage(props: PageProps<"/admin/reports/
 
       {report.match_id ? (
         <Card className="space-y-3">
-          <p className="font-bold">通報に付けられた本マッチングのメッセージ</p>
-          {(messagesResult.data ?? []).length === 0 ? (
+          <div>
+            <p className="font-bold">通報に付けられた本マッチングのメッセージ</p>
+            <p className="text-xs text-muted">
+              非表示にすると、2人の画面では「このメッセージは運営が非表示にしました」に置き換わります。元の本文は運営だけが見られ、元に戻せます。
+            </p>
+          </div>
+          {messages.length === 0 ? (
             <p className="text-sm text-muted">メッセージはありません。</p>
           ) : (
             <ol className="space-y-2 text-sm">
-              {(messagesResult.data ?? []).map((m) => (
-                <li key={m.id} className="rounded-xl border border-line px-3 py-2">
-                  <p className="text-xs text-muted">
-                    {profiles.get(m.sender_id)?.display_name ?? "（未設定）"}・
-                    {formatDateTime(m.created_at)}
-                  </p>
-                  <p className="whitespace-pre-wrap break-words">{m.body}</p>
-                </li>
-              ))}
+              {messages.map((m) => {
+                const hidden = m.hidden_at !== null;
+                return (
+                  <li
+                    key={m.id}
+                    className={`space-y-1 rounded-xl border px-3 py-2 ${hidden ? "border-dashed border-danger/40" : "border-line"}`}
+                  >
+                    <p className="text-xs text-muted">
+                      {profiles.get(m.sender_id)?.display_name ?? "（未設定）"}・
+                      {formatDateTime(m.created_at)}
+                      {hidden ? <span className="ml-2 font-bold text-danger">非表示中</span> : null}
+                    </p>
+                    <p className="whitespace-pre-wrap break-words">
+                      {hidden ? (originals.get(m.id) ?? m.body) : m.body}
+                    </p>
+                    <ModerationButton
+                      action={hidden ? "restore_message" : "hide_message"}
+                      targetId={m.id}
+                      reportId={report.id}
+                      label={hidden ? "元に戻す" : "非表示にする"}
+                    />
+                  </li>
+                );
+              })}
             </ol>
           )}
         </Card>
       ) : null}
+
+      <Card className="space-y-3">
+        <div>
+          <p className="font-bold">{reportedName}さんの写真</p>
+          <p className="text-xs text-muted">
+            非表示にすると審査の状態が「却下」になり、お相手に表示されなくなります。本人にはメールで知らせます。
+          </p>
+        </div>
+        {photos.length === 0 ? (
+          <p className="text-sm text-muted">写真はありません。</p>
+        ) : (
+          <ul className="grid grid-cols-2 gap-3">
+            {photos.map((photo) => {
+              const url = photoUrls.get(photo.storage_path);
+              const rejected = photo.review_status === "rejected";
+              return (
+                <li key={photo.id} className="space-y-2">
+                  {url ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={url}
+                      alt={`${reportedName}さんの写真`}
+                      className={`aspect-square w-full rounded-xl bg-line object-cover ${rejected ? "opacity-50" : ""}`}
+                    />
+                  ) : null}
+                  <p className="text-xs text-muted">
+                    {REVIEW_STATUS_LABELS[photo.review_status]}
+                    {rejected && photo.reject_reason ? `（${photo.reject_reason}）` : null}
+                  </p>
+                  {rejected ? null : (
+                    <ModerationButton
+                      action="hide_photo"
+                      targetId={photo.id}
+                      reportId={report.id}
+                      label="非表示にする"
+                      confirm="この写真を非表示にします。本人にはメールで知らせます（非表示にした写真は、本人が登録し直すまで戻せません）。"
+                    />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </Card>
+
+      <Card className="space-y-3">
+        <div>
+          <p className="font-bold">ニックネーム</p>
+          <p className="text-sm">{reported?.display_name ?? "（未設定）"}</p>
+        </div>
+        {reported?.display_name ? (
+          <ModerationButton
+            action="reset_display_name"
+            targetId={report.reported_id}
+            reportId={report.id}
+            label="ニックネームを初期化する"
+            confirm={`「${reported.display_name}」を消します。新しいニックネームを登録するまで、お相手の画面では「お相手」と表示されます。本人にはメールで知らせ、あなたのAIは夜のバッチで作り直します。`}
+          />
+        ) : null}
+      </Card>
+
+      <Card className="space-y-3">
+        <p className="font-bold">{reportedName}さんへの非表示の記録</p>
+        {(actionsResult.data ?? []).length === 0 ? (
+          <p className="text-sm text-muted">まだありません。</p>
+        ) : (
+          <ol className="space-y-2 text-sm">
+            {(actionsResult.data ?? []).map((a) => (
+              <li key={a.id} className="rounded-xl border border-line px-3 py-2">
+                <p className="font-bold">
+                  {MODERATION_ACTION_LABELS[a.action as ModerationAction] ?? a.action}
+                </p>
+                <p className="text-xs text-muted">
+                  {formatDateTime(a.created_at)}・{a.reason}
+                  {a.report_id === report.id ? "（この通報）" : null}
+                </p>
+              </li>
+            ))}
+          </ol>
+        )}
+      </Card>
 
       {report.status === "open" ? (
         <ResolveButtons reportId={report.id} reportedName={reportedName} />

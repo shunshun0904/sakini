@@ -12,8 +12,7 @@ import { UNREAD_CHANGED_EVENT } from "@/components/unread";
 import { Alert } from "@/components/ui/alert";
 import { chatDateKey, formatChatDate, formatTime } from "@/lib/format";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
-
-export type ChatMessage = { id: string; sender_id: string; body: string; created_at: string };
+import { CHAT_MESSAGE_COLUMNS, type ChatMessage } from "./chat-message";
 
 const MAX_LENGTH = 2000;
 
@@ -73,6 +72,11 @@ export function ChatRoom({
     messagesRef.current = messages;
   }, [messages]);
 
+  /** 運営が非表示にした・元に戻したメッセージを差し替える */
+  const replaceMessage = useCallback((row: ChatMessage) => {
+    setMessages((prev) => prev.map((m) => (m.id === row.id ? { ...m, ...row } : m)));
+  }, []);
+
   /** 届いたメッセージを、重複を除いて時刻順に加える */
   const addMessages = useCallback((rows: ChatMessage[]) => {
     setMessages((prev) => {
@@ -105,7 +109,7 @@ export function ChatRoom({
       const last = messagesRef.current.at(-1)?.created_at;
       let query = supabase
         .from("messages")
-        .select("id, sender_id, body, created_at")
+        .select(CHAT_MESSAGE_COLUMNS)
         .eq("match_id", matchId)
         .order("created_at")
         .limit(200);
@@ -138,6 +142,17 @@ export function ChatRoom({
             if (row.sender_id !== me) markRead();
           },
         )
+        .on(
+          "postgres_changes",
+          {
+            event: "UPDATE",
+            schema: "public",
+            table: "messages",
+            filter: `match_id=eq.${matchId}`,
+          },
+          // 利用者はメッセージを書き換えられない。届くのは運営の非表示と、その取り消しだけ
+          (payload) => replaceMessage(payload.new as ChatMessage),
+        )
         .subscribe((status) => {
           if (cancelled) return;
           if (status === "SUBSCRIBED") {
@@ -164,7 +179,7 @@ export function ChatRoom({
       clearTimeout(retryTimer);
       if (channel) void supabase.removeChannel(channel);
     };
-  }, [matchId, me, addMessages, locked]);
+  }, [matchId, me, addMessages, replaceMessage, locked]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: "end" });
@@ -188,7 +203,7 @@ export function ChatRoom({
     const { data, error: insertError } = await supabase
       .from("messages")
       .insert({ match_id: matchId, sender_id: me, body })
-      .select("id, sender_id, body, created_at")
+      .select(CHAT_MESSAGE_COLUMNS)
       .single();
     if (insertError) {
       setError(
@@ -350,6 +365,13 @@ export function ChatRoom({
             const prev = messages[i - 1];
             const newDay = !prev || chatDateKey(prev.created_at) !== chatDateKey(m.created_at);
             const firstOfGroup = newDay || !prev || prev.sender_id !== m.sender_id;
+            const hidden = m.hidden_at !== null;
+            const bubble = hidden
+              ? // 運営が非表示にしたメッセージ（本文は決まった文言）。ふつうの吹き出しと見分けられるようにする
+                `${mine ? "rounded-br-md" : "rounded-bl-md"} border border-dashed border-line italic text-muted`
+              : mine
+                ? "rounded-br-md bg-brand text-white"
+                : "rounded-bl-md bg-surface text-ink";
             return (
               <li key={m.id}>
                 {newDay ? (
@@ -373,11 +395,7 @@ export function ChatRoom({
                     </span>
                   ) : null}
                   <p
-                    className={`max-w-[72%] whitespace-pre-wrap break-words rounded-[20px] px-4 py-2 text-sm leading-relaxed ${
-                      mine
-                        ? "rounded-br-md bg-brand text-white"
-                        : "rounded-bl-md bg-surface text-ink"
-                    }`}
+                    className={`max-w-[72%] whitespace-pre-wrap break-words rounded-[20px] px-4 py-2 text-sm leading-relaxed ${bubble}`}
                   >
                     <span className="sr-only">
                       {mine ? "あなた：" : `${counterpartName}さん：`}

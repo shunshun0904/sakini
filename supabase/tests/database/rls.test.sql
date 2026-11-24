@@ -42,8 +42,8 @@ select is(
 
 select is(
   (select count(*) from pg_tables where schemaname = 'public'),
-  20::bigint,
-  'public のテーブルは設計書の15個と、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）の20個'
+  22::bigint,
+  'public のテーブルは設計書の15個と、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）、運営の非表示（hidden_messages・moderation_actions）の22個'
 );
 
 -- A と B は同意済み・提供エリア内（東京・神奈川）

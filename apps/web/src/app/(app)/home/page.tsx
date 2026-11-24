@@ -178,7 +178,9 @@ export default async function HomePage() {
                     size={64}
                     ring
                   />
-                  <span className="w-full truncate text-xs font-bold">{m.counterpart_name}</span>
+                  <span className="w-full truncate text-xs font-bold">
+                    {m.counterpart_name ?? "お相手"}
+                  </span>
                 </Link>
               </li>
             ))}
@@ -204,7 +206,7 @@ export default async function HomePage() {
                 >
                   <Avatar name={m.counterpart_name ?? "?"} url={photos.get(m.counterpart_id)} />
                   <div className="min-w-0 flex-1">
-                    <p className="font-bold">{m.counterpart_name}</p>
+                    <p className="font-bold">{m.counterpart_name ?? "お相手"}</p>
                     <p
                       className={`truncate text-sm ${m.unread_count > 0 ? "font-bold text-ink" : "text-muted"}`}
                     >

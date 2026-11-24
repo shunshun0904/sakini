@@ -49,7 +49,9 @@ export default async function MessagesPage() {
                     size={64}
                     ring
                   />
-                  <span className="w-full truncate text-xs font-bold">{m.counterpart_name}</span>
+                  <span className="w-full truncate text-xs font-bold">
+                    {m.counterpart_name ?? "お相手"}
+                  </span>
                 </Link>
               </li>
             ))}
@@ -72,7 +74,7 @@ export default async function MessagesPage() {
                     <Avatar name={m.counterpart_name ?? "?"} url={photos.get(m.counterpart_id)} />
                     <div className="min-w-0 flex-1">
                       <p className="font-bold">
-                        {m.counterpart_name}
+                        {m.counterpart_name ?? "お相手"}
                         {closed ? (
                           <span className="ml-2 text-xs font-normal text-muted">終了</span>
                         ) : null}
