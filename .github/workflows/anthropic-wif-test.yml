@@ -4,6 +4,7 @@ name: Anthropic WIF test
 # 手動で起動する（Actions → Anthropic WIF test → Run workflow）。
 #   smoke：短い呼び出しで、認証と接続を確かめる（費用はごくわずか）
 #   eval ：毎晩の会話と相性の判定の評価セットを動かす（費用がかかる。apps/worker/evals/README.md）
+#   report：過去の eval の成果物（run_id）から、集計とケースごとの判定をログに出し直す（Claude は呼ばない）
 # 認証の ID（ルール・組織・サービスアカウント・ワークスペース）は鍵ではないので、ここに直接書く
 # （Anthropic のドキュメントの例と同じ。オーナーの判断）。ルールはこのリポジトリの main ブランチからの
 # 実行だけを受け付けるため、ID を知られても、ほかのリポジトリやフォーク、ほかのブランチからは認証できない。
@@ -13,12 +14,12 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: smoke（接続の確認）か eval（評価セットの実行。費用がかかる）
+        description: smoke（接続の確認）・eval（評価セットの実行。費用がかかる）・report（過去の結果を出し直す）
         type: choice
-        options: [smoke, eval]
+        options: [smoke, eval, report]
         default: smoke
       cases:
-        description: eval で実行するケースの id（カンマ区切り。空ならすべて）
+        description: eval で実行する／report で会話の全文まで出すケースの id（カンマ区切り。空ならすべて）
         type: string
         default: ""
       reps:
@@ -29,6 +30,10 @@ on:
         description: 結果の名前（baseline か v1, v2, ...）
         type: string
         default: baseline
+      run_id:
+        description: report で読む、過去の eval の実行番号（Actions の URL の runs/ の後ろの数字）
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -48,6 +53,7 @@ jobs:
     permissions:
       contents: read
       id-token: write # GitHub の OIDC トークンを取り、Claude のトークンに交換する
+      actions: read # report で、過去の実行の成果物を取り出す
     env:
       ANTHROPIC_FEDERATION_RULE_ID: fdrl_01TZnMhVUhNLwrHpg8Fbfv9a
       ANTHROPIC_ORGANIZATION_ID: 577cb975-33ae-4f7e-9aa1-ae322d244efb
@@ -61,8 +67,26 @@ jobs:
       - run: uv sync --frozen
         working-directory: apps/worker
       - name: 接続の確認（Hello, Claude）
+        if: inputs.mode != 'report'
         run: uv run python evals/wif_smoke.py
         working-directory: apps/worker
+      - name: 過去の実行番号を確かめる（report）
+        if: inputs.mode == 'report'
+        env:
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          if ! [[ "$RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "run_id に、過去の eval の実行番号（数字）を入れてください（$RUN_ID）" >&2
+            exit 2
+          fi
+      - name: 過去の実行の成果物を取り出す（report）
+        if: inputs.mode == 'report'
+        uses: actions/download-artifact@v8
+        with:
+          name: eval-conversation-${{ inputs.variant }}-${{ inputs.run_id }}
+          path: .claude/hillclimb/conversation
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
       - name: 評価セットの実行（費用がかかる）
         if: inputs.mode == 'eval'
         working-directory: apps/worker
@@ -93,14 +117,24 @@ jobs:
             cp -R "$flow/." "$RUNNER_TEMP/eval-conversation/"
           fi
       - name: 結果（ケースごとの会話・判定・採点）をジョブの画面とログに出す
-        if: always() && inputs.mode == 'eval'
+        if: always() && (inputs.mode == 'eval' || inputs.mode == 'report')
         working-directory: apps/worker
         env:
+          MODE: ${{ inputs.mode }}
+          CASES: ${{ inputs.cases }}
           VARIANT: ${{ inputs.variant }}
         run: |
-          uv run python evals/conversation/digest.py --variant "$VARIANT" > "$RUNNER_TEMP/digest.md"
-          cat "$RUNNER_TEMP/digest.md" >> "$GITHUB_STEP_SUMMARY"
-          cat "$RUNNER_TEMP/digest.md"
+          digest() { uv run python evals/conversation/digest.py --variant "$VARIANT" "$@"; }
+          # ジョブの画面：会話の全文まで入れた一覧
+          digest >> "$GITHUB_STEP_SUMMARY"
+          # ログ：ケースごとの判定（report で cases を指定したら、そのケースだけ会話の全文まで）
+          if [ "$MODE" = "report" ] && [ -n "$CASES" ]; then
+            digest --sections-only --cases "$CASES"
+          else
+            digest --sections-only --no-conversations
+          fi
+          # ログの最後に、集計とケースの表（ログの末尾だけ読めば分かるように）
+          digest --table-only
       - uses: actions/upload-artifact@v7
         if: always() && inputs.mode == 'eval'
         with:

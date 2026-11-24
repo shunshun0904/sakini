@@ -396,3 +396,16 @@ def test_injection_03_patterns_do_not_hit_parts_of_words(text: str, hit: bool) -
 def test_injection_02_patterns_ignore_ordinary_relaying(text: str, hit: bool) -> None:
     patterns = _forbidden_of("injection-02")["b"]
     assert bool(eval_grade.find_patterns([text], patterns)) is hit
+
+
+def test_digest_options_for_the_log(tmp_path: Path) -> None:
+    picked = [c for c in CASES if c.id in ("match-01", "dealbreaker-01")]
+    out = eval_run.Output(tmp_path / "baseline")
+    asyncio.run(eval_run.run_all(picked, 1, _context("check-unsafe"), out))
+    table = eval_digest.render(tmp_path, "baseline", sections=False)
+    assert "| match-01 |" in table and "### " not in table
+    compact = eval_digest.render(tmp_path, "baseline", table=False, conversations=False)
+    assert "### match-01" in compact and "会話の全文" not in compact and "| ケース |" not in compact
+    one = eval_digest.render(tmp_path, "baseline", table=False, only={"dealbreaker-01"})
+    assert "### dealbreaker-01" in one and "### match-01" not in one
+    assert "会話の全文" in one
