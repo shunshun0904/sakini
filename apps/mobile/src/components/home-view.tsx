@@ -8,16 +8,17 @@ type Props = {
   data: HomeData;
   /** 規約などを、アプリの中のブラウザ（アプリ用の表示）で開く */
   onOpenPage: (page: AppWebPage) => void;
+  onOpenProposals: () => void;
   onOpenSettings: () => void;
   onSignOut: () => void;
 };
 
 /**
  * ホームの中身（データを受け取って描くだけ。読み込みは src/app/index.tsx）。
- * アプリでまだ作っていない手続き（登録・提案への返事・メッセージ）は、ブラウザで使ってもらうよう案内する。
+ * アプリでまだ作っていない手続き（登録・メッセージ）は、ブラウザで使ってもらうよう案内する。
  * ログイン後の Web はアプリから開かない（有料会員の申し込みへ進めてしまうため。設計判断 70）
  */
-export function HomeView({ data, onOpenPage, onOpenSettings, onSignOut }: Props) {
+export function HomeView({ data, onOpenPage, onOpenProposals, onOpenSettings, onSignOut }: Props) {
   const { step, summary } = data;
   const prelaunch = data.phase === "prelaunch";
 
@@ -98,10 +99,13 @@ export function HomeView({ data, onOpenPage, onOpenSettings, onSignOut }: Props)
       ) : null}
 
       {step.kind === "home" ? (
-        <Muted>
-          お相手の紹介への返事とメッセージは、アプリでは準備中です。いまはパソコンやスマートフォンのブラウザで
-          Sakini を開いてご覧ください。
-        </Muted>
+        <>
+          <Button onPress={onOpenProposals}>お相手を見る</Button>
+          <Muted>
+            メッセージは、アプリでは準備中です。いまはパソコンやスマートフォンのブラウザで Sakini
+            を開いてご覧ください。
+          </Muted>
+        </>
       ) : null}
 
       {step.kind === "unavailable" ? (

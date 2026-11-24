@@ -14,15 +14,17 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, font, radius, space } from "@/theme";
 
-/** 画面の外枠（安全な領域の内側で、縦にスクロールする） */
+/** 画面の外枠（安全な領域の内側で、縦にスクロールする）。footer は画面の下に固定する（「いいね」など） */
 export function Screen({
   children,
   refreshing,
   onRefresh,
+  footer,
 }: {
   children: ReactNode;
   refreshing?: boolean;
   onRefresh?: () => void;
+  footer?: ReactNode;
 }) {
   return (
     <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
@@ -42,6 +44,7 @@ export function Screen({
       >
         {children}
       </ScrollView>
+      {footer}
     </SafeAreaView>
   );
 }

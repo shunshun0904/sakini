@@ -214,14 +214,15 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
   - ログイン：メールの6桁の確認コード（`signInWithOtp` → `verifyOtp`）。メールのボタンは Web のログインに使う
   - ログインの状態：端末の安全な保存先（`expo-secure-store`。iOS はキーチェーン、Android は Keystore）に、1つ 600 文字ずつに分けて保存する（1つの値は 2048 バイトまでのため）
   - 画面の出し分け：ログインしていればホーム、していなければログインと確認コードの画面だけを開ける（Expo Router の `Stack.Protected`）
-  - ホーム：Web と同じ読み方で、登録の状態（`resolveNextPath`）とサービスの段階、AIマッチング・本マッチング・メッセージの件数を出す。アプリでまだ作っていない手続き（同意から あなたのAI まで）と、提案への返事・メッセージは、ブラウザで Sakini を開くよう案内する（ログイン後の Web はアプリから開かない。設計判断 70）。設定から戻ると読み直す
+  - ホーム：Web と同じ読み方で、登録の状態（`resolveNextPath`）とサービスの段階、AIマッチング・本マッチング・メッセージの件数を出し、お相手の一覧へ移れる。アプリでまだ作っていない手続き（同意から あなたのAI まで）とメッセージは、ブラウザで Sakini を開くよう案内する（ログイン後の Web はアプリから開かない。設計判断 70）。設定やお相手から戻ると読み直す
+  - お相手：Web の `/proposals`・`/proposals/[id]` と同じ中身。一覧（新着と、これまでのお相手）と、プロフィール（写真・共通の趣味・会話からの理由・自己紹介・AIどうしの会話）。画面の下の「見送る／いいね」は、本人らしさの5段階を選んでから送る（`POST /api/proposals/{id}/respond`）。双方が「いいね」なら本マッチングの画面を出す（メッセージをアプリに作るまでは、ブラウザで送るよう案内する）。通報・ブロック（`POST /api/reports`・`POST /api/blocks`）。写真は RLS が見せてよいと決めた分だけ、署名付きURLで出す。見送りを相手に知らせない決まりは、共有の `proposalView` で Web とそろえる
   - 設定：Web の設定と同じ項目と文言。メール通知・お相手探しのお休み（`PATCH /api/settings`）、規約などの表示、ログアウト、退会（`POST /api/account/delete`。終わると端末のログインの状態を消す）。プロフィールの変更は、ブラウザで行うよう案内する
   - 支払いへ行き着く道をふさぐ（設計判断 70）：Web を開くのは `src/lib/web.ts` の `openWebPage` だけで、開けるのは規約・プライバシーポリシー・運営者情報・お問い合わせ（`?view=app` のアプリ用の表示）。アプリの API クライアントには Stripe（`billing`）を入れない（型でも止まる）。ESLint で、`expo-web-browser` を web.ts の外で読み込むことと、`Linking.openURL`・`PATHS.pricing`・`PATHS.commerce`・`PATHS.mypage` を止める
   - 利用者向けAPI：`@sakini/api-client` に Supabase のアクセストークンを Bearer で渡す（Cookie は使わない）
   - 設定：公開してよい値だけを `EXPO_PUBLIC_*` で埋め込む。公開するアプリ（開発モードでないもの）では https の URL だけを受け付ける
-- 確かめ方：単体テスト（jest-expo）と、CI での iOS・Android のバンドルの作成。ログインからホーム・設定（通知・お休み・規約・退会）・ログアウトまでは、ローカルの Supabase とアプリの Web 版（`expo export --platform web --dev`）で通した。Web のアプリ用の表示は E2E（`e2e/app-view.spec.ts`）で確かめる
+- 確かめ方：単体テスト（jest-expo）と、CI での iOS・Android のバンドルの作成。ログインからホーム・設定（通知・お休み・規約・退会）・お相手（日次バッチで作った提案への「いいね」、本マッチング、通報）・ログアウトまでは、ローカルの Supabase とアプリの Web 版（`expo export --platform web --dev`）で通した。Web のアプリ用の表示は E2E（`e2e/app-view.spec.ts`）で確かめる
 - 共有パッケージは DOM や Node.js に依存しない TypeScript で書いている（React Native でも動く）
-- これから：オンボーディング、提案と返事、メッセージ（Realtime）、プロフィールの変更、プッシュ通知、ストアの課金、ストアへの公開（バンドル ID の決定、EAS Build）
+- これから：オンボーディング、メッセージ（Realtime）、プロフィールの変更、プッシュ通知、ストアの課金、ストアへの公開（バンドル ID の決定、EAS Build）
 - 有料会員は、アプリでは各ストアの課金、Web は Stripe（設計判断 62）。作るときにやること：
   - `subscriptions.provider` に `app_store`・`google_play` を足し、各ストアの通知（App Store Server Notifications、Google Play の Real-time developer notifications）を受けて状態を書くサーバーの窓口を作る（Stripe の Webhook と同じ役割）。`can_message()` は状態だけで判定しているので、そのまま使える
   - 二重払いを防ぐ：どちらかで有料会員の人には、もう一方で購入を出さない
