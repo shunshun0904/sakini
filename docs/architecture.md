@@ -155,6 +155,7 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 | 59  | 運営の画面「AIの様子」（`/admin/agents`）：直近7・14・30日の会話から、AI の話し方が設定どおりか（評価と同じ数え方。`sakini_worker/style_metrics.py`）、本人らしさの5段階評価（平均・分布・話し方の設定ごと）、判定の点数の分布と提案・破棄の割合、設定とずれた AI の一覧（会話の画面へのリンク）を出す。数えるのはワーカーで、画面を開いたとき（DB は変えない。会話の本文は返さない）。会話が増えて遅くなったら、夜のバッチで数えて保存する形に移す                                                                                           | オーナーの判断（数える場所はワーカーで画面を開いたとき、出す内容は4つすべて、期間は 7・14・30日から選ぶ）                                                                                                                                      |
 | 60  | 本番を AWS（東京）で動かす：画面とワーカーは ECS（Fargate）、ワーカーの内部API は VPC の中だけ（Service Connect）、入口はロードバランサー（HTTPS）と WAF、日次バッチは EventBridge Scheduler、秘密は Secrets Manager（Terraform の状態に残さない）、メールは Amazon SES の SMTP、デプロイは GitHub Actions の OIDC（鍵を置かない）。構成は Terraform（`infra/terraform`）。Supabase と Claude API はそのまま                                                                                                                                  | オーナーの判断（セキュアにするため。移すのは画面とワーカー、Claude は今の API のまま、構成は Terraform、メールは SES）                                                                                                                         |
 | 61  | 本番の初期の構成は費用を抑える：画面は常に1つ（CPU の使用率で4つまで増える）、Container Insights は止める（CPU とメモリの基本の指標で足りる）。守り（非公開のサブネットと NAT、WAF、GuardDuty、CloudTrail など）は変えない。費用の目安は `docs/deployment.md` の「9. 費用の目安」                                                                                                                                                                                                                                                             | オーナーの判断（月間数百人の見積もりで、AWS は月 約 $165〜189 から約 $134〜147 に下がる。引き換えは、タスクが落ちたときに入れ替わるまでの数分の停止と、細かい指標がないこと）                                                                  |
+| 62  | アプリ（iOS・Android）で有料会員を売るときは、各ストアの課金（Apple のアプリ内課金、Google Play の課金）を使い、Web はいまの Stripe のまま（二本立て）。Apple は小規模事業者の制度（Small Business Program）に申し込む。日本の制度で使える Web の購入ページへのリンクと Apple 以外の決済は、最初は使わない                                                                                                                                                                                                                                    | オーナーの判断（アプリで有料会員を使わせるには、アプリ内課金でも売る必要がある（3.1.1・3.1.3(b)）。Apple の課金は制度で15%、リンク＋Stripe は13.6%と差が小さい。2026年11月時点）                                                               |
 
 ## 会話エンジン
 
@@ -197,6 +198,13 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 - 認証は Supabase Auth のメールの6桁コード（`verifyOtp`）を使い、API は `getAccessToken` で Bearer トークンを渡す
 - 読み取りは Supabase に RLS 付きで直接つなぐ（Web と同じ）。画像は Storage の本人フォルダへ直接アップロードする
 - 共有パッケージは DOM や Node.js に依存しない TypeScript で書いている（React Native でも動く）
+- 有料会員は、アプリでは各ストアの課金、Web は Stripe（設計判断 62）。作るときにやること：
+  - `subscriptions.provider` に `app_store`・`google_play` を足し、各ストアの通知（App Store Server Notifications、Google Play の Real-time developer notifications）を受けて状態を書くサーバーの窓口を作る（Stripe の Webhook と同じ役割）。`can_message()` は状態だけで判定しているので、そのまま使える
+  - 二重払いを防ぐ：どちらかで有料会員の人には、もう一方で購入を出さない
+  - 友だち紹介の「1か月無料」は Stripe の残高と無料期間で入れているので、ストアの課金の人には別の方法（Apple のオファーコードなど）を決める
+  - 解約と支払い方法の変更は、ストアの課金の人は各ストアの画面で行う（Stripe のカスタマーポータルは使えない）
+  - 手数料の比べ（2026年11月時点、月額2,980円）：Web の Stripe は3.6%。Apple の課金は小規模事業者の制度で 10%＋決済 5%（制度なしは 21%＋5%）。日本の Web へのリンク＋Stripe は 10%＋3.6%（制度なしは 15%＋3.6%）。Google Play の定期購読は 10%＋決済の手数料
+- App Store の審査：出会い系の新しいアプリは、意味のある違いや改善がないと受け付けない（4.3(b)）ので、AI どうしが先に話す点を説明する。アプリ内の退会（5.1.1(v)）は API がある
 
 ## まだ決まっていないこと（実装に関わるもの）
 
@@ -211,5 +219,4 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 - 判定の閾値（仮に 0.6）、日次のトークン上限（仮に1000万）、通報による対象外の閾値（仮に未対応3件）。いずれも `service_settings` で変更できる
 - 日次バッチの実行時刻（EventBridge Scheduler で設定する。`infra/terraform` の `batch_schedule`、仮に毎晩21時）
 - 特定商取引法に基づく表記の事業者情報と、定期購入の申し込みの最終確認画面に必要な表示（弁護士と確認する）
-- iOS アプリで有料会員を販売するときの課金方法（App Store の規約を確認する）
 - 身分証の審査記録の保存期間、退会者の会話ログとメッセージの扱い
