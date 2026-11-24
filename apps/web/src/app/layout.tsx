@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { connection } from "next/server";
 import type { ReactNode } from "react";
 import "./globals.css";
 
@@ -19,7 +20,10 @@ export const viewport: Viewport = {
 };
 
 /** 共通の土台。上部・下部の表示は、案内の画面（(site)）とアプリの画面（(app)）で分ける */
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  // CSP の nonce はリクエストごとに変わるため、どの画面もリクエストのたびに描く（設計判断 67）。
+  // 前もって作った画面には nonce が付かず、スクリプトが止められてしまう
+  await connection();
   return (
     <html lang="ja">
       <body className="min-h-dvh antialiased">{children}</body>

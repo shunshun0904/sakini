@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { REFERRAL_COOKIE, normalizeReferralCode } from "@sakini/shared";
+import { contentSecurityPolicy, createNonce } from "@/lib/csp";
+import { publicEnv } from "@/lib/env";
 import { updateSession } from "@/lib/supabase/proxy";
 
 /** 招待リンク（/invite/<コード>）を開いたら、登録の同意の画面まで招待コードを覚えておく（30日） */
@@ -19,6 +21,19 @@ const PROTECTED_PREFIXES = [
 ];
 
 export async function proxy(request: NextRequest) {
+  // Content-Security-Policy（設計判断 67）。リクエストごとに nonce を作り、リクエストの見出しに載せると、
+  // Next.js が描くときに自分のスクリプトへ同じ nonce を付ける（updateSession がこの見出しを引き継ぐ）
+  const nonce = createNonce();
+  const csp = contentSecurityPolicy({
+    nonce,
+    supabaseUrl: publicEnv.supabaseUrl,
+    sentryDsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
+    isDev: process.env.NODE_ENV === "development",
+    https: publicEnv.siteUrl.startsWith("https://"),
+  });
+  request.headers.set("x-nonce", nonce);
+  request.headers.set("content-security-policy", csp);
+
   const { response, userId } = await updateSession(request);
   const { pathname, search } = request.nextUrl;
 
@@ -47,6 +62,7 @@ export async function proxy(request: NextRequest) {
     });
   }
 
+  response.headers.set("Content-Security-Policy", csp);
   return response;
 }
 

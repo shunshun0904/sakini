@@ -9,6 +9,7 @@ import { freeMonthsForCheckout, reserveFreeMonths } from "@/lib/referral-rewards
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { publicEnv } from "@/lib/env";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { safeNextPath } from "@/lib/redirect";
 import { serverEnv } from "@/lib/server-env";
 import { getServicePhase } from "@/lib/service-phase";
@@ -23,6 +24,7 @@ import { getServicePhase } from "@/lib/service-phase";
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, billingCheckoutRequestSchema);
+  await enforceRateLimit("billingCheckout", user.id);
 
   if (isFreePhase(await getServicePhase())) {
     throw new HttpError(

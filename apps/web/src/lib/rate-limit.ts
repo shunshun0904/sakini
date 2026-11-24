@@ -15,6 +15,14 @@ export const RATE_LIMITS = {
   report: { limit: 10, windowSeconds: 60 * 60 },
   block: { limit: 30, windowSeconds: 60 * 60 },
   proposalRespond: { limit: 60, windowSeconds: 60 * 60 },
+  // 設計判断 67：これまで制限がなかった API（ふつうの使い方では届かない回数にする）
+  consent: { limit: 20, windowSeconds: 60 * 60 },
+  area: { limit: 20, windowSeconds: 60 * 60 },
+  settings: { limit: 120, windowSeconds: 60 * 60 },
+  accountDelete: { limit: 5, windowSeconds: 60 * 60 },
+  // Stripe の申し込み・管理の画面を作る（Stripe の API を呼ぶ）
+  billingCheckout: { limit: 10, windowSeconds: 60 * 60 },
+  billingPortal: { limit: 20, windowSeconds: 60 * 60 },
 } as const;
 
 export async function enforceRateLimit(

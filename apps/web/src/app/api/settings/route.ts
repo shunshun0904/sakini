@@ -1,6 +1,7 @@
 import { settingsUpdateRequestSchema, type SettingsResponse } from "@sakini/shared";
 import { requireRequestAuth } from "@/lib/auth";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -10,6 +11,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 export const PATCH = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, settingsUpdateRequestSchema);
+  await enforceRateLimit("settings", user.id);
 
   const { data: profile, error: loadError } = await supabase
     .from("profiles")

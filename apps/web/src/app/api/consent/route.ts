@@ -10,6 +10,7 @@ import {
 import { requireRequestAuth } from "@/lib/auth";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { loadOnboardingState } from "@/lib/onboarding";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -19,6 +20,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, consentRequestSchema);
+  await enforceRateLimit("consent", user.id);
 
   let referral: ReferralClaimResult | null = null;
   const inviteCode = normalizeReferralCode(body.inviteCode);

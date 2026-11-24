@@ -3,6 +3,7 @@ import { requireRequestAuth } from "@/lib/auth";
 import { getStripe } from "@/lib/billing";
 import { removeIdDocumentImages } from "@/lib/id-documents";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -16,6 +17,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase, via } = await requireRequestAuth(request);
   await parseJsonBody(request, accountDeleteRequestSchema);
+  await enforceRateLimit("accountDelete", user.id);
 
   const admin = createSupabaseAdminClient();
   await cancelSubscription(admin, user.id);
