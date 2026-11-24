@@ -454,9 +454,40 @@ export type Database = {
           },
         ];
       };
+      message_caution_reviews: {
+        Row: {
+          decision: string;
+          message_id: string;
+          reviewed_at: string;
+          reviewed_by: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          decision: string;
+          message_id: string;
+          reviewed_at?: string;
+          reviewed_by?: string | null;
+        };
+        Update: {
+          decision?: string;
+          message_id?: string;
+          reviewed_at?: string;
+          reviewed_by?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "message_caution_reviews_message_id_fkey";
+            columns: ["message_id"];
+            isOneToOne: true;
+            referencedRelation: "messages";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       messages: {
         Row: {
           body: string;
+          caution: Database["public"]["Enums"]["message_caution"] | null;
           created_at: string;
           hidden_at: string | null;
           id: string;
@@ -466,6 +497,7 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           body: string;
+          caution?: Database["public"]["Enums"]["message_caution"] | null;
           created_at?: string;
           hidden_at?: string | null;
           id?: string;
@@ -474,6 +506,7 @@ export type Database = {
         };
         Update: {
           body?: string;
+          caution?: Database["public"]["Enums"]["message_caution"] | null;
           created_at?: string;
           hidden_at?: string | null;
           id?: string;
@@ -1273,6 +1306,10 @@ export type Database = {
           title: string;
         }[];
       };
+      detect_message_caution: {
+        Args: { p_body: string };
+        Returns: Database["public"]["Enums"]["message_caution"];
+      };
       expire_proposals: { Args: Record<PropertyKey, never>; Returns: number };
       get_match_detail: {
         Args: { p_match_id: string };
@@ -1453,6 +1490,7 @@ export type Database = {
       gender: "female" | "male" | "other";
       judgment_decision: "ok" | "ng";
       match_status: "active" | "closed";
+      message_caution: "money" | "external";
       profile_status: "onboarding" | "waitlisted" | "active" | "paused" | "banned" | "deleted";
       proposal_status: "pending" | "accepted" | "declined" | "expired";
       report_category: "minor" | "scam" | "married" | "impersonation" | "harassment" | "other";
@@ -1584,6 +1622,7 @@ export const Constants = {
       gender: ["female", "male", "other"],
       judgment_decision: ["ok", "ng"],
       match_status: ["active", "closed"],
+      message_caution: ["money", "external"],
       profile_status: ["onboarding", "waitlisted", "active", "paused", "banned", "deleted"],
       proposal_status: ["pending", "accepted", "declined", "expired"],
       report_category: ["minor", "scam", "married", "impersonation", "harassment", "other"],

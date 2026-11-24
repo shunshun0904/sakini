@@ -1,0 +1,92 @@
+-- メッセージの注意（設計判断 79）：送るときに DB が言葉と URL の決まりで付け、利用者は値を変えられない。
+-- 運営が確かめていない注意は、運営への通知に数える（確かめた・非表示にしたものは数えない）
+begin;
+create extension if not exists pgtap with schema extensions;
+select no_plan();
+
+-- 見つけ方の決まり
+select is(public.detect_message_caution('いい投資の話があります'), 'money'::public.message_caution, '投資の話は money');
+select is(public.detect_message_caution('副業で月30万稼げるよ'), 'money'::public.message_caution, '副業・稼げる は money');
+select is(public.detect_message_caution('お金を貸してほしいです'), 'money'::public.message_caution, 'お金の貸し借りは money');
+select is(public.detect_message_caution('USDT で送金して'), 'money'::public.message_caution, '暗号資産の送金は money');
+select is(public.detect_message_caution('LINEのIDを教えてください'), 'external'::public.message_caution, 'LINE の ID は external');
+select is(public.detect_message_caution('ライン交換しませんか'), 'external'::public.message_caution, 'ラインの交換は external');
+select is(public.detect_message_caution('ここを見て https://example.com'), 'external'::public.message_caution, 'URL は external');
+select is(public.detect_message_caution('LINEで投資の話をしよう'), 'money'::public.message_caution, '両方あれば、お金の話を先に見る');
+select is(public.detect_message_caution('週末は映画を見ました'), null, 'ふだんの話には付けない');
+select is(public.detect_message_caution('LINEスタンプがかわいい'), null, 'LINE という言葉だけでは付けない');
+
+-- 送るときに付く
+insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+                        raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+select '00000000-0000-0000-0000-000000000000', id::uuid, 'authenticated', 'authenticated', email, '', now(),
+       '{"provider":"email","providers":["email"]}', '{}', now(), now()
+from (values
+  ('c0a10000-0000-0000-0000-000000000001', 'caution-a@example.com'),
+  ('c0a10000-0000-0000-0000-000000000002', 'caution-b@example.com')
+) as u(id, email);
+update public.profiles p
+set display_name = v.name, status = 'active', gender = v.gender::public.gender
+from (values
+  ('c0a10000-0000-0000-0000-000000000001', 'みさき', 'female'),
+  ('c0a10000-0000-0000-0000-000000000002', 'りょう', 'male')
+) as v(id, name, gender)
+where p.user_id = v.id::uuid;
+insert into public.agent_sessions (id, user_a, user_b, engine_name, engine_version, status)
+values ('c0a15e55-0000-0000-0000-000000000001', 'c0a10000-0000-0000-0000-000000000001',
+        'c0a10000-0000-0000-0000-000000000002', 'mock', 'test', 'done');
+insert into public.matches (id, user_a, user_b, session_id)
+values ('c0a1a7c0-0000-0000-0000-000000000001', 'c0a10000-0000-0000-0000-000000000001',
+        'c0a10000-0000-0000-0000-000000000002', 'c0a15e55-0000-0000-0000-000000000001');
+
+-- このトランザクションの中だけ、ほかの注意のメッセージを確かめ済みにする（運営への通知の数を見るため）
+insert into public.message_caution_reviews (message_id, decision)
+select id, 'ok' from public.messages where caution is not null
+on conflict do nothing;
+delete from public.ops_alerts;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"c0a10000-0000-0000-0000-000000000001","role":"authenticated"}', true);
+select lives_ok(
+  $$insert into public.messages (match_id, sender_id, body)
+    values ('c0a1a7c0-0000-0000-0000-000000000001', 'c0a10000-0000-0000-0000-000000000001',
+            '副業の話があるんだけど')$$,
+  '注意の言葉があっても、送ることはできる'
+);
+select lives_ok(
+  $$insert into public.messages (match_id, sender_id, body)
+    values ('c0a1a7c0-0000-0000-0000-000000000001', 'c0a10000-0000-0000-0000-000000000001',
+            'こんにちは')$$,
+  'ふだんのメッセージも送れる'
+);
+select throws_ok(
+  $$insert into public.messages (match_id, sender_id, body, caution)
+    values ('c0a1a7c0-0000-0000-0000-000000000001', 'c0a10000-0000-0000-0000-000000000001', 'x', null)$$,
+  '42501', null, '利用者は注意の値を指定できない'
+);
+select results_eq(
+  $$select coalesce(caution::text, '-') from public.messages
+    where match_id = 'c0a1a7c0-0000-0000-0000-000000000001' order by body$$,
+  $$values ('-'), ('money')$$,
+  '送るときに DB が注意を付け、当事者はその値を読める'
+);
+select throws_ok($$select * from public.message_caution_reviews$$, '42501', null, '利用者は運営の確認の記録を読めない');
+reset role;
+
+-- 運営への通知
+select results_eq(
+  $$select kind, item_count from public.claim_ops_alerts() where kind = 'message_caution'$$,
+  $$values ('message_caution', 1)$$,
+  '確かめていない注意のメッセージがあれば、運営に通知する'
+);
+delete from public.ops_alerts;
+insert into public.message_caution_reviews (message_id, decision)
+select id, 'ok' from public.messages
+where match_id = 'c0a1a7c0-0000-0000-0000-000000000001' and caution is not null;
+select is_empty(
+  $$select kind from public.claim_ops_alerts() where kind = 'message_caution'$$,
+  '運営が確かめたら、通知しない'
+);
+
+select * from finish();
+rollback;

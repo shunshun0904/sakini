@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import type { ChatMessage } from "@sakini/shared";
+import { MESSAGE_CAUTION_NOTES, type ChatMessage } from "@sakini/shared";
 import type { ChatData } from "@/lib/messages";
 import { ChatView } from "./chat-view";
 
@@ -23,8 +23,9 @@ function message(
   body: string,
   createdAt: string,
   hiddenAt: string | null = null,
+  caution: ChatMessage["caution"] = null,
 ): ChatMessage {
-  return { id, sender_id: sender, body, created_at: createdAt, hidden_at: hiddenAt };
+  return { id, sender_id: sender, body, created_at: createdAt, hidden_at: hiddenAt, caution };
 }
 
 // RNTL 14 では render と fireEvent が非同期（await する）
@@ -113,6 +114,15 @@ describe("ChatView", () => {
     ]);
     expect(screen.getByText("この本マッチングは終了しました")).toBeTruthy();
     expect(screen.queryByLabelText("メッセージを入力")).toBeNull();
+  });
+
+  it("お相手から届いた、お金・投資の話や外部への誘導を含むメッセージには注意を出す（自分が送ったものには出さない）", async () => {
+    await renderChat(base, [
+      message("a", "u2", "副業の話があります", "2026-11-24T01:00:00Z", null, "money"),
+      message("b", "u1", "LINE教えて", "2026-11-24T01:01:00Z", null, "external"),
+    ]);
+    expect(screen.getByText(MESSAGE_CAUTION_NOTES.money)).toBeTruthy();
+    expect(screen.queryByText(MESSAGE_CAUTION_NOTES.external)).toBeNull();
   });
 
   it("メニューからプロフィールを開き、通報できる（終了したマッチではブロックは出さない）", async () => {

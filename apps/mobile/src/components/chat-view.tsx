@@ -1,6 +1,11 @@
 import { useRef, useState, type ComponentRef } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { MESSAGE_MAX_LENGTH, firstMessageIdeas, type ChatMessage } from "@sakini/shared";
+import {
+  MESSAGE_MAX_LENGTH,
+  firstMessageIdeas,
+  messageCautionNote,
+  type ChatMessage,
+} from "@sakini/shared";
 import { chatDateKey, formatChatDate, formatTime } from "@/lib/format";
 import type { ChatData } from "@/lib/messages";
 import { colors, font, radius, space } from "@/theme";
@@ -171,6 +176,7 @@ export function ChatView({
               const newDay = !prev || chatDateKey(prev.created_at) !== chatDateKey(m.created_at);
               const firstOfGroup = newDay || !prev || prev.sender_id !== m.sender_id;
               const hidden = m.hidden_at !== null;
+              const note = messageCautionNote(m, me);
               return (
                 <View key={m.id}>
                   {newDay ? <Text style={styles.day}>{formatChatDate(m.created_at)}</Text> : null}
@@ -198,6 +204,12 @@ export function ChatView({
                     </Text>
                     {!mine ? <Text style={styles.time}>{formatTime(m.created_at)}</Text> : null}
                   </View>
+                  {note ? (
+                    // 詐欺・勧誘のおそれ（Web と同じ文言。設計判断 79）
+                    <Text style={styles.caution} accessibilityRole="alert">
+                      {note}
+                    </Text>
+                  ) : null}
                 </View>
               );
             })}
@@ -358,6 +370,19 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   bubbleMine: { color: colors.white, backgroundColor: colors.brand },
+  caution: {
+    marginLeft: 40,
+    marginTop: space.xs,
+    maxWidth: "80%",
+    color: colors.warn,
+    backgroundColor: colors.warnSoft,
+    fontSize: 12,
+    lineHeight: 18,
+    borderRadius: radius.md,
+    paddingHorizontal: space.md,
+    paddingVertical: space.sm,
+    overflow: "hidden",
+  },
   bubbleTheirs: { color: colors.ink, backgroundColor: colors.surface },
   // 運営が非表示にしたメッセージ（本文は決まった文言）。ふつうの吹き出しと見分けられるようにする
   bubbleHidden: {

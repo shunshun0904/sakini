@@ -19,6 +19,7 @@ import {
   settingsResponseSchema,
   type AccountDeleteRequest,
   type AdminAiReportResolveRequest,
+  type AdminMessageCautionReviewRequest,
   type AdminAreasRequest,
   type AdminAreasResponse,
   type AdminModerationRequest,
@@ -259,6 +260,17 @@ export function createApiClient(options: ApiClientOptions = {}) {
         request(
           "POST",
           `/api/admin/reports/${encodeURIComponent(id)}/resolve`,
+          okResponseSchema,
+          body,
+        ),
+      /** 注意が出たメッセージを確かめる（問題なし、または非表示にする） */
+      reviewMessageCaution: (
+        id: string,
+        body: AdminMessageCautionReviewRequest,
+      ): Promise<OkResponse> =>
+        request(
+          "POST",
+          `/api/admin/message-cautions/${encodeURIComponent(id)}/review`,
           okResponseSchema,
           body,
         ),

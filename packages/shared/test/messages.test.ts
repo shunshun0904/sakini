@@ -1,14 +1,24 @@
 import { describe, expect, it } from "vitest";
 import {
+  MESSAGE_CAUTION_NOTES,
   firstMessageIdeas,
   mergeChatMessages,
+  messageCautionNote,
   messageSendErrorText,
   replaceChatMessage,
   type ChatMessage,
 } from "../src/messages";
 
 function message(id: string, createdAt: string, overrides: Partial<ChatMessage> = {}): ChatMessage {
-  return { id, sender_id: "u1", body: id, created_at: createdAt, hidden_at: null, ...overrides };
+  return {
+    id,
+    sender_id: "u1",
+    body: id,
+    created_at: createdAt,
+    hidden_at: null,
+    caution: null,
+    ...overrides,
+  };
 }
 
 describe("本マッチング後のメッセージ", () => {
@@ -44,5 +54,33 @@ describe("本マッチング後のメッセージ", () => {
     expect(messageSendErrorText({ hint: "rate_limited", code: "P0001" })).toContain("続けて送信");
     expect(messageSendErrorText({ code: "42501" })).toContain("終了している");
     expect(messageSendErrorText({ code: "08006" })).toContain("通信状態を確認");
+  });
+});
+
+describe("メッセージの注意（詐欺・勧誘の対策）", () => {
+  it("お相手から届いた注意つきのメッセージにだけ、注意を出す", () => {
+    const money = message("a", "2026-11-24T10:00:00Z", { sender_id: "u2", caution: "money" });
+    expect(messageCautionNote(money, "u1")).toBe(MESSAGE_CAUTION_NOTES.money);
+    const external = message("b", "2026-11-24T10:00:00Z", { sender_id: "u2", caution: "external" });
+    expect(messageCautionNote(external, "u1")).toBe(MESSAGE_CAUTION_NOTES.external);
+  });
+
+  it("自分が送ったもの、注意のないもの、運営が非表示にしたものには出さない", () => {
+    expect(
+      messageCautionNote(message("a", "2026-11-24T10:00:00Z", { caution: "money" }), "u1"),
+    ).toBeNull();
+    expect(
+      messageCautionNote(message("b", "2026-11-24T10:00:00Z", { sender_id: "u2" }), "u1"),
+    ).toBeNull();
+    expect(
+      messageCautionNote(
+        message("c", "2026-11-24T10:00:00Z", {
+          sender_id: "u2",
+          caution: "money",
+          hidden_at: "2026-11-24T11:00:00Z",
+        }),
+        "u1",
+      ),
+    ).toBeNull();
   });
 });

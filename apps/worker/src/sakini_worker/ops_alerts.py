@@ -1,5 +1,7 @@
 """運営への通知：通報の急増と、審査待ちの滞留（設計判断 66。設計書「非機能要件」）。
 
+注意が出たメッセージ（詐欺・勧誘の対策。設計判断 79）も、運営が確かめていなければ知らせる。
+
 EventBridge Scheduler が1時間ごとに ECS のタスクとして起動する。
 
   python -m sakini_worker.ops_alerts
@@ -70,6 +72,17 @@ def alert_mail(alert: OpsAlert, site_url: str) -> tuple[str, str]:
             f"{site}/admin/reports\n\n"
             "基準は service_settings の report_spike_threshold（件数）と"
             " report_spike_window_hours（時間）で変えられます。\n"
+            f"{footer}"
+        )
+        return subject, text
+    if alert.kind == "message_caution":
+        # メッセージの注意（設計判断 79）。本文はメールに書かず、管理画面で確かめる
+        subject = f"【Sakini運営】注意が出たメッセージがあります（{alert.item_count}件）"
+        text = (
+            "お金・投資の話や外部への誘導を含み、受け取った方に注意を出したメッセージが"
+            f"{alert.item_count}件あります（最も古いもの：{_format_jst(alert.oldest_at)}）。\n\n"
+            "詐欺や勧誘に当たるかを確かめ、当たるものは非表示にしてください。\n"
+            f"{site}/admin/message-cautions\n\n"
             f"{footer}"
         )
         return subject, text

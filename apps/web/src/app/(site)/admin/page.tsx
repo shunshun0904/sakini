@@ -15,6 +15,7 @@ export default async function AdminDashboard() {
     openReports,
     urgentReports,
     openAiReports,
+    openCautions,
     waitlisted,
     active,
     areas,
@@ -46,6 +47,13 @@ export default async function AdminDashboard() {
       .from("ai_content_reports")
       .select("id", { count: "exact", head: true })
       .eq("status", "open"),
+    // 注意が出たメッセージのうち、運営がまだ確かめていないもの（設計判断 79）
+    admin
+      .from("messages")
+      .select("id, message_caution_reviews!left(message_id)", { count: "exact", head: true })
+      .not("caution", "is", null)
+      .is("hidden_at", null)
+      .is("message_caution_reviews", null),
     admin
       .from("profiles")
       .select("user_id", { count: "exact", head: true })
@@ -81,6 +89,11 @@ export default async function AdminDashboard() {
       label: "未対応の AI の内容の報告",
       value: openAiReports.count ?? 0,
       href: "/admin/ai-reports",
+    },
+    {
+      label: "確かめていない注意のメッセージ",
+      value: openCautions.count ?? 0,
+      href: "/admin/message-cautions",
     },
     { label: "待機リスト", value: waitlisted.count ?? 0, href: "/admin/areas" },
     { label: "利用中（年齢確認済み）", value: active.count ?? 0, href: null },
