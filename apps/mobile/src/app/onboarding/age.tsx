@@ -1,13 +1,14 @@
 import { PATHS } from "@sakini/shared";
 import { useRouter } from "expo-router";
 import { Linking } from "react-native";
-import { AgeFormView, AgeStatusView } from "@/components/age-view";
+import { AgeBlockedView, AgeFormView, AgeStatusView } from "@/components/age-view";
 import { RegistrationFrame } from "@/components/registration-frame";
 import { chooseFromLibrary, takePhoto } from "@/lib/images";
 import { routeAfterStep } from "@/lib/onboarding";
 import { loadAgeData, submitAgeVerification, type AgeSubmission } from "@/lib/registration";
 import { useServices } from "@/lib/services";
 import { useRegistrationScreen, type RegistrationContext } from "@/lib/use-registration";
+import { openWebPage } from "@/lib/web";
 
 async function loadAge({ supabase, userId, state }: RegistrationContext) {
   return loadAgeData(supabase, userId, state);
@@ -19,7 +20,7 @@ async function loadAge({ supabase, userId, state }: RegistrationContext) {
  */
 export default function AgeScreen() {
   const router = useRouter();
-  const { supabase, api } = useServices();
+  const { supabase, api, config } = useServices();
   const { result, reload, userId } = useRegistrationScreen(PATHS.age, loadAge);
 
   async function submit(submission: AgeSubmission): Promise<string | null> {
@@ -33,7 +34,12 @@ export default function AgeScreen() {
   return (
     <RegistrationFrame result={result} onReload={() => void reload()}>
       {(data) =>
-        data.kind === "form" ? (
+        data.kind === "blocked" ? (
+          <AgeBlockedView
+            rejectReason={data.rejectReason}
+            onOpenContact={() => void openWebPage(config.webUrl, PATHS.contact)}
+          />
+        ) : data.kind === "form" ? (
           <AgeFormView
             pose={data.pose}
             initialBirthDate={data.birthDate}

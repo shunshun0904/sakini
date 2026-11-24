@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { PATHS } from "@sakini/shared";
+import { AGE_RETRY_BLOCKED_TEXT, PATHS } from "@sakini/shared";
 import type { PickResult } from "@/lib/images";
-import { AgeFormView, AgeStatusView } from "./age-view";
+import { AgeBlockedView, AgeFormView, AgeStatusView } from "./age-view";
 
 const TODAY = "2026-11-24";
 const picked = (uri: string): PickResult => ({
@@ -147,5 +147,20 @@ describe("AgeStatusView", () => {
     );
     expect(screen.getByText("年齢確認が完了しています")).toBeTruthy();
     expect(screen.getByText("承認済み")).toBeTruthy();
+  });
+});
+
+describe("AgeBlockedView", () => {
+  it("出し直しの上限に達したことと前回の理由を出し、お問い合わせへ案内する", async () => {
+    const onOpenContact = jest.fn();
+    await render(
+      <AgeBlockedView rejectReason="書類の文字が読めません" onOpenContact={onOpenContact} />,
+    );
+    expect(screen.getByText(AGE_RETRY_BLOCKED_TEXT.title)).toBeTruthy();
+    expect(screen.getByText("前回の理由：書類の文字が読めません")).toBeTruthy();
+    // 出し直しのフォーム（書類の選択や自撮り）は出さない
+    expect(screen.queryByText("提出する")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "お問い合わせ" }));
+    expect(onOpenContact).toHaveBeenCalledTimes(1);
   });
 });

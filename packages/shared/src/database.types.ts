@@ -670,6 +670,7 @@ export type Database = {
       };
       profiles: {
         Row: {
+          age_retry_reset_at: string | null;
           age_verified_at: string | null;
           answers_updated_at: string | null;
           birth_date: string | null;
@@ -690,6 +691,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          age_retry_reset_at?: string | null;
           age_verified_at?: string | null;
           answers_updated_at?: string | null;
           birth_date?: string | null;
@@ -709,6 +711,7 @@ export type Database = {
           user_id: string;
         };
         Update: {
+          age_retry_reset_at?: string | null;
           age_verified_at?: string | null;
           answers_updated_at?: string | null;
           birth_date?: string | null;
@@ -1196,6 +1199,23 @@ export type Database = {
           proposals_decided: number;
           proposals_week: number;
           verified_users: number;
+        }[];
+      };
+      age_verification_retries: {
+        Args: { p_user_ids: string[] };
+        Returns: {
+          blocked: boolean;
+          max_rejections: number;
+          rejections: number;
+          user_id: string;
+        }[];
+      };
+      age_verification_retry: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          blocked: boolean;
+          max_rejections: number;
+          rejections: number;
         }[];
       };
       app_requirements: {

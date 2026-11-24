@@ -265,7 +265,7 @@ reset role;
 
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"99999999-9999-9999-9999-999999999999","role":"authenticated","aal":"aal2","app_metadata":{"role":"operator"}}';
-select is((select count(*) from public.service_settings), 11::bigint, '運営者は service_settings を読める（運営への通知の基準4つと、アプリの最低バージョンを含む11個）');
+select is((select count(*) from public.service_settings), 12::bigint, '運営者は service_settings を読める（運営への通知の基準4つ、アプリの最低バージョン、年齢確認の却下の上限を含む12個）');
 reset role;
 
 -- 二要素認証をしていない（aal1 の）運営者は、運営者として扱わない

@@ -34,6 +34,13 @@ export default async function AgeVerificationQueue() {
           .in("user_id", userIds)
       : { data: [] };
   const profileById = new Map((profiles ?? []).map((p) => [p.user_id, p]));
+  // これまでの却下の回数（上限に達すると、本人は画面から出し直せない。設計判断 80）
+  const { data: retries, error: retryError } =
+    userIds.length > 0
+      ? await admin.rpc("age_verification_retries", { p_user_ids: userIds })
+      : { data: [], error: null };
+  if (retryError) throw retryError;
+  const retryById = new Map((retries ?? []).map((r) => [r.user_id, r]));
 
   const paths = (rows ?? [])
     .flatMap((r) => [r.storage_path, r.selfie_path])
@@ -62,6 +69,7 @@ export default async function AgeVerificationQueue() {
             const selfieUrl = row.selfie_path ? urlByPath.get(row.selfie_path) : undefined;
             const pose = selfiePoseOf(row.selfie_pose);
             const age = profile?.birth_date ? calculateAge(profile.birth_date) : null;
+            const retry = retryById.get(row.user_id);
             return (
               <li key={row.id}>
                 <Card className="space-y-4">
@@ -83,9 +91,18 @@ export default async function AgeVerificationQueue() {
                     </dd>
                     <dt className="text-muted">居住地</dt>
                     <dd>{prefectureName(profile?.prefecture) ?? "—"}</dd>
+                    <dt className="text-muted">これまでの却下</dt>
+                    <dd>
+                      {retry ? `${retry.rejections}回（上限${retry.max_rejections}回）` : "—"}
+                    </dd>
                     <dt className="text-muted">利用者ID</dt>
                     <dd className="break-all text-xs">{row.user_id}</dd>
                   </dl>
+                  {retry && retry.rejections + 1 >= retry.max_rejections ? (
+                    <Alert tone="warn">
+                      却下すると出し直しの上限に達し、本人は画面から出し直せなくなります（メールと画面でお問い合わせへ案内します）。
+                    </Alert>
+                  ) : null}
                   {age !== null && age < MINIMUM_AGE ? (
                     <Alert tone="danger">
                       申告の生年月日では{MINIMUM_AGE}歳未満です。承認できません。

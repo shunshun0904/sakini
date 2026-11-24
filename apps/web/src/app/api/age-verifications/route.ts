@@ -1,4 +1,5 @@
 import {
+  AGE_RETRY_BLOCKED_TEXT,
   STORAGE_BUCKETS,
   ageVerificationRequestSchema,
   isInServiceFlow,
@@ -32,6 +33,10 @@ export const POST = withErrorHandling(async (request: Request) => {
   if (!needsAgeVerificationSubmission(state)) {
     throw new HttpError("conflict", "年齢確認はすでに申請済みです。");
   }
+  // 却下が上限に達したら、お問い合わせへ案内する（設計判断 80。RLS でも止まる）
+  const { data: retry, error: retryError } = await supabase.rpc("age_verification_retry");
+  if (retryError) throw retryError;
+  if (retry?.[0]?.blocked) throw new HttpError("forbidden", AGE_RETRY_BLOCKED_TEXT.title);
   for (const field of ["storagePath", "selfiePath"] as const) {
     if (!isOwnObjectPath(user.id, body[field])) {
       throw new HttpError("validation_error", "画像の指定が正しくありません。", {

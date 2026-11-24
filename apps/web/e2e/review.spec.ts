@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { TERMS_VERSION } from "@sakini/shared";
+import { AGE_RETRY_BLOCKED_TEXT, TERMS_VERSION } from "@sakini/shared";
 import {
   adminClient,
   completeMember,
@@ -98,6 +98,100 @@ test("年齢確認を却下されたら、理由のメールが届き、ポー�
   ]);
   // どちらの申請にも、そのとき指定したポーズが記録されている
   expect(rows?.every((r) => r.selfie_pose !== null)).toBe(true);
+});
+
+test("年齢確認の却下が上限（3回）に達すると、メールと画面でお問い合わせへ案内し、運営が戻すと出し直せる", async ({
+  page,
+  browser,
+}) => {
+  const email = uniqueEmail("e2e-review-age-limit");
+  await loginWithEmail(page, email);
+  const userId = await findUserId(email);
+  // 同意と居住地は済み、これまでに2回却下されている（審査が済んだ画像は消えている）
+  const admin = adminClient();
+  const { error } = await admin
+    .from("profiles")
+    .update({
+      consented_at: new Date().toISOString(),
+      terms_version: TERMS_VERSION,
+      prefecture: "13",
+    })
+    .eq("user_id", userId);
+  if (error) throw error;
+  const now = Date.now();
+  const { error: pastError } = await admin.from("age_verifications").insert(
+    [1, 2].map((n) => ({
+      user_id: userId,
+      document_type: "drivers_license" as const,
+      status: "rejected" as const,
+      reject_reason: `書類の文字が読めません（${n}回目）`,
+      created_at: new Date(now - (3 - n) * 3_600_000).toISOString(),
+      reviewed_at: new Date(now - (3 - n) * 3_600_000 + 60_000).toISOString(),
+      image_deleted_at: new Date(now - (3 - n) * 3_600_000 + 60_000).toISOString(),
+    })),
+  );
+  if (pastError) throw pastError;
+
+  // 3回目を出す
+  await page.goto("/onboarding/age");
+  await expect(page.getByText("理由：書類の文字が読めません（2回目）")).toBeVisible();
+  await choose(page, /^書類の種類/, "運転免許証");
+  await page.getByLabel(/^生年月日/).fill("1996-06-06");
+  await page.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
+  await page.getByLabel(/^顔認証の自撮り/).setInputFiles("e2e/fixtures/sample-photo.jpg");
+  await page.getByRole("button", { name: "提出する" }).click();
+  await expect(page).toHaveURL(/\/onboarding\/profile$/);
+
+  // 運営者の画面に、これまでの却下の回数と、却下すると上限に達することが出る
+  const operatorContext = await browser.newContext();
+  const operator = await operatorContext.newPage();
+  await loginAsOperator(operator);
+  await operator.goto("/admin/age-verifications");
+  const card = operator.locator("section", { hasText: userId });
+  await expect(card.getByText("2回（上限3回）")).toBeVisible();
+  await expect(card.getByText(/却下すると出し直しの上限に達し/)).toBeVisible();
+  await card.getByRole("button", { name: "却下" }).click();
+  await card.getByRole("button", { name: "画像が不鮮明で読み取れない" }).click();
+  await card.getByRole("button", { name: "却下する" }).click();
+  await expect(operator.locator("section", { hasText: userId })).toHaveCount(0);
+  await operatorContext.close();
+
+  // メールは出し直しではなく、お問い合わせへ案内する
+  const mail = await waitForMail(email, "年齢確認について、お問い合わせをお願いします");
+  expect(mail.text).toContain("理由：画像が不鮮明で読み取れない");
+  expect(mail.text).toContain("出し直しの回数が上限に達したため");
+  expect(mail.text).toContain("/contact");
+
+  // 画面も、出し直しのフォームの代わりにお問い合わせへ案内する
+  await page.goto("/onboarding/age");
+  await expect(page.getByText(AGE_RETRY_BLOCKED_TEXT.title)).toBeVisible();
+  await expect(page.getByText("前回の理由：画像が不鮮明で読み取れない")).toBeVisible();
+  await expect(page.getByRole("button", { name: "提出する" })).toHaveCount(0);
+  await expect(
+    page.getByRole("main").getByRole("link", { name: "お問い合わせ", exact: true }),
+  ).toHaveAttribute("href", "/contact");
+
+  // 画面を通さずに申請しても受け付けない（RLS でも止まる）
+  const direct = await page.request.post("/api/age-verifications", {
+    data: {
+      documentType: "drivers_license",
+      storagePath: `${userId}/document.jpg`,
+      selfiePath: `${userId}/selfie.jpg`,
+      birthDate: "1996-06-06",
+    },
+  });
+  expect(direct.status()).toBe(403);
+
+  // 運営が確かめて、出し直せるように戻す（それより前の却下は数えない）
+  const { error: resetError } = await admin
+    .from("profiles")
+    .update({ age_retry_reset_at: new Date().toISOString() })
+    .eq("user_id", userId);
+  if (resetError) throw resetError;
+  await page.reload();
+  await expect(page.getByRole("button", { name: "提出する" })).toBeVisible();
+  await expect(page.getByText("理由：画像が不鮮明で読み取れない")).toBeVisible();
+  await expect(page.getByText(AGE_RETRY_BLOCKED_TEXT.title)).toHaveCount(0);
 });
 
 test("写真を却下されたら、却下と表示されてメールが届き、別の写真を登録し直せる", async ({

@@ -45,6 +45,11 @@ export type AgeData =
       approved: boolean;
       latest: LatestAgeVerification | null;
       next: AppPath;
+    }
+  | {
+      /** 却下が上限に達した（出し直しのフォームの代わりに、お問い合わせへ案内する。設計判断 80） */
+      kind: "blocked";
+      rejectReason: string | null;
     };
 
 export async function loadAgeData(
@@ -62,6 +67,14 @@ export async function loadAgeData(
   if (error) throw error;
 
   if (needsAgeVerificationSubmission(state)) {
+    const { data: retry, error: retryError } = await supabase.rpc("age_verification_retry");
+    if (retryError) throw retryError;
+    if (retry?.[0]?.blocked) {
+      return {
+        kind: "blocked",
+        rejectReason: latest?.status === "rejected" ? (latest.reject_reason ?? "") : null,
+      };
+    }
     const { data: pose, error: poseError } = await supabase.rpc("issue_selfie_pose");
     if (poseError) throw poseError;
     if (!isSelfiePose(pose)) throw new Error(`unknown selfie pose: ${String(pose)}`);
