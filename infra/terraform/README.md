@@ -11,3 +11,4 @@
 - `terraform.tfvars` と `backend.hcl` はコミットしません（見本は `*.example`）
 - プロバイダーの版は `.terraform.lock.hcl` で固定し、各 OS のチェックサム（HashiCorp の署名つき）を入れてあります
 - CI（`.github/workflows/ci.yml` の Terraform）で `terraform fmt -check` と `terraform validate` を動かします
+- 初期は費用を抑える設定です（画面は常に1つ、Container Insights なし）。費用の目安と変え方は [docs/deployment.md](../../docs/deployment.md) の「9. 費用の目安」にあります
