@@ -186,6 +186,30 @@ variable "mail_operator_to" {
   type        = string
 }
 
+variable "enable_alerts" {
+  description = "運営への通知（SNS のメール、CloudWatch のアラーム、夜のバッチの失敗、GuardDuty の重い検出、月の予算）を作る"
+  type        = bool
+  default     = true
+}
+
+variable "alert_email" {
+  description = "異常と費用の通知の宛先（空なら mail_operator_to）。SNS の確認メールのリンクを開くと届くようになる"
+  type        = string
+  default     = ""
+}
+
+variable "alert_5xx_threshold" {
+  description = "5分間の 5xx がこの回数以上になったら知らせる（画面とロードバランサーのそれぞれ）"
+  type        = number
+  default     = 10
+}
+
+variable "monthly_budget_usd" {
+  description = "月の予算（ドル）。実際の費用が8割を超えたときと、月末に超えそうなときにメールする。0 なら作らない"
+  type        = number
+  default     = 200
+}
+
 variable "stripe_price_id" {
   description = "有料会員（月額）の Stripe の Price の ID（秘密ではない）"
   type        = string

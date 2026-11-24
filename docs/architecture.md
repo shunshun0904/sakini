@@ -62,6 +62,7 @@
 | `POST /api/agent/preview`                                | 済（ワーカー経由）                                        |
 | `POST /api/agent/refresh`                                | 追加（質問票を直したあと、あなたのAIを作り直す）          |
 | `GET /api/health`                                        | 追加（死活監視の窓口。DB に届くかも確かめる）             |
+| `GET /api/health/live`                                   | 追加（ロードバランサーの見張り。DB は見ない）             |
 | `POST /api/proposals/{id}/respond`                       | 済                                                        |
 | `POST /api/reports`, `POST /api/blocks`                  | 済                                                        |
 | `POST /api/contact`                                      | 済                                                        |
@@ -220,7 +221,6 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 
 設計書の「未決事項」に加え、実装で仮に決めたものです。
 
-- メール配信サービス（いまは SMTP に送る作り。ローカルは Mailpit）
 - Google ログインのクライアント設定
 - 利用規約・プライバシーポリシー・運営者情報の正式な文面
 - 回数制限の値（問い合わせ1時間5回、年齢確認の申請1時間5回など。`apps/web/src/lib/rate-limit.ts`）

@@ -5,8 +5,8 @@ import { serverEnv } from "@/lib/server-env";
 
 /**
  * メール配信。MAIL_TRANSPORT=smtp なら MAIL_SMTP_URL の SMTP サーバーへ送り、
- * それ以外はログに出すだけ（開発用）。配信サービスは未決のため、SMTP に対応した
- * サービスならどれでも差し替えられるようにしている。
+ * それ以外はログに出すだけ（開発用）。本番は Amazon SES の SMTP（設計判断 60）。
+ * SMTP なので、ほかの配信サービスにも差し替えられる。
  */
 
 export type Mail = {

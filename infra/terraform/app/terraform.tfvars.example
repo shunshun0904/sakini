@@ -9,3 +9,7 @@ stripe_price_id  = "price_..."
 # 初期は費用を抑える設定（画面は常に1つ、Container Insights なし）。利用者が増えたら次の行を有効にする
 # web_min_count      = 2         # 片方のゾーンが止まっても動き続ける（月 約 $22 増える）
 # container_insights = "enabled" # タスクごとの細かい指標（月 約 $8〜20 増える）
+
+# 異常と費用の通知（既定は mail_operator_to に、月の予算 $200）
+# alert_email        = "alerts@example.jp"
+# monthly_budget_usd = 200

@@ -108,6 +108,9 @@ terraform apply plan.tfplan
 - Secrets Manager の入れ物（値は空。次の手順で入れる）
 - Amazon SES（ドメインの確認の DKIM、送り元のドメイン `mail.<ドメイン>`、DMARC）
 - GuardDuty と CloudTrail（組織でまとめて有効にしているなら `enable_guardduty`・`enable_cloudtrail` を false）
+- 運営への通知（`alerts.tf`）：画面の 5xx、正常な画面のタスクがない、ワーカーのタスクが動いていない、夜のバッチの失敗、
+  GuardDuty の重い検出を、SNS で `alert_email`（空なら `mail_operator_to`）にメールする。月の予算（`monthly_budget_usd`、既定 $200）の
+  8割を超えたときと、超えそうなときにもメールする。**apply の後に届く SNS の確認メールのリンクを開く**（開くまで届かない）
 - GitHub Actions がデプロイに使うロール（このリポジトリの main ブランチだけ。イメージを載せてサービスを入れ替えることだけができる）
 
 最初の `apply` の直後は、イメージも秘密の値もまだないため、ECS のタスクは起動に失敗します（3.7 のデプロイで直ります）。
@@ -127,7 +130,7 @@ unset value
 ```
 
 - `worker-shared-secret` は `openssl rand -hex 32` で作った値
-- `mail-smtp-url` は次の「メール（Amazon SES）」で作る。Stripe の2つは「5. Stripe」で作る（まだなら仮の値を入れ、後で入れ直す）
+- `mail-smtp-url` は次の「メール（Amazon SES）」で作る。Stripe の2つは「4. Stripe」で作る（まだなら仮の値を入れ、後で入れ直す）
 - 値を変えたら、ECS のタスクを入れ替える（3.7 のワークフローか、`aws ecs update-service --force-new-deployment`）。動いているタスクは古い値のまま
 
 ### 3.5 メール（Amazon SES）
@@ -203,7 +206,7 @@ GitHub の Actions → **Deploy to AWS** → Run workflow（ブランチは main
   ECS のタスクには時間の上限がないので、終わらないときは `aws ecs stop-task` で止めます
   （途中で止めても、完了した組を二重に動かしません。続きは翌日の実行で進みます）
 
-## 5. Stripe（有料会員の決済）
+## 4. Stripe（有料会員の決済）
 
 女性以外のマッチング後のメッセージは、有料会員（月額）です。決済は Stripe で受けます。
 キーが未設定のあいだは、申し込みのボタンを押すと「準備中」と表示されます。
@@ -221,7 +224,7 @@ GitHub の Actions → **Deploy to AWS** → Run workflow（ブランチは main
 退会すると定期購読は直ちに解約されます。
 友だち紹介の「1か月無料」は、有料会員中の人には Stripe の顧客の残高（次の請求から差し引く値引き）として入り、まだ有料会員でない人には申し込み時の無料期間（30日×特典の数）になります。Stripe 側で追加の設定はいりません。
 
-## 5.5 Sentry（エラー監視）
+## 5. Sentry（エラー監視）
 
 DSN を入れたときだけ送ります（入れなければ何も送りません）。個人情報は送らない設定にしてあります（`docs/architecture.md` の51）。
 
@@ -282,6 +285,7 @@ NEXT_PUBLIC_SUPABASE_URL=https://<プロジェクトの ref>.supabase.co SUPABAS
   - 正式公開に切り替える日は、利用規約（第6条）のとおり、サイトやメールであらかじめ利用者に知らせる
   - 事前登録の間に受け取った女性の紹介の特典（AIの会話）は、事前登録から切り替えた日から数え直される
 - AWS の見張り：CloudWatch Logs（画面・ワーカー・日次バッチ・WAF・VPC フローログ）、GuardDuty の検出、CloudTrail の操作の記録。
+  異常と費用は運営にメールで届く（3.3 の「運営への通知」）。届いたら、メールに書いてあるログやサービスを確かめる。
   WAF に止められた正しいアクセスがないか、最初のうちは WAF のログ（`aws-waf-logs-sakini-production`）を見る
 - AWS の費用：ロードバランサー、NAT ゲートウェイ、常に動かす Fargate のタスク、WAF などは、使った量によらず毎月かかる
   （目安は「9. 費用の目安」）。請求の正は AWS の請求のコンソール

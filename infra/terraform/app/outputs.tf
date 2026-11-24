@@ -55,3 +55,8 @@ output "ses_smtp_endpoint" {
   description = "SES の SMTP のホスト（MAIL_SMTP_URL と Supabase の SMTP 設定に使う）"
   value       = "email-smtp.${var.region}.amazonaws.com"
 }
+
+output "alerts_topic_arn" {
+  description = "運営への通知の SNS トピック（確認メールのリンクを開くと届くようになる）"
+  value       = local.alerts_topic
+}
