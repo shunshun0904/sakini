@@ -100,8 +100,8 @@ function ChatRoom({ data, me, onBack }: { data: ChatData; me: string; onBack: ()
           : null
       }
       onSend={send}
-      onReport={async (reason, block) => {
-        await api.report({ reportedId: data.counterpartId, matchId: data.matchId, reason, block });
+      onReport={async (input) => {
+        await api.report({ reportedId: data.counterpartId, matchId: data.matchId, ...input });
       }}
       onBlock={async () => {
         await api.block({ blockedId: data.counterpartId });

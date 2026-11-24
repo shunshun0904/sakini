@@ -18,6 +18,7 @@ import {
   referralSummarySchema,
   settingsResponseSchema,
   type AccountDeleteRequest,
+  type AdminAiReportResolveRequest,
   type AdminAreasRequest,
   type AdminAreasResponse,
   type AdminModerationRequest,
@@ -33,6 +34,7 @@ import {
   type AgentGenerateResponse,
   type AgentPreviewResponse,
   type AgentRefreshResponse,
+  type AiReportRequest,
   type ApiErrorCode,
   type BlockRequest,
   type AreaRequest,
@@ -199,6 +201,10 @@ export function createApiClient(options: ApiClientOptions = {}) {
     report: (body: ReportRequest): Promise<OkResponse> =>
       request("POST", "/api/reports", okResponseSchema, body),
 
+    /** AI が作った内容（AIどうしの会話・サンプル会話・あなたのAIの設定）を報告する */
+    reportAiContent: (body: AiReportRequest): Promise<OkResponse> =>
+      request("POST", "/api/ai-reports", okResponseSchema, body),
+
     /** ブロック（マッチを終了し、以後ペアにしない） */
     block: (body: BlockRequest): Promise<OkResponse> =>
       request("POST", "/api/blocks", okResponseSchema, body),
@@ -253,6 +259,14 @@ export function createApiClient(options: ApiClientOptions = {}) {
         request(
           "POST",
           `/api/admin/reports/${encodeURIComponent(id)}/resolve`,
+          okResponseSchema,
+          body,
+        ),
+      /** AI が作った内容の報告を、対応済みか問題なしにする */
+      resolveAiReport: (id: string, body: AdminAiReportResolveRequest): Promise<OkResponse> =>
+        request(
+          "POST",
+          `/api/admin/ai-reports/${encodeURIComponent(id)}/resolve`,
           okResponseSchema,
           body,
         ),

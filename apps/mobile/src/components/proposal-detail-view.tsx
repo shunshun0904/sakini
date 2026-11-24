@@ -1,10 +1,12 @@
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { truncateAiReportExcerpt, type AiReportRequest } from "@sakini/shared";
 import { formatDateTime } from "@/lib/format";
 import type { ProposalDetail } from "@/lib/proposals";
 import { colors, font, radius, space } from "@/theme";
+import { AiReportAction } from "./ai-report";
 import { ConversationLog } from "./conversation-log";
 import { ProfilePhoto } from "./photo";
-import { SafetyActions } from "./safety-actions";
+import { SafetyActions, type ReportInput } from "./safety-actions";
 import { Button, Card, Muted, Notice } from "./ui";
 
 /**
@@ -14,11 +16,14 @@ import { Button, Card, Muted, Notice } from "./ui";
 export function ProposalDetailView({
   data,
   onReport,
+  onReportAi,
   onBlock,
   onOpenChat,
 }: {
   data: ProposalDetail;
-  onReport: (reason: string, block: boolean) => Promise<void>;
+  onReport: (input: ReportInput) => Promise<void>;
+  /** AI が作った内容（自己紹介・AIどうしの会話）の報告 */
+  onReportAi: (request: AiReportRequest) => Promise<void>;
   onBlock: () => Promise<void>;
   /** 本マッチングのやり取りを開く */
   onOpenChat: (matchId: string) => void;
@@ -69,6 +74,14 @@ export function ProposalDetailView({
           <Text style={styles.cardTitle}>自己紹介</Text>
           <Text style={styles.body}>{data.personaText}</Text>
           <Muted>質問票の回答をもとに、AIがまとめました。</Muted>
+          <AiReportAction
+            target={{
+              source: "profile",
+              sessionId: data.sessionId,
+              excerpt: truncateAiReportExcerpt(data.personaText),
+            }}
+            onSubmit={onReportAi}
+          />
         </Card>
       ) : null}
 
@@ -79,6 +92,10 @@ export function ProposalDetailView({
           mySide={data.mySide}
           labels={data.labels}
           collapseAfter={4}
+        />
+        <AiReportAction
+          target={{ source: "conversation", sessionId: data.sessionId }}
+          onSubmit={onReportAi}
         />
       </Card>
 

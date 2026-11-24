@@ -164,6 +164,7 @@ describe("loadProposalDetail", () => {
     const detail = await loadProposalDetail(supabase, "u1", PROPOSAL_ID, NOW);
     expect(detail).toEqual({
       id: PROPOSAL_ID,
+      sessionId: "s1",
       counterpartId: "u2",
       name: "あやね",
       age: 30,

@@ -5,7 +5,7 @@ import { chatDateKey, formatChatDate, formatTime } from "@/lib/format";
 import type { ChatData } from "@/lib/messages";
 import { colors, font, radius, space } from "@/theme";
 import { Avatar } from "./photo";
-import { SafetyActions } from "./safety-actions";
+import { SafetyActions, type ReportInput } from "./safety-actions";
 import { Notice } from "./ui";
 
 type Props = {
@@ -17,7 +17,7 @@ type Props = {
   onOpenProfile: (() => void) | null;
   /** 送る。送れなかったら理由の文言を返す */
   onSend: (body: string) => Promise<string | null>;
-  onReport: (reason: string, block: boolean) => Promise<void>;
+  onReport: (input: ReportInput) => Promise<void>;
   onBlock: () => Promise<void>;
 };
 

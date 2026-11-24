@@ -1,10 +1,14 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { ApiError } from "@sakini/api-client";
+import { REPORT_CATEGORIES, reportNeedsReason, type ReportCategory } from "@sakini/shared";
 import { colors, font, radius, space } from "@/theme";
-import { Button, Checkbox, Notice, TextField } from "./ui";
+import { Button, Checkbox, Field, Notice, RadioRow, TextField, TextLink } from "./ui";
 
 type Mode = "idle" | "report" | "block";
+
+/** 通報の内容（理由は「その他」のときだけ必須。空なら渡さない） */
+export type ReportInput = { category: ReportCategory; reason?: string; block: boolean };
 
 function messageOf(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : fallback;
@@ -12,6 +16,7 @@ function messageOf(e: unknown, fallback: string): string {
 
 /**
  * 通報とブロック（Web の components/safety-actions.tsx と同じ文言と流れ）。
+ * 通報は種類を選び、くわしい内容は任意（「その他」のときは必須。設計判断 75）。
  * ブロックすると成立中のマッチは終了し、以後この相手とはペアになりません。
  */
 export function SafetyActions({
@@ -23,10 +28,11 @@ export function SafetyActions({
   counterpartName: string;
   /** false のときは通報だけを出す（終了したマッチなど） */
   canBlock?: boolean;
-  onReport: (reason: string, block: boolean) => Promise<void>;
+  onReport: (input: ReportInput) => Promise<void>;
   onBlock: () => Promise<void>;
 }) {
   const [mode, setMode] = useState<Mode>("idle");
+  const [category, setCategory] = useState<ReportCategory | null>(null);
   const [reason, setReason] = useState("");
   const [alsoBlock, setAlsoBlock] = useState(true);
   const [pending, setPending] = useState(false);
@@ -50,6 +56,9 @@ export function SafetyActions({
   if (done) return <Notice tone="ok">{done}</Notice>;
 
   const block = canBlock && alsoBlock;
+  const reasonRequired = category !== null && reportNeedsReason(category);
+  const detail = reason.trim();
+  const canSubmit = category !== null && (!reasonRequired || detail.length > 0);
   return (
     <View style={styles.stack} accessibilityLabel="通報とブロック">
       {mode === "idle" ? (
@@ -61,9 +70,28 @@ export function SafetyActions({
 
       {mode === "report" ? (
         <View style={styles.box}>
-          <TextField
+          <Field
             label={`${counterpartName}さんを通報する理由`}
             help="運営だけが確認します。相手に通報したことは伝わりません。"
+          >
+            <View style={styles.choices} accessibilityRole="radiogroup">
+              {REPORT_CATEGORIES.map((c) => (
+                <RadioRow
+                  key={c.value}
+                  label={c.label}
+                  selected={category === c.value}
+                  onPress={() => setCategory(c.value)}
+                />
+              ))}
+            </View>
+          </Field>
+          <TextField
+            label="くわしい内容"
+            help={
+              reasonRequired
+                ? "「その他」のときは、どんなことがあったかを書いてください。"
+                : "任意です。どんなことがあったかを書くと、運営が確かめやすくなります。"
+            }
             value={reason}
             onChangeText={setReason}
             maxLength={2000}
@@ -79,16 +107,17 @@ export function SafetyActions({
           <Button
             variant="danger"
             loading={pending}
-            disabled={!reason.trim()}
-            onPress={() =>
+            disabled={!canSubmit}
+            onPress={() => {
+              if (category === null) return;
               void run(
-                () => onReport(reason.trim(), block),
+                () => onReport({ category, ...(detail ? { reason: detail } : {}), block }),
                 block
                   ? "通報を受け付け、ブロックしました。運営が内容を確認します。"
                   : "通報を受け付けました。運営が内容を確認します。",
                 "送信できませんでした。",
-              )
-            }
+              );
+            }}
           >
             通報する
           </Button>
@@ -128,18 +157,9 @@ export function SafetyActions({
   );
 }
 
-function TextLink({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={space.sm}>
-      <Text style={styles.link}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   stack: { gap: space.md },
   links: { flexDirection: "row", gap: space.xl },
-  link: { color: colors.muted, fontSize: font.small, textDecorationLine: "underline" },
   box: {
     gap: space.md,
     borderColor: colors.line,
@@ -147,5 +167,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     padding: space.lg,
   },
+  choices: { gap: space.sm },
   body: { color: colors.ink, fontSize: font.body, lineHeight: 22 },
 });

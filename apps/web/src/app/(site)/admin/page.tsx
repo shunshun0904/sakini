@@ -13,6 +13,8 @@ export default async function AdminDashboard() {
     oldestAge,
     pendingPhotos,
     openReports,
+    urgentReports,
+    openAiReports,
     waitlisted,
     active,
     areas,
@@ -35,6 +37,15 @@ export default async function AdminDashboard() {
       .select("id", { count: "exact", head: true })
       .eq("review_status", "pending"),
     admin.from("reports").select("id", { count: "exact", head: true }).eq("status", "open"),
+    admin
+      .from("reports")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "open")
+      .eq("category", "minor"),
+    admin
+      .from("ai_content_reports")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "open"),
     admin
       .from("profiles")
       .select("user_id", { count: "exact", head: true })
@@ -60,7 +71,17 @@ export default async function AdminDashboard() {
   const tiles = [
     { label: "年齢確認の審査待ち", value: pendingAge.count ?? 0, href: "/admin/age-verifications" },
     { label: "写真の審査待ち", value: pendingPhotos.count ?? 0, href: "/admin/photos" },
-    { label: "未対応の通報", value: openReports.count ?? 0, href: "/admin/reports" },
+    {
+      label: "未対応の通報",
+      value: openReports.count ?? 0,
+      href: "/admin/reports",
+      note: (urgentReports.count ?? 0) > 0 ? `うち18歳未満の疑い ${urgentReports.count}件` : null,
+    },
+    {
+      label: "未対応の AI の内容の報告",
+      value: openAiReports.count ?? 0,
+      href: "/admin/ai-reports",
+    },
     { label: "待機リスト", value: waitlisted.count ?? 0, href: "/admin/areas" },
     { label: "利用中（年齢確認済み）", value: active.count ?? 0, href: null },
   ];
@@ -77,6 +98,9 @@ export default async function AdminDashboard() {
             <Card className="h-full">
               <p className="text-sm text-muted">{tile.label}</p>
               <p className="mt-1 text-3xl font-bold">{tile.value}</p>
+              {"note" in tile && tile.note ? (
+                <p className="mt-1 text-xs font-bold text-danger">{tile.note}</p>
+              ) : null}
             </Card>
           );
           return tile.href ? (

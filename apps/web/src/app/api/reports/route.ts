@@ -1,4 +1,4 @@
-import { reportRequestSchema, type OkResponse } from "@sakini/shared";
+import { isUrgentReport, reportRequestSchema, type OkResponse } from "@sakini/shared";
 import { requireRequestAuth } from "@/lib/auth";
 import { publicEnv } from "@/lib/env";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
@@ -9,6 +9,7 @@ import { serverEnv } from "@/lib/server-env";
 /**
  * POST /api/reports：通報（設計書「安全対策」）。相手は提案かマッチで関わった人に限る（RLS）。
  * 同じ相手への未対応の通報が一定数を超えると、その人は日次バッチの対象から外れる。
+ * 18歳未満の疑いは1件で外れ、運営に至急のメールを送る（設計判断 75）
  */
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
@@ -23,7 +24,8 @@ export const POST = withErrorHandling(async (request: Request) => {
     reporter_id: user.id,
     reported_id: body.reportedId,
     match_id: body.matchId ?? null,
-    reason: body.reason,
+    category: body.category,
+    reason: body.reason || null,
   });
   if (error) {
     if (error.code === "42501") throw new HttpError("forbidden", "この相手は通報できません。");
@@ -41,12 +43,24 @@ export const POST = withErrorHandling(async (request: Request) => {
   if (serverEnv.mailOperatorTo) {
     await sendMailSafely({
       to: serverEnv.mailOperatorTo,
-      subject: "【Sakini運営】通報がありました",
-      text: [
-        "通報が届きました。管理画面で内容を確認してください。",
-        "",
-        `${publicEnv.siteUrl}/admin/reports`,
-      ].join("\n"),
+      ...(isUrgentReport(body.category)
+        ? {
+            subject: "【Sakini運営・至急】18歳未満の疑いの通報がありました",
+            text: [
+              "18歳未満の疑いの通報が届きました。管理画面で至急確認してください。",
+              "通報された人は、運営が対応するまで日次バッチ（AIマッチング）の対象から外れています。",
+              "",
+              `${publicEnv.siteUrl}/admin/reports`,
+            ].join("\n"),
+          }
+        : {
+            subject: "【Sakini運営】通報がありました",
+            text: [
+              "通報が届きました。管理画面で内容を確認してください。",
+              "",
+              `${publicEnv.siteUrl}/admin/reports`,
+            ].join("\n"),
+          }),
     });
   }
 

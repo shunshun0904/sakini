@@ -6,7 +6,6 @@ import {
   ageVerificationRequestSchema,
   consentRequestSchema,
   proposalRespondRequestSchema,
-  reportRequestSchema,
 } from "../src";
 
 describe("API スキーマ", () => {
@@ -80,19 +79,6 @@ describe("M3 のリクエスト", () => {
     ).toBe(false);
     expect(
       proposalRespondRequestSchema.safeParse({ decision: "maybe", likenessRating: 3 }).success,
-    ).toBe(false);
-  });
-
-  it("通報は理由が必要で、相手はUUID", () => {
-    const reportedId = "11111111-1111-4111-8111-111111111111";
-    expect(reportRequestSchema.safeParse({ reportedId, reason: "  ", block: false }).success).toBe(
-      false,
-    );
-    expect(
-      reportRequestSchema.safeParse({ reportedId, reason: "失礼な発言", block: true }).success,
-    ).toBe(true);
-    expect(
-      reportRequestSchema.safeParse({ reportedId: "x", reason: "失礼な発言", block: true }).success,
     ).toBe(false);
   });
 

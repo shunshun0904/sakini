@@ -3,15 +3,17 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiError } from "@sakini/api-client";
+import { REPORT_CATEGORIES, reportNeedsReason, type ReportCategory } from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, TextArea } from "@/components/ui/field";
+import { ChoiceFieldset, ChoiceOption, Field, TextArea } from "@/components/ui/field";
 import { api } from "@/lib/api-client";
 
 type Mode = "idle" | "report" | "block";
 
 /**
  * 通報とブロック（提案の画面とメッセージの画面で共通）。
+ * 通報は種類を選び、くわしい内容は任意（「その他」のときは必須。設計判断 75）。
  * ブロックすると成立中のマッチは終了し、以後この相手とはペアになりません。
  * 終了したマッチでも、受け付けた旨の表示を残すため、画面からは外さずに canBlock で切り替える。
  */
@@ -29,20 +31,27 @@ export function SafetyActions({
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("idle");
+  const [category, setCategory] = useState<ReportCategory | null>(null);
   const [reason, setReason] = useState("");
   const [alsoBlock, setAlsoBlock] = useState(true);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
+  const reasonRequired = category !== null && reportNeedsReason(category);
+  const canSubmit = category !== null && (!reasonRequired || reason.trim().length > 0);
+
   async function submitReport() {
+    if (category === null) return;
     setPending(true);
     setError(null);
     try {
+      const detail = reason.trim();
       await api.report({
         reportedId: counterpartId,
         ...(matchId ? { matchId } : {}),
-        reason,
+        category,
+        ...(detail ? { reason: detail } : {}),
         block: canBlock && alsoBlock,
       });
       setDone(
@@ -93,11 +102,32 @@ export function SafetyActions({
 
       {mode === "report" ? (
         <div className="space-y-3 rounded-2xl border border-line p-4">
-          <Field
-            id="report-reason"
-            label={`${counterpartName}さんを通報する理由`}
+          <ChoiceFieldset
+            legend={`${counterpartName}さんを通報する理由`}
             help="運営だけが確認します。相手に通報したことは伝わりません。"
             required
+          >
+            {REPORT_CATEGORIES.map((c) => (
+              <ChoiceOption
+                key={c.value}
+                type="radio"
+                name="report-category"
+                value={c.value}
+                label={c.label}
+                checked={category === c.value}
+                onChange={() => setCategory(c.value)}
+              />
+            ))}
+          </ChoiceFieldset>
+          <Field
+            id="report-reason"
+            label="くわしい内容"
+            help={
+              reasonRequired
+                ? "「その他」のときは、どんなことがあったかを書いてください。"
+                : "任意です。どんなことがあったかを書くと、運営が確かめやすくなります。"
+            }
+            required={reasonRequired}
           >
             <TextArea
               id="report-reason"
@@ -121,7 +151,7 @@ export function SafetyActions({
             type="button"
             variant="danger"
             loading={pending}
-            disabled={!reason.trim()}
+            disabled={!canSubmit}
             onClick={submitReport}
           >
             通報する

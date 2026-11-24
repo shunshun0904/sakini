@@ -51,6 +51,9 @@ export default function AgentScreen() {
             router.replace(target === PATHS.agent ? "/" : routeAfterStep(target));
           }}
           onEditQuestionnaire={() => router.push("/onboarding/profile")}
+          onReportAi={async (request) => {
+            await api.reportAiContent(request);
+          }}
         />
       )}
     </RegistrationFrame>

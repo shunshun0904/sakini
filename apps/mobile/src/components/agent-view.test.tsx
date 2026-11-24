@@ -30,6 +30,7 @@ function renderAgent(overrides: Partial<Parameters<typeof AgentView>[0]> = {}) {
     onPreview: jest.fn().mockResolvedValue({ ok: true, preview }),
     onStart: jest.fn(),
     onEditQuestionnaire: jest.fn(),
+    onReportAi: jest.fn().mockResolvedValue(undefined),
     ...overrides,
   };
   return { props, view: render(<AgentView {...props} />) };
@@ -66,6 +67,34 @@ describe("AgentView", () => {
     expect(props.onStart).toHaveBeenCalledWith(null);
     await fireEvent.press(screen.getByRole("button", { name: "質問票を直す" }));
     expect(props.onEditQuestionnaire).toHaveBeenCalled();
+  });
+
+  it("あなたのAIの設定とサンプル会話を、画面に出ていた内容とともに報告できる", async () => {
+    const { props, view } = renderAgent();
+    await view;
+    await fireEvent.press(screen.getByRole("button", { name: "AI の内容を報告する" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "本人らしくない・事実と違う" }));
+    await fireEvent.press(screen.getByRole("button", { name: "報告する" }));
+    expect(props.onReportAi).toHaveBeenCalledWith({
+      source: "persona",
+      excerpt: persona.personaText,
+      category: "not_me",
+    });
+    expect(
+      screen.getByText("報告を受け付けました。運営が確認し、AI の改善に使います。"),
+    ).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: "サンプル会話を見る" }));
+    await screen.findByText(/仮の会話エンジン/);
+    await fireEvent.press(screen.getByRole("button", { name: "AI の内容を報告する" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "性的な内容" }));
+    await fireEvent.press(screen.getByRole("button", { name: "報告する" }));
+    expect(props.onReportAi).toHaveBeenLastCalledWith({
+      source: "preview",
+      excerpt:
+        "あなたのAI：はじめまして！\nテスト相手のAI：こんにちは、旅行が好きです。\n判定の理由：休日の過ごし方が近い",
+      category: "sexual",
+    });
   });
 
   it("作れなかった・サンプル会話を作れなかったときは、理由を出す", async () => {

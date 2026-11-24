@@ -294,6 +294,15 @@ export function SwitchRow({
   );
 }
 
+/** 小さな文字のボタン（通報・報告を開くなど、目立たせたくない操作） */
+export function TextLink({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={space.sm}>
+      <Text style={styles.textLink}>{label}</Text>
+    </Pressable>
+  );
+}
+
 /** 押すと別の画面やブラウザを開く行。カードの中に並べる */
 export function LinkRow({ label, onPress }: { label: string; onPress: () => void }) {
   return (
@@ -521,6 +530,7 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: 2 },
   rowLabel: { color: colors.ink, fontSize: font.body, fontWeight: "700" },
   rowChevron: { color: colors.muted, fontSize: 22 },
+  textLink: { color: colors.muted, fontSize: font.small, textDecorationLine: "underline" },
   checkRow: { flexDirection: "row", alignItems: "flex-start", gap: space.md },
   checkBox: {
     width: 24,

@@ -109,7 +109,7 @@ export function ChoiceOption({
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
-        className="size-5 accent-[var(--color-brand)]"
+        className="size-5 shrink-0 accent-[var(--color-brand)]"
       />
       <span>{label}</span>
     </label>
