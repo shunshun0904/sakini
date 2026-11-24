@@ -378,6 +378,14 @@ export const adminReportResolveRequestSchema = z
   });
 export type AdminReportResolveRequest = z.infer<typeof adminReportResolveRequestSchema>;
 
+/** 注意が出たメッセージの確認（設計判断 79）。ok：問題なし、hidden：非表示にする（元の本文は運営だけが見られる） */
+export const adminMessageCautionReviewRequestSchema = z.object({
+  decision: z.enum(["ok", "hidden"]),
+});
+export type AdminMessageCautionReviewRequest = z.infer<
+  typeof adminMessageCautionReviewRequestSchema
+>;
+
 /** AI が作った内容の報告の対応（設計判断 74）。AI の直しは報告の内容をもとに別に行う */
 export const adminAiReportResolveRequestSchema = z.object({
   decision: z.enum(["resolved", "dismissed"]),

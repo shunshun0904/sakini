@@ -122,6 +122,15 @@ def test_review_backlog_mail_splits_age_checks_and_photos_in_japan_time() -> Non
     assert "https://sakini.example.jp/admin/photos" in text
 
 
+def test_message_caution_mail_has_the_count_and_the_admin_link_without_the_text() -> None:
+    alert = backlog(kind="message_caution", item_count=2, age_count=0, photo_count=0, threshold=1)
+    subject, text = oa.alert_mail(alert, SITE)
+    assert subject == "【Sakini運営】注意が出たメッセージがあります（2件）"
+    assert "https://sakini.example.jp/admin/message-cautions" in text
+    assert "2026年11月23日 9:30" in text  # 日本時間
+    assert "副業" not in text  # メッセージの本文は書かない
+
+
 def test_repository_reads_the_claimed_alerts(monkeypatch: pytest.MonkeyPatch) -> None:
     repo = SupabaseRepository("http://127.0.0.1:1", "secret")
     calls: list[tuple[str, dict[str, Any]]] = []

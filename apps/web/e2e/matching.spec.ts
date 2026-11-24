@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { devices, expect, test, type Page } from "@playwright/test";
-import { HIDDEN_MESSAGE_BODY, TERMS_VERSION } from "@sakini/shared";
+import { HIDDEN_MESSAGE_BODY, MESSAGE_CAUTION_NOTES, TERMS_VERSION } from "@sakini/shared";
 import {
   adminClient,
   choose,
@@ -311,6 +311,13 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await expect(page.getByText("週末はカフェ巡りをしています！")).toBeVisible();
     await snap(page, "m3-09-chat");
 
+    // 9b. お金・投資の話を含むメッセージには、受け取ったあおいの画面にだけ注意が出る（設計判断 79）
+    await bPage.getByLabel("メッセージを入力").fill("いい副業の話があるので聞いてください");
+    await bPage.getByRole("button", { name: "送信" }).click();
+    await expect(page.getByText("いい副業の話があるので聞いてください")).toBeVisible();
+    await expect(page.getByText(MESSAGE_CAUTION_NOTES.money)).toBeVisible();
+    await expect(bPage.getByText(MESSAGE_CAUTION_NOTES.money)).toHaveCount(0);
+
     // 10. あおいが通報（同時にブロック）→ 本マッチングは終了し、運営にメールが届く
     await page.getByRole("button", { name: "メニュー" }).click();
     await page.getByRole("button", { name: "通報する" }).click();
@@ -330,6 +337,15 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     const operatorContext = await browser.newContext();
     const operator = await operatorContext.newPage();
     await loginAsOperator(operator);
+    // 注意のメッセージ：運営が確かめて「問題なし」にすると、確かめていない一覧から外れる
+    await operator.goto("/admin/message-cautions");
+    const caution = operator
+      .getByRole("list", { name: "確かめていないメッセージ" })
+      .getByRole("listitem")
+      .filter({ hasText: "いい副業の話があるので聞いてください" });
+    await expect(caution.getByText("お金・投資・副業の話")).toBeVisible();
+    await caution.getByRole("button", { name: "問題なし" }).click();
+    await expect(caution).toHaveCount(0);
     await operator.goto("/admin/reports");
     await operator
       .getByRole("link", { name: /かなたさんへの通報/ })

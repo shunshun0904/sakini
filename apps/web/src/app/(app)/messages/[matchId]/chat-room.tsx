@@ -8,6 +8,7 @@ import {
   PATHS,
   firstMessageIdeas,
   mergeChatMessages,
+  messageCautionNote,
   messageSendErrorText,
   replaceChatMessage,
 } from "@sakini/shared";
@@ -349,6 +350,7 @@ export function ChatRoom({
             const newDay = !prev || chatDateKey(prev.created_at) !== chatDateKey(m.created_at);
             const firstOfGroup = newDay || !prev || prev.sender_id !== m.sender_id;
             const hidden = m.hidden_at !== null;
+            const note = messageCautionNote(m, me);
             const bubble = hidden
               ? // 運営が非表示にしたメッセージ（本文は決まった文言）。ふつうの吹き出しと見分けられるようにする
                 `${mine ? "rounded-br-md" : "rounded-bl-md"} border border-dashed border-line italic text-muted`
@@ -391,6 +393,15 @@ export function ChatRoom({
                     </span>
                   ) : null}
                 </div>
+                {note ? (
+                  // 詐欺・勧誘のおそれ（設計判断 79）。お相手から届いたメッセージのすぐ下に出す
+                  <p
+                    role="note"
+                    className="ml-10 mt-1 max-w-[80%] rounded-xl bg-warn-soft px-3 py-2 text-xs leading-relaxed text-warn"
+                  >
+                    {note}
+                  </p>
+                ) : null}
               </li>
             );
           })}

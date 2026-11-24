@@ -42,8 +42,8 @@ select is(
 
 select is(
   (select count(*) from pg_tables where schemaname = 'public'),
-  26::bigint,
-  'public のテーブルは設計書の15個と、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）、運営の非表示（hidden_messages・moderation_actions）、運営への通知の記録（ops_alerts）、障害などのお知らせ（site_notices）、AI が作った内容の報告（ai_content_reports）、審査用アカウント（review_accounts）の26個'
+  27::bigint,
+  'public のテーブルは設計書の15個と、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）、運営の非表示（hidden_messages・moderation_actions）、運営への通知の記録（ops_alerts）、障害などのお知らせ（site_notices）、AI が作った内容の報告（ai_content_reports）、審査用アカウント（review_accounts）、注意のメッセージの確認（message_caution_reviews）の27個'
 );
 
 -- A と B は同意済み・提供エリア内（東京・神奈川）

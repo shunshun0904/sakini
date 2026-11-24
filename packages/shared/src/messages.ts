@@ -1,3 +1,8 @@
+import type { Database } from "./database.types";
+
+/** メッセージの注意の種類（送るときに DB が付ける。設計判断 79） */
+export type MessageCaution = Database["public"]["Enums"]["message_caution"];
+
 /**
  * 本マッチング後のメッセージ（Web とアプリで共通）。
  * 送信は RLS 付きで messages に直接書き、お相手の送信と運営の非表示は Realtime で受け取る。
@@ -9,10 +14,32 @@ export type ChatMessage = {
   created_at: string;
   /** 運営が非表示にした時刻。本文は DB で決まった文言に置き換わっている（設計判断 65） */
   hidden_at: string | null;
+  /** お金・投資の話（money）や外部への誘導（external）を含むとき、DB が付ける注意（設計判断 79） */
+  caution: MessageCaution | null;
 };
 
 /** 最初の表示・Realtime・送信で同じ列を読む */
-export const CHAT_MESSAGE_COLUMNS = "id, sender_id, body, created_at, hidden_at";
+export const CHAT_MESSAGE_COLUMNS = "id, sender_id, body, created_at, hidden_at, caution";
+
+/** 注意の種類の名前（運営の画面） */
+export const MESSAGE_CAUTION_LABELS: Record<MessageCaution, string> = {
+  money: "お金・投資・副業の話",
+  external: "外部への誘導",
+};
+
+/** 受け取ったメッセージに出す注意（詐欺・勧誘の対策。設計判断 79） */
+export const MESSAGE_CAUTION_NOTES: Record<MessageCaution, string> = {
+  money:
+    "お金・投資・副業の話が出ています。詐欺のおそれがあるので、お金を払ったり送ったりしないでください。困ったときは、メニューの「通報する」から知らせてください。",
+  external:
+    "ほかのサービスや URL へ誘う内容です。そこでお金や投資の話が出たら、応じずにメニューの「通報する」から知らせてください。",
+};
+
+/** このメッセージに出す注意（お相手から届いたもので、運営が非表示にしていないものだけ）。なければ null */
+export function messageCautionNote(message: ChatMessage, me: string): string | null {
+  if (message.sender_id === me || message.hidden_at !== null || !message.caution) return null;
+  return MESSAGE_CAUTION_NOTES[message.caution];
+}
 
 /** 1通の長さの上限（DB の messages.body の制約と同じ） */
 export const MESSAGE_MAX_LENGTH = 2000;
