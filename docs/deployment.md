@@ -40,13 +40,13 @@ CLI の版が違うときは `--help` で確かめてから実行してくださ
 ## 2. Supabase
 
 本番のプロジェクト（東京）は作成済みで、最初の3つのマイグレーション（foundation、tables、rls）を適用済みです。
-残り（2026-11-24 時点で16本。functions から site_notices まで）を、**オーナーのパソコン**から CLI で適用します。
+残り（2026-11-24 時点で16本。functions から site_notices まで）を、オーナーが Supabase CLI で適用します。
+実行する場所は、**オーナーのパソコン**か、**AWS のコンソールの CloudShell**（下の「CloudShell で実行するとき」）です。
 
-はじめに用意するもの（1回だけ）：
+パソコンで実行するときに、はじめに用意するもの（1回だけ）：
 
 - Node.js 22 以上と pnpm 10.28.0（`npm install -g pnpm@10.28.0`）
 - このリポジトリを手元に置き（`git clone`）、一番上のフォルダ（`package.json` があるところ）で `pnpm install` する。Supabase CLI もこれで入る
-- 本番の DB のパスワード。プロジェクトを作るときに決めていないので、ダッシュボードのデータベースの設定（`https://supabase.com/dashboard/project/<プロジェクトの ref>/settings/database`）の「Reset database password」で作り直し、パスワードマネージャーなどに保管する。リポジトリやチャットには書かない
 
 プロジェクトの ref は、Supabase の URL（`https://<ref>.supabase.co`）の `<ref>` の部分です。
 リポジトリの一番上のフォルダで、main を最新にしてから次を順に実行します。
@@ -59,10 +59,25 @@ pnpm exec supabase db push --remote --dry-run   # 適用されるマイグレー
 pnpm exec supabase db push --remote
 ```
 
-- `db push --remote`（`--dry-run` を含む）は本番の DB につなぐので、DB のパスワードが要ります。聞かれたら入力します（`-p` でも渡せます）
+- DB のパスワードは、ふつうは要りません。CLI 3.x は、パスワードを渡さないと、`login` した権限で一時的なログイン用のロールを作って本番の DB につなぎます。それができないと言われたときだけ、ダッシュボードのデータベースの設定（`https://supabase.com/dashboard/project/<プロジェクトの ref>/settings/database`）の「Reset database password」でパスワードを作り直し、`-p` で渡します（リポジトリやチャットには書かない）
 - Supabase CLI 3.x の `db push` は、何も付けないとローカルの DB が対象です。本番には `--remote` を付けます
 - 適用後、ダッシュボードの Advisors（Security・Performance）で指摘がないことを確かめます
 - `plan_limits` と `service_settings` の初期値はマイグレーションで入ります（K=3、T=12、提案の期限72時間、提供エリアは全国、日次のトークン上限1000万、サービスの段階は事前登録など）
+
+**CloudShell で実行するとき**
+
+パソコンに Node.js などを入れずに、AWS のコンソールの CloudShell（上部の「>_」のアイコン）でも実行できます。
+CloudShell には Node.js（npm）と git が入っていて、インターネットにつながります。保存できるのは地域ごとに 1GB までなので、リポジトリ全体の `pnpm install` はせず、Supabase CLI だけを `npx` で動かします（版はリポジトリの `package.json` の `supabase` に合わせる）。
+
+```bash
+git clone --depth 1 https://github.com/shunshun0904/sakini.git
+cd sakini
+npx --yes supabase@3.3.0 login --no-browser      # 出たリンクを自分のブラウザで開き、表示された確認コードを貼る
+npx --yes supabase@3.3.0 link --project-ref <プロジェクトの ref>
+npx --yes supabase@3.3.0 db push --remote --dry-run
+npx --yes supabase@3.3.0 db push --remote
+npx --yes supabase@3.3.0 logout                  # 終わったらログアウトし、cd .. && rm -rf sakini で消す
+```
 
 `supabase/config.toml` はローカル開発用です（サイトURLが localhost など）。**そのまま `supabase config push` しないでください**。
 認証まわりはダッシュボードで設定します。
