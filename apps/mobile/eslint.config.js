@@ -1,0 +1,10 @@
+// ESLint（Expo の推奨設定）
+const { defineConfig } = require("eslint/config");
+const expoConfig = require("eslint-config-expo/flat");
+
+module.exports = defineConfig([
+  expoConfig,
+  {
+    ignores: ["dist/*", ".expo/*", "expo-env.d.ts"],
+  },
+]);

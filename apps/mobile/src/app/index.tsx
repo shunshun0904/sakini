@@ -1,0 +1,85 @@
+import { useEffect, useState } from "react";
+import { ActivityIndicator } from "react-native";
+import { HomeView } from "@/components/home-view";
+import { Brand, Button, Notice, Screen } from "@/components/ui";
+import { loadHome, type HomeData } from "@/lib/home";
+import { useServices, useSession } from "@/lib/services";
+import type { AppSupabase } from "@/lib/supabase";
+import { openWebPage } from "@/lib/web";
+import { colors } from "@/theme";
+
+type Result = { status: "ready"; data: HomeData } | { status: "missing" } | { status: "error" };
+
+async function fetchHome(supabase: AppSupabase, userId: string): Promise<Result> {
+  try {
+    const data = await loadHome(supabase, userId);
+    return data ? { status: "ready", data } : { status: "missing" };
+  } catch {
+    return { status: "error" };
+  }
+}
+
+/** ホーム：いまの状態と次にやること。下に引っぱると読み込み直す */
+export default function HomeScreen() {
+  const { supabase, config } = useServices();
+  const { session } = useSession();
+  const userId = session?.user.id ?? null;
+  const [result, setResult] = useState<Result | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    void fetchHome(supabase, userId).then((next) => {
+      if (active) setResult(next);
+    });
+    return () => {
+      active = false;
+    };
+  }, [supabase, userId]);
+
+  async function refresh() {
+    if (!userId) return;
+    setRefreshing(true);
+    setResult(await fetchHome(supabase, userId));
+    setRefreshing(false);
+  }
+
+  async function signOut() {
+    await supabase.auth.signOut();
+  }
+
+  return (
+    <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
+      <Brand />
+      {result === null ? <ActivityIndicator color={colors.brand} /> : null}
+      {result?.status === "error" ? (
+        <>
+          <Notice tone="danger" title="読み込めませんでした">
+            電波の良いところで、もう一度お試しください。
+          </Notice>
+          <Button variant="secondary" onPress={() => void refresh()}>
+            読み込み直す
+          </Button>
+        </>
+      ) : null}
+      {result?.status === "missing" ? (
+        <>
+          <Notice tone="warn" title="アカウントの準備ができていません">
+            少し時間をおいてから、もう一度ログインしてください。
+          </Notice>
+          <Button variant="text" onPress={() => void signOut()}>
+            ログアウト
+          </Button>
+        </>
+      ) : null}
+      {result?.status === "ready" ? (
+        <HomeView
+          data={result.data}
+          onOpenWeb={(path) => void openWebPage(config.webUrl, path)}
+          onSignOut={() => void signOut()}
+        />
+      ) : null}
+    </Screen>
+  );
+}

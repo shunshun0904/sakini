@@ -34,6 +34,26 @@ jobs:
       - run: pnpm format:check
       - run: pnpm turbo run lint typecheck test
 
+  mobile:
+    name: アプリ（Expo）の iOS・Android のバンドルを作る
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      EXPO_NO_TELEMETRY: 1
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+      - run: npm install -g pnpm@${{ env.PNPM_VERSION }}
+      - run: pnpm install --frozen-lockfile
+      - name: Metro で iOS と Android のバンドルを作る（公開してよい仮の値だけを入れる）
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci
+          EXPO_PUBLIC_WEB_URL: https://sakini.example.jp
+        run: pnpm --filter @sakini/mobile export
+
   terraform:
     name: Terraform（書式と検査）
     runs-on: ubuntu-24.04

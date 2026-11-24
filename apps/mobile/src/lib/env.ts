@@ -1,0 +1,64 @@
+import { z } from "zod";
+
+/**
+ * アプリに埋め込む公開の設定（秘密の値は入れない。アプリの中身は誰でも取り出せるため）。
+ * 値は apps/mobile/.env の EXPO_PUBLIC_* から、ビルドの時に埋め込まれる。
+ */
+export type AppConfig = {
+  supabaseUrl: string;
+  supabasePublishableKey: string;
+  /** 利用者向けAPI（Next.js）の URL。末尾の / は付けない */
+  webUrl: string;
+};
+
+export type ConfigResult = { ok: true; config: AppConfig } | { ok: false; problems: string[] };
+
+const NAMES = {
+  supabaseUrl: "EXPO_PUBLIC_SUPABASE_URL",
+  supabasePublishableKey: "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+  webUrl: "EXPO_PUBLIC_WEB_URL",
+} as const;
+
+type RawConfig = Record<keyof typeof NAMES, string | undefined>;
+
+export function parseConfig(raw: RawConfig, options: { requireHttps: boolean }): ConfigResult {
+  // 公開するアプリでは HTTPS だけを許す（開発中は、同じ LAN の PC に http でつなぐ）
+  const protocol = options.requireHttps ? /^https$/ : /^https?$/;
+  const schema = z.object({
+    supabaseUrl: z.url({ protocol }),
+    supabasePublishableKey: z.string().trim().min(1),
+    webUrl: z.url({ protocol }),
+  });
+  const result = schema.safeParse(raw);
+  if (result.success) {
+    return {
+      ok: true,
+      config: { ...result.data, webUrl: result.data.webUrl.replace(/\/+$/, "") },
+    };
+  }
+  const problems = [
+    ...new Set(
+      result.error.issues.map((issue) => {
+        const key = issue.path[0] as keyof typeof NAMES;
+        const name = NAMES[key];
+        if (raw[key] === undefined || raw[key] === "") return `${name} が入っていません`;
+        return key === "supabasePublishableKey"
+          ? `${name} が空です`
+          : `${name} は ${options.requireHttps ? "https" : "http か https"} の URL にしてください`;
+      }),
+    ),
+  ];
+  return { ok: false, problems };
+}
+
+/** アプリの設定。Expo は process.env.EXPO_PUBLIC_* をこの形のまま書いたときだけ、値を埋め込む */
+export function readConfig(): ConfigResult {
+  return parseConfig(
+    {
+      supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL,
+      supabasePublishableKey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
+      webUrl: process.env.EXPO_PUBLIC_WEB_URL,
+    },
+    { requireHttps: !__DEV__ },
+  );
+}

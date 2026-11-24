@@ -1,0 +1,97 @@
+import {
+  greetingFor,
+  proposalView,
+  toServicePhase,
+  type Database,
+  type ServicePhase,
+} from "@sakini/shared";
+import { describeNextStep, loadOnboardingState, type NextStep } from "./onboarding";
+import type { AppSupabase } from "./supabase";
+
+type Functions = Database["public"]["Functions"];
+export type ProposalRow = Functions["list_my_proposals"]["Returns"][number];
+export type MatchRow = Functions["list_my_matches"]["Returns"][number];
+
+export type HomeSummary = {
+  /** あなたの返事を待っている AIマッチング */
+  awaitingYou: number;
+  /** まだメッセージのない本マッチング */
+  newMatches: number;
+  /** メッセージのやり取りがある本マッチング */
+  talks: number;
+  /** 読んでいないメッセージの数 */
+  unread: number;
+};
+
+/** Web のホーム（apps/web/src/app/(app)/home/page.tsx）と同じ数え方 */
+export function summarizeHome(
+  proposals: ProposalRow[],
+  matches: MatchRow[],
+  now: Date = new Date(),
+): HomeSummary {
+  const awaitingYou = proposals.filter(
+    (p) =>
+      proposalView(
+        {
+          status: p.status,
+          expiresAt: p.expires_at,
+          matchId: p.match_id,
+          matchStatus: p.match_status,
+        },
+        now,
+      ) === "awaiting_you",
+  ).length;
+  return {
+    awaitingYou,
+    newMatches: matches.filter((m) => m.status === "active" && !m.last_message_at).length,
+    talks: matches.filter((m) => m.last_message_at).length,
+    unread: matches.reduce((sum, m) => sum + (m.unread_count ?? 0), 0),
+  };
+}
+
+export type HomeData = {
+  greeting: string;
+  /** 表示名（質問票で登録する。まだなら null） */
+  name: string | null;
+  step: NextStep;
+  phase: ServicePhase;
+  paused: boolean;
+  /** 登録が済んでいるときだけ */
+  summary: HomeSummary | null;
+};
+
+/** ホームに出すものを読む。プロフィールがない（作られる前）ときは null */
+export async function loadHome(
+  supabase: AppSupabase,
+  userId: string,
+  now: Date = new Date(),
+): Promise<HomeData | null> {
+  const [state, phaseResult] = await Promise.all([
+    loadOnboardingState(supabase, userId),
+    supabase.rpc("service_phase"),
+  ]);
+  if (!state) return null;
+  // 読めないときは、Web と同じく「正式公開」として扱う
+  const phase = phaseResult.error ? "live" : toServicePhase(phaseResult.data);
+  const step = describeNextStep(state);
+
+  let summary: HomeSummary | null = null;
+  if (step.kind === "home") {
+    const [proposals, matches] = await Promise.all([
+      supabase.rpc("list_my_proposals"),
+      supabase.rpc("list_my_matches"),
+    ]);
+    if (proposals.error) throw proposals.error;
+    if (matches.error) throw matches.error;
+    summary = summarizeHome(proposals.data ?? [], matches.data ?? [], now);
+  }
+
+  return {
+    greeting: greetingFor(now),
+    name: state.profileRow.display_name?.trim() || null,
+    step,
+    phase,
+    paused: state.profile.status === "paused",
+    summary,
+  };
+}

@@ -1,0 +1,53 @@
+import { parseConfig } from "./env";
+
+const valid = {
+  supabaseUrl: "https://abcdefgh.supabase.co",
+  supabasePublishableKey: "sb_publishable_xxx",
+  webUrl: "https://sakini.example.jp/",
+};
+
+describe("parseConfig", () => {
+  it("正しい値なら設定を返し、Web の URL の末尾の / を取る", () => {
+    const result = parseConfig(valid, { requireHttps: true });
+    expect(result).toEqual({
+      ok: true,
+      config: { ...valid, webUrl: "https://sakini.example.jp" },
+    });
+  });
+
+  it("入っていない値を名前で知らせる", () => {
+    const result = parseConfig(
+      { supabaseUrl: undefined, supabasePublishableKey: "", webUrl: valid.webUrl },
+      { requireHttps: true },
+    );
+    expect(result).toEqual({
+      ok: false,
+      problems: [
+        "EXPO_PUBLIC_SUPABASE_URL が入っていません",
+        "EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY が入っていません",
+      ],
+    });
+  });
+
+  it("公開するアプリでは http の URL を受け付けない（開発中は受け付ける）", () => {
+    const local = {
+      ...valid,
+      supabaseUrl: "http://192.168.1.10:54321",
+      webUrl: "http://192.168.1.10:3000",
+    };
+    const release = parseConfig(local, { requireHttps: true });
+    expect(release.ok).toBe(false);
+    if (!release.ok) {
+      expect(release.problems).toContain("EXPO_PUBLIC_SUPABASE_URL は https の URL にしてください");
+    }
+    expect(parseConfig(local, { requireHttps: false }).ok).toBe(true);
+  });
+
+  it("URL でない値は受け付けない", () => {
+    const result = parseConfig({ ...valid, webUrl: "sakini.example.jp" }, { requireHttps: false });
+    expect(result).toEqual({
+      ok: false,
+      problems: ["EXPO_PUBLIC_WEB_URL は http か https の URL にしてください"],
+    });
+  });
+});

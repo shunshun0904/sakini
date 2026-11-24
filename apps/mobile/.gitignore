@@ -1,0 +1,16 @@
+# Expo が作るもの
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# ネイティブのプロジェクト（必要なときに expo prebuild で作る）
+ios/
+android/
+
+# 署名の鍵（コミットしない）
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ローカルの Supabase（supabase start 済み）の値から、Web とワーカーの .env.local を作る。
+# ローカルの Supabase（supabase start 済み）の値から、Web・ワーカー・アプリの .env を作る。
 #   使い方: scripts/setup-env.sh
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -56,4 +56,16 @@ MAIL_OPERATOR_TO=ops@sakini.local
 SITE_URL=http://localhost:3000
 ENV
   echo "apps/worker/.env を作成しました"
+fi
+
+if [[ -f apps/mobile/.env && "${FORCE:-}" != "1" ]]; then
+  echo "apps/mobile/.env は既にあります（上書きするには FORCE=1）"
+else
+  # 実機（Expo Go）から使うときは、127.0.0.1 と localhost を PC の LAN の IP アドレスに書き換える
+  cat > apps/mobile/.env <<ENV
+EXPO_PUBLIC_SUPABASE_URL=$API_URL
+EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$PUBLISHABLE_KEY
+EXPO_PUBLIC_WEB_URL=http://localhost:3000
+ENV
+  echo "apps/mobile/.env を作成しました（実機から使うときは、IP アドレスに書き換える）"
 fi

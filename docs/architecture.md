@@ -13,7 +13,8 @@
 | Next.js         | `apps/web`                               | 画面、利用者向けAPI（`/api/*`）、管理画面                        |
 | Supabase        | `supabase/`                              | Auth、Postgres（RLS）、Storage（非公開バケット）、Realtime       |
 | Python ワーカー | `apps/worker`                            | 内部API（`/internal/*`）、会話エンジン、ペルソナ生成、日次バッチ |
-| 共有パッケージ  | `packages/shared`, `packages/api-client` | Web と将来の Expo アプリで共有するコード                         |
+| スマホアプリ    | `apps/mobile`                            | Expo（iOS・Android）。いまはログインとホームまで（設計判断 63）  |
+| 共有パッケージ  | `packages/shared`, `packages/api-client` | Web とスマホアプリで共有するコード                               |
 | 本番の構成      | `infra/terraform`                        | AWS（ECS・ロードバランサー・WAF・SES など）を Terraform で作る   |
 
 - 利用者のブラウザは RLS 付きで Supabase に直接つなぎ、状態遷移や外部呼び出しを伴う処理だけを API にしています。
@@ -156,6 +157,7 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 | 60  | 本番を AWS（東京）で動かす：画面とワーカーは ECS（Fargate）、ワーカーの内部API は VPC の中だけ（Service Connect）、入口はロードバランサー（HTTPS）と WAF、日次バッチは EventBridge Scheduler、秘密は Secrets Manager（Terraform の状態に残さない）、メールは Amazon SES の SMTP、デプロイは GitHub Actions の OIDC（鍵を置かない）。構成は Terraform（`infra/terraform`）。Supabase と Claude API はそのまま                                                                                                                                  | オーナーの判断（セキュアにするため。移すのは画面とワーカー、Claude は今の API のまま、構成は Terraform、メールは SES）                                                                                                                         |
 | 61  | 本番の初期の構成は費用を抑える：画面は常に1つ（CPU の使用率で4つまで増える）、Container Insights は止める（CPU とメモリの基本の指標で足りる）。守り（非公開のサブネットと NAT、WAF、GuardDuty、CloudTrail など）は変えない。費用の目安は `docs/deployment.md` の「9. 費用の目安」                                                                                                                                                                                                                                                             | オーナーの判断（月間数百人の見積もりで、AWS は月 約 $165〜189 から約 $134〜147 に下がる。引き換えは、タスクが落ちたときに入れ替わるまでの数分の停止と、細かい指標がないこと）                                                                  |
 | 62  | アプリ（iOS・Android）で有料会員を売るときは、各ストアの課金（Apple のアプリ内課金、Google Play の課金）を使い、Web はいまの Stripe のまま（二本立て）。Apple は小規模事業者の制度（Small Business Program）に申し込む。日本の制度で使える Web の購入ページへのリンクと Apple 以外の決済は、最初は使わない                                                                                                                                                                                                                                    | オーナーの判断（アプリで有料会員を使わせるには、アプリ内課金でも売る必要がある（3.1.1・3.1.3(b)）。Apple の課金は制度で15%、リンク＋Stripe は13.6%と差が小さい。2026年11月時点）                                                               |
+| 63  | スマホアプリ（`apps/mobile`）を Expo SDK 58・Expo Router で始める。最初はログイン（6桁のコード）とホームまで。ログインの状態は SecureStore に分けて保存し、アプリでまだ作っていない手続きは Web を開く                                                                                                                                                                                                                                                                                                                                        | オーナーの判断（最初の範囲は土台とログイン・ホームまで。続きの画面は次から）                                                                                                                                                                   |
 
 ## 会話エンジン
 
@@ -192,12 +194,20 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 途中で止まっても、ペアの一意制約と status で同じ組を二重に実行しません。DB の関数は `supabase/migrations/20261123140000_matching.sql`、
 テストは `supabase/tests/database/matching.test.sql` と `apps/worker/tests/test_batch.py` にあります。
 
-## Expo アプリへの展開
+## スマホアプリ（Expo）
 
-- `apps/mobile` に Expo のアプリを追加し、`@sakini/shared` と `@sakini/api-client` を workspace で参照する
-- 認証は Supabase Auth のメールの6桁コード（`verifyOtp`）を使い、API は `getAccessToken` で Bearer トークンを渡す
-- 読み取りは Supabase に RLS 付きで直接つなぐ（Web と同じ）。画像は Storage の本人フォルダへ直接アップロードする
+`apps/mobile`。Expo SDK 58 と Expo Router で、iOS と Android を同じコードで作る（設計判断 63）。手元の確かめ方は `apps/mobile/README.md`。
+
+- 作ったもの：
+  - ログイン：メールの6桁の確認コード（`signInWithOtp` → `verifyOtp`）。メールのボタンは Web のログインに使う
+  - ログインの状態：端末の安全な保存先（`expo-secure-store`。iOS はキーチェーン、Android は Keystore）に、1つ 600 文字ずつに分けて保存する（1つの値は 2048 バイトまでのため）
+  - 画面の出し分け：ログインしていればホーム、していなければログインと確認コードの画面だけを開ける（Expo Router の `Stack.Protected`）
+  - ホーム：Web と同じ読み方で、登録の状態（`resolveNextPath`）とサービスの段階、AIマッチング・本マッチング・メッセージの件数を出す。アプリでまだ作っていない手続き（同意から あなたのAI まで）と、提案への返事・メッセージは、アプリの中のブラウザで Web を開く（ブラウザでもう一度ログインする）
+  - 利用者向けAPI：`@sakini/api-client` に Supabase のアクセストークンを Bearer で渡す（Cookie は使わない）
+  - 設定：公開してよい値だけを `EXPO_PUBLIC_*` で埋め込む。公開するアプリ（開発モードでないもの）では https の URL だけを受け付ける
+- 確かめ方：単体テスト（jest-expo）と、CI での iOS・Android のバンドルの作成。ログインからホーム・ログアウトまでは、ローカルの Supabase とアプリの Web 版（`expo export --platform web --dev`）で通した
 - 共有パッケージは DOM や Node.js に依存しない TypeScript で書いている（React Native でも動く）
+- これから：オンボーディング、提案と返事、メッセージ（Realtime）、マイページ・設定、プッシュ通知、ストアの課金、ストアへの公開（バンドル ID の決定、EAS Build）
 - 有料会員は、アプリでは各ストアの課金、Web は Stripe（設計判断 62）。作るときにやること：
   - `subscriptions.provider` に `app_store`・`google_play` を足し、各ストアの通知（App Store Server Notifications、Google Play の Real-time developer notifications）を受けて状態を書くサーバーの窓口を作る（Stripe の Webhook と同じ役割）。`can_message()` は状態だけで判定しているので、そのまま使える
   - 二重払いを防ぐ：どちらかで有料会員の人には、もう一方で購入を出さない

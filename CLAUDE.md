@@ -7,6 +7,8 @@ AIエージェント代理マッチングのサービス。仕様の根拠は「
 - `apps/web`：Next.js 16（App Router）。**この版は破壊的変更がある**（middleware は `proxy.ts`、
   `cookies()` や `params` は非同期など）。コードを書く前に `apps/web/node_modules/next/dist/docs/` の該当ガイドを読む
 - `apps/worker`：Python（uv、FastAPI）。会話エンジンの境界は `engine/base.py`、いまは `mock` のみ
+- `apps/mobile`：Expo SDK 58（Expo Router、`src/app`）。テストは jest-expo（RNTL 14 は `render` と `fireEvent` が非同期）。
+  `process.env.EXPO_PUBLIC_*` はその形のまま書かないと埋め込まれない。パッケージを足すときは SDK 58 に合う版にする
 - `packages/shared`：Web・Expo・サーバーで共有。DOM や Node.js に依存するコードを入れない
 - `packages/api-client`：利用者向けAPIのクライアント（Cookie と Bearer の両対応）
 - `supabase/`：マイグレーション、pgTAP テスト、メールテンプレート
@@ -25,3 +27,4 @@ AIエージェント代理マッチングのサービス。仕様の根拠は「
 - `pnpm db:start`（取得できない環境では `SUPABASE_INTERNAL_IMAGE_REGISTRY=docker.io` を付ける）、`pnpm setup:env`
 - `pnpm turbo run lint typecheck test`、`pnpm db:test`（または `pnpm db:test:psql`）
 - E2E：`pnpm --filter @sakini/web build && pnpm --filter @sakini/web e2e`
+- アプリ：`pnpm --filter @sakini/mobile start`（Expo Go）、`pnpm --filter @sakini/mobile export`（iOS・Android のバンドル）

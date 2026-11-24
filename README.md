@@ -13,8 +13,9 @@ AIエージェント同士が利用者の代わりに先に会話し、双方が
 apps/
   web/          Next.js 16（App Router）。画面、利用者向けAPI、管理画面。AWS の ECS で動かす
   worker/       Python（FastAPI）。会話エンジン、ペルソナ生成、日次バッチ。AWS の ECS で動かす
+  mobile/       Expo（iOS・Android のアプリ）。いまはログインとホームまで
 packages/
-  shared/       Web と将来の Expo アプリで共有する定数・入力スキーマ・質問票・画面遷移の判定・DB型
+  shared/       Web とアプリで共有する定数・入力スキーマ・質問票・画面遷移の判定・DB型
   api-client/   利用者向けAPIの型付きクライアント（Web は Cookie、Expo は Bearer トークン）
 supabase/
   migrations/   DB（15テーブル、RLS、関数、Storage）
@@ -25,7 +26,7 @@ infra/
 scripts/        環境変数の作成、DBテストの実行
 ```
 
-将来のネイティブアプリは `apps/mobile`（Expo）として追加し、`packages/shared` と `packages/api-client` をそのまま使います。
+スマホアプリ（`apps/mobile`）は `packages/shared` と `packages/api-client` をそのまま使います。動かし方は [apps/mobile/README.md](apps/mobile/README.md) にあります。
 
 ## 必要なもの
 
@@ -43,6 +44,7 @@ pnpm setup:env           # Supabase の値から apps/web/.env.local と apps/wo
 
 pnpm --filter @sakini/worker dev   # ワーカー（http://127.0.0.1:8000）
 pnpm --filter @sakini/web dev      # Web（http://localhost:3000）
+pnpm --filter @sakini/mobile start # アプリ（Expo Go で QR コードを読む。apps/mobile/README.md）
 ```
 
 - ログイン用のメールは Mailpit（http://127.0.0.1:54324 ）で確認できます。
@@ -55,7 +57,7 @@ pnpm --filter @sakini/web dev      # Web（http://localhost:3000）
 
 | コマンド                        | 内容                                                                                      |
 | ------------------------------- | ----------------------------------------------------------------------------------------- |
-| `pnpm test`                     | ユニットテスト（共有パッケージ、APIクライアント、Web、ワーカー）                          |
+| `pnpm test`                     | ユニットテスト（共有パッケージ、APIクライアント、Web、ワーカー、アプリ）                  |
 | `pnpm lint` / `pnpm typecheck`  | ESLint・Ruff / TypeScript                                                                 |
 | `pnpm db:test`                  | pgTAP で RLS と関数をテスト（`pnpm db:test:psql` は Docker イメージを使わず psql で実行） |
 | `pnpm --filter @sakini/web e2e` | Playwright の E2E（ローカルの Supabase とビルド済みの Web が必要）                        |
@@ -94,3 +96,4 @@ E2E では、登録から運営による年齢確認の承認、ホームに入�
 | 写真の位置情報（EXIF）を、運営の承認のときに消す                                | 実装済み・E2E で確認済み                                              |
 | 運営者の二要素認証（認証アプリ）                                                | 実装済み・E2E で確認済み                                              |
 | エラー監視（Sentry）と死活監視の窓口                                            | 実装済み（DSN の設定後に有効）                                        |
+| スマホアプリ（Expo）：土台・ログイン（6桁のコード）・ホーム                     | 実装済み（単体テストと iOS・Android のバンドルの作成を CI で確認）    |
