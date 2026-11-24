@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -15,7 +15,12 @@ class Settings(BaseSettings):
     worker_shared_secret: str = Field(default="")
     request_timeout_seconds: float = Field(default=20.0)
 
-    # 会話エンジン（mock / simple）とペルソナ生成（template / claude）
+    # 動かしている環境。production（AWS の ECS が APP_ENV=production を渡す）では、
+    # 仮の会話エンジン（mock）とテンプレートの人物像（template）では起動しない
+    app_env: str = Field(default="development")
+
+    # 会話エンジン（mock / simple）とペルソナ生成（template / claude）。
+    # 既定は開発とテスト用の仮の実装。本番は simple と claude（infra/terraform/app/ecs.tf）
     conversation_engine: str = Field(default="mock")
     persona_generator: str = Field(default="template")
 
@@ -52,6 +57,21 @@ class Settings(BaseSettings):
     # Sentry Crons で、起動しない・失敗を見張る
     batch_cron: str = Field(default="0 21 * * *")
     site_url: str = Field(default="http://localhost:3000")
+
+    @model_validator(mode="after")
+    def _production_uses_real_implementations(self) -> "Settings":
+        if self.app_env != "production":
+            return self
+        problems = []
+        if self.conversation_engine == "mock":
+            problems.append("CONVERSATION_ENGINE を simple にする（いまは mock）")
+        if self.persona_generator == "template":
+            problems.append("PERSONA_GENERATOR を claude にする（いまは template）")
+        if problems:
+            raise ValueError(
+                "本番（APP_ENV=production）では仮の実装を使わない：" + "、".join(problems)
+            )
+        return self
 
 
 @lru_cache

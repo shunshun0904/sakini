@@ -51,6 +51,8 @@ locals {
     BATCH_CRON          = var.batch_cron
     SENTRY_DSN          = var.worker_sentry_dsn
     SENTRY_ENVIRONMENT  = var.environment
+    # AWS で動かすときは本物の会話エンジンと人物像の作成だけを使う（仮の実装のままなら起動しない）
+    APP_ENV = "production"
   }
   worker_secrets = ["SUPABASE_SECRET_KEY", "WORKER_SHARED_SECRET", "ANTHROPIC_API_KEY", "MAIL_SMTP_URL"]
   # 日次バッチは内部API を受けないので、共有シークレットは渡さない

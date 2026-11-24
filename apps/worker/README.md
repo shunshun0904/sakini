@@ -1,12 +1,12 @@
 # サキニ Python ワーカー
 
-LLM を呼ぶ処理（会話エンジン、ペルソナ生成）と日次バッチを集めたサービスです。Cloud Run で動かし、
-内部API（FastAPI）と日次バッチ（Cloud Run Jobs）を同じコードから提供します。
+LLM を呼ぶ処理（会話エンジン、ペルソナ生成）と日次バッチを集めたサービスです。本番は AWS の ECS（Fargate）で動かし、
+内部API（FastAPI）と日次バッチ（ECS のタスク）を同じイメージから提供します（`docs/deployment.md`）。
 
 | 入口 | 起動方法 | 用途 |
 | --- | --- | --- |
 | 内部API | `uvicorn sakini_worker.api:app` | Next.js のサーバーから共有シークレット付きで呼ぶ |
-| 日次バッチ | `python -m sakini_worker.batch` | Cloud Scheduler が毎晩 Cloud Run Jobs として起動 |
+| 日次バッチ | `python -m sakini_worker.batch` | EventBridge Scheduler が毎晩 ECS のタスクとして起動 |
 
 ## 会話エンジンとペルソナ生成
 
@@ -28,7 +28,7 @@ LLM を呼ぶ処理（会話エンジン、ペルソナ生成）と日次バッ�
 - 全セッションに engine_name、engine_version、トークン数を記録する
 - 実物の Claude を呼ぶテストは、費用がかかるため明示したときだけ動く：
   `RUN_LIVE_LLM_TESTS=1 ANTHROPIC_API_KEY=... uv run pytest tests/test_live_claude.py -s`
-- 会話と相性の判定の評価セット（20組）は `evals/`。Claude を使う実行は GitHub Actions の
+- 会話と相性の判定の評価セット（36件）は `evals/`。Claude を使う実行は GitHub Actions の
   「Anthropic WIF test」から動かす（`evals/README.md`）
 
 ## 日次バッチ
