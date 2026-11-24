@@ -15,27 +15,31 @@ const base: HomeData = {
 // RNTL 14 では render と fireEvent が非同期（await する）
 async function renderHome(data: HomeData) {
   const onOpenPage = jest.fn();
+  const onOpenProposals = jest.fn();
   const onOpenSettings = jest.fn();
   const onSignOut = jest.fn();
   await render(
     <HomeView
       data={data}
       onOpenPage={onOpenPage}
+      onOpenProposals={onOpenProposals}
       onOpenSettings={onOpenSettings}
       onSignOut={onSignOut}
     />,
   );
-  return { onOpenPage, onOpenSettings, onSignOut };
+  return { onOpenPage, onOpenProposals, onOpenSettings, onSignOut };
 }
 
 describe("HomeView", () => {
-  it("登録が済んでいれば、あいさつと件数を出す。返事とメッセージはブラウザでと案内し、Web は開かない", async () => {
-    const { onOpenPage } = await renderHome(base);
+  it("登録が済んでいれば、あいさつと件数を出し、お相手の一覧を開ける。メッセージはブラウザでと案内し、Web は開かない", async () => {
+    const { onOpenPage, onOpenProposals } = await renderHome(base);
     expect(screen.getByText("こんばんは、ゆうたさん")).toBeTruthy();
     expect(screen.getByText("AIが先に話しておきました")).toBeTruthy();
     expect(screen.getByText("2人")).toBeTruthy();
     expect(screen.getByText("未読 4件")).toBeTruthy();
-    expect(screen.getByText(/返事とメッセージは、アプリでは準備中です/)).toBeTruthy();
+    await fireEvent.press(screen.getByText("お相手を見る"));
+    expect(onOpenProposals).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/メッセージは、アプリでは準備中です/)).toBeTruthy();
     // ログイン後の Web は開かない（有料会員の申し込みへ進めてしまうため。設計判断 70）
     expect(screen.queryByText("Web で見る")).toBeNull();
     expect(onOpenPage).not.toHaveBeenCalled();

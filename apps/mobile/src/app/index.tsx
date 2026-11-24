@@ -81,6 +81,7 @@ export default function HomeScreen() {
         <HomeView
           data={result.data}
           onOpenPage={(page) => void openWebPage(config.webUrl, page)}
+          onOpenProposals={() => router.push("/proposals")}
           onOpenSettings={() => router.push("/settings")}
           onSignOut={() => void signOut()}
         />

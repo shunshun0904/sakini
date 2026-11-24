@@ -1,0 +1,201 @@
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { formatDateTime } from "@/lib/format";
+import type { ProposalDetail } from "@/lib/proposals";
+import { colors, font, radius, space } from "@/theme";
+import { ConversationLog } from "./conversation-log";
+import { ProfilePhoto } from "./photo";
+import { SafetyActions } from "./safety-actions";
+import { Card, Muted, Notice } from "./ui";
+
+/**
+ * お相手のプロフィール（Web の /proposals/[id] と同じ）。写真・自己紹介・AIどうしの会話と、
+ * あなたのAIが「相性がよさそう」と思った理由を見せる。いいね／見送るは画面の下（RespondActions）。
+ */
+export function ProposalDetailView({
+  data,
+  onReport,
+  onBlock,
+}: {
+  data: ProposalDetail;
+  onReport: (reason: string, block: boolean) => Promise<void>;
+  onBlock: () => Promise<void>;
+}) {
+  const { name } = data;
+  return (
+    <View style={styles.stack}>
+      <Photos name={name} urls={data.photoUrls} />
+
+      <View style={styles.headline}>
+        <Text style={styles.badge}>✦ AIマッチング</Text>
+        <Text style={styles.name} accessibilityRole="header">
+          {name}
+          {data.age !== null ? <Text style={styles.age}>　{data.age}歳</Text> : null}
+        </Text>
+        {data.area ? <Text style={styles.area}>{data.area}</Text> : null}
+        {data.interests.length > 0 ? (
+          <View style={styles.chips} accessibilityLabel="趣味">
+            {data.interests.map((i) => (
+              <Text
+                key={i.value}
+                style={[styles.chip, i.common ? styles.chipCommon : styles.chipSoft]}
+                accessibilityLabel={i.common ? `${i.label}（共通）` : i.label}
+              >
+                {i.common ? `✓ ${i.label}` : i.label}
+              </Text>
+            ))}
+          </View>
+        ) : null}
+      </View>
+
+      <StatusNotice data={data} />
+
+      {data.reasons.length > 0 ? (
+        <Card>
+          <Text style={styles.cardTitleBrand}>✦ AIどうしの会話から</Text>
+          {data.reasons.map((reason) => (
+            <View key={reason} style={styles.reason}>
+              <Text style={styles.check}>✓</Text>
+              <Text style={[styles.body, styles.flex]}>{reason}</Text>
+            </View>
+          ))}
+        </Card>
+      ) : null}
+
+      {data.personaText ? (
+        <Card>
+          <Text style={styles.cardTitle}>自己紹介</Text>
+          <Text style={styles.body}>{data.personaText}</Text>
+          <Muted>質問票の回答をもとに、AIがまとめました。</Muted>
+        </Card>
+      ) : null}
+
+      <Card>
+        <Text style={styles.cardTitle}>AIどうしの会話</Text>
+        <ConversationLog
+          messages={data.messages}
+          mySide={data.mySide}
+          labels={data.labels}
+          collapseAfter={4}
+        />
+      </Card>
+
+      <SafetyActions counterpartName={name} onReport={onReport} onBlock={onBlock} />
+    </View>
+  );
+}
+
+/** 写真（2枚以上なら横に送って見る） */
+function Photos({ name, urls }: { name: string; urls: string[] }) {
+  const { width } = useWindowDimensions();
+  if (urls.length <= 1) {
+    return (
+      <ProfilePhoto
+        name={name}
+        url={urls[0] ?? null}
+        label={urls[0] ? `${name}さんの写真 1` : undefined}
+        aspectRatio={urls[0] ? 4 / 5 : 4 / 3}
+        style={styles.photo}
+      />
+    );
+  }
+  const itemWidth = Math.round(width * 0.8);
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      snapToInterval={itemWidth + space.sm}
+      decelerationRate="fast"
+      accessibilityLabel={`${name}さんの写真`}
+      contentContainerStyle={styles.photoRow}
+    >
+      {urls.map((url, i) => (
+        <ProfilePhoto
+          key={url}
+          name={name}
+          url={url}
+          label={`${name}さんの写真 ${i + 1}`}
+          style={[styles.photo, { width: itemWidth }]}
+        />
+      ))}
+    </ScrollView>
+  );
+}
+
+function StatusNotice({ data }: { data: ProposalDetail }) {
+  const { name } = data;
+  switch (data.view) {
+    case "awaiting_partner":
+      return (
+        <Notice tone="ok" title="いいねしました！">
+          {name}
+          さんの返事を待っています。お互いに「いいね」したら本マッチング。メールとアプリでお知らせします（期限：
+          {formatDateTime(data.expiresAt)}）。
+        </Notice>
+      );
+    case "matched":
+      return (
+        <View style={styles.matched}>
+          <Notice tone="ok" title="本マッチングしました！">
+            {name}さんも、あなたに「いいね」しました。
+          </Notice>
+          <Muted>
+            メッセージは、アプリでは準備中です。いまはパソコンやスマートフォンのブラウザで Sakini
+            を開いて送ってください。
+          </Muted>
+        </View>
+      );
+    case "not_matched":
+      return (
+        <Notice title="今回は本マッチングしませんでした">
+          あなたのAIが、また新しいお相手と話してみます。
+        </Notice>
+      );
+    case "ended":
+      return <Notice title="この本マッチングは終了しました" />;
+    case "declined":
+      return <Notice title="このお相手は見送りました" />;
+    case "expired":
+      return <Notice title="回答の期限が過ぎました" />;
+    case "awaiting_you":
+      return null;
+  }
+}
+
+const styles = StyleSheet.create({
+  stack: { gap: space.lg },
+  photo: { borderRadius: radius.lg },
+  photoRow: { gap: space.sm },
+  headline: { gap: space.xs },
+  badge: {
+    alignSelf: "flex-start",
+    color: colors.brandStrong,
+    backgroundColor: colors.brandSoft,
+    fontSize: 12,
+    fontWeight: "700",
+    borderRadius: radius.pill,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+    overflow: "hidden",
+  },
+  name: { color: colors.ink, fontSize: font.title, fontWeight: "800", lineHeight: 32 },
+  age: { fontSize: 18, fontWeight: "700" },
+  area: { color: colors.muted, fontSize: font.small },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingTop: space.xs },
+  chip: {
+    fontSize: 12,
+    fontWeight: "700",
+    borderRadius: radius.pill,
+    paddingHorizontal: 10,
+    paddingVertical: space.xs,
+    overflow: "hidden",
+  },
+  chipCommon: { color: colors.white, backgroundColor: colors.brand },
+  chipSoft: { color: colors.brandStrong, backgroundColor: colors.brandSoft },
+  matched: { gap: space.sm },
+  cardTitle: { color: colors.ink, fontSize: font.body, fontWeight: "800" },
+  cardTitleBrand: { color: colors.brandStrong, fontSize: font.body, fontWeight: "800" },
+  reason: { flexDirection: "row", gap: space.sm },
+  check: { color: colors.brand, fontSize: font.body, fontWeight: "800" },
+  body: { color: colors.ink, fontSize: font.small, lineHeight: 21 },
+  flex: { flex: 1 },
+});
