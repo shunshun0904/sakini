@@ -355,6 +355,11 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     // 12. 利用停止になったかなたは使えなくなる。バッチの画面には今日の会話が出る
     await bPage.goto("/home");
     await expect(bPage).toHaveURL(/\/unavailable$/);
+    // 運営の概要には、設計書の「公開後に追う指標」が出る（数はほかのテストの分も入るので見ない）
+    await operator.goto("/admin");
+    await expect(operator.getByRole("heading", { name: "公開後に追う指標" })).toBeVisible();
+    await expect(operator.getByText("マッチ数（直近7日）")).toBeVisible();
+    await expect(operator.getByText("見る理由：マッチ後の質を見る")).toBeVisible();
     await operator.goto("/admin/sessions");
     await expect(operator.getByText(/あおい × かなた|かなた × あおい/).first()).toBeVisible();
     await snap(operator, "m3-11-admin-sessions");

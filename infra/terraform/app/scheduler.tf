@@ -127,3 +127,44 @@ resource "aws_scheduler_schedule" "message_notifications" {
   }
 }
 
+# 運営への通知（通報の急増・審査の滞留）。夜のバッチと同じタスク定義で、コマンドだけを替える（設計判断 66）
+resource "aws_scheduler_schedule" "ops_alerts" {
+  count                        = var.enable_ops_alerts ? 1 : 0
+  name                         = "${local.name}-ops-alerts"
+  description                  = "Email the operator about report spikes and review backlogs (python -m sakini_worker.ops_alerts)"
+  schedule_expression          = var.ops_alerts_schedule
+  schedule_expression_timezone = "Asia/Tokyo"
+
+  flexible_time_window {
+    mode = "OFF"
+  }
+
+  target {
+    arn      = aws_ecs_cluster.main.arn
+    role_arn = aws_iam_role.scheduler.arn
+    input = jsonencode({
+      containerOverrides = [{
+        name    = "batch"
+        command = ["python", "-m", "sakini_worker.ops_alerts"]
+      }]
+    })
+
+    ecs_parameters {
+      task_definition_arn = aws_ecs_task_definition.batch.arn
+      launch_type         = "FARGATE"
+      task_count          = 1
+
+      network_configuration {
+        subnets          = aws_subnet.private[*].id
+        security_groups  = [aws_security_group.batch.id]
+        assign_public_ip = false
+      }
+    }
+
+    retry_policy {
+      maximum_retry_attempts       = 0
+      maximum_event_age_in_seconds = 300
+    }
+  }
+}
+

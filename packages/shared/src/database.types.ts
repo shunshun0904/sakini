@@ -488,6 +488,22 @@ export type Database = {
           },
         ];
       };
+      ops_alerts: {
+        Row: {
+          kind: string;
+          last_sent_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          kind: string;
+          last_sent_at: string;
+        };
+        Update: {
+          kind?: string;
+          last_sent_at?: string;
+        };
+        Relationships: [];
+      };
       photos: {
         Row: {
           created_at: string;
@@ -1001,6 +1017,23 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      admin_metrics: {
+        Args: { p_now?: string };
+        Returns: {
+          area_registered: number;
+          area_verified: number;
+          cache_read_tokens_month: number;
+          cache_write_tokens_month: number;
+          input_tokens_month: number;
+          matches_round_trip: number;
+          matches_week: number;
+          output_tokens_month: number;
+          proposals_accepted: number;
+          proposals_decided: number;
+          proposals_week: number;
+          verified_users: number;
+        }[];
+      };
       batch_daily_summary: {
         Args: { p_days?: number };
         Returns: {
@@ -1030,6 +1063,19 @@ export type Database = {
           recipient_id: string;
           recipient_name: string;
           unread_count: number;
+        }[];
+      };
+      claim_ops_alerts: {
+        Args: { p_now?: string };
+        Returns: {
+          age_count: number;
+          item_count: number;
+          kind: string;
+          notified_at: string;
+          oldest_at: string;
+          photo_count: number;
+          threshold: number;
+          window_hours: number;
         }[];
       };
       claim_referral: { Args: { p_code: string }; Returns: string };
@@ -1217,6 +1263,7 @@ export type Database = {
         Args: { p_match_id: string; p_notified_at: string; p_recipient_id: string };
         Returns: undefined;
       };
+      release_ops_alert: { Args: { p_kind: string; p_notified_at: string }; Returns: undefined };
       respond_to_proposal: {
         Args: {
           p_accept: boolean;

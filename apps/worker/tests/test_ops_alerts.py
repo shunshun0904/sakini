@@ -1,0 +1,157 @@
+"""運営への通知（通報の急増・審査の滞留）：送る・送れなかったら記録を戻す・メールの文面。"""
+
+from typing import Any
+
+import pytest
+
+from sakini_worker import ops_alerts as oa
+from sakini_worker.notify import ConsoleNotifier
+from sakini_worker.repository import OpsAlert, SupabaseRepository
+
+OPERATOR = "ops@example.com"
+SITE = "https://sakini.example.jp/"
+
+
+def spike(**overrides: Any) -> OpsAlert:
+    values: dict[str, Any] = {
+        "kind": "report_spike",
+        "item_count": 6,
+        "age_count": 0,
+        "photo_count": 0,
+        "oldest_at": "2026-11-23T10:00:00+00:00",
+        "threshold": 5,
+        "window_hours": 24,
+        "notified_at": "2026-11-24T09:00:00+00:00",
+    }
+    values.update(overrides)
+    return OpsAlert(**values)
+
+
+def backlog(**overrides: Any) -> OpsAlert:
+    values: dict[str, Any] = {
+        "kind": "review_backlog",
+        "item_count": 3,
+        "age_count": 2,
+        "photo_count": 1,
+        "oldest_at": "2026-11-23T00:30:00+00:00",
+        "threshold": 24,
+        "window_hours": 24,
+        "notified_at": "2026-11-24T09:00:00+00:00",
+    }
+    values.update(overrides)
+    return OpsAlert(**values)
+
+
+class FakeSource:
+    def __init__(self, alerts: list[OpsAlert]) -> None:
+        self.alerts = alerts
+        self.claims = 0
+        self.released: list[OpsAlert] = []
+
+    def claim_ops_alerts(self) -> list[OpsAlert]:
+        self.claims += 1
+        return self.alerts
+
+    def release_ops_alert(self, alert: OpsAlert) -> None:
+        self.released.append(alert)
+
+
+class FailingNotifier(ConsoleNotifier):
+    def send(self, to: str, subject: str, text: str) -> bool:
+        return False
+
+
+def test_sends_each_claimed_alert_to_the_operator() -> None:
+    source = FakeSource([spike(), backlog()])
+    notifier = ConsoleNotifier()
+
+    report = oa.run_ops_alerts(source, notifier, OPERATOR, SITE)
+
+    assert (report.claimed, report.sent, report.failed, report.skipped) == (2, 2, 0, False)
+    assert [to for to, _, _ in notifier.sent] == [OPERATOR, OPERATOR]
+    assert source.released == []
+
+
+def test_releases_alerts_that_could_not_be_sent() -> None:
+    source = FakeSource([spike()])
+
+    report = oa.run_ops_alerts(source, FailingNotifier(), OPERATOR, SITE)
+
+    assert (report.sent, report.failed) == (0, 1)
+    assert source.released == [spike()]
+
+
+def test_does_nothing_without_an_operator_address() -> None:
+    source = FakeSource([spike()])
+    notifier = ConsoleNotifier()
+
+    report = oa.run_ops_alerts(source, notifier, "", SITE)
+
+    # 送り先がないのに「送った」と記録すると、設定したあとの最初の通知が遅れる
+    assert report.skipped
+    assert source.claims == 0
+    assert notifier.sent == []
+
+
+def test_a_failed_release_does_not_stop_the_rest(monkeypatch: pytest.MonkeyPatch) -> None:
+    source = FakeSource([spike(), backlog()])
+
+    def broken_release(_: OpsAlert) -> None:
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(source, "release_ops_alert", broken_release)
+    report = oa.run_ops_alerts(source, FailingNotifier(), OPERATOR, SITE)
+    assert (report.sent, report.failed) == (0, 2)
+
+
+def test_report_spike_mail_has_the_count_the_rule_and_the_admin_link() -> None:
+    subject, text = oa.alert_mail(spike(), SITE)
+    assert subject == "【Sakini運営】通報が増えています（直近24時間で6件）"
+    assert "（基準：5件以上）" in text
+    assert "https://sakini.example.jp/admin/reports" in text
+    assert "report_spike_threshold" in text
+
+
+def test_review_backlog_mail_splits_age_checks_and_photos_in_japan_time() -> None:
+    subject, text = oa.alert_mail(backlog(), SITE)
+    assert subject == "【Sakini運営】審査が24時間以上待っています（3件）"
+    assert "年齢確認：2件\n写真：1件" in text
+    # 00:30 UTC は日本時間の 9:30
+    assert "最も古い申請：2026年11月23日 9:30" in text
+    assert "https://sakini.example.jp/admin/age-verifications" in text
+    assert "https://sakini.example.jp/admin/photos" in text
+
+
+def test_repository_reads_the_claimed_alerts(monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = SupabaseRepository("http://127.0.0.1:1", "secret")
+    calls: list[tuple[str, dict[str, Any]]] = []
+
+    def fake_rpc(fn: str, args: dict[str, Any]) -> Any:
+        calls.append((fn, args))
+        if fn == "claim_ops_alerts":
+            return [
+                {
+                    "kind": "review_backlog",
+                    "item_count": 3,
+                    "age_count": 2,
+                    "photo_count": 1,
+                    "oldest_at": "2026-11-23T00:30:00+00:00",
+                    "threshold": 24,
+                    "window_hours": 24,
+                    "notified_at": "2026-11-24T09:00:00+00:00",
+                }
+            ]
+        return None
+
+    monkeypatch.setattr(repo, "_rpc", fake_rpc)
+    (claimed,) = repo.claim_ops_alerts()
+    assert claimed == backlog()
+    repo.release_ops_alert(claimed)
+    assert calls == [
+        ("claim_ops_alerts", {}),
+        (
+            "release_ops_alert",
+            {"p_kind": "review_backlog", "p_notified_at": "2026-11-24T09:00:00+00:00"},
+        ),
+    ]
+    repo.close()

@@ -38,6 +38,25 @@ class MessageNotification:
     notified_at: str
 
 
+@dataclass(frozen=True)
+class OpsAlert:
+    """運営への通知1件（DB 関数 claim_ops_alerts の1行）。
+
+    kind が report_spike のときは、item_count が直近 window_hours 時間の通報の数で、
+    threshold がその基準の件数。review_backlog のときは、item_count が threshold 時間以上
+    待っている審査の数（年齢確認 age_count・写真 photo_count）。
+    """
+
+    kind: str
+    item_count: int
+    age_count: int
+    photo_count: int
+    oldest_at: str | None
+    threshold: int
+    window_hours: int
+    notified_at: str
+
+
 _PAGE = 1000  # Data API が1回に返す行数の上限（supabase/config.toml の max_rows）
 
 
@@ -500,6 +519,32 @@ class SupabaseRepository:
                 "p_notified_at": item.notified_at,
             },
         )
+
+    # ------------------------------------------------------------------ 運営への通知（設計判断 66）
+
+    def claim_ops_alerts(self) -> list[OpsAlert]:
+        """送るべき運営への通知を取り出す。
+
+        同じ通知を1日に何度も送らないよう、送った時刻は DB 関数が記録する。
+        """
+        rows = self._rpc("claim_ops_alerts", {}) or []
+        return [
+            OpsAlert(
+                kind=row["kind"],
+                item_count=int(row.get("item_count") or 0),
+                age_count=int(row.get("age_count") or 0),
+                photo_count=int(row.get("photo_count") or 0),
+                oldest_at=row.get("oldest_at"),
+                threshold=int(row.get("threshold") or 0),
+                window_hours=int(row.get("window_hours") or 0),
+                notified_at=row["notified_at"],
+            )
+            for row in rows
+        ]
+
+    def release_ops_alert(self, alert: OpsAlert) -> None:
+        """送れなかった運営への通知の記録を戻す（次の回にもう一度送る）。"""
+        self._rpc("release_ops_alert", {"p_kind": alert.kind, "p_notified_at": alert.notified_at})
 
     # ------------------------------------------------------------------ 運営のモニタリング
 

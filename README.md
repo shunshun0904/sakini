@@ -18,7 +18,7 @@ packages/
   shared/       Web とアプリで共有する定数・入力スキーマ・質問票・画面遷移の判定・DB型
   api-client/   利用者向けAPIの型付きクライアント（Web は Cookie、Expo は Bearer トークン）
 supabase/
-  migrations/   DB（22テーブル、RLS、関数、Storage）
+  migrations/   DB（23テーブル、RLS、関数、Storage）
   tests/        pgTAP による RLS と関数のテスト
   templates/    ログイン用メールのテンプレート
 infra/
@@ -74,6 +74,7 @@ E2E では、登録から運営による年齢確認の承認、ホームに入�
 | `pnpm --filter @sakini/shared export:questionnaire` | 質問票の定義をワーカー用の JSON に書き出す                               |
 | `pnpm --filter @sakini/worker batch`                | 日次バッチを手動で実行（候補選定・会話・判定・提案の作成と通知）         |
 | `pnpm --filter @sakini/worker notify:messages`      | 未読のメッセージのメール通知を手動で実行（15分読まれていない分）         |
+| `pnpm --filter @sakini/worker notify:ops`           | 運営への通知（通報の急増・審査の滞留）を手動で実行                       |
 
 ## 本番環境
 

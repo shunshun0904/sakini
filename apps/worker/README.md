@@ -41,7 +41,7 @@ LLM を呼ぶ処理（会話エンジン、ペルソナ生成）と日次バッ�
 | `BATCH_CONCURRENCY` | 4 | 同時に走らせる会話の数 |
 | `BATCH_MAX_ATTEMPTS` | 3 | 失敗した会話を翌日以降に試す回数の上限 |
 | `BATCH_SESSION_TOKEN_ESTIMATE` | 32000 | 実行中の会話1回に見込むトークン数（日次上限の手前で止めるため） |
-| `MAIL_OPERATOR_TO` | | トークン上限の警告を送る運営の宛先 |
+| `MAIL_OPERATOR_TO` | | 運営の宛先（トークン上限の警告、通報の急増と審査の滞留の通知。空なら送らない） |
 
 - 日次のトークン上限（`service_settings` の `daily_token_limit`）に届きそうなら、残りの会話は翌日へ回す。0 にすると会話を止める
 - 使用量が `token_alert_ratio`（既定 0.8）を超えるか、翌日へ回した会話があれば、運営にメールで知らせる
