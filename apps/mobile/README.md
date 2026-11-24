@@ -5,7 +5,7 @@ iOS と Android のアプリです。Expo SDK 58 と Expo Router（`src/app`）�
 
 ## いまできること
 
-- 登録・ログイン（メールに届く6桁の確認コード）
+- 登録・ログイン（メールに届く6桁の確認コード。Google Play の審査用アカウントだけ、「審査用のログイン」からパスワードで入る）
 - ホーム：登録の状態、サービスの段階、AIマッチング・本マッチング・メッセージの件数
 - 登録の手続き：同意（招待コード）、お住まいの都道府県（提供エリアの外は待機リスト）、年齢確認（書類の画像と、カメラで撮る自撮り。審査の状況、却下されたときの出し直し）、質問票と写真、あなたのAI（サンプル会話つき。AI の内容の報告）
 - お相手：AIマッチングしたお相手の一覧とプロフィール、「見送る／いいね」（本人らしさの評価つき）、本マッチングのお知らせ、通報（種類を選ぶ）・ブロック、AI の内容の報告
@@ -63,7 +63,7 @@ PC と同じ Wi-Fi につないでください。本番の Supabase と Web に�
 
 | 場所                          | 中身                                                                                                                                                                                                                                                                                                                                                                                        |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/app/`                    | 画面（`_layout.tsx` でログインの有無による出し分け、`login`・`verify`・`index`・`settings`・`proposals`・`proposals/[id]`・`messages`・`messages/[matchId]`・`onboarding/consent`・`onboarding/area`・`onboarding/age`・`onboarding/profile`・`onboarding/agent`）                                                                                                                          |
+| `src/app/`                    | 画面（`_layout.tsx` でログインの有無による出し分け、`login`・`verify`・`review-login`・`index`・`settings`・`proposals`・`proposals/[id]`・`messages`・`messages/[matchId]`・`onboarding/consent`・`onboarding/area`・`onboarding/age`・`onboarding/profile`・`onboarding/agent`）                                                                                                          |
 | `src/components/`             | 見た目の部品（`ui.tsx`・`photo.tsx`）、各画面の中身（`home-view.tsx`・`settings-view.tsx`・`proposal-*-view.tsx`・`respond-actions.tsx`・`safety-actions.tsx`・`message-list-view.tsx`・`chat-view.tsx`・`consent-view.tsx`・`area-view.tsx`・`age-view.tsx`・`questionnaire-view.tsx`・`question-input.tsx`・`photo-manager.tsx`・`agent-view.tsx`）、一覧から選ぶ欄（`select-field.tsx`） |
 | `src/lib/env.ts`              | 設定（`EXPO_PUBLIC_*`）の読み取りと確かめ                                                                                                                                                                                                                                                                                                                                                   |
 | `src/lib/secure-storage.ts`   | ログインの状態の保存（SecureStore に分けて保存）                                                                                                                                                                                                                                                                                                                                            |

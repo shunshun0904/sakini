@@ -19,3 +19,10 @@ export function sendCodeErrorMessage(status: number | undefined): string {
 }
 
 export const VERIFY_ERROR_MESSAGE = "確認コードが正しくないか、有効期限が切れています。";
+
+/** 審査用のログイン（パスワード。設計判断 76）で失敗したときの文言 */
+export function passwordLoginErrorMessage(status: number | undefined): string {
+  return status === 429
+    ? "続けて失敗したため、少し時間をおいてからお試しください。"
+    : "メールアドレスかパスワードが正しくありません。";
+}
