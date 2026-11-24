@@ -4,6 +4,7 @@
 #   - 画面とワーカーのイメージを作り、コミットのタグと main のタグで ECR に載せる
 #   - ECS の画面とワーカーのサービスを、新しい main のイメージで入れ替える（日次バッチは次の実行から使う）
 #   - rollback_to にコミットを入れると、そのコミットのイメージを main に戻して入れ替える（作り直さない）
+#   - 今の main を出すときは、そのコミットの CI（ci.yml）が通っていることを確かめてから進む（設計判断 68）
 # 使う変数（Settings → Secrets and variables → Actions → Variables。秘密ではない値だけ）は docs/deployment.md
 name: Deploy to AWS
 
@@ -22,6 +23,7 @@ on:
 
 permissions:
   contents: read
+  actions: read # このコミットの CI の結果を読む
   id-token: write # GitHub の OIDC トークンを取り、AWS の一時的な権限に換える
 
 concurrency:
@@ -56,6 +58,30 @@ jobs:
             echo "rollback_to は40桁のコミットにしてください" >&2
             exit 2
           fi
+
+      # 戻すとき（rollback_to）は、前に出して動いていたイメージなので確かめない（急いで戻せるように）
+      - name: このコミットの CI が通っているかを確かめる
+        if: inputs.rollback_to == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=1" \
+            --jq '.workflow_runs[0] // {} | "\(.status // "none") \(.conclusion // "none") \(.html_url // "")"')
+          read -r status conclusion url <<<"$run"
+          if [ "$status" = "none" ]; then
+            echo "このコミット（$GITHUB_SHA）の CI が見つかりません。main に入ったときの CI が通ってから出してください" >&2
+            exit 2
+          fi
+          if [ "$status" != "completed" ]; then
+            echo "このコミットの CI はまだ動いています（$status）。終わってからもう一度動かしてください：$url" >&2
+            exit 2
+          fi
+          if [ "$conclusion" != "success" ]; then
+            echo "このコミットの CI が通っていません（$conclusion）。直してから出してください：$url" >&2
+            exit 2
+          fi
+          echo "CI は通っています：$url"
 
       - name: AWS に OIDC で入る（鍵を置かない）
         run: |

@@ -34,6 +34,30 @@ jobs:
       - run: pnpm format:check
       - run: pnpm turbo run lint typecheck test
 
+  audit:
+    name: 依存パッケージの脆弱性の検査
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+      - run: npm install -g pnpm@${{ env.PNPM_VERSION }}
+      - run: |
+          pipx install uv==${{ env.UV_VERSION }}
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      # pnpm-lock.yaml を見る。重大・高の脆弱性があれば落とす（中・低は結果に出すだけ。設計判断 68）
+      - name: JavaScript（pnpm audit）
+        run: pnpm audit --audit-level=high
+      # uv.lock から書き出した、ハッシュ付きの一覧を見る。知られた脆弱性があれば落とす。
+      # 直せないものを見送るときは、理由を書いて --ignore-vuln <ID> を足す
+      - name: Python（pip-audit）
+        working-directory: apps/worker
+        run: |
+          uv export --frozen --format requirements-txt --no-emit-project > "$RUNNER_TEMP/worker-requirements.txt"
+          uvx pip-audit==2.10.1 -r "$RUNNER_TEMP/worker-requirements.txt" --disable-pip --progress-spinner off
+
   mobile:
     name: アプリ（Expo）の iOS・Android のバンドルを作る
     runs-on: ubuntu-24.04
