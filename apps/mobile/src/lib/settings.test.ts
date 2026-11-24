@@ -1,0 +1,62 @@
+import { TERMS_VERSION } from "@sakini/shared";
+import { loadSettings } from "./settings";
+import type { AppSupabase } from "./supabase";
+
+/** Supabase の読み取りの代わり（profiles の1行を返す） */
+function fakeSupabase(profile: unknown, error: unknown = null) {
+  const chain = {
+    select: () => chain,
+    eq: () => chain,
+    maybeSingle: async () => ({ data: profile, error }),
+  };
+  return { from: () => chain } as unknown as AppSupabase;
+}
+
+const activeProfile = {
+  status: "active",
+  email_notifications: true,
+  consented_at: "2026-11-01T00:00:00Z",
+  terms_version: TERMS_VERSION,
+  prefecture: "13",
+  age_verified_at: "2026-11-02T00:00:00Z",
+  questionnaire_completed_at: "2026-11-02T00:00:00Z",
+};
+
+describe("loadSettings", () => {
+  it("利用中の人は、お休みを切り替えられ、プロフィールの変更の案内も出す", async () => {
+    const settings = await loadSettings(fakeSupabase(activeProfile), "u1", "a@example.com");
+    expect(settings).toEqual({
+      email: "a@example.com",
+      status: "active",
+      emailNotifications: true,
+      canPause: true,
+      inService: true,
+      blocked: false,
+    });
+  });
+
+  it("登録の途中なら、お休みは切り替えられない（API と同じ条件）", async () => {
+    const settings = await loadSettings(
+      fakeSupabase({ ...activeProfile, status: "onboarding", consented_at: null }),
+      "u1",
+      "a@example.com",
+    );
+    expect(settings).toMatchObject({ canPause: false, inService: false, blocked: false });
+  });
+
+  it("お休み中も切り替えられる。利用停止なら blocked", async () => {
+    expect(
+      await loadSettings(fakeSupabase({ ...activeProfile, status: "paused" }), "u1", null),
+    ).toMatchObject({ canPause: true, blocked: false });
+    expect(
+      await loadSettings(fakeSupabase({ ...activeProfile, status: "banned" }), "u1", null),
+    ).toMatchObject({ canPause: false, blocked: true });
+  });
+
+  it("プロフィールがなければ null、読めなければ例外", async () => {
+    expect(await loadSettings(fakeSupabase(null), "u1", null)).toBeNull();
+    await expect(loadSettings(fakeSupabase(null, new Error("down")), "u1", null)).rejects.toThrow(
+      "down",
+    );
+  });
+});

@@ -1,0 +1,233 @@
+import { useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { ApiError } from "@sakini/api-client";
+import {
+  PATHS,
+  PROFILE_STATUS_LABELS,
+  type AppWebPage,
+  type ProfileStatus,
+  type SettingsResponse,
+  type SettingsUpdateRequest,
+} from "@sakini/shared";
+import type { SettingsData } from "@/lib/settings";
+import { colors, font, space } from "@/theme";
+import { Button, Card, Checkbox, LinkRow, Muted, Notice, SectionTitle, SwitchRow } from "./ui";
+
+type Props = {
+  data: SettingsData;
+  onUpdate: (body: SettingsUpdateRequest) => Promise<SettingsResponse>;
+  /** 規約などを、アプリの中のブラウザ（アプリ用の表示）で開く */
+  onOpenPage: (page: AppWebPage) => void;
+  onSignOut: () => void;
+  /** 退会する（終わるとログアウトし、ログインの画面に移る） */
+  onDelete: () => Promise<void>;
+};
+
+const PAGES: { page: AppWebPage; label: string }[] = [
+  { page: PATHS.terms, label: "利用規約" },
+  { page: PATHS.privacy, label: "プライバシーポリシー" },
+  { page: PATHS.about, label: "運営者情報" },
+  { page: PATHS.contact, label: "お問い合わせ" },
+];
+
+function messageOf(e: unknown, fallback: string): string {
+  return e instanceof ApiError ? e.message : fallback;
+}
+
+/** API が返した状態（文字列）を、知っている値のときだけ使う */
+function toStatus(value: string, fallback: ProfileStatus): ProfileStatus {
+  return Object.prototype.hasOwnProperty.call(PROFILE_STATUS_LABELS, value)
+    ? (value as ProfileStatus)
+    : fallback;
+}
+
+/**
+ * 設定の中身（Web の apps/web/src/app/(app)/settings と同じ項目と文言）。データを受け取って描くだけ。
+ * 有料会員の申し込みとお支払いの管理は出さない（ストアの決まり。設計判断 70）
+ */
+export function SettingsView({ data, onUpdate, onOpenPage, onSignOut, onDelete }: Props) {
+  const [notify, setNotify] = useState(data.emailNotifications);
+  const [status, setStatus] = useState(data.status);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const paused = status === "paused";
+
+  async function update(body: SettingsUpdateRequest) {
+    // 押した直後に表示を切り替え、保存に失敗したら元に戻す
+    const previous = { notify, status };
+    if (body.emailNotifications !== undefined) setNotify(body.emailNotifications);
+    if (body.agentPaused !== undefined) setStatus(body.agentPaused ? "paused" : "active");
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await onUpdate(body);
+      setNotify(result.emailNotifications);
+      setStatus((current) => toStatus(result.status, current));
+    } catch (e) {
+      setNotify(previous.notify);
+      setStatus(previous.status);
+      setError(messageOf(e, "保存できませんでした。"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={styles.stack}>
+      {data.blocked ? (
+        <Notice tone="danger" title="現在、このアカウントはご利用いただけません" />
+      ) : null}
+
+      <Card>
+        <View style={styles.item}>
+          <Muted>ログイン中のメールアドレス</Muted>
+          <Text style={styles.value}>{data.email ?? "—"}</Text>
+        </View>
+        <View style={styles.item}>
+          <Muted>状態</Muted>
+          <Text style={styles.value}>{PROFILE_STATUS_LABELS[status]}</Text>
+        </View>
+      </Card>
+
+      {data.blocked ? null : (
+        <View style={styles.section}>
+          <SectionTitle>通知とお相手探し</SectionTitle>
+          <Card>
+            <SwitchRow
+              label="メール通知"
+              description="AIマッチング、本マッチング、メッセージをメールでお知らせします。"
+              value={notify}
+              disabled={busy}
+              onValueChange={(value) => void update({ emailNotifications: value })}
+            />
+            <View style={styles.divider} />
+            <SwitchRow
+              label="お相手探しをお休みする"
+              description="お休み中は、あなたのAIが新しいお相手と話しません。"
+              value={paused}
+              disabled={busy || !data.canPause}
+              onValueChange={(value) => void update({ agentPaused: value })}
+            />
+          </Card>
+          {error ? <Notice tone="danger">{error}</Notice> : null}
+        </View>
+      )}
+
+      {data.inService && !data.blocked ? (
+        <View style={styles.section}>
+          <SectionTitle>プロフィール</SectionTitle>
+          <Muted>
+            プロフィール（質問票）と写真、あなたのAI、お住まいの地域の変更は、アプリでは準備中です。いまはパソコンやスマートフォンのブラウザで
+            Sakini を開いて変更してください。
+          </Muted>
+        </View>
+      ) : null}
+
+      <View style={styles.section}>
+        <SectionTitle>規約とお問い合わせ</SectionTitle>
+        <Card>
+          {PAGES.map(({ page, label }, index) => (
+            <View key={page}>
+              {index > 0 ? <View style={styles.divider} /> : null}
+              <LinkRow label={label} onPress={() => onOpenPage(page)} />
+            </View>
+          ))}
+        </Card>
+      </View>
+
+      <Button variant="secondary" onPress={onSignOut}>
+        ログアウト
+      </Button>
+
+      {data.blocked ? null : (
+        <View style={styles.section}>
+          <SectionTitle>退会</SectionTitle>
+          <DeleteAccount onDelete={onDelete} />
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** 退会（Web の delete-account.tsx と同じ説明と確かめ方） */
+function DeleteAccount({ onDelete }: { onDelete: () => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit() {
+    if (!acknowledged) return;
+    setPending(true);
+    setError(null);
+    try {
+      await onDelete();
+    } catch (e) {
+      setError(messageOf(e, "退会の手続きができませんでした。"));
+      setPending(false);
+    }
+  }
+
+  if (!open) {
+    return (
+      <Button variant="text" onPress={() => setOpen(true)}>
+        退会の手続きへ
+      </Button>
+    );
+  }
+
+  return (
+    <Card>
+      <Text style={styles.strong}>退会すると、次の情報を削除し、ログインできなくなります。</Text>
+      <View>
+        {[
+          "プロフィールと質問票の回答",
+          "あなたのAI（自己紹介と話し方の設定）",
+          "プロフィール写真",
+        ].map((item) => (
+          <Text key={item} style={styles.body}>
+            ・{item}
+          </Text>
+        ))}
+      </View>
+      <Muted>
+        年齢確認の審査記録（書類の種類・審査日時）は、法令への対応のため残ります。書類の画像は残りません。
+      </Muted>
+      <Checkbox
+        label="退会すると元に戻せないことを理解しました"
+        checked={acknowledged}
+        onChange={setAcknowledged}
+      />
+      {error ? <Notice tone="danger">{error}</Notice> : null}
+      <Button
+        variant="danger"
+        disabled={!acknowledged}
+        loading={pending}
+        onPress={() => void submit()}
+      >
+        退会する
+      </Button>
+      <Button
+        variant="text"
+        disabled={pending}
+        onPress={() => {
+          setOpen(false);
+          setAcknowledged(false);
+          setError(null);
+        }}
+      >
+        やめる
+      </Button>
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  stack: { gap: space.xl },
+  section: { gap: space.md },
+  item: { gap: 2 },
+  value: { color: colors.ink, fontSize: font.body, fontWeight: "700" },
+  strong: { color: colors.ink, fontSize: font.body, fontWeight: "700", lineHeight: 22 },
+  body: { color: colors.ink, fontSize: font.body, lineHeight: 22 },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
+});

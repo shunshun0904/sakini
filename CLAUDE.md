@@ -23,6 +23,8 @@ AIエージェント代理マッチングのサービス。仕様の根拠は「
 - service role（`createSupabaseAdminClient`）を使う前に、必ず利用者の認証と権限を確かめる
 - 利用者向けAPIは `withErrorHandling` で包み、入力は `@sakini/shared` の zod スキーマで検証する
 - 質問票の定義を変えたら `pnpm --filter @sakini/shared export:questionnaire` でワーカー用 JSON を更新する
+- アプリ（`apps/mobile`）から、支払いへ行き着く Web（ログイン後の画面・料金プラン）を開かない。Web を開くのは
+  `openWebPage`（規約などを `?view=app` で開く）だけ（設計判断 70。型と ESLint で止めている）
 
 ## コマンド
 

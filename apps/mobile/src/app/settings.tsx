@@ -1,0 +1,89 @@
+import { useRouter } from "expo-router";
+import { useCallback, useEffect, useState } from "react";
+import { ActivityIndicator } from "react-native";
+import { SettingsView } from "@/components/settings-view";
+import { BackLink, Button, Notice, Screen, Title } from "@/components/ui";
+import { useServices, useSession } from "@/lib/services";
+import { loadSettings, type SettingsData } from "@/lib/settings";
+import { openWebPage } from "@/lib/web";
+import { colors } from "@/theme";
+
+type Result = { status: "ready"; data: SettingsData } | { status: "missing" } | { status: "error" };
+
+/** 設定：メール通知・お相手探しのお休み・規約など・ログアウト・退会（Web の /settings と同じ） */
+export default function SettingsScreen() {
+  const router = useRouter();
+  const { supabase, api, config } = useServices();
+  const { session } = useSession();
+  const userId = session?.user.id ?? null;
+  const email = session?.user.email ?? null;
+  const [result, setResult] = useState<Result | null>(null);
+
+  const fetchSettings = useCallback(async (): Promise<Result | null> => {
+    if (!userId) return null;
+    try {
+      const data = await loadSettings(supabase, userId, email);
+      return data ? { status: "ready", data } : { status: "missing" };
+    } catch {
+      return { status: "error" };
+    }
+  }, [supabase, userId, email]);
+
+  useEffect(() => {
+    let active = true;
+    void fetchSettings().then((next) => {
+      if (active && next) setResult(next);
+    });
+    return () => {
+      active = false;
+    };
+  }, [fetchSettings]);
+
+  async function reload() {
+    setResult(null);
+    setResult(await fetchSettings());
+  }
+
+  function back() {
+    if (router.canGoBack()) router.back();
+    else router.replace("/");
+  }
+
+  async function deleteAccount() {
+    await api.deleteAccount({ acknowledged: true });
+    // サーバーではログインがもう無効。端末に残ったログインの状態を消すと、ログインの画面に移る
+    await supabase.auth.signOut({ scope: "local" });
+  }
+
+  return (
+    <Screen>
+      <BackLink label="ホーム" onPress={back} />
+      <Title title="設定" />
+      {result === null ? <ActivityIndicator color={colors.brand} /> : null}
+      {result?.status === "error" ? (
+        <>
+          <Notice tone="danger" title="読み込めませんでした">
+            電波の良いところで、もう一度お試しください。
+          </Notice>
+          <Button variant="secondary" onPress={() => void reload()}>
+            読み込み直す
+          </Button>
+        </>
+      ) : null}
+      {result?.status === "missing" ? (
+        <Notice tone="warn" title="アカウントの準備ができていません">
+          少し時間をおいてから、もう一度お試しください。
+        </Notice>
+      ) : null}
+      {result?.status === "ready" ? (
+        <SettingsView
+          data={result.data}
+          onUpdate={(body) => api.updateSettings(body)}
+          onOpenPage={(page) => void openWebPage(config.webUrl, page)}
+          onSignOut={() => void supabase.auth.signOut()}
+          onDelete={deleteAccount}
+        />
+      ) : null}
+    </Screen>
+  );
+}

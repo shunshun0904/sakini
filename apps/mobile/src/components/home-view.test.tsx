@@ -14,25 +14,35 @@ const base: HomeData = {
 
 // RNTL 14 では render と fireEvent が非同期（await する）
 async function renderHome(data: HomeData) {
-  const onOpenWeb = jest.fn();
+  const onOpenPage = jest.fn();
+  const onOpenSettings = jest.fn();
   const onSignOut = jest.fn();
-  await render(<HomeView data={data} onOpenWeb={onOpenWeb} onSignOut={onSignOut} />);
-  return { onOpenWeb, onSignOut };
+  await render(
+    <HomeView
+      data={data}
+      onOpenPage={onOpenPage}
+      onOpenSettings={onOpenSettings}
+      onSignOut={onSignOut}
+    />,
+  );
+  return { onOpenPage, onOpenSettings, onSignOut };
 }
 
 describe("HomeView", () => {
-  it("登録が済んでいれば、あいさつと件数を出し、Web で見るボタンでホームを開く", async () => {
-    const { onOpenWeb } = await renderHome(base);
+  it("登録が済んでいれば、あいさつと件数を出す。返事とメッセージはブラウザでと案内し、Web は開かない", async () => {
+    const { onOpenPage } = await renderHome(base);
     expect(screen.getByText("こんばんは、ゆうたさん")).toBeTruthy();
     expect(screen.getByText("AIが先に話しておきました")).toBeTruthy();
     expect(screen.getByText("2人")).toBeTruthy();
     expect(screen.getByText("未読 4件")).toBeTruthy();
-    await fireEvent.press(screen.getByText("Web で見る"));
-    expect(onOpenWeb).toHaveBeenCalledWith(PATHS.home);
+    expect(screen.getByText(/返事とメッセージは、アプリでは準備中です/)).toBeTruthy();
+    // ログイン後の Web は開かない（有料会員の申し込みへ進めてしまうため。設計判断 70）
+    expect(screen.queryByText("Web で見る")).toBeNull();
+    expect(onOpenPage).not.toHaveBeenCalled();
   });
 
-  it("登録の途中なら、次の手続きと「Web で続ける」を出す", async () => {
-    const { onOpenWeb } = await renderHome({
+  it("登録の途中なら、次の手続きを出し、ブラウザで続けるよう案内する", async () => {
+    await renderHome({
       ...base,
       name: null,
       summary: null,
@@ -47,9 +57,8 @@ describe("HomeView", () => {
     expect(screen.getByText("プロフィール質問票")).toBeTruthy();
     // 名前を登録する前は、あいさつだけ（「あなたさん」にしない）
     expect(screen.getByText("こんばんは")).toBeTruthy();
-    expect(screen.queryByText("Web で見る")).toBeNull();
-    await fireEvent.press(screen.getByText("Web で続ける"));
-    expect(onOpenWeb).toHaveBeenCalledWith(PATHS.profile);
+    expect(screen.getByText(/同じメールアドレスでログインして続けてください/)).toBeTruthy();
+    expect(screen.queryByText("Web で続ける")).toBeNull();
   });
 
   it("事前登録の間は件数を出さず、β版から始まることを知らせる", async () => {
@@ -74,9 +83,25 @@ describe("HomeView", () => {
     expect(screen.getByText("もう少しで始まります")).toBeTruthy();
   });
 
-  it("ログアウトを押すと、ログアウトする", async () => {
-    const { onSignOut } = await renderHome(base);
+  it("設定を押すと、設定を開く（ログアウトは設定の中）", async () => {
+    const { onOpenSettings } = await renderHome(base);
+    expect(screen.queryByText("ログアウト")).toBeNull();
+    await fireEvent.press(screen.getByText("設定"));
+    expect(onOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("利用できない人には、お問い合わせ（アプリ用の表示）とログアウトだけを出す", async () => {
+    const { onOpenPage, onOpenSettings, onSignOut } = await renderHome({
+      ...base,
+      summary: null,
+      step: { kind: "unavailable" },
+    });
+    expect(screen.getByText("現在、このアカウントはご利用いただけません")).toBeTruthy();
+    expect(screen.queryByText("設定")).toBeNull();
+    await fireEvent.press(screen.getByText("お問い合わせ"));
+    expect(onOpenPage).toHaveBeenCalledWith(PATHS.contact);
     await fireEvent.press(screen.getByText("ログアウト"));
     expect(onSignOut).toHaveBeenCalledTimes(1);
+    expect(onOpenSettings).not.toHaveBeenCalled();
   });
 });

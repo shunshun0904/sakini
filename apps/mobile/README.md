@@ -7,8 +7,17 @@ iOS と Android のアプリです。Expo SDK 58 と Expo Router（`src/app`）�
 
 - 登録・ログイン（メールに届く6桁の確認コード）
 - ホーム：登録の状態、サービスの段階、AIマッチング・本マッチング・メッセージの件数
-- アプリでまだ作っていない手続き（同意から あなたのAI まで、提案への返事、メッセージ、設定）は、アプリの中のブラウザで Web を開く
-- ログアウト
+- 設定：メール通知、お相手探しのお休み、規約などの表示、ログアウト、退会
+- アプリでまだ作っていない手続き（同意から あなたのAI まで、提案への返事、メッセージ、プロフィールの変更）は、ブラウザで Sakini を開くよう案内する
+
+## 支払いへ行き着く Web を開かない（設計判断 70）
+
+ストアの決まりで、アプリからストアの課金以外の支払い（Web の Stripe）へ導けません。リンク先のページから支払いに行き着くのも不可です。そのため次のようにしています。
+
+- Web を開くのは `src/lib/web.ts` の `openWebPage` だけ。開けるのは規約・プライバシーポリシー・運営者情報・お問い合わせで、上下のメニュー（料金プランへのリンク）を出さない `?view=app` の表示で開く
+- ログイン後の Web（ホーム・提案・メッセージ・マイページ・登録の手続き）は開かない
+- アプリの API クライアント（`src/lib/api.ts`）には、有料会員の申し込みとお支払いの管理（`billing`）を入れない。呼ぼうとすると型チェックで止まる
+- ESLint で、`expo-web-browser` を web.ts の外で読み込むことと、`Linking.openURL`・`PATHS.pricing`・`PATHS.commerce`・`PATHS.mypage` を止める
 
 ログインの状態は、端末の安全な保存先（iOS はキーチェーン、Android は Keystore）に保存します。
 
@@ -44,13 +53,15 @@ PC と同じ Wi-Fi につないでください。本番の Supabase と Web に�
 
 ## 作り
 
-| 場所                        | 中身                                                                                   |
-| --------------------------- | -------------------------------------------------------------------------------------- |
-| `src/app/`                  | 画面（`_layout.tsx` でログインの有無による出し分け、`login`・`verify`・`index`）       |
-| `src/components/`           | 見た目の部品（`ui.tsx`）とホームの中身（`home-view.tsx`）                              |
-| `src/lib/env.ts`            | 設定（`EXPO_PUBLIC_*`）の読み取りと確かめ                                              |
-| `src/lib/secure-storage.ts` | ログインの状態の保存（SecureStore に分けて保存）                                       |
-| `src/lib/supabase.ts`       | Supabase のクライアント（アプリが前面にある間だけ期限を延ばす）                        |
-| `src/lib/api.ts`            | 利用者向けAPI のクライアント（Bearer トークン）                                        |
-| `src/lib/home.ts`           | ホームのデータ（Web のホームと同じ数え方）                                             |
-| `assets/`                   | アイコンと起動画面（Web のアイコン `apps/web/public/icons/sakini.svg` から作った PNG） |
+| 場所                        | 中身                                                                                         |
+| --------------------------- | -------------------------------------------------------------------------------------------- |
+| `src/app/`                  | 画面（`_layout.tsx` でログインの有無による出し分け、`login`・`verify`・`index`・`settings`） |
+| `src/components/`           | 見た目の部品（`ui.tsx`）、ホームと設定の中身（`home-view.tsx`・`settings-view.tsx`）         |
+| `src/lib/env.ts`            | 設定（`EXPO_PUBLIC_*`）の読み取りと確かめ                                                    |
+| `src/lib/secure-storage.ts` | ログインの状態の保存（SecureStore に分けて保存）                                             |
+| `src/lib/supabase.ts`       | Supabase のクライアント（アプリが前面にある間だけ期限を延ばす）                              |
+| `src/lib/api.ts`            | 利用者向けAPI のクライアント（Bearer トークン）                                              |
+| `src/lib/home.ts`           | ホームのデータ（Web のホームと同じ数え方）                                                   |
+| `src/lib/settings.ts`       | 設定のデータ（Web の設定と同じ条件）                                                         |
+| `src/lib/web.ts`            | 規約などを、アプリの中のブラウザ（アプリ用の表示）で開く                                     |
+| `assets/`                   | アイコンと起動画面（Web のアイコン `apps/web/public/icons/sakini.svg` から作った PNG）       |

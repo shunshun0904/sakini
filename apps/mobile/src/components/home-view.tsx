@@ -1,4 +1,4 @@
-import { PATHS, type AppPath } from "@sakini/shared";
+import { PATHS, type AppWebPage } from "@sakini/shared";
 import { StyleSheet, Text, View } from "react-native";
 import type { HomeData } from "@/lib/home";
 import { colors, font, space } from "@/theme";
@@ -6,12 +6,18 @@ import { Button, Card, Muted, Notice, Stat } from "./ui";
 
 type Props = {
   data: HomeData;
-  onOpenWeb: (path: AppPath) => void;
+  /** 規約などを、アプリの中のブラウザ（アプリ用の表示）で開く */
+  onOpenPage: (page: AppWebPage) => void;
+  onOpenSettings: () => void;
   onSignOut: () => void;
 };
 
-/** ホームの中身（データを受け取って描くだけ。読み込みは src/app/index.tsx） */
-export function HomeView({ data, onOpenWeb, onSignOut }: Props) {
+/**
+ * ホームの中身（データを受け取って描くだけ。読み込みは src/app/index.tsx）。
+ * アプリでまだ作っていない手続き（登録・提案への返事・メッセージ）は、ブラウザで使ってもらうよう案内する。
+ * ログイン後の Web はアプリから開かない（有料会員の申し込みへ進めてしまうため。設計判断 70）
+ */
+export function HomeView({ data, onOpenPage, onOpenSettings, onSignOut }: Props) {
   const { step, summary } = data;
   const prelaunch = data.phase === "prelaunch";
 
@@ -31,10 +37,9 @@ export function HomeView({ data, onOpenWeb, onSignOut }: Props) {
           <Text style={styles.cardTitle}>{step.title}</Text>
           <Text style={styles.body}>{step.description}</Text>
           <Muted>
-            アプリでの登録の手続きは準備中です。いまは Web
-            で続けてください（ブラウザでもう一度ログインします）。
+            アプリでの登録の手続きは準備中です。いまはパソコンやスマートフォンのブラウザで Sakini
+            を開き、同じメールアドレスでログインして続けてください。
           </Muted>
-          <Button onPress={() => onOpenWeb(step.path)}>Web で続ける</Button>
         </Card>
       ) : null}
 
@@ -53,7 +58,7 @@ export function HomeView({ data, onOpenWeb, onSignOut }: Props) {
       {step.kind === "unavailable" ? (
         <>
           <Notice tone="danger" title="現在、このアカウントはご利用いただけません" />
-          <Button variant="secondary" onPress={() => onOpenWeb(PATHS.contact)}>
+          <Button variant="secondary" onPress={() => onOpenPage(PATHS.contact)}>
             お問い合わせ
           </Button>
         </>
@@ -93,20 +98,22 @@ export function HomeView({ data, onOpenWeb, onSignOut }: Props) {
       ) : null}
 
       {step.kind === "home" ? (
-        <>
-          <Muted>
-            お相手の紹介への返事とメッセージは、アプリでは準備中です。いまは Web
-            でご覧ください（ブラウザでもう一度ログインします）。
-          </Muted>
-          <Button variant="secondary" onPress={() => onOpenWeb(PATHS.home)}>
-            Web で見る
-          </Button>
-        </>
+        <Muted>
+          お相手の紹介への返事とメッセージは、アプリでは準備中です。いまはパソコンやスマートフォンのブラウザで
+          Sakini を開いてご覧ください。
+        </Muted>
       ) : null}
 
-      <Button variant="text" onPress={onSignOut}>
-        ログアウト
-      </Button>
+      {step.kind === "unavailable" ? (
+        // 利用できない人は、Web と同じく設定を開けない（お問い合わせとログアウトだけ）
+        <Button variant="text" onPress={onSignOut}>
+          ログアウト
+        </Button>
+      ) : (
+        <Button variant="secondary" onPress={onOpenSettings}>
+          設定
+        </Button>
+      )}
     </View>
   );
 }

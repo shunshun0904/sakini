@@ -13,7 +13,7 @@
 | Next.js         | `apps/web`                               | 画面、利用者向けAPI（`/api/*`）、管理画面                        |
 | Supabase        | `supabase/`                              | Auth、Postgres（RLS）、Storage（非公開バケット）、Realtime       |
 | Python ワーカー | `apps/worker`                            | 内部API（`/internal/*`）、会話エンジン、ペルソナ生成、日次バッチ |
-| スマホアプリ    | `apps/mobile`                            | Expo（iOS・Android）。いまはログインとホームまで（設計判断 63）  |
+| スマホアプリ    | `apps/mobile`                            | Expo（iOS・Android）。ログイン・ホーム・設定（設計判断 63・70）  |
 | 共有パッケージ  | `packages/shared`, `packages/api-client` | Web とスマホアプリで共有するコード                               |
 | 本番の構成      | `infra/terraform`                        | AWS（ECS・ロードバランサー・WAF・SES など）を Terraform で作る   |
 
@@ -40,8 +40,8 @@
 | メッセージ一覧・詳細     | `/messages`, `/messages/[matchId]` | 済（未読の数、Realtime で受信、既読、通報・ブロック）                                                        |
 | マイページ               | `/mypage`                          | 追加（プロフィール、プロフィールの充実度、有料会員、友だちを招待、あなたのAI、設定とヘルプへの入口）         |
 | 設定                     | `/settings`                        | 済（質問票の編集、一時停止、通知、ログアウト、退会）                                                         |
-| 規約・ポリシー           | `/terms`, `/privacy`               | 下書き（弁護士の確認前）                                                                                     |
-| 運営者情報・問い合わせ   | `/about`, `/contact`               | 済（運営者情報は空欄）                                                                                       |
+| 規約・ポリシー           | `/terms`, `/privacy`               | 下書き（弁護士の確認前）。`?view=app` はアプリ用の表示（上下のメニューなし。設計判断 70）                    |
+| 運営者情報・問い合わせ   | `/about`, `/contact`               | 済（運営者情報は空欄）。`?view=app` はアプリ用の表示（上下のメニューなし。設計判断 70）                      |
 | 特定商取引法に基づく表記 | `/commerce`                        | 追加（有料会員の販売条件。事業者の情報は公開前に記入）                                                       |
 | 料金プラン               | `/pricing`                         | 追加（二段階のマッチングと料金、プランの比較、よくある質問。ログイン中は本人のプラン）                       |
 | 友だちからの招待         | `/invite/[code]`                   | 追加（招待リンク。特典の案内と登録への入口。コードは proxy が Cookie に覚え、同意の画面で使う）              |
@@ -169,6 +169,7 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 | 67  | Content-Security-Policy を入れる：リクエストごとに nonce を作り（`proxy.ts`）、nonce の付いたスクリプトと、それが読み込んだものだけを動かす（'strict-dynamic'）。読み込み先は Supabase（Realtime を含む）と Sentry だけ。style は React の style 属性のため 'unsafe-inline' を残す。nonce のため、すべての画面をリクエストごとに描く（`app/layout.tsx` の `connection()`）。広告や解析のタグを足すときは CSP に送り先を足す。回数制限のなかった API（同意・地域・設定・退会・有料会員の申し込みと管理）にも制限を掛け、テストで漏れを見る     | オーナーの判断（β版で身分証と自撮りを扱う前に守りを固める）。回数制限は設計書の非機能要件「不正利用の防止」。CSP は Notion のタスク（#51）                                                                                                     |
 | 68  | 依存パッケージとデプロイの守り：CI に「依存パッケージの脆弱性の検査」を足す（`pnpm audit` は重大・高で落とす。中・低は Expo のテストの道具の中だけで、結果に出す。`pip-audit` は uv.lock から書き出したハッシュ付きの一覧を見て、知られた脆弱性で落とす）。Dependabot は毎週、小さな更新を種類ごとに1つの PR にまとめる（メジャーと、Expo・React は手で上げる）。AWS へのデプロイは、そのコミットの CI が通っていなければ止める（戻すときは確かめない）                                                                                       | オーナーの判断（Notion #52・#67）。脆弱性のある部品を出さないため。CI が通っていない main を、手で出してしまわないため                                                                                                                         |
 | 69  | 障害などのお知らせ：運営が管理画面（`/admin/notice`）で出すと、終わりにするまでトップとログイン後の画面の上部に出る（画面に出るのは1つ。新しく出すと前のものは終わる）。「メールで知らせる」を押すと、利用中・お休み中の全員に1回だけ送る（メールの通知をオフにした人にも送る。先に送った時刻を記録するので二重に送らない）。読み出しは誰でも呼べる DB 関数 `current_site_notice`。Supabase 自体が止まったときは出せないので、運営の SNS などでも知らせる                                                                                     | オーナーの判断（メールは利用中・お休み中の全員、出す場所はトップとログイン後の画面）。設計書の非機能要件「障害時：トップ画面とメールで告知する」（Notion #64）                                                                                 |
+| 70  | スマホアプリから支払いへ行き着く道をふさぐ：アプリはログイン後の Web（ホーム・提案・メッセージ・マイページ・登録の手続き）を開かず、まだ作っていない手続きはブラウザで使うよう案内する（D2〜D4 でアプリに作る）。開けるのは規約・プライバシーポリシー・運営者情報・お問い合わせだけで、Web は `?view=app` のとき上下のメニュー（料金プランへのリンク）を出さない。アプリの API クライアントから Stripe（`billing`）を外し、ESLint で `expo-web-browser`・`Linking.openURL`・料金プランなどのパスを止める。設定はアプリに作った                | オーナーの判断（2026-11-24）。Google Play の支払いのポリシーは、アプリから Google Play 以外の支払いへ導くことを禁じ、案内のページへのリンクも、そこから支払いに行き着かないことを条件にしている。あとで捨てる作業を出さない                    |
 
 ## 会話エンジン
 
@@ -213,12 +214,14 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
   - ログイン：メールの6桁の確認コード（`signInWithOtp` → `verifyOtp`）。メールのボタンは Web のログインに使う
   - ログインの状態：端末の安全な保存先（`expo-secure-store`。iOS はキーチェーン、Android は Keystore）に、1つ 600 文字ずつに分けて保存する（1つの値は 2048 バイトまでのため）
   - 画面の出し分け：ログインしていればホーム、していなければログインと確認コードの画面だけを開ける（Expo Router の `Stack.Protected`）
-  - ホーム：Web と同じ読み方で、登録の状態（`resolveNextPath`）とサービスの段階、AIマッチング・本マッチング・メッセージの件数を出す。アプリでまだ作っていない手続き（同意から あなたのAI まで）と、提案への返事・メッセージは、アプリの中のブラウザで Web を開く（ブラウザでもう一度ログインする）
+  - ホーム：Web と同じ読み方で、登録の状態（`resolveNextPath`）とサービスの段階、AIマッチング・本マッチング・メッセージの件数を出す。アプリでまだ作っていない手続き（同意から あなたのAI まで）と、提案への返事・メッセージは、ブラウザで Sakini を開くよう案内する（ログイン後の Web はアプリから開かない。設計判断 70）。設定から戻ると読み直す
+  - 設定：Web の設定と同じ項目と文言。メール通知・お相手探しのお休み（`PATCH /api/settings`）、規約などの表示、ログアウト、退会（`POST /api/account/delete`。終わると端末のログインの状態を消す）。プロフィールの変更は、ブラウザで行うよう案内する
+  - 支払いへ行き着く道をふさぐ（設計判断 70）：Web を開くのは `src/lib/web.ts` の `openWebPage` だけで、開けるのは規約・プライバシーポリシー・運営者情報・お問い合わせ（`?view=app` のアプリ用の表示）。アプリの API クライアントには Stripe（`billing`）を入れない（型でも止まる）。ESLint で、`expo-web-browser` を web.ts の外で読み込むことと、`Linking.openURL`・`PATHS.pricing`・`PATHS.commerce`・`PATHS.mypage` を止める
   - 利用者向けAPI：`@sakini/api-client` に Supabase のアクセストークンを Bearer で渡す（Cookie は使わない）
   - 設定：公開してよい値だけを `EXPO_PUBLIC_*` で埋め込む。公開するアプリ（開発モードでないもの）では https の URL だけを受け付ける
-- 確かめ方：単体テスト（jest-expo）と、CI での iOS・Android のバンドルの作成。ログインからホーム・ログアウトまでは、ローカルの Supabase とアプリの Web 版（`expo export --platform web --dev`）で通した
+- 確かめ方：単体テスト（jest-expo）と、CI での iOS・Android のバンドルの作成。ログインからホーム・設定（通知・お休み・規約・退会）・ログアウトまでは、ローカルの Supabase とアプリの Web 版（`expo export --platform web --dev`）で通した。Web のアプリ用の表示は E2E（`e2e/app-view.spec.ts`）で確かめる
 - 共有パッケージは DOM や Node.js に依存しない TypeScript で書いている（React Native でも動く）
-- これから：オンボーディング、提案と返事、メッセージ（Realtime）、マイページ・設定、プッシュ通知、ストアの課金、ストアへの公開（バンドル ID の決定、EAS Build）
+- これから：オンボーディング、提案と返事、メッセージ（Realtime）、プロフィールの変更、プッシュ通知、ストアの課金、ストアへの公開（バンドル ID の決定、EAS Build）
 - 有料会員は、アプリでは各ストアの課金、Web は Stripe（設計判断 62）。作るときにやること：
   - `subscriptions.provider` に `app_store`・`google_play` を足し、各ストアの通知（App Store Server Notifications、Google Play の Real-time developer notifications）を受けて状態を書くサーバーの窓口を作る（Stripe の Webhook と同じ役割）。`can_message()` は状態だけで判定しているので、そのまま使える
   - 二重払いを防ぐ：どちらかで有料会員の人には、もう一方で購入を出さない

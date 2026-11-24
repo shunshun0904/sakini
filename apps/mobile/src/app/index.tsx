@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import { ActivityIndicator } from "react-native";
 import { HomeView } from "@/components/home-view";
 import { Brand, Button, Notice, Screen } from "@/components/ui";
@@ -19,24 +20,27 @@ async function fetchHome(supabase: AppSupabase, userId: string): Promise<Result>
   }
 }
 
-/** ホーム：いまの状態と次にやること。下に引っぱると読み込み直す */
+/** ホーム：いまの状態と次にやること。下に引っぱると読み込み直す。設定から戻ったときも読み直す */
 export default function HomeScreen() {
+  const router = useRouter();
   const { supabase, config } = useServices();
   const { session } = useSession();
   const userId = session?.user.id ?? null;
   const [result, setResult] = useState<Result | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    if (!userId) return;
-    let active = true;
-    void fetchHome(supabase, userId).then((next) => {
-      if (active) setResult(next);
-    });
-    return () => {
-      active = false;
-    };
-  }, [supabase, userId]);
+  useFocusEffect(
+    useCallback(() => {
+      if (!userId) return;
+      let active = true;
+      void fetchHome(supabase, userId).then((next) => {
+        if (active) setResult(next);
+      });
+      return () => {
+        active = false;
+      };
+    }, [supabase, userId]),
+  );
 
   async function refresh() {
     if (!userId) return;
@@ -76,7 +80,8 @@ export default function HomeScreen() {
       {result?.status === "ready" ? (
         <HomeView
           data={result.data}
-          onOpenWeb={(path) => void openWebPage(config.webUrl, path)}
+          onOpenPage={(page) => void openWebPage(config.webUrl, page)}
+          onOpenSettings={() => router.push("/settings")}
           onSignOut={() => void signOut()}
         />
       ) : null}
