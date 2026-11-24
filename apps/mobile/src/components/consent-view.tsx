@@ -1,0 +1,125 @@
+import { CONSENT_ITEMS, PATHS, type AppWebPage, type ConsentItemId } from "@sakini/shared";
+import { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { colors, font, radius, space } from "@/theme";
+import { OnboardingSteps } from "./onboarding-steps";
+import { Button, Checkbox, Notice, TextField, Title } from "./ui";
+
+/** 同意できなかったときの文言（招待コードの欄の誤りと、それ以外） */
+export type ConsentError = { inviteCode?: string; message?: string };
+
+const LINKS: Partial<Record<ConsentItemId, { page: AppWebPage; label: string }>> = {
+  terms: { page: PATHS.terms, label: "利用規約を読む" },
+  privacy: { page: PATHS.privacy, label: "プライバシーポリシーを読む" },
+};
+
+/**
+ * 同意の画面の中身（Web の /onboarding/consent と同じ項目と文言）。
+ * 規約の改定で同意し直すときは、招待コードの欄を出さない
+ */
+export function ConsentView({
+  isRenewal,
+  onOpenPage,
+  onSubmit,
+}: {
+  isRenewal: boolean;
+  onOpenPage: (page: AppWebPage) => void;
+  /** 同意を送る。うまくいけば null（画面は呼ぶ側が移す） */
+  onSubmit: (inviteCode: string) => Promise<ConsentError | null>;
+}) {
+  const [checked, setChecked] = useState<Record<ConsentItemId, boolean>>({
+    terms: false,
+    privacy: false,
+    ai_proxy_conversation: false,
+    conversation_log_sharing: false,
+    llm_data_transfer: false,
+  });
+  const [inviteCode, setInviteCode] = useState("");
+  const [error, setError] = useState<ConsentError | null>(null);
+  const [pending, setPending] = useState(false);
+  const allChecked = Object.values(checked).every(Boolean);
+
+  async function submit() {
+    if (!allChecked) return;
+    setPending(true);
+    setError(null);
+    const problem = await onSubmit(isRenewal ? "" : inviteCode.trim());
+    if (problem) {
+      setError(problem);
+      setPending(false);
+    }
+  }
+
+  return (
+    <View style={styles.stack}>
+      <OnboardingSteps current="consent" />
+      <Title
+        title={isRenewal ? "規約が改定されました" : "はじめに、ご確認ください"}
+        lead="Sakiniでは、「あなたのAI」があなたの代わりにお相手のAIと先に会話します。次の内容を確認し、すべてに同意してください。"
+      />
+      {CONSENT_ITEMS.map((item) => {
+        const link = LINKS[item.id];
+        return (
+          <View key={item.id} style={[styles.item, checked[item.id] ? styles.itemOn : null]}>
+            <Checkbox
+              tone="brand"
+              label={item.label}
+              description={item.description}
+              checked={checked[item.id]}
+              onChange={(value) => setChecked((prev) => ({ ...prev, [item.id]: value }))}
+            />
+            {link ? (
+              <Pressable
+                accessibilityRole="link"
+                accessibilityLabel={link.label}
+                onPress={() => onOpenPage(link.page)}
+                hitSlop={space.sm}
+                style={styles.link}
+              >
+                <Text style={styles.linkLabel}>{link.label}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        );
+      })}
+      {isRenewal ? null : (
+        <TextField
+          label="招待コード（お持ちの方）"
+          help="友だちから招待コードを聞いている方は入れてください。"
+          value={inviteCode}
+          onChangeText={setInviteCode}
+          maxLength={12}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          autoComplete="off"
+          placeholder="例：ABCD2345"
+          error={error?.inviteCode ?? null}
+        />
+      )}
+      {error?.message ? <Notice tone="danger">{error.message}</Notice> : null}
+      <Button onPress={() => void submit()} disabled={!allChecked} loading={pending}>
+        同意して次へ
+      </Button>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  stack: { gap: space.lg },
+  item: {
+    gap: space.sm,
+    padding: space.lg,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+  },
+  itemOn: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
+  link: { alignSelf: "flex-start", marginLeft: 36 },
+  linkLabel: {
+    color: colors.brandStrong,
+    fontSize: font.small,
+    fontWeight: "700",
+    textDecorationLine: "underline",
+  },
+});

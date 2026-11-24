@@ -118,7 +118,7 @@ describe("loadHome", () => {
     const home = await loadHome(supabase, "u1", NOW);
     expect(home?.summary).toBeNull();
     expect(home?.phase).toBe("prelaunch");
-    expect(home?.step).toMatchObject({ kind: "continue_on_web", path: "/onboarding/consent" });
+    expect(home?.step).toMatchObject({ kind: "continue", path: "/onboarding/consent" });
   });
 
   it("プロフィールがなければ null", async () => {

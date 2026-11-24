@@ -18,6 +18,7 @@ async function renderHome(data: HomeData) {
   const onOpenProposals = jest.fn();
   const onOpenMessages = jest.fn();
   const onOpenSettings = jest.fn();
+  const onContinue = jest.fn();
   const onSignOut = jest.fn();
   await render(
     <HomeView
@@ -26,10 +27,11 @@ async function renderHome(data: HomeData) {
       onOpenProposals={onOpenProposals}
       onOpenMessages={onOpenMessages}
       onOpenSettings={onOpenSettings}
+      onContinue={onContinue}
       onSignOut={onSignOut}
     />,
   );
-  return { onOpenPage, onOpenProposals, onOpenMessages, onOpenSettings, onSignOut };
+  return { onOpenPage, onOpenProposals, onOpenMessages, onOpenSettings, onContinue, onSignOut };
 }
 
 describe("HomeView", () => {
@@ -49,7 +51,27 @@ describe("HomeView", () => {
     expect(onOpenPage).not.toHaveBeenCalled();
   });
 
-  it("登録の途中なら、次の手続きを出し、ブラウザで続けるよう案内する", async () => {
+  it("アプリにある登録の手続きは、「続ける」でその画面を開く", async () => {
+    const { onContinue } = await renderHome({
+      ...base,
+      name: null,
+      summary: null,
+      step: {
+        kind: "continue",
+        path: PATHS.age,
+        screen: "/onboarding/age",
+        title: "年齢確認",
+        description: "本人確認書類と、指定のポーズの自撮りを提出してください。",
+      },
+    });
+    expect(screen.getByText("登録の続きをお願いします")).toBeTruthy();
+    expect(screen.getByText("年齢確認")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "続ける" }));
+    expect(onContinue).toHaveBeenCalledWith("/onboarding/age");
+    expect(screen.queryByText(/同じメールアドレスでログインして続けてください/)).toBeNull();
+  });
+
+  it("アプリにまだない手続きは、次の手続きを出し、ブラウザで続けるよう案内する", async () => {
     await renderHome({
       ...base,
       name: null,
