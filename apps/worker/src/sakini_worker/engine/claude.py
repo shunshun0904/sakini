@@ -3,8 +3,9 @@
 * LangGraph の StateGraph で、ノード agent_a と agent_b を交互に呼ぶ。上限ターン数
   （cfg.max_turns）に達するか、一方が終了を宣言したら判定へ進む
 * 判定ノード judge_a と judge_b は、それぞれ自分の本人のペルソナと会話ログを受け取り、
-  構造化出力（decision, score, reasons）を返す。判定の指示は版を選べる（judge_prompt。
-  v0 以外を使うときは、記録するエンジンの版を 0.1.0+judge-v1 のようにする）
+  構造化出力（decision, score, reasons）を返す。判定の指示（judge_prompt。既定 v1）と会話の指示
+  （agent_prompt。既定 v0）は版を選べる。v0 以外の版は、記録するエンジンの版に
+  0.1.0+judge-v1.agent-v1 のように付ける
 * 同調しすぎを抑えるため、判定の指示に減点基準を明記し、譲れない条件の衝突は
   コードでも必ず NG にする
 * Claude は公式 SDK（anthropic）で呼ぶ。会話は思考なし・プロンプトキャッシュあり
@@ -23,9 +24,10 @@ from pydantic import BaseModel, Field
 from sakini_worker.compatibility import one_way_conflicts
 from sakini_worker.engine.base import EngineConfig, Judgment, PersonaInput, SessionResult, Turn
 from sakini_worker.engine.prompts import (
+    AGENT_PROMPT_VERSIONS,
     END_MARKER,
     JUDGE_PROMPT_VERSIONS,
-    agent_system_prompt,
+    build_agent_system_prompt,
     build_judge_system_prompt,
     first_reply_prefix,
     judge_user_message,
@@ -116,20 +118,30 @@ class SimpleClaudeEngine:
         judge_model: str = DEFAULT_MODEL,
         max_tokens_per_turn: int = 400,
         judge_max_tokens: int = 4000,
-        judge_prompt: str = "v0",
+        judge_prompt: str = "v1",
+        agent_prompt: str = "v0",
     ) -> None:
         if judge_prompt not in JUDGE_PROMPT_VERSIONS:
             known = ", ".join(JUDGE_PROMPT_VERSIONS)
             raise ValueError(f"unknown judge prompt: {judge_prompt} (known: {known})")
+        if agent_prompt not in AGENT_PROMPT_VERSIONS:
+            known = ", ".join(AGENT_PROMPT_VERSIONS)
+            raise ValueError(f"unknown agent prompt: {agent_prompt} (known: {known})")
         self._client = client if client is not None else anthropic.Anthropic()
         self.conversation_model = conversation_model
         self.judge_model = judge_model
         self.max_tokens_per_turn = max_tokens_per_turn
         self.judge_max_tokens = judge_max_tokens
         self.judge_prompt = judge_prompt
-        # 判定の指示を変えた会話を、記録で見分けられるようにする（v0 は今までどおり 0.1.0）
-        if judge_prompt != "v0":
-            self.version = f"{SimpleClaudeEngine.version}+judge-{judge_prompt}"
+        self.agent_prompt = agent_prompt
+        # 指示の版を、会話の記録で見分けられるようにする（どちらも v0 なら 0.1.0 のまま）
+        labels = [
+            f"{kind}-{version}"
+            for kind, version in (("judge", judge_prompt), ("agent", agent_prompt))
+            if version != "v0"
+        ]
+        if labels:
+            self.version = f"{SimpleClaudeEngine.version}+{'.'.join(labels)}"
 
     # ------------------------------------------------------------------ 実行
 
@@ -157,7 +169,9 @@ class SimpleClaudeEngine:
         def agent(side: Literal["a", "b"]):
             def node(state: _State) -> dict[str, Any]:
                 me, other = (a, b) if side == "a" else (b, a)
-                content, ended = self._speak(me, other, side, state["messages"], usage)
+                content, ended = self._speak(
+                    me, other, side, state["messages"], cfg.max_turns, usage
+                )
                 turn = Turn(turn=len(state["messages"]), speaker=side, content=content)
                 messages = [*state["messages"], turn]
                 return {"messages": messages, "finished": ended or len(messages) >= cfg.max_turns}
@@ -206,13 +220,20 @@ class SimpleClaudeEngine:
         return messages
 
     def _speak(
-        self, me: PersonaInput, other: PersonaInput, side: str, history: list[Turn], usage: _Usage
+        self,
+        me: PersonaInput,
+        other: PersonaInput,
+        side: str,
+        history: list[Turn],
+        max_turns: int,
+        usage: _Usage,
     ) -> tuple[str, bool]:
         other_name = other.display_name or "相手"
         response = self._client.messages.create(
             model=self.conversation_model,
             max_tokens=self.max_tokens_per_turn,
-            system=agent_system_prompt(me, other_name),
+            # 指示は会話の中で変えない（プロンプトキャッシュが効くように）
+            system=build_agent_system_prompt(self.agent_prompt, me, other, side, max_turns),
             messages=self._history_for(side, other_name, history),
             thinking={"type": "disabled"},
             cache_control={"type": "ephemeral"},

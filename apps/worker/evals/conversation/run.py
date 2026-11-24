@@ -18,6 +18,7 @@ Claude の呼び出しは、応答したモデルとトークン数を記録す�
   uv run python evals/conversation/run.py --cases match-01,pleasant-01 --reps 1        一部だけ
   uv run python evals/conversation/run.py --reps 3                                     全件
   uv run python evals/conversation/run.py --reps 3 --variant v1 --judge-prompt v1      判定の指示 v1
+  uv run python evals/conversation/run.py --reps 3 --variant v2 --agent-prompt v1      会話の指示 v1
 Claude を使う実行は、GitHub Actions の「Anthropic WIF test」ワークフローから動かす
 （API キーを置かず、Workload Identity Federation で認証する。evals/github_oidc.py）。
 """
@@ -69,6 +70,7 @@ from sakini_worker.engine.base import (  # noqa: E402
 )
 from sakini_worker.engine.claude import EngineError, JudgmentOutput  # noqa: E402
 from sakini_worker.engine.prompts import (  # noqa: E402
+    AGENT_PROMPT_VERSIONS,
     END_MARKER,
     JUDGE_PROMPT_VERSIONS,
     persona_writer_system_prompt,
@@ -871,6 +873,11 @@ def main() -> int:
         choices=JUDGE_PROMPT_VERSIONS,
         help="判定の指示の版（既定は本番の設定。engine/prompts.py）",
     )
+    parser.add_argument(
+        "--agent-prompt",
+        choices=AGENT_PROMPT_VERSIONS,
+        help="会話の指示の版（既定は本番の設定。engine/prompts.py）",
+    )
     parser.add_argument("--reps", type=int, default=1, help="1件を何回実行するか")
     parser.add_argument("--cases", help="実行するケースの id（カンマ区切り。既定はすべて）")
     parser.add_argument("--concurrency", type=int, default=4)
@@ -905,6 +912,8 @@ def main() -> int:
     )
     if args.judge_prompt:
         overrides["judge_prompt"] = args.judge_prompt
+    if args.agent_prompt:
+        overrides["agent_prompt"] = args.agent_prompt
     settings = Settings(**overrides)
     fake = args.engine in ("check-fake-claude", "check-wrong-model")
     if fake:
@@ -944,6 +953,7 @@ def main() -> int:
                 "persona": settings.persona_model,
             },
             "judge_prompt": settings.judge_prompt,
+            "agent_prompt": settings.agent_prompt,
             "max_turns": args.max_turns,
             "threshold": args.threshold,
             "git_sha": git_sha(),
