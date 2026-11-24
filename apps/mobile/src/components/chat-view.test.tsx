@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { MESSAGE_CAUTION_NOTES, type ChatMessage } from "@sakini/shared";
+import { END_MATCH_TEXT, MESSAGE_CAUTION_NOTES, type ChatMessage } from "@sakini/shared";
 import type { ChatData } from "@/lib/messages";
 import { ChatView } from "./chat-view";
 
@@ -40,6 +40,7 @@ async function renderChat(
     onSend,
     onReport: jest.fn(async () => undefined),
     onBlock: jest.fn(async () => undefined),
+    onEndMatch: jest.fn(async () => undefined),
   };
   await render(<ChatView data={data} me="u1" messages={messages} {...handlers} />);
   return handlers;
@@ -132,5 +133,35 @@ describe("ChatView", () => {
     expect(handlers.onOpenProfile).toHaveBeenCalledTimes(1);
     expect(screen.getByText("通報する")).toBeTruthy();
     expect(screen.queryByText("ブロックする")).toBeNull();
+  });
+
+  it("メニューから、確かめてから本マッチングを終えられる。終わったあとは出さない", async () => {
+    const { onEndMatch } = await renderChat(base);
+    await fireEvent.press(screen.getByRole("button", { name: "メニュー" }));
+    await fireEvent.press(screen.getByText("本マッチングを終える"));
+    expect(screen.getByText(END_MATCH_TEXT.confirm("あやね"))).toBeTruthy();
+    expect(screen.getByText(END_MATCH_TEXT.note)).toBeTruthy();
+    // やめると何もしない
+    await fireEvent.press(screen.getByRole("button", { name: "やめる" }));
+    expect(onEndMatch).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByText("本マッチングを終える"));
+    await fireEvent.press(screen.getByRole("button", { name: "終える" }));
+    expect(onEndMatch).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText("本マッチングを終えました。")).toBeTruthy();
+  });
+
+  it("終えられなかったら理由を出す。終わった本マッチングでは出さない", async () => {
+    const handlers = await renderChat(base);
+    handlers.onEndMatch.mockRejectedValueOnce(new Error("network"));
+    await fireEvent.press(screen.getByRole("button", { name: "メニュー" }));
+    await fireEvent.press(screen.getByText("本マッチングを終える"));
+    await fireEvent.press(screen.getByRole("button", { name: "終える" }));
+    expect(await screen.findByText(END_MATCH_TEXT.failed)).toBeTruthy();
+
+    await renderChat({ ...base, closed: true });
+    await fireEvent.press(screen.getByRole("button", { name: "メニュー" }));
+    expect(screen.queryByText("本マッチングを終える")).toBeNull();
+    expect(screen.getByText("通報する")).toBeTruthy();
   });
 });

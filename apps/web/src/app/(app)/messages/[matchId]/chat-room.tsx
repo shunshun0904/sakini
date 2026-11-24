@@ -2,6 +2,7 @@
 
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   MESSAGE_MAX_LENGTH,
@@ -13,6 +14,7 @@ import {
   replaceChatMessage,
 } from "@sakini/shared";
 import { Avatar } from "@/components/avatar";
+import { EndMatchAction } from "@/components/end-match";
 import { ChevronLeftIcon, HeartIcon, MoreIcon, SendIcon, SparkleIcon } from "@/components/icons";
 import { MembershipButton } from "@/components/membership-button";
 import { SafetyActions } from "@/components/safety-actions";
@@ -56,6 +58,7 @@ export function ChatRoom({
   lockedUnread: number;
   priceLabel: string | null;
 }) {
+  const router = useRouter();
   const [messages, setMessages] = useState(initialMessages);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
@@ -197,6 +200,8 @@ export function ChatRoom({
       .single();
     if (insertError) {
       setError(messageSendErrorText(insertError));
+      // お相手が本マッチングを終えていたら、読み直して終了の表示にする
+      if (insertError.code === "42501") router.refresh();
     } else if (data) {
       addMessages([data]);
       setDraft("");
@@ -247,6 +252,7 @@ export function ChatRoom({
               プロフィールとAIどうしの会話を見る
             </Link>
           ) : null}
+          <EndMatchAction matchId={matchId} counterpartName={counterpartName} closed={closed} />
           <SafetyActions
             counterpartId={counterpartId}
             counterpartName={counterpartName}
