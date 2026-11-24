@@ -80,7 +80,7 @@ export const POST = withErrorHandling(
         !messagingIsFree(counterpart?.gender) &&
         !(subscription && ENTITLED_STATUSES.has(subscription.status));
       await notifyUsers(admin, [result.counterpart_id], ({ displayName }) => ({
-        subject: "【サキニ】本マッチングしました！",
+        subject: "【Sakini】本マッチングしました！",
         text: [
           displayName ? `${displayName}さん` : "こんにちは",
           "",

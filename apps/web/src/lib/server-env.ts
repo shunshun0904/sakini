@@ -29,7 +29,7 @@ export const serverEnv = {
     return required("MAIL_SMTP_URL");
   },
   get mailFrom(): string {
-    return process.env.MAIL_FROM ?? "サキニ <no-reply@sakini.local>";
+    return process.env.MAIL_FROM ?? "Sakini <no-reply@sakini.local>";
   },
   get mailOperatorTo(): string {
     return required("MAIL_OPERATOR_TO");

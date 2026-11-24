@@ -22,11 +22,11 @@ export function phaseAnnouncementMail({
 
   if (kind === "beta_started") {
     return {
-      subject: "【サキニ】β版を公開しました",
+      subject: "【Sakini】β版を公開しました",
       text: [
         greeting,
         "",
-        "事前登録ありがとうございます。サキニのβ版を公開しました。",
+        "事前登録ありがとうございます。Sakiniのβ版を公開しました。",
         startsTonight,
         "",
         "β版の期間中は、本マッチング後のメッセージを含め、すべての機能をどなたも無料でご利用いただけます。",
@@ -38,13 +38,13 @@ export function phaseAnnouncementMail({
   }
 
   return {
-    subject: "【サキニ】正式公開のお知らせ",
+    subject: "【Sakini】正式公開のお知らせ",
     text: [
       greeting,
       "",
       fromPrelaunch
-        ? "事前登録ありがとうございます。サキニを正式公開しました。"
-        : "いつもサキニをご利用いただき、ありがとうございます。本日、サキニを正式公開しました。",
+        ? "事前登録ありがとうございます。Sakiniを正式公開しました。"
+        : "いつもSakiniをご利用いただき、ありがとうございます。本日、Sakiniを正式公開しました。",
       ...(fromPrelaunch ? [startsTonight] : []),
       "",
       "AIマッチングと本マッチングは、どなたも無料です。",

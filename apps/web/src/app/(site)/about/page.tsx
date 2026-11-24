@@ -6,7 +6,7 @@ import { LegalPage } from "@/components/legal-page";
 export const metadata: Metadata = { title: "運営者情報" };
 
 const ROWS: { label: string; value: string }[] = [
-  { label: "サービス名", value: "サキニ" },
+  { label: "サービス名", value: "Sakini（サキニ）" },
   { label: "運営者", value: "（公開前に記載）" },
   { label: "所在地", value: "（公開前に記載）" },
   { label: "インターネット異性紹介事業の届出", value: "（届出後に記載）" },

@@ -68,7 +68,7 @@ export const POST = withErrorHandling(
       for (const { email } of emails ?? []) {
         await sendMailSafely({
           to: email,
-          subject: "【サキニ】写真が承認されませんでした",
+          subject: "【Sakini】写真が承認されませんでした",
           text: [
             "ご登録いただいた写真を確認しましたが、承認できませんでした。",
             `理由：${body.rejectReason ?? "プロフィール写真として不適切"}`,

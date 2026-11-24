@@ -38,7 +38,7 @@ export default async function InvitePage(props: PageProps<"/invite/[code]">) {
             リンクが途中で切れているか、招待した方が退会している可能性があります。招待なしでも、無料で登録できます。
           </p>
         </header>
-        <ButtonLink href={PATHS.top}>サキニについて見る</ButtonLink>
+        <ButtonLink href={PATHS.top}>Sakiniについて見る</ButtonLink>
       </div>
     );
   }
@@ -48,7 +48,7 @@ export default async function InvitePage(props: PageProps<"/invite/[code]">) {
       <section className="-mx-4 -mt-6 bg-gradient-to-b from-brand-soft via-canvas to-canvas px-4 pb-2 pt-10 text-center">
         <p className="text-sm font-bold tracking-widest text-brand">友だちからの招待</p>
         <h1 className="mt-3 text-[1.75rem] font-extrabold leading-snug">
-          サキニに
+          Sakiniに
           <br />
           招待されました
         </h1>
@@ -103,7 +103,7 @@ export default async function InvitePage(props: PageProps<"/invite/[code]">) {
         </ButtonLink>
         <p className="flex justify-center gap-4 text-sm">
           <Link href={PATHS.top} className="text-brand-strong underline">
-            サキニのしくみ
+            Sakiniのしくみ
           </Link>
           <Link href={PATHS.pricing} className="text-brand-strong underline">
             料金プラン

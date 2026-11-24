@@ -41,7 +41,7 @@ export const POST = withErrorHandling(async (request: Request) => {
   if (serverEnv.mailOperatorTo) {
     await sendMailSafely({
       to: serverEnv.mailOperatorTo,
-      subject: "【サキニ運営】通報がありました",
+      subject: "【Sakini運営】通報がありました",
       text: [
         "通報が届きました。管理画面で内容を確認してください。",
         "",

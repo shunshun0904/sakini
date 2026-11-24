@@ -70,5 +70,5 @@ export function referralPhaseNote(kind: ReferralRewardKind, phase: ServicePhase)
 
 /** 招待リンクを送るときの文（紹介した人にも特典があることを書く。ステルスマーケティングにならないように） */
 export function referralShareText(url: string): string {
-  return `AIどうしが先に話す次世代マッチングアプリ「サキニ」に招待します。このリンクから登録すると特典があります（紹介した私にも特典があります）。\n${url}`;
+  return `AIどうしが先に話す次世代マッチングアプリ「Sakini」に招待します。このリンクから登録すると特典があります（紹介した私にも特典があります）。\n${url}`;
 }

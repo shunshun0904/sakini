@@ -68,8 +68,8 @@ export const POST = withErrorHandling(
       await sendMailSafely({
         to,
         subject: approved
-          ? "【サキニ】年齢確認が完了しました"
-          : "【サキニ】年齢確認をやり直してください",
+          ? "【Sakini】年齢確認が完了しました"
+          : "【Sakini】年齢確認をやり直してください",
         text: approved
           ? [
               "年齢確認が完了しました。",

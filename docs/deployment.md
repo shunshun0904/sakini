@@ -48,7 +48,7 @@ pnpm exec supabase db push --remote
 | 画面（Authentication）     | 設定                                                                                                                            |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | URL Configuration          | Site URL を `https://<本番のドメイン>`、Redirect URLs に `https://<本番のドメイン>/**`                                          |
-| Email Templates            | 「Confirm signup」と「Magic Link」の件名を `【サキニ】ログイン用のリンク`、本文を `supabase/templates/magic_link.html` の内容に |
+| Email Templates            | 「Confirm signup」と「Magic Link」の件名を `【Sakini】ログイン用のリンク`、本文を `supabase/templates/magic_link.html` の内容に |
 | メールのワンタイムコード   | 桁数を 6 にする（ログイン画面は6桁のコードを前提にしている）                                                                    |
 | SMTP Settings              | 独自の SMTP を設定する（Supabase 標準のメール送信は送信数の上限が小さく、本番向けではない）                                     |
 | Rate Limits                | 認証メールの送信上限を、見込みの登録数に合わせる                                                                                |
@@ -97,7 +97,7 @@ PERSONA_GENERATOR: "claude"
 # 判定の指示の版（v1＝今の本番。以前の指示に戻すときは "v0" にしてデプロイし直す）
 JUDGE_PROMPT: "v1"
 MAIL_TRANSPORT: "smtp"
-MAIL_FROM: "サキニ <no-reply@<本番のドメイン>>"
+MAIL_FROM: "Sakini <no-reply@<本番のドメイン>>"
 MAIL_OPERATOR_TO: "<運営の宛先>"
 SITE_URL: "https://<本番のドメイン>"
 BATCH_CONCURRENCY: "4"
@@ -170,7 +170,7 @@ gcloud scheduler jobs create http sakini-daily-matching --location="$REGION" \
 | `WORKER_SHARED_SECRET`                 | Cloud Run と同じ値                              |
 | `MAIL_TRANSPORT`                       | `smtp`                                          |
 | `MAIL_SMTP_URL`                        | SMTP の接続先                                   |
-| `MAIL_FROM`                            | `サキニ <no-reply@<本番のドメイン>>`            |
+| `MAIL_FROM`                            | `Sakini <no-reply@<本番のドメイン>>`            |
 | `MAIL_OPERATOR_TO`                     | 問い合わせ・通報の通知を受ける運営の宛先        |
 | `STRIPE_SECRET_KEY`                    | Stripe のシークレットキー（下記「Stripe」）     |
 | `STRIPE_WEBHOOK_SECRET`                | Stripe の Webhook の署名シークレット            |
@@ -184,7 +184,7 @@ gcloud scheduler jobs create http sakini-daily-matching --location="$REGION" \
 女性以外のマッチング後のメッセージは、有料会員（月額）です。決済は Stripe で受けます。
 キーが未設定のあいだは、申し込みのボタンを押すと「準備中」と表示されます。
 
-1. Stripe のダッシュボードで商品「サキニ 有料会員」と Price を作り、Price の ID を `STRIPE_PRICE_ID` に入れる。Price は **2,980円・日本円・毎月の定期**、税の扱いは「税込み」か未指定にする（画面の「月額 2,980円（税込）」と違うと、申し込みを止めてログに `the Stripe price … does not match` と出す）
+1. Stripe のダッシュボードで商品「Sakini 有料会員」と Price を作り、Price の ID を `STRIPE_PRICE_ID` に入れる。Price は **2,980円・日本円・毎月の定期**、税の扱いは「税込み」か未指定にする（画面の「月額 2,980円（税込）」と違うと、申し込みを止めてログに `the Stripe price … does not match` と出す）
 2. シークレットキーを `STRIPE_SECRET_KEY` に入れる（開発とテストではテストモードのキー）
 3. Webhook の送り先に `https://<本番のドメイン>/api/billing/webhook` を登録し、次のイベントを選ぶ。署名シークレットを `STRIPE_WEBHOOK_SECRET` に入れる
    - `checkout.session.completed`

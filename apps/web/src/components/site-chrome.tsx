@@ -1,9 +1,15 @@
 import Link from "next/link";
 import { MINIMUM_AGE, PATHS } from "@sakini/shared";
+import { BrandMark } from "@/components/brand-mark";
 
-/** ロゴ */
+/** ロゴ（マークと文字） */
 export function Logo() {
-  return <span className="text-xl font-extrabold tracking-[0.08em] text-brand">サキニ</span>;
+  return (
+    <span className="flex items-center gap-2">
+      <BrandMark size={28} />
+      <span className="text-xl font-extrabold tracking-[0.02em] text-brand">Sakini</span>
+    </span>
+  );
 }
 
 /** 案内・手続きの画面の上部（ログイン前と、登録の手続き中） */
@@ -54,7 +60,7 @@ export function SiteFooter() {
           <Link href={PATHS.contact}>お問い合わせ</Link>
           <Link href={PATHS.commerce}>特定商取引法に基づく表記</Link>
         </nav>
-        <p>© サキニ</p>
+        <p>© Sakini</p>
       </div>
     </footer>
   );

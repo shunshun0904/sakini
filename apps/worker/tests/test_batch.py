@@ -111,7 +111,7 @@ def test_both_ok_creates_proposals_and_notifies(repo: FakeBatchRepository) -> No
     assert all(p["ttl_hours"] == 72 for p in repo.proposals)
     assert sorted(to for to, _, _ in notifier.sent) == ["a@example.com", "b@example.com"]
     _, subject, text = next(m for m in notifier.sent if m[0] == "a@example.com")
-    assert subject == "【サキニ】AIマッチングしました"
+    assert subject == "【Sakini】AIマッチングしました"
     assert "AIマッチングしたお相手が1人います" in text
     assert "ひよりさん" in text and "https://sakini.example/home" in text
     assert "みなと" not in text  # 相手の名前はメールに書かない

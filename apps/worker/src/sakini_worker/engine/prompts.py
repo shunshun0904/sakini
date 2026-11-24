@@ -89,7 +89,7 @@ def agent_system_prompt(me: PersonaInput, counterpart_name: str) -> str:
     name = me.display_name or "本人"
     return "\n".join(
         [
-            f"あなたはマッチングサービス「サキニ」で、{name}さん本人の代わりに、"
+            f"あなたはマッチングサービス「Sakini」で、{name}さん本人の代わりに、"
             f"{counterpart_name}さんの代わりに話すAIと会話するAIです。",
             f"目的は、{name}さんと{counterpart_name}さんの相性を確かめるために、自然な会話をすることです。",
             "",
@@ -147,7 +147,7 @@ def agent_system_prompt_v1(me: PersonaInput, other: PersonaInput, side: str, max
     )
     return "\n".join(
         [
-            f"あなたはマッチングサービス「サキニ」で、{name}さん本人の代わりに、"
+            f"あなたはマッチングサービス「Sakini」で、{name}さん本人の代わりに、"
             f"{counterpart_name}さんの代わりに話すAIと会話するAIです。",
             f"目的は、{name}さんと{counterpart_name}さんの相性を確かめるために、自然な会話をすることです。",
             "",
@@ -366,7 +366,7 @@ def judge_user_message(transcript: str, my_name: str, counterpart_name: str) -> 
 def persona_writer_system_prompt() -> str:
     return "\n".join(
         [
-            "あなたは、マッチングサービス「サキニ」で利用者の代わりに話すAIの人物像を書く担当です。",
+            "あなたは、マッチングサービス「Sakini」で利用者の代わりに話すAIの人物像を書く担当です。",
             "質問票の回答から、AIが演じる人物像の文章を書いてください。",
             "",
             "## 書き方",
