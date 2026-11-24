@@ -42,8 +42,8 @@ select is(
 
 select is(
   (select count(*) from pg_tables where schemaname = 'public'),
-  22::bigint,
-  'public のテーブルは設計書の15個と、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）、運営の非表示（hidden_messages・moderation_actions）の22個'
+  23::bigint,
+  'public のテーブルは設計書の15個と、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）、運営の非表示（hidden_messages・moderation_actions）、運営への通知の記録（ops_alerts）の23個'
 );
 
 -- A と B は同意済み・提供エリア内（東京・神奈川）
@@ -265,7 +265,7 @@ reset role;
 
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"99999999-9999-9999-9999-999999999999","role":"authenticated","aal":"aal2","app_metadata":{"role":"operator"}}';
-select is((select count(*) from public.service_settings), 6::bigint, '運営者は service_settings を読める');
+select is((select count(*) from public.service_settings), 10::bigint, '運営者は service_settings を読める（運営への通知の基準4つを含む10個）');
 reset role;
 
 -- 二要素認証をしていない（aal1 の）運営者は、運営者として扱わない

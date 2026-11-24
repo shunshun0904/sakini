@@ -9,6 +9,7 @@
     "lint": "uv run ruff check src tests evals && uv run ruff format --check src tests evals",
     "batch": "uv run python -m sakini_worker.batch",
     "notify:messages": "uv run python -m sakini_worker.message_notifications",
+    "notify:ops": "uv run python -m sakini_worker.ops_alerts",
     "eval": "uv run python evals/conversation/run.py"
   }
 }

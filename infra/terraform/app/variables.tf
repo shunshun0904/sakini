@@ -150,6 +150,18 @@ variable "message_notifications_schedule" {
   default     = "rate(10 minutes)"
 }
 
+variable "enable_ops_alerts" {
+  description = "運営への通知（通報の急増・審査の滞留）を定期に動かす（夜のバッチと同じタスク定義）"
+  type        = bool
+  default     = true
+}
+
+variable "ops_alerts_schedule" {
+  description = "運営への通知を確かめる間隔（EventBridge Scheduler の式）。基準は service_settings で変える"
+  type        = string
+  default     = "rate(1 hour)"
+}
+
 variable "enable_ecs_exec" {
   description = "ECS Exec（動いているコンテナに入る）を許す。調べ物のときだけ true にする"
   type        = bool

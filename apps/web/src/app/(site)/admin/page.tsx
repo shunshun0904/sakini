@@ -1,46 +1,59 @@
 import Link from "next/link";
 import { SERVICE_PHASE_LABELS, formatServiceArea, toServicePhase } from "@sakini/shared";
 import { Card, PageTitle } from "@/components/ui/card";
+import { metricTiles } from "@/lib/admin-metrics";
 import { requireOperatorPage } from "@/lib/admin-page";
 import { hoursSince } from "@/lib/time";
 
 export default async function AdminDashboard() {
   const { admin } = await requireOperatorPage();
 
-  const [pendingAge, oldestAge, pendingPhotos, openReports, waitlisted, active, areas, phase] =
-    await Promise.all([
-      admin
-        .from("age_verifications")
-        .select("id", { count: "exact", head: true })
-        .eq("status", "pending"),
-      admin
-        .from("age_verifications")
-        .select("created_at")
-        .eq("status", "pending")
-        .order("created_at")
-        .limit(1)
-        .maybeSingle(),
-      admin
-        .from("photos")
-        .select("id", { count: "exact", head: true })
-        .eq("review_status", "pending"),
-      admin.from("reports").select("id", { count: "exact", head: true }).eq("status", "open"),
-      admin
-        .from("profiles")
-        .select("user_id", { count: "exact", head: true })
-        .eq("status", "waitlisted"),
-      admin
-        .from("profiles")
-        .select("user_id", { count: "exact", head: true })
-        .eq("status", "active")
-        .not("age_verified_at", "is", null),
-      admin
-        .from("service_settings")
-        .select("value")
-        .eq("key", "service_area_prefectures")
-        .maybeSingle(),
-      admin.from("service_settings").select("value").eq("key", "service_phase").maybeSingle(),
-    ]);
+  const [
+    pendingAge,
+    oldestAge,
+    pendingPhotos,
+    openReports,
+    waitlisted,
+    active,
+    areas,
+    phase,
+    metrics,
+  ] = await Promise.all([
+    admin
+      .from("age_verifications")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "pending"),
+    admin
+      .from("age_verifications")
+      .select("created_at")
+      .eq("status", "pending")
+      .order("created_at")
+      .limit(1)
+      .maybeSingle(),
+    admin
+      .from("photos")
+      .select("id", { count: "exact", head: true })
+      .eq("review_status", "pending"),
+    admin.from("reports").select("id", { count: "exact", head: true }).eq("status", "open"),
+    admin
+      .from("profiles")
+      .select("user_id", { count: "exact", head: true })
+      .eq("status", "waitlisted"),
+    admin
+      .from("profiles")
+      .select("user_id", { count: "exact", head: true })
+      .eq("status", "active")
+      .not("age_verified_at", "is", null),
+    admin
+      .from("service_settings")
+      .select("value")
+      .eq("key", "service_area_prefectures")
+      .maybeSingle(),
+    admin.from("service_settings").select("value").eq("key", "service_phase").maybeSingle(),
+    admin.rpc("admin_metrics"),
+  ]);
+  if (metrics.error) throw metrics.error;
+  const metricRow = metrics.data?.[0];
 
   const oldestHours = oldestAge.data ? hoursSince(oldestAge.data.created_at) : null;
 
@@ -75,6 +88,31 @@ export default async function AdminDashboard() {
           );
         })}
       </div>
+      {metricRow ? (
+        <section className="space-y-3" aria-labelledby="metrics-heading">
+          <div>
+            <h2 id="metrics-heading" className="text-lg font-bold">
+              公開後に追う指標
+            </h2>
+            <p className="text-sm text-muted">
+              設計書の指標です。期間は直近7日（LLM費用は直近30日）。LLM費用は日次バッチの会話のトークン数から計算した目安です（請求額の正は
+              Anthropic の管理画面）。
+            </p>
+          </div>
+          <ul className="grid grid-cols-1 gap-3">
+            {metricTiles(metricRow).map((tile) => (
+              <li key={tile.label}>
+                <Card className="space-y-1">
+                  <p className="text-sm text-muted">{tile.label}</p>
+                  <p className="text-2xl font-bold">{tile.value}</p>
+                  <p className="text-xs text-muted">{tile.detail}</p>
+                  <p className="text-xs text-muted">見る理由：{tile.why}</p>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <Link href="/admin/phase" className="block">
         <Card>
           <p className="text-sm text-muted">サービスの段階</p>

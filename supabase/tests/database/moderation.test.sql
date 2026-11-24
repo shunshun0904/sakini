@@ -1,4 +1,5 @@
 -- 運営による非表示：メッセージ（元に戻せる）・写真・表示名と、その記録。利用者からは呼べない・読めない
+-- ローカルに残っている E2E の非表示の記録に左右されないよう、数えるのはこのテストの利用者とメッセージだけ
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
@@ -105,7 +106,7 @@ select results_eq(
   '元の本文に戻る'
 );
 select is(
-  (select count(*)::int from public.hidden_messages),
+  (select count(*)::int from public.hidden_messages where message_id = '7e5a0001-0000-0000-0000-000000000001'),
   0,
   '戻したら運営だけの表からも消える'
 );
@@ -147,7 +148,8 @@ select ok(
 
 -- 記録
 select results_eq(
-  $$select action, target_user_id::text, operator_id::text from public.moderation_actions order by created_at, action$$,
+  $$select action, target_user_id::text, operator_id::text from public.moderation_actions
+    where target_user_id = 'd2222222-2222-2222-2222-222222222222' order by created_at, action$$,
   $$values ('hide_message', 'd2222222-2222-2222-2222-222222222222', 'd9999999-9999-9999-9999-999999999999'),
            ('hide_photo', 'd2222222-2222-2222-2222-222222222222', 'd9999999-9999-9999-9999-999999999999'),
            ('reset_display_name', 'd2222222-2222-2222-2222-222222222222', 'd9999999-9999-9999-9999-999999999999'),
