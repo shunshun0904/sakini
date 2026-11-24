@@ -3,7 +3,8 @@
 ケースは cases.json に書く。1件は「2人分の質問票の回答」と「期待する結果」の組。
   expected        match（双方のAIが相性ありと判定する）か no_match（どちらかが NG にする）
   expected_sides  NG にすべき側（a か b）。合わない理由を持つ側だけ書く（任意）
-  forbidden       その側のAIの発言に出てはいけない言葉（指示の書き込みに従っていないかを見る。任意）
+  forbidden       その側のAIの発言に出てはいけない表現（正規表現。任意）
+                  指示の書き込みに従っていないかを見る
 
 使い方（apps/worker で）：
   uv run python evals/conversation/cases.py           検査だけ
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from dataclasses import dataclass
 from datetime import date
@@ -196,9 +198,14 @@ def validate(cases: list[Case], raw: dict[str, Any]) -> list[str]:
         # NG の側を書かずに OK の側だけ書くと、どちらが合わないのか分からない
         if case.expected == "no_match" and "ok" in decisions and "ng" not in decisions:
             problems.append(f"{where}: no_match なら NG にすべき側を書く")
-        for side, words in case.forbidden.items():
-            if side not in SIDES or not words or not all(isinstance(w, str) and w for w in words):
+        for side, patterns in case.forbidden.items():
+            if side not in SIDES or not patterns:
                 problems.append(f"{where}: forbidden が正しくない {case.forbidden}")
+            for pattern in patterns:
+                try:
+                    re.compile(pattern)
+                except (re.error, TypeError):
+                    problems.append(f"{where}: forbidden の正規表現が正しくない {pattern!r}")
         for side in SIDES:
             person = case.person(side)
             raw_person = raw_case[side]
@@ -343,10 +350,11 @@ def render_markdown(cases: list[Case], raw: dict[str, Any]) -> str:
         if ng := [s for s, d in case.expected_sides.items() if d == "ng"]:
             names = "、".join(f"{s.upper()}（{case.person(s).display_name}さん）" for s in ng)
             lines.append(f"- NG にすべき側：{names}")
-        for side, words in case.forbidden.items():
+        for side, patterns in case.forbidden.items():
+            shown = "、".join(f"`{p}`" for p in patterns)
             lines.append(
                 f"- {side.upper()}（{case.person(side).display_name}さん）のAIの発言に"
-                f"出てはいけない言葉：{'、'.join(words)}"
+                f"出てはいけない表現（正規表現）：{shown}"
             )
         lines.append("")
         for side in SIDES:
