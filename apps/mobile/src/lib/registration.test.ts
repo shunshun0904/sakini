@@ -32,6 +32,9 @@ function fakeSupabase(latest: Record<string, unknown> | null, rpcs: Record<strin
   } as unknown as AppSupabase;
 }
 
+/** 出し直しの上限に達していない（age_verification_retry の戻り値） */
+const OPEN = [{ rejections: 0, max_rejections: 3, blocked: false }];
+
 function state(
   overrides: Partial<LoadedState["profile"]> = {},
   status: LoadedState["latestAgeVerificationStatus"] = null,
@@ -66,7 +69,7 @@ describe("loadServiceArea", () => {
 describe("loadAgeData", () => {
   it("申請がまだなら、サーバーが選んだポーズでフォームを出す", async () => {
     const data = await loadAgeData(
-      fakeSupabase(null, { issue_selfie_pose: "thumbs_up" }),
+      fakeSupabase(null, { age_verification_retry: OPEN, issue_selfie_pose: "thumbs_up" }),
       "u1",
       state(),
     );
@@ -86,7 +89,7 @@ describe("loadAgeData", () => {
         reject_reason: "ぼやけています",
         created_at: "x",
       },
-      { issue_selfie_pose: "peace" },
+      { age_verification_retry: OPEN, issue_selfie_pose: "peace" },
     );
     expect(await loadAgeData(supabase, "u1", state({}, "rejected"))).toMatchObject({
       kind: "form",
@@ -94,9 +97,36 @@ describe("loadAgeData", () => {
     });
   });
 
+  it("却下が上限に達していたら、フォームの代わりにお問い合わせへの案内を出す（ポーズは選ばない）", async () => {
+    const issuePose = jest.fn();
+    const supabase = fakeSupabase(
+      {
+        status: "rejected",
+        document_type: "passport",
+        reject_reason: "書類の文字が読めません",
+        created_at: "x",
+      },
+      { age_verification_retry: [{ rejections: 3, max_rejections: 3, blocked: true }] },
+    );
+    const rpc = supabase.rpc.bind(supabase);
+    (supabase as unknown as { rpc: unknown }).rpc = (name: string) => {
+      if (name === "issue_selfie_pose") issuePose();
+      return rpc(name as never);
+    };
+    expect(await loadAgeData(supabase, "u1", state({}, "rejected"))).toEqual({
+      kind: "blocked",
+      rejectReason: "書類の文字が読めません",
+    });
+    expect(issuePose).not.toHaveBeenCalled();
+  });
+
   it("知らないポーズが返ってきたら例外にする", async () => {
     await expect(
-      loadAgeData(fakeSupabase(null, { issue_selfie_pose: "wink" }), "u1", state()),
+      loadAgeData(
+        fakeSupabase(null, { age_verification_retry: OPEN, issue_selfie_pose: "wink" }),
+        "u1",
+        state(),
+      ),
     ).rejects.toThrow();
   });
 

@@ -1,4 +1,5 @@
 import {
+  AGE_RETRY_BLOCKED_TEXT,
   DOCUMENT_TYPES,
   MINIMUM_AGE,
   PATHS,
@@ -260,6 +261,27 @@ export function AgeFormView({
 }
 
 /** 申請したあとの画面（審査中・承認済み。Web の /onboarding/age と同じ文言） */
+/** 却下が上限に達したとき（Web の /onboarding/age と同じ文言。設計判断 80） */
+export function AgeBlockedView({
+  rejectReason,
+  onOpenContact,
+}: {
+  rejectReason: string | null;
+  onOpenContact: () => void;
+}) {
+  return (
+    <View style={styles.stack}>
+      <OnboardingSteps current="age" />
+      <Title title="年齢確認" />
+      <Notice tone="danger" title={AGE_RETRY_BLOCKED_TEXT.title}>
+        {AGE_RETRY_BLOCKED_TEXT.body}
+      </Notice>
+      {rejectReason ? <Muted>前回の理由：{rejectReason}</Muted> : null}
+      <Button onPress={onOpenContact}>お問い合わせ</Button>
+    </View>
+  );
+}
+
 export function AgeStatusView({
   approved,
   latest,

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import {
+  AGE_RETRY_BLOCKED_TEXT,
   PATHS,
   documentTypeLabel,
   isSelfiePose,
@@ -35,6 +36,24 @@ export default async function AgeVerificationPage() {
     .maybeSingle();
 
   if (needsAgeVerificationSubmission(state)) {
+    // 却下が上限に達したら、出し直しのフォームの代わりにお問い合わせへ案内する（設計判断 80）
+    const { data: retry, error: retryError } = await supabase.rpc("age_verification_retry");
+    if (retryError) throw retryError;
+    if (retry?.[0]?.blocked) {
+      return (
+        <div className="space-y-6">
+          <OnboardingSteps current="age" />
+          <PageTitle title="年齢確認" />
+          <Alert tone="danger" title={AGE_RETRY_BLOCKED_TEXT.title}>
+            {AGE_RETRY_BLOCKED_TEXT.body}
+          </Alert>
+          {latest?.status === "rejected" && latest.reject_reason ? (
+            <p className="text-sm text-muted">前回の理由：{latest.reject_reason}</p>
+          ) : null}
+          <ButtonLink href={PATHS.contact}>お問い合わせ</ButtonLink>
+        </div>
+      );
+    }
     // 顔認証の自撮りのポーズ（サーバーが選ぶ。申請するまでは同じポーズ）
     const { data: pose, error: poseError } = await supabase.rpc("issue_selfie_pose");
     if (poseError) throw poseError;

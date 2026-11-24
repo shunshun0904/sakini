@@ -47,3 +47,12 @@ export function calculateAge(birthDate: string, today: string = todayInJapan()):
 export function isAdult(birthDate: string, today: string = todayInJapan()): boolean {
   return calculateAge(birthDate, today) >= MINIMUM_AGE;
 }
+
+/**
+ * 年齢確認の出し直しの上限に達したときの文言（Web とアプリで共通。設計判断 80）。
+ * 上限の回数は DB の service_settings（age_verification_max_rejections。既定3回）
+ */
+export const AGE_RETRY_BLOCKED_TEXT = {
+  title: "年齢確認の出し直しの回数が上限に達しました",
+  body: "提出いただいた書類・自撮りでは、続けて確認できませんでした。お手数ですが、お問い合わせフォーム（種類：登録・ログイン・退会）からご連絡ください。運営が確かめて、ご案内します。",
+} as const;

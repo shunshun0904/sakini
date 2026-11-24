@@ -1,4 +1,9 @@
-import { adminReviewRequestSchema, type OkResponse } from "@sakini/shared";
+import {
+  PATHS,
+  adminReviewRequestSchema,
+  type AdminReviewRequest,
+  type OkResponse,
+} from "@sakini/shared";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireOperator } from "@/lib/auth";
@@ -11,6 +16,57 @@ import { getServicePhase } from "@/lib/service-phase";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const idSchema = z.uuid();
+
+/** 審査の結果のメール。却下で出し直しの上限に達したら、出し直しの代わりにお問い合わせへ案内する（設計判断 80） */
+async function reviewMail(
+  admin: ReturnType<typeof createSupabaseAdminClient>,
+  userId: string,
+  body: AdminReviewRequest,
+): Promise<{ subject: string; text: string }> {
+  if (body.decision === "approved") {
+    // 事前登録の間は、AIマッチングはβ版の公開から始まる
+    const prelaunch = (await getServicePhase()) === "prelaunch";
+    return {
+      subject: "【Sakini】年齢確認が完了しました",
+      text: [
+        "年齢確認が完了しました。",
+        prelaunch
+          ? "登録の手続きが済んでいれば、β版の公開の日からAIマッチングが始まります。β版を公開したら、メールでお知らせします。"
+          : "登録の手続きが済んでいれば、今夜からAIマッチングが始まります。",
+        "",
+        `${publicEnv.siteUrl}/home`,
+      ].join("\n"),
+    };
+  }
+  const { data: retry, error } = await admin.rpc("age_verification_retries", {
+    p_user_ids: [userId],
+  });
+  if (error) throw error;
+  const reason = [
+    "提出いただいた書類と自撮りでは、年齢とご本人の確認ができませんでした。",
+    `理由：${body.rejectReason ?? ""}`,
+    "",
+  ];
+  if (retry?.[0]?.blocked) {
+    return {
+      subject: "【Sakini】年齢確認について、お問い合わせをお願いします",
+      text: [
+        ...reason,
+        "出し直しの回数が上限に達したため、画面からは提出し直せません。",
+        "お手数ですが、次のお問い合わせフォーム（種類：登録・ログイン・退会）からご連絡ください。運営が確かめて、ご案内します。",
+        `${publicEnv.siteUrl}${PATHS.contact}`,
+      ].join("\n"),
+    };
+  }
+  return {
+    subject: "【Sakini】年齢確認をやり直してください",
+    text: [
+      ...reason,
+      "お手数ですが、次のページから書類と自撮りを提出し直してください（自撮りのポーズは新しく指定します）。",
+      `${publicEnv.siteUrl}${PATHS.age}`,
+    ].join("\n"),
+  };
+}
 
 /**
  * POST /api/admin/age-verifications/{id}/review：承認または却下。
@@ -62,31 +118,7 @@ export const POST = withErrorHandling(
     const { data: emails } = await admin.rpc("get_user_emails", { p_user_ids: [reviewed.user_id] });
     const to = emails?.[0]?.email;
     if (to) {
-      const approved = body.decision === "approved";
-      // 事前登録の間は、AIマッチングはβ版の公開から始まる
-      const prelaunch = approved && (await getServicePhase()) === "prelaunch";
-      await sendMailSafely({
-        to,
-        subject: approved
-          ? "【Sakini】年齢確認が完了しました"
-          : "【Sakini】年齢確認をやり直してください",
-        text: approved
-          ? [
-              "年齢確認が完了しました。",
-              prelaunch
-                ? "登録の手続きが済んでいれば、β版の公開の日からAIマッチングが始まります。β版を公開したら、メールでお知らせします。"
-                : "登録の手続きが済んでいれば、今夜からAIマッチングが始まります。",
-              "",
-              `${publicEnv.siteUrl}/home`,
-            ].join("\n")
-          : [
-              "提出いただいた書類と自撮りでは、年齢とご本人の確認ができませんでした。",
-              `理由：${body.rejectReason ?? ""}`,
-              "",
-              "お手数ですが、次のページから書類と自撮りを提出し直してください（自撮りのポーズは新しく指定します）。",
-              `${publicEnv.siteUrl}/onboarding/age`,
-            ].join("\n"),
-      });
+      await sendMailSafely({ to, ...(await reviewMail(admin, reviewed.user_id, body)) });
     }
 
     // 友だち紹介が成立したら（特典は DB のトリガーで作られる）、有料会員中の人には値引きを入れる
