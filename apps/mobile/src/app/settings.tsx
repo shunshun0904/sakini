@@ -10,7 +10,14 @@ import { colors } from "@/theme";
 
 type Result = { status: "ready"; data: SettingsData } | { status: "missing" } | { status: "error" };
 
-/** 設定：メール通知・お相手探しのお休み・規約など・ログアウト・退会（Web の /settings と同じ） */
+/** プロフィールの変更の画面（パスは Web と同じ。写真は質問票の写真の段から開く） */
+const PROFILE_SCREENS = {
+  questionnaire: "/onboarding/profile",
+  agent: "/onboarding/agent",
+  area: "/onboarding/area",
+} as const;
+
+/** 設定：メール通知・お相手探しのお休み・プロフィールの変更・規約など・ログアウト・退会（Web の /settings と同じ） */
 export default function SettingsScreen() {
   const router = useRouter();
   const { supabase, api, config } = useServices();
@@ -80,6 +87,13 @@ export default function SettingsScreen() {
           data={result.data}
           onUpdate={(body) => api.updateSettings(body)}
           onOpenPage={(page) => void openWebPage(config.webUrl, page)}
+          onOpenProfile={(target) => {
+            if (target === "photos") {
+              router.push({ pathname: "/onboarding/profile", params: { step: "photos" } });
+            } else {
+              router.push(PROFILE_SCREENS[target]);
+            }
+          }}
           onSignOut={() => void supabase.auth.signOut()}
           onDelete={deleteAccount}
         />

@@ -1,4 +1,11 @@
-import type { ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useRef,
+  type ComponentRef,
+  type ReactNode,
+} from "react";
 import {
   ActivityIndicator,
   Pressable,
@@ -14,6 +21,13 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { colors, font, radius, space } from "@/theme";
 
+const ScrollToTopContext = createContext<() => void>(() => {});
+
+/** 画面のいちばん上へ戻す（質問票の段を進めたときなど）。Screen の中で使う */
+export function useScrollToTop(): () => void {
+  return useContext(ScrollToTopContext);
+}
+
 /** 画面の外枠（安全な領域の内側で、縦にスクロールする）。footer は画面の下に固定する（「いいね」など） */
 export function Screen({
   children,
@@ -26,9 +40,14 @@ export function Screen({
   onRefresh?: () => void;
   footer?: ReactNode;
 }) {
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollToTop = useCallback(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, []);
   return (
     <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
@@ -42,7 +61,7 @@ export function Screen({
           ) : undefined
         }
       >
-        {children}
+        <ScrollToTopContext.Provider value={scrollToTop}>{children}</ScrollToTopContext.Provider>
       </ScrollView>
       {footer}
     </SafeAreaView>
@@ -138,8 +157,12 @@ export function TextField({
       <TextInput
         accessibilityLabel={label}
         placeholderTextColor={colors.muted}
-        style={[styles.input, error ? styles.inputError : null]}
         {...input}
+        style={[
+          styles.input,
+          input.multiline ? styles.inputMultiline : null,
+          error ? styles.inputError : null,
+        ]}
       />
       {error ? (
         <Text style={styles.fieldError} accessibilityRole="alert">
@@ -296,21 +319,24 @@ export function Checkbox({
   checked,
   onChange,
   tone = "danger",
+  disabled = false,
 }: {
   label: string;
   description?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
   tone?: "danger" | "brand";
+  disabled?: boolean;
 }) {
   const brand = tone === "brand";
   return (
     <Pressable
       accessibilityRole="checkbox"
       accessibilityLabel={label}
-      accessibilityState={{ checked }}
+      accessibilityState={{ checked, disabled }}
+      disabled={disabled}
       onPress={() => onChange(!checked)}
-      style={styles.checkRow}
+      style={[styles.checkRow, disabled && styles.rowDisabled]}
     >
       <View
         style={[
@@ -355,6 +381,42 @@ export function RadioRow({
         {selected ? <View style={styles.radioDotInner} /> : null}
       </View>
       <Text style={[styles.body, styles.rowText]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/**
+ * 小さな丸いボタン（まとめて選ぶ範囲など）。onPress がなければ、ただの札（話し方の表示など）
+ */
+export function Chip({
+  label,
+  selected = false,
+  onPress,
+}: {
+  label: string;
+  selected?: boolean;
+  onPress?: () => void;
+}) {
+  if (!onPress) {
+    return (
+      <View style={styles.tag}>
+        <Text style={styles.tagLabel}>{label}</Text>
+      </View>
+    );
+  }
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.chip,
+        selected && styles.chipOn,
+        pressed && styles.buttonDimmed,
+      ]}
+    >
+      <Text style={[styles.chipLabel, selected && styles.chipLabelOn]}>{label}</Text>
     </Pressable>
   );
 }
@@ -421,6 +483,13 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   inputError: { borderColor: colors.danger },
+  inputMultiline: {
+    minHeight: 132,
+    paddingTop: space.md,
+    paddingBottom: space.md,
+    textAlignVertical: "top",
+    lineHeight: 24,
+  },
   help: { color: colors.muted, fontSize: font.small, lineHeight: 19 },
   fieldError: { color: colors.danger, fontSize: font.small, fontWeight: "700" },
   notice: { borderRadius: radius.md, padding: space.lg, gap: space.xs },
@@ -467,6 +536,25 @@ const styles = StyleSheet.create({
   checkBoxBrand: { borderColor: colors.brand },
   checkBoxBrandOn: { backgroundColor: colors.brand },
   checkMark: { color: colors.white, fontSize: 15, fontWeight: "800" },
+  chip: {
+    minHeight: 40,
+    justifyContent: "center",
+    paddingHorizontal: space.lg,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+  },
+  chipOn: { borderColor: colors.brand, backgroundColor: colors.brand },
+  chipLabel: { color: colors.ink, fontSize: font.small, fontWeight: "700" },
+  chipLabelOn: { color: colors.white },
+  tag: {
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+    borderRadius: radius.pill,
+    backgroundColor: colors.brandSoft,
+  },
+  tagLabel: { color: colors.brandStrong, fontSize: 12 },
   radioRow: {
     flexDirection: "row",
     alignItems: "center",

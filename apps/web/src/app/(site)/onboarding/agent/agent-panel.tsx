@@ -3,28 +3,12 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ApiError } from "@sakini/api-client";
-import { PATHS, type AgentPreviewResponse, type Persona } from "@sakini/shared";
+import { PATHS, personaStyleLabels, type AgentPreviewResponse, type Persona } from "@sakini/shared";
 import { ShareCardDialog } from "@/components/share-card-dialog";
 import { Alert } from "@/components/ui/alert";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { api } from "@/lib/api-client";
-
-const STYLE_LABELS: Record<string, Record<string, string>> = {
-  tone: { polite: "丁寧語", casual: "くだけた口調", adaptive: "相手に合わせる" },
-  message_length: { short: "短め", medium: "ふつう", long: "長め" },
-  emoji: { none: "絵文字なし", sometimes: "絵文字ときどき", often: "絵文字多め" },
-  humor: { low: "ユーモア控えめ", medium: "ユーモアほどほど", high: "冗談好き" },
-};
-
-function styleSummary(style: Record<string, unknown>): string[] {
-  return Object.entries(STYLE_LABELS)
-    .map(([key, labels]) => {
-      const value = style[key];
-      return typeof value === "string" ? labels[value] : undefined;
-    })
-    .filter((v): v is string => Boolean(v));
-}
 
 export function AgentPanel({
   initialPersona,
@@ -42,7 +26,7 @@ export function AgentPanel({
   const [generating, setGenerating] = useState(false);
   const [previewing, setPreviewing] = useState(false);
   const [sharing, setSharing] = useState(false);
-  const styles = useMemo(() => (persona ? styleSummary(persona.style) : []), [persona]);
+  const styles = useMemo(() => (persona ? personaStyleLabels(persona.style) : []), [persona]);
 
   async function generate() {
     setGenerating(true);

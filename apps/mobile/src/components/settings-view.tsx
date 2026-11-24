@@ -13,11 +13,15 @@ import type { SettingsData } from "@/lib/settings";
 import { colors, font, space } from "@/theme";
 import { Button, Card, Checkbox, LinkRow, Muted, Notice, SectionTitle, SwitchRow } from "./ui";
 
+export type ProfileTarget = "questionnaire" | "photos" | "agent" | "area";
+
 type Props = {
   data: SettingsData;
   onUpdate: (body: SettingsUpdateRequest) => Promise<SettingsResponse>;
   /** 規約などを、アプリの中のブラウザ（アプリ用の表示）で開く */
   onOpenPage: (page: AppWebPage) => void;
+  /** プロフィールの変更の画面を開く（質問票・写真・あなたのAI・お住まいの地域） */
+  onOpenProfile: (target: ProfileTarget) => void;
   onSignOut: () => void;
   /** 退会する（終わるとログアウトし、ログインの画面に移る） */
   onDelete: () => Promise<void>;
@@ -45,7 +49,14 @@ function toStatus(value: string, fallback: ProfileStatus): ProfileStatus {
  * 設定の中身（Web の apps/web/src/app/(app)/settings と同じ項目と文言）。データを受け取って描くだけ。
  * 有料会員の申し込みとお支払いの管理は出さない（ストアの決まり。設計判断 70）
  */
-export function SettingsView({ data, onUpdate, onOpenPage, onSignOut, onDelete }: Props) {
+export function SettingsView({
+  data,
+  onUpdate,
+  onOpenPage,
+  onOpenProfile,
+  onSignOut,
+  onDelete,
+}: Props) {
   const [notify, setNotify] = useState(data.emailNotifications);
   const [status, setStatus] = useState(data.status);
   const [busy, setBusy] = useState(false);
@@ -116,10 +127,25 @@ export function SettingsView({ data, onUpdate, onOpenPage, onSignOut, onDelete }
       {data.inService && !data.blocked ? (
         <View style={styles.section}>
           <SectionTitle>プロフィール</SectionTitle>
-          <Muted>
-            プロフィール（質問票）と写真、あなたのAI、お住まいの地域の変更は、アプリでは準備中です。いまはパソコンやスマートフォンのブラウザで
-            Sakini を開いて変更してください。
-          </Muted>
+          <Card>
+            <LinkRow
+              label="プロフィール（質問票）と写真の編集"
+              onPress={() => onOpenProfile("questionnaire")}
+            />
+            <View style={styles.divider} />
+            <LinkRow label="写真の追加・削除" onPress={() => onOpenProfile("photos")} />
+            {data.canOpenAgent ? (
+              <>
+                <View style={styles.divider} />
+                <LinkRow
+                  label="あなたのAIの確認・作り直し"
+                  onPress={() => onOpenProfile("agent")}
+                />
+              </>
+            ) : null}
+            <View style={styles.divider} />
+            <LinkRow label="お住まいの地域" onPress={() => onOpenProfile("area")} />
+          </Card>
         </View>
       ) : null}
 

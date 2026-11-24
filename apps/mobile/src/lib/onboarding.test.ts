@@ -57,7 +57,7 @@ describe("describeNextStep", () => {
         { latestAgeVerificationStatus: "pending" },
       ),
     );
-    expect(step).toMatchObject({ kind: "continue_on_web", path: PATHS.profile });
+    expect(step).toMatchObject({ kind: "continue", screen: "/onboarding/profile" });
   });
 
   it("年齢確認が却下されていたら、出し直しを案内する", () => {
@@ -81,9 +81,14 @@ describe("appScreenFor・routeAfterStep", () => {
     expect(appScreenFor(PATHS.age)).toBe("/onboarding/age");
   });
 
-  it("アプリにまだない画面と、ホーム・待機リストは、ホームで案内する", () => {
-    expect(appScreenFor(PATHS.profile)).toBeNull();
-    expect(routeAfterStep(PATHS.profile)).toBe("/");
+  it("質問票とあなたのAIも、アプリの画面で開く", () => {
+    expect(appScreenFor(PATHS.profile)).toBe("/onboarding/profile");
+    expect(appScreenFor(PATHS.agent)).toBe("/onboarding/agent");
+  });
+
+  it("登録の画面でないもの（ホーム・待機リスト・利用できない状態）は、ホームで案内する", () => {
+    expect(appScreenFor(PATHS.home)).toBeNull();
+    expect(routeAfterStep(PATHS.unavailable)).toBe("/");
     expect(routeAfterStep(PATHS.waitlist)).toBe("/");
     expect(routeAfterStep(PATHS.home)).toBe("/");
     expect(routeAfterStep(PATHS.area)).toBe("/onboarding/area");

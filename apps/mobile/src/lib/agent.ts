@@ -1,0 +1,42 @@
+import { resolveNextPath, type AppPath, type Persona } from "@sakini/shared";
+import type { LoadedState } from "./onboarding";
+import type { AppSupabase } from "./supabase";
+
+/** あなたのAIの画面（Web の /onboarding/agent と同じ中身） */
+export type AgentData = {
+  /** いま使っているあなたのAI。まだ作っていなければ null */
+  persona: Persona | null;
+  /** 登録の手続きの途中か（手順の表示を出す） */
+  onboarding: boolean;
+  /** 「このAIではじめる」で進む画面 */
+  next: AppPath;
+};
+
+export async function loadAgentData(
+  supabase: AppSupabase,
+  userId: string,
+  state: LoadedState,
+): Promise<AgentData> {
+  const { data: row, error } = await supabase
+    .from("agent_personas")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("is_active", true)
+    .maybeSingle();
+  if (error) throw error;
+  return {
+    persona: row
+      ? {
+          id: row.id,
+          version: row.version,
+          personaText: row.persona_text,
+          hardConstraints: (row.hard_constraints ?? {}) as Record<string, unknown>,
+          style: (row.style ?? {}) as Record<string, unknown>,
+          generator: { name: row.generator_name, version: row.generator_version },
+          createdAt: row.created_at,
+        }
+      : null,
+    onboarding: state.profile.status === "onboarding",
+    next: resolveNextPath(state),
+  };
+}

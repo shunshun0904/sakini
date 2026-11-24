@@ -48,7 +48,7 @@ export async function loadOnboardingState(
 }
 
 /** アプリに作ってある登録の画面（パスは Web と同じ） */
-const APP_SCREENS = [PATHS.consent, PATHS.area, PATHS.age] as const;
+const APP_SCREENS = [PATHS.consent, PATHS.area, PATHS.age, PATHS.profile, PATHS.agent] as const;
 
 export type RegistrationScreen = (typeof APP_SCREENS)[number];
 
@@ -65,7 +65,10 @@ export function routeAfterStep(next: string): RegistrationScreen | "/" {
   return appScreenFor(next) ?? "/";
 }
 
-/** ホームに出す「次にやること」。アプリでまだ作っていない手続きは、Web で続けてもらう */
+/**
+ * ホームに出す「次にやること」。登録の手続きはすべてアプリの画面で続ける。
+ * continue_on_web は、Web に新しい手続きが増えてアプリにまだないときのためのもの（いまは出ない）
+ */
 export type NextStep =
   | { kind: "home" }
   | { kind: "unavailable" }

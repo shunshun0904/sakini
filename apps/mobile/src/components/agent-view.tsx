@@ -1,0 +1,198 @@
+import { personaStyleLabels, type AgentPreviewResponse, type Persona } from "@sakini/shared";
+import { useState } from "react";
+import { StyleSheet, Text, View } from "react-native";
+import { colors, font, radius, space } from "@/theme";
+import { OnboardingSteps } from "./onboarding-steps";
+import { Button, Card, Chip, Muted, Notice, Title } from "./ui";
+
+export type GenerateResult =
+  { ok: true; persona: Persona; next: string } | { ok: false; message: string };
+export type PreviewResult =
+  { ok: true; preview: AgentPreviewResponse } | { ok: false; message: string };
+
+/** テスト相手とのサンプル会話と、あなたのAIの判定 */
+function SamplePreview({ preview }: { preview: AgentPreviewResponse }) {
+  return (
+    <Card>
+      <Muted>
+        テスト相手：{preview.counterpart.displayName}（{preview.counterpart.summary}）
+      </Muted>
+      <View style={styles.messages}>
+        {preview.messages.map((m) => {
+          const mine = m.speaker === "a";
+          return (
+            <View key={m.turn} style={[styles.row, mine ? styles.rowMine : styles.rowTheirs]}>
+              <Text
+                style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}
+                accessibilityLabel={`${mine ? "あなたのAI" : "テスト相手のAI"}：${m.content}`}
+              >
+                {m.content}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+      <View style={styles.judgment}>
+        <Text style={styles.judgmentTitle}>
+          あなたのAIの判定：{preview.judgment.decision === "ok" ? "相性あり" : "見送り"}
+          （スコア {preview.judgment.score.toFixed(2)}）
+        </Text>
+        {preview.judgment.reasons.map((reason) => (
+          <Muted key={reason}>・{reason}</Muted>
+        ))}
+      </View>
+      <Text style={styles.engine}>
+        会話エンジン：{preview.engine.name} {preview.engine.version}
+        {preview.engine.name === "mock" ? "（仮の会話エンジンで、LLMは使っていません）" : ""}
+      </Text>
+    </Card>
+  );
+}
+
+/**
+ * あなたのAI（Web の onboarding/agent/agent-panel.tsx と同じ流れと文言）。
+ * 質問票の回答から作り、サンプル会話であなたらしいかを確かめてもらう。
+ * 会話をシェアする画像は、アプリでは出さない（オーナーの判断。Notion の別の作業）
+ */
+export function AgentView({
+  initialPersona,
+  onboarding,
+  onGenerate,
+  onPreview,
+  onStart,
+  onEditQuestionnaire,
+}: {
+  initialPersona: Persona | null;
+  /** 登録の手続きの途中か（手順の表示を出す） */
+  onboarding: boolean;
+  onGenerate: () => Promise<GenerateResult>;
+  onPreview: () => Promise<PreviewResult>;
+  /** 「このAIではじめる」。作り直したときは、そのとき返った次の画面を渡す */
+  onStart: (next: string | null) => void;
+  onEditQuestionnaire: () => void;
+}) {
+  const [persona, setPersona] = useState(initialPersona);
+  const [preview, setPreview] = useState<AgentPreviewResponse | null>(null);
+  const [nextPath, setNextPath] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [generating, setGenerating] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const styleLabels = persona ? personaStyleLabels(persona.style) : [];
+
+  async function runPreview() {
+    setPreviewing(true);
+    setError(null);
+    const result = await onPreview();
+    if (result.ok) setPreview(result.preview);
+    else setError(result.message);
+    setPreviewing(false);
+  }
+
+  async function generate() {
+    setGenerating(true);
+    setError(null);
+    const result = await onGenerate();
+    if (result.ok) {
+      setPersona(result.persona);
+      setNextPath(result.next);
+      setPreview(null);
+      setGenerating(false);
+      await runPreview();
+      return;
+    }
+    setError(result.message);
+    setGenerating(false);
+  }
+
+  return (
+    <View style={styles.stack}>
+      {onboarding ? <OnboardingSteps current="agent" /> : null}
+      <Title
+        title="あなたのAI"
+        lead="質問票の回答から、あなたの代わりにお相手と話すAIを作ります。サンプル会話を見て、あなたらしいか確かめてください。違和感があれば、質問票を直して作り直せます。"
+      />
+      {persona ? (
+        <>
+          <Card>
+            <View style={styles.personaHeader}>
+              <Text style={styles.cardTitle}>あなたのAIの設定</Text>
+              <Muted>バージョン {persona.version}</Muted>
+            </View>
+            <Text style={styles.personaText}>{persona.personaText}</Text>
+            {styleLabels.length > 0 ? (
+              <View style={styles.tags}>
+                {styleLabels.map((label) => (
+                  <Chip key={label} label={label} />
+                ))}
+              </View>
+            ) : null}
+          </Card>
+
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle} accessibilityRole="header">
+              サンプル会話
+            </Text>
+            {preview ? (
+              <SamplePreview preview={preview} />
+            ) : (
+              <Button variant="secondary" onPress={() => void runPreview()} loading={previewing}>
+                サンプル会話を見る
+              </Button>
+            )}
+          </View>
+
+          {error ? <Notice tone="danger">{error}</Notice> : null}
+          <Button onPress={() => onStart(nextPath)}>このAIではじめる</Button>
+          <Button variant="secondary" onPress={onEditQuestionnaire}>
+            質問票を直す
+          </Button>
+          <Button variant="text" onPress={() => void generate()} loading={generating}>
+            質問票の内容で作り直す
+          </Button>
+        </>
+      ) : (
+        <>
+          <Card>
+            <Text style={styles.body}>
+              質問票の回答から、あなたのAIの自己紹介と話し方を作ります。
+            </Text>
+          </Card>
+          {error ? <Notice tone="danger">{error}</Notice> : null}
+          <Button onPress={() => void generate()} loading={generating}>
+            あなたのAIを作る
+          </Button>
+          {generating ? <Muted>あなたのAIを作っています。少しお待ちください。</Muted> : null}
+        </>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  stack: { gap: space.lg },
+  section: { gap: space.md },
+  sectionTitle: { color: colors.ink, fontSize: font.lead, fontWeight: "800" },
+  cardTitle: { color: colors.ink, fontSize: font.body, fontWeight: "800" },
+  body: { color: colors.ink, fontSize: font.body, lineHeight: 22 },
+  personaHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  personaText: { color: colors.ink, fontSize: font.small, lineHeight: 24 },
+  tags: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
+  messages: { gap: space.sm },
+  row: { flexDirection: "row" },
+  rowMine: { justifyContent: "flex-end" },
+  rowTheirs: { justifyContent: "flex-start" },
+  bubble: {
+    maxWidth: "85%",
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+    borderRadius: radius.lg,
+    fontSize: font.small,
+    lineHeight: 22,
+    overflow: "hidden",
+  },
+  bubbleMine: { backgroundColor: colors.brand, color: colors.white },
+  bubbleTheirs: { backgroundColor: colors.canvas, color: colors.ink },
+  judgment: { gap: 2, padding: space.md, borderRadius: radius.md, backgroundColor: colors.canvas },
+  judgmentTitle: { color: colors.ink, fontSize: font.small, fontWeight: "700" },
+  engine: { color: colors.muted, fontSize: 12 },
+});

@@ -54,6 +54,8 @@ function RootStack() {
           <Stack.Screen name="onboarding/consent" />
           <Stack.Screen name="onboarding/area" />
           <Stack.Screen name="onboarding/age" />
+          <Stack.Screen name="onboarding/profile" />
+          <Stack.Screen name="onboarding/agent" />
         </Stack.Protected>
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="login" />
