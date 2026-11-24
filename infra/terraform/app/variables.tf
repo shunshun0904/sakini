@@ -97,9 +97,9 @@ variable "web_memory" {
 }
 
 variable "web_min_count" {
-  description = "画面のタスクの最小の数（2 以上で、片方のゾーンが止まっても動き続ける）"
+  description = "画面のタスクの最小の数（初期は 1 で費用を抑える。2 以上にすると、片方のゾーンが止まっても動き続ける）"
   type        = number
-  default     = 2
+  default     = 1
 }
 
 variable "web_max_count" {
@@ -145,9 +145,9 @@ variable "enable_ecs_exec" {
 }
 
 variable "container_insights" {
-  description = "ECS の Container Insights（enabled・enhanced・disabled）"
+  description = "ECS の Container Insights（enabled・enhanced・disabled）。初期は disabled で費用を抑える（CPU とメモリの基本の指標は残り、画面の数の増減もそれで動く）"
   type        = string
-  default     = "enabled"
+  default     = "disabled"
 }
 
 # ---------------------------------------------------------------- アプリの設定（秘密でないもの）

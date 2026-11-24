@@ -5,3 +5,7 @@ supabase_url     = "https://<プロジェクトの ref>.supabase.co"
 mail_operator_to = "ops@example.jp"
 stripe_price_id  = "price_..."
 # worker_sentry_dsn = "https://...@o0.ingest.sentry.io/0"
+
+# 初期は費用を抑える設定（画面は常に1つ、Container Insights なし）。利用者が増えたら次の行を有効にする
+# web_min_count      = 2         # 片方のゾーンが止まっても動き続ける（月 約 $22 増える）
+# container_insights = "enabled" # タスクごとの細かい指標（月 約 $8〜20 増える）
