@@ -4,7 +4,7 @@
   （cfg.max_turns）に達するか、一方が終了を宣言したら判定へ進む
 * 判定ノード judge_a と judge_b は、それぞれ自分の本人のペルソナと会話ログを受け取り、
   構造化出力（decision, score, reasons）を返す。判定の指示は版を選べる（judge_prompt。
-  v0 以外を使うときは、記録するエンジンの版を 0.1.0+judge-v1 のようにする）
+  既定は v1。v0 以外では、記録するエンジンの版を 0.1.0+judge-v1 のようにする）
 * 同調しすぎを抑えるため、判定の指示に減点基準を明記し、譲れない条件の衝突は
   コードでも必ず NG にする
 * Claude は公式 SDK（anthropic）で呼ぶ。会話は思考なし・プロンプトキャッシュあり
@@ -116,7 +116,7 @@ class SimpleClaudeEngine:
         judge_model: str = DEFAULT_MODEL,
         max_tokens_per_turn: int = 400,
         judge_max_tokens: int = 4000,
-        judge_prompt: str = "v0",
+        judge_prompt: str = "v1",
     ) -> None:
         if judge_prompt not in JUDGE_PROMPT_VERSIONS:
             known = ", ".join(JUDGE_PROMPT_VERSIONS)
@@ -127,7 +127,7 @@ class SimpleClaudeEngine:
         self.max_tokens_per_turn = max_tokens_per_turn
         self.judge_max_tokens = judge_max_tokens
         self.judge_prompt = judge_prompt
-        # 判定の指示を変えた会話を、記録で見分けられるようにする（v0 は今までどおり 0.1.0）
+        # 判定の指示の版を、会話の記録で見分けられるようにする（以前の v0 は 0.1.0 のまま）
         if judge_prompt != "v0":
             self.version = f"{SimpleClaudeEngine.version}+judge-{judge_prompt}"
 

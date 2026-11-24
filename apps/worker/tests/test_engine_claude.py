@@ -1,3 +1,4 @@
+import inspect
 import typing
 from types import SimpleNamespace
 
@@ -56,7 +57,8 @@ def engine_with(messages: FakeMessages) -> SimpleClaudeEngine:
 def test_satisfies_engine_protocol() -> None:
     engine = engine_with(FakeMessages(judgments=[OK, OK]))
     assert isinstance(engine, ConversationEngine)
-    assert (engine.name, engine.version) == ("simple", "0.1.0")
+    # 判定の指示の既定は v1（今の本番）。記録する版で、以前の v0（0.1.0）と見分ける
+    assert (engine.name, engine.version) == ("simple", "0.1.0+judge-v1")
 
 
 def test_alternates_until_max_turns_then_judges_both_sides() -> None:
@@ -157,9 +159,9 @@ def test_registry_builds_the_simple_engine_from_settings() -> None:
     assert engine.conversation_model == "claude-haiku-5-5"
 
 
-def test_judge_prompt_v0_is_the_current_production_prompt() -> None:
+def test_judge_prompt_v0_keeps_the_previous_prompt() -> None:
     messages = FakeMessages(judgments=[OK, OK])
-    engine = engine_with(messages)
+    engine = SimpleClaudeEngine(client=FakeAnthropic(messages), judge_prompt="v0")
     engine.run(A, B, EngineConfig(max_turns=2))
     assert engine.judge_prompt == "v0" and engine.version == "0.1.0"
     assert messages.parse_calls[0]["system"] == judge_system_prompt(A, "みなと", 0.6)
@@ -219,6 +221,9 @@ def test_unknown_judge_prompt_is_rejected() -> None:
 def test_judge_prompt_versions_match_the_setting() -> None:
     annotation = Settings.model_fields["judge_prompt"].annotation
     assert typing.get_args(annotation) == JUDGE_PROMPT_VERSIONS
+    # 既定（今の本番）は、設定とエンジンでそろえる
+    engine_default = inspect.signature(SimpleClaudeEngine).parameters["judge_prompt"].default
+    assert Settings().judge_prompt == engine_default == "v1"
 
 
 def test_registry_passes_the_judge_prompt_from_settings() -> None:
@@ -226,4 +231,5 @@ def test_registry_passes_the_judge_prompt_from_settings() -> None:
     engine = get_engine("simple", settings)
     assert isinstance(engine, SimpleClaudeEngine)
     assert engine.judge_prompt == "v1" and engine.version == "0.1.0+judge-v1"
-    assert get_engine("simple", Settings(anthropic_api_key="test-key")).version == "0.1.0"
+    previous = get_engine("simple", Settings(anthropic_api_key="test-key", judge_prompt="v0"))
+    assert previous.version == "0.1.0"

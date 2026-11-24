@@ -32,10 +32,10 @@ on:
         type: string
         default: baseline
       judge_prompt:
-        description: eval で使う判定の指示の版（v0＝今の本番、v1＝確かめ済みの条件を伝える版）
+        description: eval で使う判定の指示の版（v1＝今の本番、v0＝以前の指示）
         type: choice
-        options: [v0, v1]
-        default: v0
+        options: [v1, v0]
+        default: v1
       run_id:
         description: report で読む、過去の eval の実行番号（Actions の URL の runs/ の後ろの数字）
         type: string
