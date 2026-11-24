@@ -25,6 +25,9 @@ class NotificationTarget:
     display_name: str
 
 
+_PAGE = 1000  # Data API が1回に返す行数の上限（supabase/config.toml の max_rows）
+
+
 def _chunks(values: Sequence[str], size: int = 100) -> Iterator[Sequence[str]]:
     for start in range(0, len(values), size):
         yield values[start : start + size]
@@ -102,6 +105,21 @@ class Repository(Protocol):
 
     def get_notification_targets(self, user_ids: Sequence[str]) -> list[NotificationTarget]: ...
 
+    # 運営のモニタリング（monitoring.py）が読むもの
+    def list_sessions_since(self, start: date, limit: int) -> list[dict[str, Any]]: ...
+
+    def list_session_messages(self, session_ids: Sequence[str]) -> list[dict[str, Any]]: ...
+
+    def list_personas_by_id(self, persona_ids: Sequence[str]) -> list[dict[str, Any]]: ...
+
+    def list_session_judgments(self, session_ids: Sequence[str]) -> list[dict[str, Any]]: ...
+
+    def list_session_proposals(self, session_ids: Sequence[str]) -> list[dict[str, Any]]: ...
+
+    def list_free_text_answers(
+        self, user_ids: Sequence[str], question_ids: Sequence[str]
+    ) -> list[dict[str, Any]]: ...
+
 
 class SupabaseRepository:
     def __init__(self, url: str, secret_key: str, timeout: float = 20.0) -> None:
@@ -125,6 +143,28 @@ class SupabaseRepository:
                 f"GET {path} failed: {response.status_code} {response.text[:300]}"
             )
         return response.json()
+
+    def _get_all(
+        self, path: str, params: dict[str, str], limit: int | None = None
+    ) -> list[dict[str, Any]]:
+        """ページに分けて読む（Data API は1回に最大1000行まで返す）。params には order を入れる。"""
+        rows: list[dict[str, Any]] = []
+        while limit is None or len(rows) < limit:
+            size = _PAGE if limit is None else min(_PAGE, limit - len(rows))
+            page = self._get(path, {**params, "limit": str(size), "offset": str(len(rows))})
+            rows += page
+            if len(page) < size:
+                break
+        return rows
+
+    def _get_in(
+        self, path: str, column: str, values: Sequence[str], params: dict[str, str]
+    ) -> list[dict[str, Any]]:
+        """column が values のどれかの行（URL が長くなりすぎないよう、50件ずつ読む）。"""
+        rows: list[dict[str, Any]] = []
+        for chunk in _chunks(sorted(set(values)), 50):
+            rows += self._get_all(path, {**params, column: f"in.({','.join(chunk)})"})
+        return rows
 
     def _rpc(self, fn: str, args: dict[str, Any]) -> Any:
         response = self._client.post(f"/rpc/{fn}", json=args)
@@ -410,3 +450,66 @@ class SupabaseRepository:
             for row in rows
             if row.get("email") and row["user_id"] in names
         ]
+
+    # ------------------------------------------------------------------ 運営のモニタリング
+
+    def list_sessions_since(self, start: date, limit: int) -> list[dict[str, Any]]:
+        """start 以降の日次バッチの会話（新しい順に limit 件まで）。"""
+        return self._get_all(
+            "/agent_sessions",
+            {
+                "select": "id,user_a,user_b,persona_a_id,persona_b_id,status,error,run_date",
+                "run_date": f"gte.{start.isoformat()}",
+                "order": "run_date.desc,created_at.desc,id.asc",
+            },
+            limit=limit,
+        )
+
+    def list_session_messages(self, session_ids: Sequence[str]) -> list[dict[str, Any]]:
+        return self._get_in(
+            "/agent_messages",
+            "session_id",
+            session_ids,
+            {"select": "session_id,turn,speaker,content", "order": "session_id.asc,turn.asc"},
+        )
+
+    def list_personas_by_id(self, persona_ids: Sequence[str]) -> list[dict[str, Any]]:
+        return self._get_in(
+            "/agent_personas",
+            "id",
+            persona_ids,
+            {"select": "id,user_id,style,persona_text,generator_name", "order": "id.asc"},
+        )
+
+    def list_session_judgments(self, session_ids: Sequence[str]) -> list[dict[str, Any]]:
+        return self._get_in(
+            "/agent_judgments",
+            "session_id",
+            session_ids,
+            {"select": "session_id,side,decision,score", "order": "session_id.asc,side.asc"},
+        )
+
+    def list_session_proposals(self, session_ids: Sequence[str]) -> list[dict[str, Any]]:
+        return self._get_in(
+            "/proposals",
+            "session_id",
+            session_ids,
+            {
+                "select": "session_id,user_id,status,likeness_rating",
+                "order": "session_id.asc,user_id.asc",
+            },
+        )
+
+    def list_free_text_answers(
+        self, user_ids: Sequence[str], question_ids: Sequence[str]
+    ) -> list[dict[str, Any]]:
+        return self._get_in(
+            "/questionnaire_answers",
+            "user_id",
+            user_ids,
+            {
+                "select": "user_id,question_id,answer",
+                "question_id": f"in.({','.join(question_ids)})",
+                "order": "user_id.asc,question_id.asc",
+            },
+        )

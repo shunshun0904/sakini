@@ -11,6 +11,7 @@ const LINKS = [
   { href: "/admin/photos", label: "写真" },
   { href: "/admin/reports", label: "通報" },
   { href: "/admin/sessions", label: "バッチと費用" },
+  { href: "/admin/agents", label: "AIの様子" },
   { href: "/admin/areas", label: "提供エリア" },
   { href: "/admin/phase", label: "サービスの段階" },
 ];
