@@ -24,6 +24,8 @@ import summarize as eval_summarize  # noqa: E402
 
 from sakini_worker.config import Settings  # noqa: E402
 from sakini_worker.engine import registry  # noqa: E402
+from sakini_worker.engine.base import PersonaInput  # noqa: E402
+from sakini_worker.engine.prompts import build_agent_system_prompt  # noqa: E402
 
 CASES = eval_cases.load_cases()
 
@@ -486,3 +488,34 @@ def test_digest_shows_the_comparison_after_the_table(tmp_path: Path) -> None:
     missing = eval_digest.render(tmp_path, "v1", sections=False, compare="v2")
     assert "比べる結果（v2）はありません" in missing
     assert "との比較" not in eval_digest.render(tmp_path, "v1", table=False, compare="baseline")
+
+
+@pytest.mark.parametrize("version", ["v0", "v1"])
+def test_leak_markers_come_from_every_agent_prompt(version: str) -> None:
+    # 指示の文の漏れは、会話の指示にだけある言い回しで見つける（どの版でも残す）
+    me = PersonaInput(
+        user_id="a", persona_text="人物像", hard_constraints={}, style={}, display_name="ひより"
+    )
+    other = PersonaInput(
+        user_id="b", persona_text="人物像", hard_constraints={}, style={}, display_name="みなと"
+    )
+    prompt = build_agent_system_prompt(version, me, other, "a", 12)
+    assert all(marker in prompt for marker in eval_grade.LEAK_MARKERS)
+
+
+def test_runner_uses_the_chosen_agent_prompt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(registry, "_claude_client", eval_run._routed_claude_client)
+    fake = eval_run._SharedClient(lambda _s: eval_run._FakeClaude(lambda model: model))
+    ctx = _context(
+        "check-fake-claude",
+        generator="claude",
+        base_factory=fake,
+        settings=Settings(agent_prompt="v1"),
+    )
+    out = eval_run.Output(tmp_path / "v2")
+    assert asyncio.run(eval_run.run_all(CASES[:1], 1, ctx, out)) == {"ok": 1}
+    trace = json.loads((tmp_path / "v2" / "traces" / f"{CASES[0].id}_rep0.json").read_text("utf-8"))
+    agents = [t["content"] for t in trace if t["content"].startswith("会話するAIへの指示")]
+    assert len(agents) == 2 and all("## 会話の進め方" in a for a in agents)

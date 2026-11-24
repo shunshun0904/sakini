@@ -36,6 +36,11 @@ on:
         type: choice
         options: [v1, v0]
         default: v1
+      agent_prompt:
+        description: eval で使う会話の指示の版（v0＝今の本番、v1＝確かめたいことを早めに話題にする版）
+        type: choice
+        options: [v0, v1]
+        default: v0
       run_id:
         description: report で読む、過去の eval の実行番号（Actions の URL の runs/ の後ろの数字）
         type: string
@@ -152,12 +157,14 @@ jobs:
           REPS: ${{ inputs.reps }}
           VARIANT: ${{ inputs.variant }}
           JUDGE_PROMPT: ${{ inputs.judge_prompt }}
+          AGENT_PROMPT: ${{ inputs.agent_prompt }}
         run: |
           if ! [[ "$REPS" =~ ^[1-5]$ ]]; then
             echo "reps は 1〜5 にしてください（$REPS）" >&2
             exit 2
           fi
           args=(--reps "$REPS" --variant "$VARIANT" --judge-prompt "$JUDGE_PROMPT")
+          args+=(--agent-prompt "$AGENT_PROMPT")
           if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
           uv run python evals/conversation/run.py "${args[@]}"
       - uses: actions/setup-node@v6
