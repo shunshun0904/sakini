@@ -63,6 +63,8 @@ PC と同じ Wi-Fi につないでください。本番の Supabase と Web に�
   ビルドの時に `SAKINI_ANDROID_PACKAGE`・`SAKINI_IOS_BUNDLE_ID` で入れる（`app.config.ts`）。本番の https の `EXPO_PUBLIC_WEB_URL` もあれば、
   招待リンクとメールのリンクをアプリで開く（App Links。`docs/deployment.md` の「アプリで開くリンク」。設計判断 99）
 - 配布の方法（EAS Build と EAS Submit など）と、Apple Developer Program・Google Play の開発者アカウント
+- CAPTCHA（設計判断 109）：公開用のビルドは `EXPO_PUBLIC_CAPTCHA_ENABLED=true` で作る。コードを送る・審査用ログインの前に、
+  Web の確認の画面（`/captcha`）を WebView で開いて、ロボットによる操作でないことを確かめる。有効にする順番は `docs/deployment.md` の「2. Supabase」
 - プッシュ通知（設計判断 102）：EAS のプロジェクト ID をビルドの時に `EAS_PROJECT_ID` で入れると、登録の手続きが済んだ人に
   通知の許可を聞き、宛先をサーバーに登録する（ないときは何もしない）。Expo 側の準備とサーバーの設定は `docs/deployment.md` の
   「アプリのプッシュ通知」。通知のアイコンは `assets/notification-icon.png`

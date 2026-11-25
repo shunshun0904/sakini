@@ -37,6 +37,7 @@ export async function proxy(request: NextRequest) {
     sentryDsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
     isDev: process.env.NODE_ENV === "development",
     https: publicEnv.siteUrl.startsWith("https://"),
+    turnstile: publicEnv.turnstileSiteKey !== "",
   });
   request.headers.set("x-nonce", nonce);
   request.headers.set("content-security-policy", csp);

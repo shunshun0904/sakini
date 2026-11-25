@@ -26,4 +26,11 @@ export const publicEnv = {
   get googleAuthEnabled(): boolean {
     return process.env.NEXT_PUBLIC_AUTH_GOOGLE_ENABLED === "true";
   },
+  /**
+   * CAPTCHA（Cloudflare Turnstile）のサイトキー（公開してよい値。設計判断 109）。空なら確認の部品を出さない。
+   * Supabase で CAPTCHA を有効にするのは、これを入れてデプロイしたあと
+   */
+  get turnstileSiteKey(): string {
+    return (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "").trim();
+  },
 };

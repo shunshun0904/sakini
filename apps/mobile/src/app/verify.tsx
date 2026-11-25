@@ -1,7 +1,9 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
+import { useCaptcha } from "@/components/captcha";
 import { Brand, Button, Card, Muted, Notice, Screen, TextField, Title } from "@/components/ui";
 import {
+  CAPTCHA_ERROR_MESSAGE,
   VERIFY_ERROR_MESSAGE,
   isValidCode,
   normalizeCode,
@@ -12,11 +14,14 @@ import { useServices } from "@/lib/services";
 /** 確認コードを入れてログインする。成功するとセッションが入り、ホームへ移る（src/app/_layout.tsx） */
 export default function VerifyScreen() {
   const { email } = useLocalSearchParams<{ email?: string }>();
-  const { supabase } = useServices();
+  const { supabase, config } = useServices();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [resent, setResent] = useState(false);
   const [pending, setPending] = useState(false);
+  const [resending, setResending] = useState(false);
+  // コードの送り直しにだけ使うので、押したときに確かめ始める（設計判断 109）
+  const captcha = useCaptcha(config.captchaEnabled, config.webUrl, { lazy: true });
 
   if (!email) {
     return (
@@ -49,11 +54,21 @@ export default function VerifyScreen() {
   async function resend() {
     setError(null);
     setResent(false);
+    setResending(true);
+    let captchaToken: string | undefined;
+    try {
+      captchaToken = await captcha.request();
+    } catch {
+      setResending(false);
+      setError(CAPTCHA_ERROR_MESSAGE);
+      return;
+    }
     const { error: sendError } = await supabase.auth.signInWithOtp({
       email: address,
-      options: { shouldCreateUser: true },
+      options: { shouldCreateUser: true, captchaToken },
     });
-    if (sendError) setError(sendCodeErrorMessage(sendError.status));
+    setResending(false);
+    if (sendError) setError(sendCodeErrorMessage(sendError.status, sendError.code));
     else setResent(true);
   }
 
@@ -83,7 +98,8 @@ export default function VerifyScreen() {
       <Muted>
         メールのボタンを押すと、ブラウザ（Web）でログインします。アプリでは確認コードを使ってください。
       </Muted>
-      <Button variant="text" onPress={() => void resend()}>
+      {captcha.view}
+      <Button variant="text" onPress={() => void resend()} loading={resending}>
         コードを送り直す
       </Button>
       <Button variant="text" onPress={() => router.back()}>

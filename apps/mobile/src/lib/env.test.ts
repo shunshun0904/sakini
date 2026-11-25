@@ -11,8 +11,15 @@ describe("parseConfig", () => {
     const result = parseConfig(valid, { requireHttps: true });
     expect(result).toEqual({
       ok: true,
-      config: { ...valid, webUrl: "https://sakini.example.jp" },
+      config: { ...valid, webUrl: "https://sakini.example.jp", captchaEnabled: false },
     });
+  });
+
+  it("CAPTCHA は EXPO_PUBLIC_CAPTCHA_ENABLED が true のときだけ使う（設計判断 109）", () => {
+    const on = parseConfig({ ...valid, captchaEnabled: "true" }, { requireHttps: true });
+    const off = parseConfig({ ...valid, captchaEnabled: "1" }, { requireHttps: true });
+    expect(on.ok && on.config.captchaEnabled).toBe(true);
+    expect(off.ok && off.config.captchaEnabled).toBe(false);
   });
 
   it("入っていない値を名前で知らせる", () => {

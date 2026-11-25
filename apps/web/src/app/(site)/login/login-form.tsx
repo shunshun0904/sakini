@@ -6,16 +6,23 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field, TextInput } from "@/components/ui/field";
+import { Turnstile } from "@/components/turnstile";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 export function LoginForm({
   next,
   googleEnabled,
   siteUrl,
+  turnstileSiteKey,
+  nonce,
 }: {
   next: string;
   googleEnabled: boolean;
   siteUrl: string;
+  /** CAPTCHA（Turnstile）のサイトキー。空なら確認なしで送る（設計判断 109） */
+  turnstileSiteKey: string;
+  /** CSP の nonce（Turnstile のスクリプトに付ける） */
+  nonce?: string;
 }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -23,11 +30,16 @@ export function LoginForm({
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaKey, setCaptchaKey] = useState(0);
+  const [captchaFailed, setCaptchaFailed] = useState(false);
 
   const origin = typeof window === "undefined" ? siteUrl : window.location.origin;
+  const captchaRequired = turnstileSiteKey !== "";
 
   async function sendLink(event: FormEvent) {
     event.preventDefault();
+    if (captchaRequired && !captchaToken) return;
     setError(null);
     setPending(true);
     const supabase = getSupabaseBrowserClient();
@@ -36,14 +48,22 @@ export function LoginForm({
       options: {
         shouldCreateUser: true,
         emailRedirectTo: `${origin}/auth/confirm?next=${encodeURIComponent(next)}`,
+        captchaToken: captchaToken ?? undefined,
       },
     });
     setPending(false);
+    if (captchaRequired) {
+      // トークンは一度だけ使える。部品を置き直して、次に送るときのトークンを得る
+      setCaptchaToken(null);
+      setCaptchaKey((key) => key + 1);
+    }
     if (signInError) {
       setError(
-        signInError.status === 429
-          ? "メールの送信が続いたため、少し時間をおいてからお試しください。"
-          : "メールを送れませんでした。メールアドレスを確認してください。",
+        signInError.code === "captcha_failed"
+          ? "ロボットによる操作でないことを確かめられませんでした。もう一度お試しください。"
+          : signInError.status === 429
+            ? "メールの送信が続いたため、少し時間をおいてからお試しください。"
+            : "メールを送れませんでした。メールアドレスを確認してください。",
       );
       return;
     }
@@ -141,8 +161,25 @@ export function LoginForm({
               required
             />
           </Field>
+          {captchaRequired ? (
+            <Turnstile
+              siteKey={turnstileSiteKey}
+              nonce={nonce}
+              resetKey={captchaKey}
+              onToken={(token) => {
+                setCaptchaToken(token);
+                if (token) setCaptchaFailed(false);
+              }}
+              onError={() => setCaptchaFailed(true)}
+            />
+          ) : null}
+          {captchaFailed ? (
+            <Alert tone="danger">
+              ロボットによる操作でないことの確認を読み込めませんでした。ページを読み込み直してください。
+            </Alert>
+          ) : null}
           {error ? <Alert tone="danger">{error}</Alert> : null}
-          <Button type="submit" loading={pending}>
+          <Button type="submit" loading={pending} disabled={captchaRequired && !captchaToken}>
             ログイン用のリンクを送る
           </Button>
         </form>

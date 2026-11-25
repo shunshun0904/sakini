@@ -103,8 +103,21 @@ npx --yes supabase@3.3.0 logout                  # 終わったらログアウ�
 
 メール配信のリンクの書き換え（クリック計測）は使わないでください。ログイン用のリンクが使えなくなることがあります。
 
-機械による登録とログインのコードの大量送信を防ぐ確認（CAPTCHA。Attack Protection）は、Cloudflare Turnstile を使います（設計判断 108）。
-ログイン画面に入れる PR をデプロイしてから有効にします。先に有効にすると、ログインのコードを送れなくなります。
+**CAPTCHA（Cloudflare Turnstile。設計判断 108・109）**
+
+機械による登録と、ログインのコードの大量送信を防ぎます。Supabase で有効にすると、コードを送るときと、パスワードでログインするとき
+（審査用アカウント）に確認が要ります。コードを入れるとき・Google でログインするときは要りません。
+**順番を守ります**。画面とアプリより先に Supabase で有効にすると、ログインのコードを送れなくなります。
+
+1. Cloudflare のアカウントを作り（無料）、Turnstile でウィジェットを作る。ホスト名は本番のドメイン、モードは Managed。
+   出てきた**サイトキー**（公開してよい）と**シークレットキー**（秘密）を控える
+2. GitHub の変数 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` にサイトキーを入れ、デプロイし直す。
+   Web のログイン画面と、アプリが開く確認の画面（`/captcha`）に、確認の部品が入る
+3. アプリは、ビルドの環境変数 `EXPO_PUBLIC_CAPTCHA_ENABLED=true` で作り直して配る（審査用・内部テストを含む）。
+   公開済みの古い版は確認なしで送るため、有効にする前に、強制アップデートの最低の版を上げる
+4. 最後に、Supabase の Authentication → Attack Protection で CAPTCHA を有効にし、プロバイダーに Turnstile、
+   シークレットキーを入れる（シークレットキーは Supabase にだけ入れ、リポジトリや AWS には置かない）
+5. Web とアプリで、コードを送れること・審査用ログインができることを確かめる。うまくいかないときは、4. を無効に戻せば元どおりになる
 
 **DB・API キー・組織の守り（設計判断 108）**
 
@@ -218,18 +231,19 @@ Terraform がドメインの確認（DKIM）と DNS のレコードを作りま�
 
 GitHub のリポジトリの Settings → Secrets and variables → Actions → **Variables** に入れます（Secrets ではなく Variables）。
 
-| 変数                                   | 値                                              |
-| -------------------------------------- | ----------------------------------------------- |
-| `AWS_REGION`                           | `ap-northeast-1`                                |
-| `AWS_DEPLOY_ROLE_ARN`                  | `terraform output github_deploy_role_arn`       |
-| `ECS_CLUSTER`                          | `terraform output ecs_cluster`                  |
-| `ECR_WEB_REPOSITORY`                   | `terraform output ecr_repositories` の `web`    |
-| `ECR_WORKER_REPOSITORY`                | `terraform output ecr_repositories` の `worker` |
-| `NEXT_PUBLIC_SUPABASE_URL`             | `https://<プロジェクトの ref>.supabase.co`      |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase の publishable キー                    |
-| `NEXT_PUBLIC_SITE_URL`                 | `https://<本番のドメイン>`                      |
-| `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED`      | `false`（Google ログインを有効にしたら `true`） |
-| `NEXT_PUBLIC_SENTRY_DSN`               | 画面の Sentry の DSN（使わないなら入れない）    |
+| 変数                                   | 値                                                          |
+| -------------------------------------- | ----------------------------------------------------------- |
+| `AWS_REGION`                           | `ap-northeast-1`                                            |
+| `AWS_DEPLOY_ROLE_ARN`                  | `terraform output github_deploy_role_arn`                   |
+| `ECS_CLUSTER`                          | `terraform output ecs_cluster`                              |
+| `ECR_WEB_REPOSITORY`                   | `terraform output ecr_repositories` の `web`                |
+| `ECR_WORKER_REPOSITORY`                | `terraform output ecr_repositories` の `worker`             |
+| `NEXT_PUBLIC_SUPABASE_URL`             | `https://<プロジェクトの ref>.supabase.co`                  |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase の publishable キー                                |
+| `NEXT_PUBLIC_SITE_URL`                 | `https://<本番のドメイン>`                                  |
+| `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED`      | `false`（Google ログインを有効にしたら `true`）             |
+| `NEXT_PUBLIC_SENTRY_DSN`               | 画面の Sentry の DSN（使わないなら入れない）                |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY`       | Turnstile のサイトキー（2. の CAPTCHA。使うまでは入れない） |
 
 `NEXT_PUBLIC_` の値は、画面のイメージを作るときに埋め込まれます。変えたらデプロイし直します。
 秘密でない画面の設定（`MAIL_FROM`・`MAIL_OPERATOR_TO`・`STRIPE_PRICE_ID`・`WORKER_URL`）は Terraform が ECS のタスクに入れます。

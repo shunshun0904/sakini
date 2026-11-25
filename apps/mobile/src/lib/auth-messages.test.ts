@@ -1,4 +1,5 @@
 import {
+  CAPTCHA_ERROR_MESSAGE,
   isValidCode,
   normalizeCode,
   passwordLoginErrorMessage,
@@ -24,6 +25,14 @@ describe("メールを送れなかったときの文言", () => {
     expect(sendCodeErrorMessage(429)).toContain("少し時間をおいて");
     expect(sendCodeErrorMessage(400)).toContain("メールアドレスを確認");
     expect(sendCodeErrorMessage(undefined)).toContain("メールアドレスを確認");
+  });
+});
+
+describe("ロボットによる操作でないことを確かめられなかったとき（CAPTCHA。設計判断 109）", () => {
+  it("Supabase の captcha_failed は、送りすぎより先に確認の失敗として伝える", () => {
+    expect(sendCodeErrorMessage(400, "captcha_failed")).toBe(CAPTCHA_ERROR_MESSAGE);
+    expect(passwordLoginErrorMessage(400, "captcha_failed")).toBe(CAPTCHA_ERROR_MESSAGE);
+    expect(sendCodeErrorMessage(429, "over_email_send_rate_limit")).toContain("少し時間をおいて");
   });
 });
 

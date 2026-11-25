@@ -9,6 +9,11 @@ export type AppConfig = {
   supabasePublishableKey: string;
   /** 利用者向けAPI（Next.js）の URL。末尾の / は付けない */
   webUrl: string;
+  /**
+   * CAPTCHA（Cloudflare Turnstile）で確かめてからコードを送るか（設計判断 109）。
+   * Supabase で CAPTCHA を有効にする前に、true にしたアプリを配る（開発中は false のまま）
+   */
+  captchaEnabled: boolean;
 };
 
 export type ConfigResult = { ok: true; config: AppConfig } | { ok: false; problems: string[] };
@@ -19,7 +24,10 @@ const NAMES = {
   webUrl: "EXPO_PUBLIC_WEB_URL",
 } as const;
 
-type RawConfig = Record<keyof typeof NAMES, string | undefined>;
+type RawConfig = Record<keyof typeof NAMES, string | undefined> & {
+  /** EXPO_PUBLIC_CAPTCHA_ENABLED。"true" のときだけ確かめる */
+  captchaEnabled?: string;
+};
 
 export function parseConfig(raw: RawConfig, options: { requireHttps: boolean }): ConfigResult {
   // 公開するアプリでは HTTPS だけを許す（開発中は、同じ LAN の PC に http でつなぐ）
@@ -33,7 +41,11 @@ export function parseConfig(raw: RawConfig, options: { requireHttps: boolean }):
   if (result.success) {
     return {
       ok: true,
-      config: { ...result.data, webUrl: result.data.webUrl.replace(/\/+$/, "") },
+      config: {
+        ...result.data,
+        webUrl: result.data.webUrl.replace(/\/+$/, ""),
+        captchaEnabled: raw.captchaEnabled === "true",
+      },
     };
   }
   const problems = [
@@ -58,6 +70,7 @@ export function readConfig(): ConfigResult {
       supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL,
       supabasePublishableKey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
       webUrl: process.env.EXPO_PUBLIC_WEB_URL,
+      captchaEnabled: process.env.EXPO_PUBLIC_CAPTCHA_ENABLED,
     },
     { requireHttps: !__DEV__ },
   );

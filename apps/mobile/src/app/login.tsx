@@ -13,7 +13,8 @@ import {
   TextLink,
   Title,
 } from "@/components/ui";
-import { sendCodeErrorMessage } from "@/lib/auth-messages";
+import { useCaptcha } from "@/components/captcha";
+import { CAPTCHA_ERROR_MESSAGE, sendCodeErrorMessage } from "@/lib/auth-messages";
 import { useServices } from "@/lib/services";
 import { openWebPage, webUrlFor } from "@/lib/web";
 
@@ -28,6 +29,8 @@ export default function LoginScreen() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // ロボットによる操作でないことの確認（設計判断 109）。画面を開いたら確かめ始める
+  const captcha = useCaptcha(config.captchaEnabled, config.webUrl);
 
   async function sendCode() {
     const address = email.trim();
@@ -37,10 +40,19 @@ export default function LoginScreen() {
     }
     setError(null);
     setPending(true);
+    let captchaToken: string | undefined;
+    try {
+      captchaToken = await captcha.request();
+    } catch {
+      setPending(false);
+      setError(CAPTCHA_ERROR_MESSAGE);
+      return;
+    }
     const { error: sendError } = await supabase.auth.signInWithOtp({
       email: address,
       options: {
         shouldCreateUser: true,
+        captchaToken,
         // メールのボタンを押したときは、Web でログインする
         emailRedirectTo: webUrlFor(
           config.webUrl,
@@ -50,7 +62,7 @@ export default function LoginScreen() {
     });
     setPending(false);
     if (sendError) {
-      setError(sendCodeErrorMessage(sendError.status));
+      setError(sendCodeErrorMessage(sendError.status, sendError.code));
       return;
     }
     router.push({ pathname: "/verify", params: { email: address } });
@@ -76,6 +88,7 @@ export default function LoginScreen() {
           returnKeyType="send"
           onSubmitEditing={() => void sendCode()}
         />
+        {captcha.view}
         {error ? <Notice tone="danger">{error}</Notice> : null}
         <Button onPress={() => void sendCode()} loading={pending}>
           確認コードを送る

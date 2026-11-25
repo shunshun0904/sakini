@@ -112,6 +112,7 @@ jobs:
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
           NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL }}
           NEXT_PUBLIC_AUTH_GOOGLE_ENABLED: ${{ vars.NEXT_PUBLIC_AUTH_GOOGLE_ENABLED || 'false' }}
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
           NEXT_PUBLIC_SENTRY_DSN: ${{ vars.NEXT_PUBLIC_SENTRY_DSN }}
         run: |
           set -euo pipefail
@@ -148,6 +149,7 @@ jobs:
               --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY \
               --build-arg NEXT_PUBLIC_SITE_URL \
               --build-arg NEXT_PUBLIC_AUTH_GOOGLE_ENABLED \
+              --build-arg NEXT_PUBLIC_TURNSTILE_SITE_KEY \
               --build-arg NEXT_PUBLIC_SENTRY_DSN \
               --build-arg NEXT_PUBLIC_SENTRY_ENVIRONMENT=production \
               --build-arg DEPLOYMENT_VERSION="$commit" \
