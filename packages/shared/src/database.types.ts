@@ -1306,6 +1306,19 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      admin_judgment_bias: {
+        Args: { p_days?: number; p_now?: string };
+        Returns: {
+          age_band: string;
+          gender: string;
+          judged: number;
+          judged_ok: number;
+          members: number;
+          prefecture: string;
+          proposals: number;
+          score_sum: number;
+        }[];
+      };
       admin_metrics: {
         Args: { p_now?: string };
         Returns: {
