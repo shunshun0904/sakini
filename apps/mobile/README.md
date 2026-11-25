@@ -55,7 +55,9 @@ PC と同じ Wi-Fi につないでください。本番の Supabase と Web に�
 
 ## 公開する前に決めること
 
-- バンドル ID（iOS の `ios.bundleIdentifier`、Android の `android.package`）。本番のドメインを逆にした形（例：`jp.example.sakini`）にし、一度公開したら変えない
+- バンドル ID（iOS の `ios.bundleIdentifier`、Android の `android.package`）。本番のドメインを逆にした形（例：`jp.example.sakini`）にし、一度公開したら変えない。
+  ビルドの時に `SAKINI_ANDROID_PACKAGE`・`SAKINI_IOS_BUNDLE_ID` で入れる（`app.config.ts`）。本番の https の `EXPO_PUBLIC_WEB_URL` もあれば、
+  招待リンクとメールのリンクをアプリで開く（App Links。`docs/deployment.md` の「アプリで開くリンク」。設計判断 99）
 - 配布の方法（EAS Build と EAS Submit など）と、Apple Developer Program・Google Play の開発者アカウント
 - 有料会員の課金（設計判断 62：アプリでは各ストアの課金、Web は Stripe）
 - エラー監視（Sentry）の DSN と、ビルドでソースマップを送る設定（`docs/deployment.md` の「5. Sentry」）

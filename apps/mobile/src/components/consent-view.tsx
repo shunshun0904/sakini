@@ -25,16 +25,19 @@ const LINKS: Partial<Record<ConsentItemId, { page: AppWebPage; label: string }>>
  */
 export function ConsentView({
   isRenewal,
+  initialInviteCode = "",
   onOpenPage,
   onSubmit,
 }: {
   isRenewal: boolean;
+  /** 招待リンクでアプリを開いたときのコード（設計判断 99） */
+  initialInviteCode?: string;
   onOpenPage: (page: AppWebPage) => void;
   /** 同意を送る。うまくいけば null（画面は呼ぶ側が移す） */
   onSubmit: (inviteCode: string) => Promise<ConsentError | null>;
 }) {
   const [checked, setChecked] = useState<Record<ConsentItemId, boolean>>(emptyAgreements);
-  const [inviteCode, setInviteCode] = useState("");
+  const [inviteCode, setInviteCode] = useState(initialInviteCode);
   const [error, setError] = useState<ConsentError | null>(null);
   const [pending, setPending] = useState(false);
   const allChecked = Object.values(checked).every(Boolean);

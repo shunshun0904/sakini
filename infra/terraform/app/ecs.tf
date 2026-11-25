@@ -35,6 +35,10 @@ locals {
     MAIL_FROM        = local.mail_from
     MAIL_OPERATOR_TO = var.mail_operator_to
     STRIPE_PRICE_ID  = var.stripe_price_id
+    # アプリで開くリンクの確認用（/.well-known/assetlinks.json など。設計判断 99）。空の間は 404
+    ANDROID_APP_PACKAGE     = var.android_app_package
+    ANDROID_APP_CERT_SHA256 = var.android_app_cert_sha256
+    APPLE_APP_ID            = var.apple_app_id
     # 本番の目印。メールの設定を忘れたとき、宛先と本文をログに出さずに送れなかった扱いにする（設計判断 84）
     APP_ENV = "production"
   }

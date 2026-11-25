@@ -319,6 +319,25 @@ NEXT_PUBLIC_SUPABASE_URL=https://<プロジェクトの ref>.supabase.co SUPABAS
    お相手のプロフィールの「AI の内容を報告する」から送ると、管理画面の「AIの報告」に出る
 8. 退会：データが消え、ログインできなくなる（有料会員は解約される）
 
+### アプリで開くリンク（App Links。設計判断 99）
+
+招待リンク（`/invite/…`）と、メールに載せる画面（`/home`・`/proposals`・`/messages`・`/settings`）を、
+アプリが入っていればアプリで開きます。料金プランなど、支払いへ行き着く画面は入れません（設計判断 70）。
+アプリの ID が決まるまでは、確認用のファイルは 404 で、リンクはこれまでどおりブラウザで開きます。
+
+1. パッケージ名を決める（一度公開したら変えない。`apps/mobile/README.md`）
+2. アプリを作るときに `SAKINI_ANDROID_PACKAGE`（パッケージ名）と `EXPO_PUBLIC_WEB_URL`（本番の https の URL）を入れる。
+   この2つがあるときだけ、アプリがそのドメインのリンクを受け取る（`apps/mobile/app.config.ts`）
+3. Play Console の「アプリの完全性」→「アプリの署名」で、アプリの署名の鍵の証明書の SHA-256 を写す
+   （手元で入れて試すアプリは、アップロード鍵の SHA-256 もカンマで足す）
+4. `terraform.tfvars` に `android_app_package` と `android_app_cert_sha256` を入れて `terraform apply` し、画面をデプロイする。
+   `https://<ドメイン>/.well-known/assetlinks.json` が JSON を返すことを確かめる
+5. 端末で `adb shell pm get-app-links <パッケージ名>` を実行し、ドメインが `verified` になっていること、
+   招待リンクを押すとアプリが開き、登録の同意の画面に招待コードが入っていることを確かめる
+
+iOS の公開は Android の後にする（オーナーの判断）ので、`SAKINI_IOS_BUNDLE_ID` と `apple_app_id`（チーム ID.バンドル ID）を入れたときだけ、
+`/.well-known/apple-app-site-association` を返し、アプリにドメインを結び付けます。
+
 ### Google Play の審査用アカウント（設計判断 76）
 
 Google Play の審査では、ワンタイムコードを通らずに何度でも使えるログイン情報が要ります。
