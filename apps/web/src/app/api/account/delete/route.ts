@@ -1,6 +1,7 @@
 import { accountDeleteRequestSchema, redactError, type OkResponse } from "@sakini/shared";
 import { requireRequestAuth } from "@/lib/auth";
 import { getStripe } from "@/lib/billing";
+import { getGooglePlay } from "@/lib/google-play";
 import { removeIdDocumentImages } from "@/lib/id-documents";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { enforceRateLimit } from "@/lib/rate-limit";
@@ -67,21 +68,38 @@ async function saveWithdrawalReasons(
   if (error) console.error("[account/delete] failed to save reasons", redactError(error));
 }
 
-/** 定期購読がまだ続いていれば、すぐに解約する。Stripe 側ですでに終わっていれば何もしない */
+/**
+ * 定期購読がまだ続いていれば、すぐに解約する。Stripe 側ですでに終わっていれば何もしない。
+ * Google Play で申し込んだ人は、次の支払いを止める（設計判断 106。自動更新をすでに止めていれば何もしない）
+ */
 async function cancelSubscription(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   userId: string,
 ): Promise<void> {
   const { data, error } = await admin
     .from("subscriptions")
-    .select("subscription_id, status")
+    .select("provider, subscription_id, status, cancel_at_period_end")
     .eq("user_id", userId)
     .maybeSingle();
   if (error) throw error;
   if (!data?.subscription_id || ["canceled", "incomplete_expired"].includes(data.status)) return;
 
-  const stripe = getStripe();
   const failed = "有料会員の解約ができなかったため、退会できませんでした。お問い合わせください。";
+  if (data.provider === "google_play") {
+    if (data.cancel_at_period_end) return;
+    const play = getGooglePlay();
+    if (!play) throw new HttpError("internal_error", failed);
+    try {
+      await play.cancel(data.subscription_id);
+    } catch (e) {
+      console.error("[account/delete] failed to cancel the Google Play subscription", e);
+      throw new HttpError("internal_error", failed);
+    }
+    await admin.from("subscriptions").update({ cancel_at_period_end: true }).eq("user_id", userId);
+    return;
+  }
+
+  const stripe = getStripe();
   if (!stripe) throw new HttpError("internal_error", failed);
   try {
     await stripe.subscriptions.cancel(data.subscription_id);

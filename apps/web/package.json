@@ -21,6 +21,7 @@
     "@sentry/nextjs": "11.11.0",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "catalog:",
+    "google-auth-library": "11.3.4",
     "next": "16.4.6",
     "nodemailer": "10.5.0",
     "react": "19.3.1",
