@@ -156,7 +156,7 @@ terraform apply plan.tfplan
 値はコマンドの引数にもシェルの履歴にも残さないよう、標準入力から渡します。
 
 ```bash
-for name in supabase-secret-key worker-shared-secret anthropic-api-key mail-smtp-url stripe-secret-key stripe-webhook-secret database-url; do
+for name in supabase-secret-key worker-shared-secret anthropic-api-key mail-smtp-url stripe-secret-key stripe-webhook-secret database-url account-signal-secret; do
   read -rs -p "$name: " value && echo
   printf '%s' "$value" | aws secretsmanager put-secret-value --region ap-northeast-1 \
     --secret-id "sakini/production/$name" --secret-string file:///dev/stdin >/dev/null
@@ -164,7 +164,9 @@ done
 unset value
 ```
 
-- `worker-shared-secret` は `openssl rand -hex 32` で作った値
+- `worker-shared-secret` と `account-signal-secret` は、それぞれ `openssl rand -hex 32` で作った値。
+  `account-signal-secret` は端末と通信元を鍵付きのハッシュにする鍵（設計判断 100）。変えると、それまでの記録と
+  照らし合わせられなくなるので、一度入れたら変えない
 - `mail-smtp-url` は次の「メール（Amazon SES）」で作る。Stripe の2つは「4. Stripe」で作る（まだなら仮の値を入れ、後で入れ直す）
 - `database-url` は Supabase の DB の接続先（Session pooler。パスワード入り）。毎晩のバックアップだけが読む（10.1）
 - 値を変えたら、ECS のタスクを入れ替える（3.7 のワークフローか、`aws ecs update-service --force-new-deployment`）。動いているタスクは古い値のまま
@@ -411,6 +413,12 @@ Google Play の審査では、ワンタイムコードを通らずに何度で�
     1晩の会話に比べて小さい）
   - 料金は Anthropic の料金のページ（2026年11月25日に確かめた）：Haiku 5.5 は100万トークンあたり入力 $0.10・
     出力 $0.50・5分キャッシュの書き込み $0.125・読み出し $0.01。Batch API は半額で、キャッシュの割引と重なる
+- 不正な複数アカウント（設計判断 100）：運営の画面「同じ端末・通信元」に、同じ端末（Android の端末 ID）や
+  通信元（IP）を使う別々のアカウントが出る（どちらも鍵付きのハッシュで残すので、元の値は出ない）。
+  紹介した人と招待された人が端末か通信元を分け合っていたら、紹介の特典を止めてここに出すので、確かめて
+  「特典を渡す」か「取り消す」を選ぶ。同じ通信元は、家族や職場、携帯電話の回線でも起きるので、端末と合わせて見る
+  - Google Play Console のデータ セーフティで、「Device or other IDs」を集めることを申告する
+    （目的は「Fraud prevention, security, and compliance」。共有しない）。プライバシーポリシーの追記は弁護士の確認へ
 - 日次バッチの所要時間（負荷試験。設計判断 97）：時間のほとんどは会話で、本番の会話1件は約23秒（評価の1件の時間の中央値）。
   `BATCH_CONCURRENCY`（Terraform の `batch_concurrency`。既定4）の数だけ、会話を同時に進める。手元の DB と仮の会話エンジンで
   会話以外の時間を測り、会話1件23秒として見込むと次のとおり（架空の利用者で、1晩の会話は1人あたり 約0.8〜1件）

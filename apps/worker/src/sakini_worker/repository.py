@@ -582,6 +582,10 @@ class SupabaseRepository:
         """今日の有料会員と利用中の人の数を残す（同じ日は上書き。設計判断 91）。"""
         self._rpc("record_daily_counts", {})
 
+    def prune_account_signals(self) -> int:
+        """端末と通信元の、180日使われていない記録を消す（設計判断 100）。消した数を返す。"""
+        return int(self._rpc("prune_account_signals", {}) or 0)
+
     # ------------------------------------------------------------------ 運営のモニタリング
 
     def list_sessions_since(self, start: date, limit: int) -> list[dict[str, Any]]:

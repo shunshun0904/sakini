@@ -26,6 +26,7 @@ locals {
     STRIPE_SECRET_KEY     = aws_secretsmanager_secret.app["stripe_secret_key"].arn
     STRIPE_WEBHOOK_SECRET = aws_secretsmanager_secret.app["stripe_webhook_secret"].arn
     DATABASE_URL          = aws_secretsmanager_secret.app["database_url"].arn
+    ACCOUNT_SIGNAL_SECRET = aws_secretsmanager_secret.app["account_signal_secret"].arn
   }
 
   # 画面：NEXT_PUBLIC_ の値はイメージを作るときに入れる（.github/workflows/deploy-aws.yml）
@@ -42,7 +43,7 @@ locals {
     # 本番の目印。メールの設定を忘れたとき、宛先と本文をログに出さずに送れなかった扱いにする（設計判断 84）
     APP_ENV = "production"
   }
-  web_secrets = ["SUPABASE_SECRET_KEY", "WORKER_SHARED_SECRET", "MAIL_SMTP_URL", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"]
+  web_secrets = ["SUPABASE_SECRET_KEY", "WORKER_SHARED_SECRET", "MAIL_SMTP_URL", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "ACCOUNT_SIGNAL_SECRET"]
 
   worker_environment = {
     PORT                = "8080"

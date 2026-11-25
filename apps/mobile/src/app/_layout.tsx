@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { ConfigError } from "@/components/config-error";
 import { UpdateRequired } from "@/components/update-required";
 import { useUpdateCheck } from "@/lib/app-version";
+import { deviceReport } from "@/lib/device-report";
 import { readConfig } from "@/lib/env";
 import { initSentry, withErrorMonitoring } from "@/lib/sentry";
 import { AppProvider, createServices, useServices, useSession } from "@/lib/services";
@@ -44,9 +45,16 @@ function RootLayout() {
  * アプリが運営の決めた最低バージョンより古いときは、どの画面も出さずにアップデートをお願いする。
  */
 function RootStack() {
-  const { supabase } = useServices();
+  const { supabase, api } = useServices();
   const update = useUpdateCheck(supabase);
   const { session, loading } = useSession();
+  const signedIn = session !== null;
+  // ログインしている間は、起動のたびに端末の識別子を送る（不正な複数アカウントの検出。設計判断 100）
+  useEffect(() => {
+    if (!signedIn) return;
+    const report = deviceReport();
+    if (report) api.reportDevice(report).catch(() => undefined);
+  }, [signedIn, api]);
   if (loading) return null;
   // 運営が決めた最低バージョンより古いアプリでは、アップデートのお願いだけを出す（設計判断 78）
   if (update.required) {
@@ -57,7 +65,6 @@ function RootStack() {
       </>
     );
   }
-  const signedIn = session !== null;
   return (
     <>
       <HideSplash />

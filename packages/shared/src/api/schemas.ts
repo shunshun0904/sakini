@@ -252,6 +252,27 @@ export const feedbackRequestSchema = z.discriminatedUnion("source", [
 export type FeedbackRequest = z.infer<typeof feedbackRequestSchema>;
 
 // POST /api/account/delete -----------------------------------------------------
+/**
+ * アプリが送る端末の識別子（不正な複数アカウントの検出。設計判断 100）。
+ * Android の端末 ID（ANDROID_ID）。サーバーは鍵付きのハッシュにしてから残す
+ */
+export const deviceReportSchema = z.object({
+  platform: z.enum(["android", "ios"]),
+  deviceId: z
+    .string()
+    .trim()
+    .min(8)
+    .max(128)
+    .regex(/^[\w-]+$/),
+});
+export type DeviceReportRequest = z.infer<typeof deviceReportSchema>;
+
+/** 運営が、止めた紹介の特典を渡すか取り消すか（設計判断 100） */
+export const adminReferralDecisionSchema = z.object({
+  decision: z.enum(["release", "cancel"]),
+});
+export type AdminReferralDecisionRequest = z.infer<typeof adminReferralDecisionSchema>;
+
 export const accountDeleteRequestSchema = z.object({
   acknowledged: z.literal(true, { error: "確認のチェックを入れてください" }),
   /** 退会の理由（任意。利用者と結び付けずに残す。設計判断 94） */

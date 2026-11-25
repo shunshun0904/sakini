@@ -21,6 +21,7 @@
     "@sentry/react-native": "~8.28.1",
     "@supabase/supabase-js": "catalog:",
     "expo": "~58.0.26",
+    "expo-application": "~58.1.2",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.8",
     "expo-image-manipulator": "~58.0.16",

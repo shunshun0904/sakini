@@ -402,6 +402,12 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await expect(operator.getByText(/全体：判定 \d+件/)).toBeVisible();
     await expect(operator.getByRole("heading", { name: "地方" })).toBeVisible();
     await expect(operator.getByRole("rowheader", { name: /^女性/ })).toBeVisible();
+    // 同じ端末・通信元（設計判断 100）：手元の通信元（127.0.0.1）は残さないので、止めた紹介はない
+    await operator.goto("/admin/shared-accounts");
+    await expect(
+      operator.getByRole("heading", { level: 1, name: "同じ端末・通信元" }),
+    ).toBeVisible();
+    await expect(operator.getByRole("heading", { name: /止めた紹介の特典/ })).toBeVisible();
     await operator.goto("/admin/sessions");
     await expect(operator.getByText(/あおい × かなた|かなた × あおい/).first()).toBeVisible();
     // AI の費用の内訳（設計判断 98）：直近30日の費用・1会話あたり・利用中の人1人あたり

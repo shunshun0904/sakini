@@ -3,6 +3,42 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export type Database = {
   public: {
     Tables: {
+      account_signals: {
+        Row: {
+          first_seen_at: string;
+          kind: string;
+          last_seen_at: string;
+          seen_count: number;
+          signal_hash: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          first_seen_at?: string;
+          kind: string;
+          last_seen_at?: string;
+          seen_count?: number;
+          signal_hash: string;
+          user_id: string;
+        };
+        Update: {
+          first_seen_at?: string;
+          kind?: string;
+          last_seen_at?: string;
+          seen_count?: number;
+          signal_hash?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "account_signals_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
       age_verifications: {
         Row: {
           created_at: string;
@@ -1035,6 +1071,8 @@ export type Database = {
       referrals: {
         Row: {
           created_at: string;
+          held_at: string | null;
+          held_reason: string | null;
           invitee_id: string;
           inviter_id: string;
           inviter_rewarded: boolean | null;
@@ -1044,6 +1082,8 @@ export type Database = {
         ComputedFields: never;
         Insert: {
           created_at?: string;
+          held_at?: string | null;
+          held_reason?: string | null;
           invitee_id: string;
           inviter_id: string;
           inviter_rewarded?: boolean | null;
@@ -1052,6 +1092,8 @@ export type Database = {
         };
         Update: {
           created_at?: string;
+          held_at?: string | null;
+          held_reason?: string | null;
           invitee_id?: string;
           inviter_id?: string;
           inviter_rewarded?: boolean | null;
@@ -1306,6 +1348,7 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      admin_cancel_referral: { Args: { p_invitee: string }; Returns: boolean };
       admin_judgment_bias: {
         Args: { p_days?: number; p_now?: string };
         Returns: {
@@ -1346,6 +1389,17 @@ export type Database = {
           proposals_decided: number;
           proposals_week: number;
           verified_users: number;
+        }[];
+      };
+      admin_release_referral: { Args: { p_invitee: string }; Returns: string };
+      admin_shared_signals: {
+        Args: { p_days?: number };
+        Returns: {
+          group_key: string;
+          kind: string;
+          last_seen_at: string;
+          user_ids: string[];
+          users: number;
         }[];
       };
       admin_weekly_trends: {
@@ -1631,12 +1685,17 @@ export type Database = {
         Args: { p_body: string; p_operator: string; p_title: string };
         Returns: string;
       };
+      prune_account_signals: { Args: { p_days?: number }; Returns: number };
       purge_user_data: {
         Args: { p_user_id: string };
         Returns: {
           bucket: string;
           path: string;
         }[];
+      };
+      record_account_signal: {
+        Args: { p_hash: string; p_kind: string; p_user_id: string };
+        Returns: undefined;
       };
       record_daily_counts: {
         Args: { p_now?: string };
