@@ -1,0 +1,48 @@
+# コードスキャン（CodeQL。Notion #53・設計判断 89）。JavaScript・TypeScript、Python、GitHub Actions のワークフローを調べ、
+# 見つけたものはリポジトリの Security の「Code scanning」に出る。PR では、新しく入る問題が checks に出る。
+# 公開のリポジトリなので費用はかからない。リポジトリの設定で「default setup」を有効にすると、このワークフローは止まる
+# （docs/security-self-check.md の「GitHub の設定」）
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # 毎週月曜の朝（日本時間 9:17）。コードが変わらなくても、新しく見つかるようになった問題を拾う
+    - cron: "17 0 * * 1"
+  workflow_dispatch:
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: CodeQL（${{ matrix.language }}）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write # 結果を Code scanning に送る
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # どれもビルドせずに調べられる言語（build-mode: none）
+        language: [javascript-typescript, python, actions]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          # 既定の調べ方に、守りに関わる調べ方を足す
+          queries: security-extended
+          config-file: ./.github/codeql/codeql-config.yml
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:${{ matrix.language }}"

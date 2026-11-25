@@ -1,0 +1,7 @@
+# CodeQL の調べる範囲（.github/workflows/codeql.yml）。手で書いていないファイルは外す
+name: Sakini CodeQL
+paths-ignore:
+  # Supabase から作る型（pnpm db:types）
+  - packages/shared/src/database.types.ts
+  # 会話の評価の記録（evals の出力）
+  - apps/worker/evals/conversation/report
