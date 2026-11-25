@@ -7,6 +7,7 @@ LLM を呼ぶ処理（会話エンジン、ペルソナ生成）と日次バッ�
 | --- | --- | --- |
 | 内部API | `uvicorn sakini_worker.api:app` | Next.js のサーバーから共有シークレット付きで呼ぶ |
 | 日次バッチ | `python -m sakini_worker.batch` | EventBridge Scheduler が毎晩 ECS のタスクとして起動 |
+| 毎晩のバックアップ | `python -m sakini_worker.backup` | 毎晩4時に DB と承認済みの写真を S3 に写す。`restore --date <日付>` で新しいプロジェクトへ戻す（`docs/deployment.md` の 10.） |
 
 ## 会話エンジンとペルソナ生成
 

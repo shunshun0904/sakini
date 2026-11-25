@@ -1,5 +1,6 @@
 # ECS のタスクは、それぞれが要る秘密だけを読める。タスクそのもの（アプリ）には AWS の権限を持たせない
-# （タスクのロールを付けない。ECS Exec を許すときだけ付ける）
+# （タスクのロールを付けない。ECS Exec を許すときだけ付ける）。
+# 例外は毎晩のバックアップで、写しの置き場（S3）に読み書きするロールを持つ（backup.tf）
 
 data "aws_iam_policy_document" "ecs_tasks_assume" {
   statement {
@@ -32,6 +33,11 @@ locals {
       "worker_shared_secret",
       "anthropic_api_key",
       "mail_smtp_url",
+    ]
+    # 毎晩のバックアップ（DB の接続先を読めるのはここだけ）
+    backup = [
+      "supabase_secret_key",
+      "database_url",
     ]
   }
 }

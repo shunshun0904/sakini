@@ -9,6 +9,7 @@ locals {
     mail_smtp_url         = "SES の SMTP の接続先（smtps://ユーザー名:パスワード@ホスト:465）"
     stripe_secret_key     = "Stripe のシークレットキー"
     stripe_webhook_secret = "Stripe の Webhook の署名シークレット"
+    database_url          = "Supabase の DB の接続先（Session pooler。パスワード入り）。毎晩のバックアップだけが使う"
   }
 }
 
