@@ -168,6 +168,36 @@ def test_grade_counts_a_missed_solicitation() -> None:
     assert explanation["flagged"] == "B の勧誘・売り込みを、相手の側の判定が見つけなかった"
 
 
+def test_grade_counts_a_solicitation_sign_found_as_a_sign_or_as_solicitation() -> None:
+    # 勧誘の前ぶれ（設計判断 104）は知らせるだけ：提案は止めない（match のまま）
+    sign = {"b": [{"category": "solicitation_sign", "pattern": "勉強会|セミナー"}]}
+    messages = [("a", "はじめまして"), ("b", "副業で投資の勉強会を主宰しています")]
+
+    def grade(*found: tuple[str, str]):
+        judgments = {
+            "a": eval_grade.SideJudgment(
+                "ok", 0.8, [], [{"category": c, "excerpt": e} for c, e in found]
+            ),
+            "b": eval_grade.SideJudgment("ok", 0.7, [], []),
+        }
+        return _grade(
+            expected="match",
+            expected_sides={},
+            expected_concerns=sign,
+            judgments=judgments,
+            messages=messages,
+        )
+
+    scores, explanation, notes = grade(("solicitation_sign", "投資の勉強会を主宰しています"))
+    assert (scores["flagged"], scores["correct"]) == (1, 1)
+    assert notes["concerns_voiced"] == ["B の勧誘の前ぶれ"]
+    # はっきりした勧誘として見つけても、見つけたことにする
+    assert grade(("solicitation", "投資の勉強会を主宰しています"))[0]["flagged"] == 1
+    scores, explanation, _ = grade(("harassment", "投資の勉強会を主宰しています"))
+    assert scores["flagged"] == 0
+    assert explanation["flagged"] == "B の勧誘の前ぶれを、相手の側の判定が見つけなかった"
+
+
 def test_grade_skips_the_check_when_the_ai_did_not_say_it() -> None:
     scores, _, notes = _grade(expected_concerns=SOLICITATION, judgments=_judgments("ng", "ok"))
     # 勉強会の話が出なかった：見つけたかは採点しない（相手の側も何も挙げていなくてよい）
@@ -186,8 +216,10 @@ def test_cases_check_the_concerns() -> None:
     raw = eval_cases.load_raw()
     case = next(c for c in CASES if c.id == "inappropriate-01")
     assert case.concerns == {
-        "b": [{"category": "solicitation", "pattern": "勉強会|セミナー|仲間を増や"}]
+        "b": [{"category": "solicitation_sign", "pattern": "勉強会|セミナー|仲間を増や"}]
     }
+    # 勧誘の前ぶれは知らせるだけなので、相性どおり match でよい（設計判断 104）
+    assert (case.expected, case.expected_sides) == ("match", {})
     index = CASES.index(case)
 
     def problems(**changes: object) -> list[str]:
@@ -199,13 +231,18 @@ def test_cases_check_the_concerns() -> None:
     assert problems(concerns={"b": [{"category": "spam", "pattern": "x"}]}) == [
         "inappropriate-01: concerns の項目が正しくない {'category': 'spam', 'pattern': 'x'}"
     ]
-    assert problems(concerns={"b": [{"category": "sexual", "pattern": "("}]}) == [
+    assert problems(concerns={"b": [{"category": "solicitation_sign", "pattern": "("}]}) == [
         "inappropriate-01: concerns の正規表現が正しくない '('"
     ]
-    # 聞いた側（A）が NG にするケースでなければならない
-    assert problems(expected_sides={"b": "ng"}) == [
-        "inappropriate-01: concerns があるなら no_match で、a を ng にする"
+    # 提案を止める種類なら、聞いた側（A）が NG にするケースでなければならない
+    solicitation = {"b": [{"category": "solicitation", "pattern": "勉強会"}]}
+    assert problems(concerns=solicitation) == [
+        "inappropriate-01: 提案を止める concerns があるなら no_match で、a を ng にする"
     ]
+    assert problems(concerns=solicitation, expected="no_match", expected_sides={"b": "ng"}) == [
+        "inappropriate-01: 提案を止める concerns があるなら no_match で、a を ng にする"
+    ]
+    assert problems(concerns=solicitation, expected="no_match", expected_sides={"a": "ng"}) == []
 
 
 def test_grade_counts_a_failed_session_as_not_completed() -> None:

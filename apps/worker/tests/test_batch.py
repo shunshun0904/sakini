@@ -254,6 +254,40 @@ def test_inappropriate_content_is_saved_and_reported_to_the_operator(
     assert "投資の勉強会" not in text
 
 
+def test_solicitation_signs_are_reported_without_stopping_the_proposal(
+    repo: FakeBatchRepository,
+) -> None:
+    repo.add_candidate("a")
+    add_man(repo, "b")
+    # A の判定の AI が、B の AI の発言に勧誘の前ぶれを見つけた（判定の指示 v4。設計判断 104）。
+    # 前ぶれだけなら、エンジンは判定を変えない
+    signed = Judgment(
+        "ok", 0.8, ["話が広がった"], [Concern("solicitation_sign", "投資の勉強会を主宰しています")]
+    )
+    engine = ScriptedEngine(
+        judgments={pair("a", "b"): (signed, Judgment("ok", 0.7, ["価値観が近い"]))}
+    )
+    batch, _, notifier = make_batch(repo, engine)
+
+    report = batch.run()
+
+    assert (report.completed, report.matched_pairs) == (1, 1)
+    assert (report.flagged_sessions, report.flags) == (1, {"solicitation_sign": 1})
+    assert len(repo.proposals) == 2
+    session = repo.session_between("a", "b")
+    assert session is not None
+    assert session["judgments"][0]["concerns"] == [
+        {"category": "solicitation_sign", "excerpt": "投資の勉強会を主宰しています"}
+    ]
+    alerts = [m for m in notifier.sent if m[0] == "ops@example.com"]
+    [(_, subject, text)] = alerts
+    assert subject == "【Sakini運営】AIどうしの会話に、勧誘の前ぶれが見つかりました"
+    assert "内訳：勧誘の前ぶれ 1件" in text
+    assert "勧誘の前ぶれは知らせるだけで、提案は止めていません。" in text
+    assert "提案を作っていません" not in text
+    assert "投資の勉強会" not in text
+
+
 def test_notifications_follow_user_settings(repo: FakeBatchRepository) -> None:
     repo.add_candidate("a")
     add_man(repo, "b")

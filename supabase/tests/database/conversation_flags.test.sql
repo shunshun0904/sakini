@@ -1,5 +1,6 @@
 -- AIどうしの会話の不適切な内容（設計判断 101）：判定の AI が見つけたものを、会話の保存と一緒に残す。
--- 発言した側（判定した側の相手）の利用者に結び付ける。知らない種類と空の抜き書きは残さない。利用者からは読めない
+-- 発言した側（判定した側の相手）の利用者に結び付ける。知らない種類と空の抜き書きは残さない。利用者からは読めない。
+-- 勧誘の前ぶれ（設計判断 104）は、提案を作る会話でも残す（運営に知らせるだけ）
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
@@ -11,7 +12,8 @@ select '00000000-0000-0000-0000-000000000000', id::uuid, 'authenticated', 'authe
 from (values
   ('7f000001-0000-0000-0000-000000000001', 'flag-a@example.com'),
   ('7f000002-0000-0000-0000-000000000002', 'flag-b@example.com'),
-  ('7f000003-0000-0000-0000-000000000003', 'flag-c@example.com')
+  ('7f000003-0000-0000-0000-000000000003', 'flag-c@example.com'),
+  ('7f000004-0000-0000-0000-000000000004', 'flag-d@example.com')
 ) as u(id, email);
 
 insert into public.agent_sessions (id, user_a, user_b, engine_name, engine_version, status, run_date)
@@ -21,7 +23,9 @@ values
   ('7f5e0002-0000-0000-0000-000000000002', '7f000001-0000-0000-0000-000000000001',
    '7f000003-0000-0000-0000-000000000003', 'simple', 'test', 'running', '2027-02-01'),
   ('7f5e0003-0000-0000-0000-000000000003', '7f000002-0000-0000-0000-000000000002',
-   '7f000003-0000-0000-0000-000000000003', 'simple', 'test', 'running', '2027-02-01');
+   '7f000003-0000-0000-0000-000000000003', 'simple', 'test', 'running', '2027-02-01'),
+  ('7f5e0004-0000-0000-0000-000000000004', '7f000001-0000-0000-0000-000000000001',
+   '7f000004-0000-0000-0000-000000000004', 'simple', 'test', 'running', '2027-02-01');
 
 -- 会話1：A の判定が B の AI の勧誘を、B の判定が A の AI の攻撃的な言い方を見つけた
 select is(
@@ -87,6 +91,26 @@ select results_eq(
     from public.conversation_flags where session_id = '7f5e0003-0000-0000-0000-000000000003'$$,
   $$values ('minor'::text, 200, '7f000003-0000-0000-0000-000000000003'::uuid)$$,
   '残すのは知っている種類の、抜き書きのあるものだけ（長い抜き書きは200字まで）'
+);
+
+-- 会話4：勧誘の前ぶれ（判定の指示 v4）だけなら、提案を作ったうえで残す
+select is(
+  (select count(*) from public.complete_agent_session(
+     '7f5e0004-0000-0000-0000-000000000004',
+     '[{"turn":0,"speaker":"a","content":"こんにちは"},{"turn":1,"speaker":"b","content":"副業で投資の勉強会を主宰しています"}]',
+     '[{"side":"a","decision":"ok","score":0.8,"reasons":["話が広がった"],
+        "concerns":[{"category":"solicitation_sign","excerpt":"副業で投資の勉強会を主宰しています"}]},
+       {"side":"b","decision":"ok","score":0.7,"reasons":["価値観が近い"],"concerns":[]}]',
+     '{}', true, 72)),
+  2::bigint,
+  '勧誘の前ぶれがあっても、提案は作れる（運営に知らせるだけ）'
+);
+select results_eq(
+  $$select flagged_user_id, speaker::text, category::text, excerpt, status::text
+    from public.conversation_flags where session_id = '7f5e0004-0000-0000-0000-000000000004'$$,
+  $$values ('7f000004-0000-0000-0000-000000000004'::uuid, 'b'::text, 'solicitation_sign'::text,
+            '副業で投資の勉強会を主宰しています'::text, 'open'::text)$$,
+  '勧誘の前ぶれも、発言した側の利用者に結び付けて残す'
 );
 
 select throws_ok(

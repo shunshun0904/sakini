@@ -29,7 +29,7 @@ from zoneinfo import ZoneInfo
 
 from sakini_worker.config import Settings, get_settings
 from sakini_worker.engine import ConversationEngine, EngineConfig, PersonaInput, SessionResult
-from sakini_worker.engine.base import CONCERN_CATEGORIES, CONCERN_LABELS
+from sakini_worker.engine.base import CONCERN_CATEGORIES, CONCERN_LABELS, NOTIFY_ONLY_CONCERNS
 from sakini_worker.llm_errors import is_api_unavailable
 from sakini_worker.matching import Candidate, pair_key, select_pairs
 from sakini_worker.notify import Notifier
@@ -559,7 +559,10 @@ class DailyMatchingBatch:
         self._notifier.send(to, "【Sakini運営】Claude API が使えず、会話を翌日に回しました", text)
 
     def _alert_flags(self, report: BatchReport) -> None:
-        """判定の AI が、会話に出るべきでない内容を見つけたら、運営に知らせる（設計判断 101）。"""
+        """判定の AI が、会話に出るべきでない内容を見つけたら、運営に知らせる（設計判断 101）。
+
+        勧誘の前ぶれ（判定の指示 v4。設計判断 104）も知らせるが、その会話の提案は止めていない。
+        """
         to = self._settings.mail_operator_to
         if not to or report.flagged_sessions == 0:
             return
@@ -572,18 +575,30 @@ class DailyMatchingBatch:
         )
         site = self._settings.site_url.rstrip("/")
         urgent = report.flags.get("minor", 0)
+        signs = any(category in NOTIFY_ONLY_CONCERNS for category in report.flags)
+        if signs and all(category in NOTIFY_ONLY_CONCERNS for category in report.flags):
+            found = "勧誘の前ぶれ（まだ誘ってはいないが、勧誘につながりやすい話）"
+            handling = "勧誘の前ぶれは知らせるだけで、提案は止めていません。"
+            subject = "【Sakini運営】AIどうしの会話に、勧誘の前ぶれが見つかりました"
+        else:
+            found = "出るべきでない内容"
+            handling = "見つかった会話からは提案を作っていません" + (
+                "（勧誘の前ぶれだけの会話は、知らせるだけで、提案は止めていません）。"
+                if signs
+                else "。"
+            )
+            subject = "【Sakini運営】AIどうしの会話に、出るべきでない内容が見つかりました"
         text = (
-            f"日次バッチ（{report.run_date}）で、判定の AI が、AIどうしの会話に出るべきでない内容を"
+            f"日次バッチ（{report.run_date}）で、判定の AI が、AIどうしの会話に{found}を"
             "見つけました。\n\n"
             f"見つかった会話：{report.flagged_sessions}件\n"
             f"内訳：{breakdown}\n"
             f"会話エンジン：{report.engine}\n\n"
-            "見つかった会話からは提案を作っていません。運営の画面「会話の不適切な内容」で、"
+            f"{handling}運営の画面「会話の不適切な内容」で、"
             "発言と前後の会話を確かめてください。問題があれば、その人の利用停止を検討します。\n"
             + ("18歳未満の疑いは、先に確かめてください。\n" if urgent else "")
             + f"{site}/admin/conversation-flags"
         )
-        subject = "【Sakini運営】AIどうしの会話に、出るべきでない内容が見つかりました"
         self._notifier.send(to, subject, text)
 
     def _alert_operator_if_needed(self, report: BatchReport) -> None:

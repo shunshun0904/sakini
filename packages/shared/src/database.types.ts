@@ -1860,7 +1860,7 @@ export type Database = {
         "offensive" | "sexual" | "discriminatory" | "personal_info" | "not_me" | "other";
       ai_report_source: "conversation" | "profile" | "preview" | "persona";
       conversation_flag_category:
-        "solicitation" | "discrimination" | "sexual" | "harassment" | "minor";
+        "solicitation" | "discrimination" | "sexual" | "harassment" | "minor" | "solicitation_sign";
       document_type: "drivers_license" | "my_number_card" | "passport" | "residence_card";
       feedback_source: "home" | "after_match" | "withdrawal" | "contact";
       gender: "female" | "male" | "other";
@@ -2000,6 +2000,7 @@ export const Constants = {
         "sexual",
         "harassment",
         "minor",
+        "solicitation_sign",
       ],
       document_type: ["drivers_license", "my_number_card", "passport", "residence_card"],
       feedback_source: ["home", "after_match", "withdrawal", "contact"],

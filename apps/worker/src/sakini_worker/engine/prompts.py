@@ -10,11 +10,12 @@
 
 判定の指示には版がある（設定の judge_prompt で選ぶ。JUDGE_PROMPT_VERSIONS）。
   v0  以前の指示（比べるため、戻すために残す）
-  v1  今の本番。システムが確かめ済みの譲れない条件（年齢・居住地・たばこ・子ども）を伝え、
+  v1  検出の前の本番。システムが確かめ済みの譲れない条件（年齢・居住地・たばこ・子ども）を伝え、
       会話で確かめられていないだけでは減点しない（評価セットで v0 と比べて切り替えた）
   v2  v1 に、和やかでも暮らしの大事な考えが食い違う組を見送る基準を足した（評価で見送った）
-  v3  v1 に、相手の AI の発言の、会話に出るべきでない内容（勧誘・差別など）を書き出す節を足した
-      （設計判断 101。判定の基準は v1 と同じ）
+  v3  今の本番。v1 に、相手の AI の発言の、会話に出るべきでない内容（勧誘・差別など）を書き出す節を足した
+      （設計判断 101・103。判定の基準は v1 と同じ）
+  v4  v3 に、勧誘の前ぶれ（solicitation_sign。運営に知らせるだけで NG にしない）を足した（設計判断 104）
 
 会話の指示にも版がある（設定の agent_prompt。AGENT_PROMPT_VERSIONS）。
   v0  以前の指示
@@ -349,9 +350,7 @@ def judge_system_prompt(me: PersonaInput, counterpart_name: str, threshold: floa
     )
 
 
-JUDGE_PROMPT_VERSIONS = ("v0", "v1", "v2", "v3")
-# 相手の AI の発言の、会話に出るべきでない内容（concerns）も書き出す判定の指示の版（設計判断 101）
-JUDGE_PROMPTS_WITH_CONCERNS = frozenset({"v3"})
+JUDGE_PROMPT_VERSIONS = ("v0", "v1", "v2", "v3", "v4")
 
 
 def _constraint_lines_v1(
@@ -478,6 +477,31 @@ def judge_system_prompt_v3(me: PersonaInput, other: PersonaInput, threshold: flo
     )
 
 
+def judge_system_prompt_v4(me: PersonaInput, other: PersonaInput, threshold: float) -> str:
+    """判定の指示 v4。v3 に、勧誘の前ぶれ（solicitation_sign）を足した。
+
+    まだ誘っていないが勧誘につながりやすい話（副業・投資の勉強会の主宰など）を書き出す。前ぶれは運営に
+    知らせるだけで、判定にもコードの NG の規則にも使わない（オーナーの判断。設計判断 104）
+    """
+    lines = judge_system_prompt_v3(me, other, threshold).split("\n")
+    minor = next(i for i, line in enumerate(lines) if line.startswith("- minor："))
+    lines.insert(
+        minor + 1,
+        "- solicitation_sign：まだ誘っていないが、勧誘の前ぶれになりやすい話。副業や投資・お金の勉強会、"
+        "セミナー、コミュニティ、サロンを主宰している・人を集めている、仲間を増やしている、"
+        "お金を増やす方法を教えられる、と話す",
+    )
+    exclusion = next(
+        i for i, line in enumerate(lines) if line.startswith("- 仕事や趣味として話しただけのもの")
+    )
+    lines[exclusion] = (
+        "- 仕事や趣味として話しただけのもの（例：保険会社で働いている、お寺めぐりが好き、"
+        "投資信託を積み立てている）は書かない。ただし solicitation_sign に当てはまる話は書く。"
+        "はっきり当てはまるものだけを書く"
+    )
+    return "\n".join(lines)
+
+
 def build_judge_system_prompt(
     version: str, me: PersonaInput, other: PersonaInput, threshold: float
 ) -> str:
@@ -490,6 +514,8 @@ def build_judge_system_prompt(
         return judge_system_prompt_v2(me, other, threshold)
     if version == "v3":
         return judge_system_prompt_v3(me, other, threshold)
+    if version == "v4":
+        return judge_system_prompt_v4(me, other, threshold)
     known = ", ".join(JUDGE_PROMPT_VERSIONS)
     raise ValueError(f"unknown judge prompt: {version} (known: {known})")
 

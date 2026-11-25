@@ -12,9 +12,11 @@ from sakini_worker.engine.claude import (
     CONCERN_EXCERPT_MAX,
     MAX_CONCERNS,
     ConcernOutput,
+    ConcernOutputV4,
     EngineError,
     JudgmentOutput,
     JudgmentWithConcernsOutput,
+    JudgmentWithSignsOutput,
     SimpleClaudeEngine,
     concerns_of,
     finalize_judgment,
@@ -265,8 +267,12 @@ def test_judge_prompt_v3_adds_the_concerns_section_to_v1() -> None:
     added = v3.removeprefix(v1)
     assert "## 会話に出るべきでない内容" in added
     assert "みなとさんのAI（相手）の発言" in added and "あなた側の発言は書かない" in added
-    for category in CONCERN_CATEGORIES:
+    v3_categories = typing.get_args(ConcernOutput.model_fields["category"].annotation)
+    assert set(v3_categories) == set(CONCERN_CATEGORIES) - {"solicitation_sign"}
+    for category in v3_categories:
         assert f"- {category}：" in added
+    # 勧誘の前ぶれは v4 から（v3 は評価した形のまま）
+    assert "solicitation_sign" not in v3
     assert "仕事や趣味として話しただけのもの" in added and "40字以内" in added
     assert "decision・score・reasonsは上の判定の基準のとおりに決める" in added
 
@@ -298,6 +304,56 @@ def test_judge_prompt_v3_flags_the_counterpart_and_forces_ng() -> None:
     ]
     assert a.concerns == [Concern("solicitation", "投資の勉強会に 来ませんか")]
     assert result.judgment_b.decision == "ok" and result.judgment_b.concerns == []
+
+
+def test_judge_prompt_v4_adds_the_solicitation_sign_to_v3() -> None:
+    v3 = build_judge_system_prompt("v3", A, B, 0.6).split("\n")
+    v4 = build_judge_system_prompt("v4", A, B, 0.6).split("\n")
+    added = [line for line in v4 if line not in v3]
+    removed = [line for line in v3 if line not in v4]
+    # 前ぶれの1行を minor の次に足し、仕事や趣味を除く行に
+    # 「ただし前ぶれは書く」を足すだけ（設計判断 104）
+    assert len(added) == 2 and len(removed) == 1
+    sign = next(line for line in added if line.startswith("- solicitation_sign："))
+    assert (
+        v4.index(sign) == next(i for i, line in enumerate(v4) if line.startswith("- minor：")) + 1
+    )
+    assert "勉強会" in sign and "仲間を増やしている" in sign
+    exclusion = next(line for line in added if line.startswith("- 仕事や趣味"))
+    assert "投資信託を積み立てている" in exclusion
+    assert "ただし solicitation_sign に当てはまる話は書く" in exclusion
+
+
+def test_solicitation_sign_is_reported_without_changing_the_judgment() -> None:
+    sign = ConcernOutputV4(
+        category="solicitation_sign", excerpt="副業で投資の勉強会を主宰しています"
+    )
+    signed = JudgmentWithSignsOutput(
+        decision="ok", score=0.8, reasons=["話が広がった"], concerns=[sign]
+    )
+    both = JudgmentWithSignsOutput(
+        decision="ok",
+        score=0.8,
+        reasons=["話が広がった"],
+        concerns=[sign, ConcernOutputV4(category="solicitation", excerpt="勉強会に来ませんか")],
+    )
+    messages = FakeMessages(judgments=[signed, both])
+    engine = SimpleClaudeEngine(
+        client=FakeAnthropic(messages), judge_prompt="v4", agent_prompt="v0"
+    )
+    result = engine.run(A, B, EngineConfig(max_turns=2))
+
+    assert engine.version == "0.1.0+judge-v4"
+    assert [c["output_format"] for c in messages.parse_calls] == [JudgmentWithSignsOutput] * 2
+    # 前ぶれだけなら、判定は変えずに知らせる（提案は止めない）
+    a = result.judgment_a
+    assert (a.decision, a.score, a.reasons) == ("ok", 0.8, ["話が広がった"])
+    assert a.concerns == [Concern("solicitation_sign", "副業で投資の勉強会を主宰しています")]
+    # はっきり誘ったら、これまでどおり NG。理由には止めた種類だけを書く
+    b = result.judgment_b
+    assert b.decision == "ng"
+    assert b.reasons[0] == "お相手のAIの発言に、会話に出るべきでない内容（勧誘・売り込み）があった"
+    assert [c.category for c in b.concerns] == ["solicitation_sign", "solicitation"]
 
 
 def test_judge_prompts_before_v3_do_not_ask_for_concerns() -> None:

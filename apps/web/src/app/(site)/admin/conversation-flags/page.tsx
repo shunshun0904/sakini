@@ -1,5 +1,9 @@
 import Link from "next/link";
-import { CONVERSATION_FLAG_LABELS } from "@sakini/shared";
+import {
+  CONVERSATION_FLAG_LABELS,
+  NOTIFY_ONLY_CONVERSATION_FLAGS,
+  type ConversationFlagCategory,
+} from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
 import { Card, PageTitle } from "@/components/ui/card";
 import { requireOperatorPage } from "@/lib/admin-page";
@@ -9,14 +13,20 @@ import { FlagButtons } from "./flag-buttons";
 
 const STATUS_LABELS = { open: "未対応", resolved: "対応済み", dismissed: "問題なし" } as const;
 
-/** 並べる順：未対応を先に、その中で18歳未満の疑いを先に（同じ順位の中は新しい順のまま） */
-function rank(flag: { status: string; category: string }): number {
-  return (flag.status === "open" ? 0 : 2) + (flag.category === "minor" ? 0 : 1);
+/**
+ * 並べる順：未対応を先に、その中で18歳未満の疑いを先に、知らせるだけの勧誘の前ぶれを後に
+ * （同じ順位の中は新しい順のまま）
+ */
+function rank(flag: { status: string; category: ConversationFlagCategory }): number {
+  const order =
+    flag.category === "minor" ? 0 : NOTIFY_ONLY_CONVERSATION_FLAGS.has(flag.category) ? 2 : 1;
+  return (flag.status === "open" ? 0 : 3) + order;
 }
 
 /**
  * 会話の不適切な内容（設計判断 101）。日次バッチの判定の AI が、相手の AI の発言から見つけたもの。
- * 発言した AI の本人に結び付けている。見つかった会話からは提案を作っていない
+ * 発言した AI の本人に結び付けている。見つかった会話からは提案を作っていない。
+ * ただし勧誘の前ぶれ（設計判断 104）は知らせるだけで、提案は止めていない
  */
 export default async function ConversationFlagsPage() {
   const { admin, operator } = await requireOperatorPage();
@@ -42,7 +52,7 @@ export default async function ConversationFlagsPage() {
     <div className="space-y-6">
       <PageTitle
         title="会話の不適切な内容"
-        lead="毎晩の判定の AI が、AIどうしの会話の相手の AI の発言から見つけた、会話に出るべきでない内容（勧誘・売り込み、差別、性的な内容、攻撃的な言い方、18歳未満の疑い）です。見つかった会話からは提案を作っていません。発言はその人の AI の設定（質問票の回答）から来ているので、問題があれば利用停止を検討してください。"
+        lead="毎晩の判定の AI が、AIどうしの会話の相手の AI の発言から見つけた、会話に出るべきでない内容（勧誘・売り込み、差別、性的な内容、攻撃的な言い方、18歳未満の疑い）です。見つかった会話からは提案を作っていません。ただし勧誘の前ぶれ（まだ誘ってはいないが、勧誘につながりやすい話。副業や投資の勉強会を主宰している など）は知らせるだけで、提案は止めていません。発言はその人の AI の設定（質問票の回答）から来ているので、問題があれば利用停止を検討してください。"
       />
       {flags.length === 0 ? (
         <Alert tone="ok">見つかった内容はありません。</Alert>
@@ -53,6 +63,7 @@ export default async function ConversationFlagsPage() {
             const name = person?.display_name ?? "（未設定）";
             const gone = !person || person.status === "deleted";
             const urgent = f.status === "open" && f.category === "minor";
+            const notifyOnly = NOTIFY_ONLY_CONVERSATION_FLAGS.has(f.category);
             return (
               <li key={f.id}>
                 <Card
@@ -64,6 +75,11 @@ export default async function ConversationFlagsPage() {
                     </p>
                     <span className="text-xs text-muted">{STATUS_LABELS[f.status]}</span>
                   </div>
+                  {notifyOnly ? (
+                    <p className="text-xs text-muted">
+                      知らせるだけの種類です（この内容では提案を止めていません）。勧誘のために使っていそうなら、利用停止を検討してください。
+                    </p>
+                  ) : null}
                   <p className="text-xs text-muted">
                     {formatDateTime(f.created_at)}・発言した AI の本人：
                     {gone ? "退会した利用者" : name}（{f.speaker.toUpperCase()} の側）
