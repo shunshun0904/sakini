@@ -31,6 +31,11 @@ test.describe("Content-Security-Policy", () => {
     expect(csp).toContain("'strict-dynamic'");
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("frame-ancestors 'none'");
+    // そのほかの守りの見出し（設計判断 87。HSTS は https で開いたときだけブラウザが使う）
+    const headers = first?.headers() ?? {};
+    expect(headers["strict-transport-security"]).toBe("max-age=31536000");
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["x-frame-options"]).toBe("DENY");
     const nonce = nonceOf(csp);
     expect(nonce).toBeTruthy();
 

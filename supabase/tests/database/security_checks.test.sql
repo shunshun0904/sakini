@@ -1,0 +1,60 @@
+-- 自分でできる診断（設計判断 87）：権限の決まりが崩れていないかを、まとめて確かめる。
+-- 新しいテーブル・関数・バケットを足したときに、ここが落ちたら、意図したものかを確かめてから直す
+begin;
+create extension if not exists pgtap with schema extensions;
+select no_plan();
+
+select is(
+  (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+   where n.nspname in ('public', 'private') and p.prosecdef
+     and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')),
+  0,
+  'security definer の関数は、すべて search_path を決めている（別のスキーマの同名の物にすり替えられない）'
+);
+
+select results_eq(
+  $$select p.proname::text collate "default" from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and has_function_privilege('anon', p.oid, 'execute')
+    order by 1$$,
+  $$values ('app_requirements'), ('current_site_notice'), ('get_service_area_prefectures'),
+           ('hidden_message_body'), ('is_operator'), ('referral_code_is_valid'), ('service_phase')$$,
+  'ログインしていない人が呼べる関数は、公開してよいものだけ（アプリの最低バージョン、お知らせ、提供エリア、段階、招待コードの確かめなど）'
+);
+
+select is(
+  (select count(*)::int from information_schema.role_table_grants
+   where grantee = 'anon' and table_schema = 'public'),
+  0,
+  'ログインしていない人は、public のテーブルを直接読めず書けない'
+);
+
+select is(
+  (select array_agg(column_name::text collate "default" order by column_name::text collate "default")
+   from information_schema.column_privileges
+   where grantee = 'authenticated' and table_schema = 'public' and table_name = 'profiles'
+     and privilege_type = 'UPDATE'),
+  array['display_name', 'email_notifications', 'gender', 'seeking_gender'],
+  '利用者が自分で書き換えられるプロフィールの列は、この4つだけ（状態・年齢確認・本人確認のやり直しなどはサーバーだけ）'
+);
+
+select is(
+  (select count(*)::int from pg_tables where schemaname = 'public' and not rowsecurity),
+  0,
+  'public のテーブルは、すべて RLS が有効'
+);
+
+select is(
+  (select count(*)::int from storage.buckets where public),
+  0,
+  'ストレージのバケットは、すべて非公開（書類・自撮り・写真は署名付きURLか RLS でだけ見られる）'
+);
+
+select is(
+  (select count(*)::int from storage.buckets
+   where file_size_limit is null or file_size_limit > 10485760 or allowed_mime_types is null),
+  0,
+  'バケットには、大きさの上限（10MB）と、受け付ける画像の種類を決めている'
+);
+
+select * from finish();
+rollback;
