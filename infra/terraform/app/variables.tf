@@ -162,6 +162,18 @@ variable "ops_alerts_schedule" {
   default     = "rate(1 hour)"
 }
 
+variable "google_play_sync_schedule" {
+  description = "Google Play の課金の同期（通知の取り出し・期限の近い購入の確かめ直し・紹介の特典）を動かす間隔（設計判断 106。google_play_enabled のときだけ）"
+  type        = string
+  default     = "rate(10 minutes)"
+}
+
+variable "google_play_pubsub_subscription" {
+  description = "Google Play の通知（Real-time developer notifications）を取り出す Pub/Sub のサブスクリプション（projects/<プロジェクト>/subscriptions/<名前>）。空なら通知は取りに行かず、確かめ直しと紹介の特典だけをする"
+  type        = string
+  default     = ""
+}
+
 variable "enable_ecs_exec" {
   description = "ECS Exec（動いているコンテナに入る）を許す。調べ物のときだけ true にする"
   type        = bool

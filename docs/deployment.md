@@ -280,13 +280,27 @@ GitHub の Actions → **Deploy to AWS** → Run workflow（ブランチは main
    チャットに貼らない。漏れたときは Google Cloud で鍵を消して作り直す
 4. マイグレーション `20261125200000_google_play_billing.sql` を適用してから、`terraform.tfvars` で `google_play_enabled = true`
    （パッケージ名は App Links と同じ `android_app_package`）にして `terraform apply` し、画面のタスクを入れ替える（3.7）
-5. Play Console のライセンス テスターで、テスト用の購入を確かめる（購入の記録の `test_purchase` が true になる）
+5. **オーナー**：Google Play の通知（Real-time developer notifications）を受ける。Google の案内（Play の課金の準備のページ）
+   のとおり、Google Cloud のプロジェクトで Cloud Pub/Sub の API を有効にして、トピックを作る。トピックに
+   `google-play-developer-notifications@system.gserviceaccount.com` を「Pub/Sub パブリッシャー（Pub/Sub Publisher）」の役割で
+   加える。トピックに**取り出し（pull）型**のサブスクリプションを作り、2. のサービスアカウントに、そこからメッセージを
+   取り出す権限（サブスクライバーの役割。名前は Google Cloud の画面で確かめる）を付ける。Play Console の
+   「収益化のセットアップ」の「リアルタイム デベロッパー通知」を有効にし、トピック名（`projects/<プロジェクト>/topics/<名前>`）を
+   入れて「テスト メッセージを送信」する
+6. サブスクリプション名（`projects/<プロジェクト>/subscriptions/<名前>`）を `terraform.tfvars` の
+   `google_play_pubsub_subscription` に入れて `terraform apply` する。ワーカーが10分ごとに通知を取りに行く
+   （`python -m sakini_worker.google_play`。`google_play_sync_schedule`）。テストの通知は、ログに
+   `received a test notification from Google Play` と出る
+7. Play Console のライセンス テスターで、テスト用の購入を確かめる（購入の記録の `test_purchase` が true になる）
 
 アプリで購入すると、アプリが購入トークンを `POST /api/billing/google-play/purchases` に送り、サーバーが Google Play で確かめて
 有料会員にし、購入を承認します（3日以内に承認しないと Google Play が返金して取り消す）。Web で有料会員中の人の購入は承認しない
 ので、自動で返金されます。Google Play で申し込んだ人の解約とお支払いの変更は Google Play の画面で行い、退会では次の支払いを
-止めます（返金はしない）。更新・解約・返金などの通知の受け取りと、友だち紹介の「1か月無料」（次の請求日を30日遅らせる）は、
-ワーカーの仕組みを作ってから足します。
+止めます（返金はしない）。更新・解約・返金などは、ワーカーが Google Play の通知を取りに行き、Google Play で確かめてから
+書きます（書けなかった通知は Pub/Sub に残り、次の回にもう一度読む）。通知が届かなかったときのため、期限が近い・過ぎた
+有料会員と、承認がまだの購入（3日以内）も、毎回確かめ直します。友だち紹介の「1か月無料」は、Google Play で有料会員中
+（自動更新あり）の人には、ワーカーが次の請求日を30日遅らせて渡します（`purchases.subscriptionsv2.defer`）。
+まだ有料会員でない人の特典は、申し込んだ後の回で使います（初月はお支払いが要る点が Web と違う）。
 
 ## 5. Sentry（エラー監視）
 

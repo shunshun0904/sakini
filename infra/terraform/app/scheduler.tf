@@ -130,6 +130,48 @@ resource "aws_scheduler_schedule" "message_notifications" {
   }
 }
 
+# Google Play の課金の同期（設計判断 106）。夜のバッチと同じタスク定義で、コマンドだけを替えて動かす。
+# 失敗したら alerts.tf の「定期のタスクの失敗」で運営に知らせる（書けなかった通知は Pub/Sub に残り、次の回で読む）
+resource "aws_scheduler_schedule" "google_play_sync" {
+  count                        = var.google_play_enabled ? 1 : 0
+  name                         = "${local.name}-google-play-sync"
+  description                  = "Sync Google Play subscriptions (python -m sakini_worker.google_play)"
+  schedule_expression          = var.google_play_sync_schedule
+  schedule_expression_timezone = "Asia/Tokyo"
+
+  flexible_time_window {
+    mode = "OFF"
+  }
+
+  target {
+    arn      = aws_ecs_cluster.main.arn
+    role_arn = aws_iam_role.scheduler.arn
+    input = jsonencode({
+      containerOverrides = [{
+        name    = "batch"
+        command = ["python", "-m", "sakini_worker.google_play"]
+      }]
+    })
+
+    ecs_parameters {
+      task_definition_arn = aws_ecs_task_definition.batch.arn
+      launch_type         = "FARGATE"
+      task_count          = 1
+
+      network_configuration {
+        subnets          = aws_subnet.private[*].id
+        security_groups  = [aws_security_group.batch.id]
+        assign_public_ip = false
+      }
+    }
+
+    retry_policy {
+      maximum_retry_attempts       = 0
+      maximum_event_age_in_seconds = 300
+    }
+  }
+}
+
 # 運営への通知（通報の急増・審査の滞留）。夜のバッチと同じタスク定義で、コマンドだけを替える（設計判断 66）
 resource "aws_scheduler_schedule" "ops_alerts" {
   count                        = var.enable_ops_alerts ? 1 : 0

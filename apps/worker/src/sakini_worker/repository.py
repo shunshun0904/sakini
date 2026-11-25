@@ -6,11 +6,12 @@ secret キーは RLS を越えるため、このワーカーとNext.jsのサー�
 
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
 
 import httpx
 
+from sakini_worker.google_play import GooglePlayRecord, GooglePlayReward
 from sakini_worker.persona.base import GeneratedPersona, ProfileFacts
 
 
@@ -536,6 +537,107 @@ class SupabaseRepository:
         if not tokens:
             return 0
         return int(self._rpc("delete_push_tokens", {"p_tokens": sorted(set(tokens))}) or 0)
+
+    # ------------------------------------------------------- Google Play の課金（設計判断 106）
+
+    def record_google_play_purchase(
+        self, purchase_token: str, purchase: dict[str, Any]
+    ) -> GooglePlayRecord:
+        """Google Play の購入の状態を書く（本人は購入に付けた ID などから DB 関数が探す）。"""
+        rows = self._rpc(
+            "record_google_play_purchase",
+            {"p_purchase_token": purchase_token, "p_purchase": purchase},
+        )
+        row = rows[0] if isinstance(rows, list) and rows else {}
+        return GooglePlayRecord(
+            outcome=str(row.get("outcome") or "unknown_user"),
+            should_acknowledge=bool(row.get("should_acknowledge")),
+            status=row.get("status"),
+        )
+
+    def mark_google_play_acknowledged(self, purchase_token: str) -> None:
+        self._patch(
+            "/google_play_purchases",
+            {"purchase_token": f"eq.{purchase_token}"},
+            {"acknowledged": True},
+        )
+
+    def google_play_tokens_to_recheck(
+        self, now: datetime, within: timedelta, limit: int
+    ) -> list[str]:
+        """期限が近い・過ぎた Google Play の有料会員と、承認がまだの購入（3日以内）。"""
+        expiring = self._get_all(
+            "/subscriptions",
+            {
+                "select": "subscription_id",
+                "provider": "eq.google_play",
+                "status": "in.(active,trialing,past_due)",
+                "current_period_end": f"lt.{(now + within).isoformat()}",
+                "order": "user_id",
+            },
+            limit=limit,
+        )
+        unacknowledged = self._get_all(
+            "/google_play_purchases",
+            {
+                "select": "purchase_token",
+                "acknowledged": "is.false",
+                "created_at": f"gt.{(now - timedelta(days=3)).isoformat()}",
+                "order": "purchase_token",
+            },
+            limit=limit,
+        )
+        tokens = [str(r["subscription_id"]) for r in expiring if r.get("subscription_id")]
+        tokens += [str(r["purchase_token"]) for r in unacknowledged]
+        return list(dict.fromkeys(tokens))
+
+    def google_play_free_month_rewards(self) -> list[GooglePlayReward]:
+        """Google Play で有料会員中（自動更新あり）の人の、まだ使っていない1か月無料。"""
+        subscribers = self._get_all(
+            "/subscriptions",
+            {
+                "select": "user_id,subscription_id",
+                "provider": "eq.google_play",
+                "status": "eq.active",
+                "cancel_at_period_end": "is.false",
+                "order": "user_id",
+            },
+        )
+        tokens = {
+            str(r["user_id"]): str(r["subscription_id"])
+            for r in subscribers
+            if r.get("subscription_id")
+        }
+        if not tokens:
+            return []
+        rewards = self._get_in(
+            "/referral_rewards",
+            "user_id",
+            list(tokens),
+            {
+                "select": "id,user_id",
+                "kind": "eq.free_month",
+                "status": "eq.pending",
+                "order": "id",
+            },
+        )
+        return [
+            GooglePlayReward(str(r["id"]), str(r["user_id"]), tokens[str(r["user_id"])])
+            for r in rewards
+            if str(r["user_id"]) in tokens
+        ]
+
+    def mark_google_play_reward_applied(self, reward_id: str, reference: str) -> bool:
+        rows = self._patch(
+            "/referral_rewards",
+            {"id": f"eq.{reward_id}", "status": "eq.pending"},
+            {
+                "status": "applied",
+                "applied_at": datetime.now(UTC).isoformat(),
+                "store_reference": reference,
+            },
+        )
+        return bool(rows)
 
     # ------------------------------------------------------------------ メッセージの通知
 

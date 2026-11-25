@@ -72,6 +72,9 @@ locals {
     SENTRY_ENVIRONMENT  = var.environment
     # アプリのプッシュ通知（設計判断 102）。日次バッチとメッセージの通知が Expo へ送る
     PUSH_ENABLED = tostring(var.push_enabled)
+    # Google Play の課金の同期（設計判断 106）。使わない間はパッケージ名を空にする（同期は何もしない）
+    GOOGLE_PLAY_PACKAGE_NAME        = var.google_play_enabled ? var.android_app_package : ""
+    GOOGLE_PLAY_PUBSUB_SUBSCRIPTION = var.google_play_pubsub_subscription
     # AWS で動かすときは本物の会話エンジンと人物像の作成だけを使う（仮の実装のままなら起動しない）
     APP_ENV = "production"
   }
@@ -80,6 +83,7 @@ locals {
   batch_secrets = concat(
     ["SUPABASE_SECRET_KEY", "ANTHROPIC_API_KEY", "MAIL_SMTP_URL"],
     var.expo_access_token_enabled ? ["EXPO_ACCESS_TOKEN"] : [],
+    var.google_play_enabled ? ["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"] : [],
   )
 }
 

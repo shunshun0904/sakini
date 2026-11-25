@@ -65,6 +65,12 @@ class Settings(BaseSettings):
     # EXPO_ACCESS_TOKEN は、Expo のプッシュ通知の安全の設定を強めたときに要る（秘密の値）
     push_enabled: bool = Field(default=False)
     expo_access_token: str = Field(default="")
+    # Google Play の課金の同期（設計判断 106。python -m sakini_worker.google_play）。パッケージ名と
+    # サービスアカウントの鍵（JSON。秘密の値）がそろったときだけ動く。Pub/Sub のサブスクリプション
+    # （projects/<プロジェクト>/subscriptions/<名前>）があれば、Google Play の通知も取りに行く
+    google_play_package_name: str = Field(default="")
+    google_play_service_account_json: str = Field(default="")
+    google_play_pubsub_subscription: str = Field(default="")
     # エラー監視（Sentry）。DSN がなければ送らない
     sentry_dsn: str = Field(default="")
     sentry_environment: str = Field(default="development")

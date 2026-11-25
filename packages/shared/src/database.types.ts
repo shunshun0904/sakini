@@ -1171,6 +1171,7 @@ export type Database = {
           reserved_at: string | null;
           role: string;
           status: string;
+          store_reference: string | null;
           stripe_reference: string | null;
           user_id: string;
         };
@@ -1186,6 +1187,7 @@ export type Database = {
           reserved_at?: string | null;
           role: string;
           status?: string;
+          store_reference?: string | null;
           stripe_reference?: string | null;
           user_id: string;
         };
@@ -1200,6 +1202,7 @@ export type Database = {
           reserved_at?: string | null;
           role?: string;
           status?: string;
+          store_reference?: string | null;
           stripe_reference?: string | null;
           user_id?: string;
         };
