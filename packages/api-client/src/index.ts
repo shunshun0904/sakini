@@ -48,6 +48,8 @@ import {
   type ConsentResponse,
   type ContactRequest,
   type DeviceReportRequest,
+  type PushTokenDeleteRequest,
+  type PushTokenRequest,
   type FeedbackRequest,
   type OkResponse,
   type ProposalRespondRequest,
@@ -240,6 +242,14 @@ export function createApiClient(options: ApiClientOptions = {}) {
     /** アプリの端末の識別子を送る（不正な複数アカウントの検出。設計判断 100） */
     reportDevice: (body: DeviceReportRequest): Promise<OkResponse> =>
       request("POST", "/api/account/device", okResponseSchema, body),
+
+    /** アプリのプッシュ通知の宛先を登録する（設計判断 102） */
+    registerPushToken: (body: PushTokenRequest): Promise<OkResponse> =>
+      request("POST", "/api/account/push-token", okResponseSchema, body),
+
+    /** ログアウトするときに、この端末のプッシュ通知の宛先を消す */
+    unregisterPushToken: (body: PushTokenDeleteRequest): Promise<OkResponse> =>
+      request("DELETE", "/api/account/push-token", okResponseSchema, body),
 
     /** 退会（理由は任意。利用者と結び付けずに残す） */
     deleteAccount: (body: AccountDeleteRequest): Promise<OkResponse> =>

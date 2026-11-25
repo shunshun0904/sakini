@@ -33,8 +33,8 @@ select is(
    from information_schema.column_privileges
    where grantee = 'authenticated' and table_schema = 'public' and table_name = 'profiles'
      and privilege_type = 'UPDATE'),
-  array['display_name', 'email_notifications', 'gender', 'seeking_gender'],
-  '利用者が自分で書き換えられるプロフィールの列は、この4つだけ（状態・年齢確認・本人確認のやり直しなどはサーバーだけ）'
+  array['display_name', 'email_notifications', 'gender', 'push_notifications', 'seeking_gender'],
+  '利用者が自分で書き換えられるプロフィールの列は、この5つだけ（通知の設定を含む。状態・年齢確認・本人確認のやり直しなどはサーバーだけ）'
 );
 
 select is(

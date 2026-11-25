@@ -27,6 +27,8 @@ locals {
     STRIPE_WEBHOOK_SECRET = aws_secretsmanager_secret.app["stripe_webhook_secret"].arn
     DATABASE_URL          = aws_secretsmanager_secret.app["database_url"].arn
     ACCOUNT_SIGNAL_SECRET = aws_secretsmanager_secret.app["account_signal_secret"].arn
+    # 作ったときだけ使う（var.expo_access_token_enabled。設計判断 102）
+    EXPO_ACCESS_TOKEN = try(aws_secretsmanager_secret.app["expo_access_token"].arn, null)
   }
 
   # 画面：NEXT_PUBLIC_ の値はイメージを作るときに入れる（.github/workflows/deploy-aws.yml）
@@ -60,12 +62,17 @@ locals {
     BATCH_CRON          = var.batch_cron
     SENTRY_DSN          = var.worker_sentry_dsn
     SENTRY_ENVIRONMENT  = var.environment
+    # アプリのプッシュ通知（設計判断 102）。日次バッチとメッセージの通知が Expo へ送る
+    PUSH_ENABLED = tostring(var.push_enabled)
     # AWS で動かすときは本物の会話エンジンと人物像の作成だけを使う（仮の実装のままなら起動しない）
     APP_ENV = "production"
   }
   worker_secrets = ["SUPABASE_SECRET_KEY", "WORKER_SHARED_SECRET", "ANTHROPIC_API_KEY", "MAIL_SMTP_URL"]
   # 日次バッチは内部API を受けないので、共有シークレットは渡さない
-  batch_secrets = ["SUPABASE_SECRET_KEY", "ANTHROPIC_API_KEY", "MAIL_SMTP_URL"]
+  batch_secrets = concat(
+    ["SUPABASE_SECRET_KEY", "ANTHROPIC_API_KEY", "MAIL_SMTP_URL"],
+    var.expo_access_token_enabled ? ["EXPO_ACCESS_TOKEN"] : [],
+  )
 }
 
 resource "aws_ecs_task_definition" "web" {

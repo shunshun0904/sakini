@@ -36,6 +36,10 @@ class MessageNotification:
     counterpart_name: str
     unread_count: int
     notified_at: str
+    # メールを送ってよいか（メールの通知を止めた人には送らない）と、アプリのプッシュ通知の宛先
+    # （プッシュ通知を使うときだけ。設計判断 102）
+    email_enabled: bool = True
+    push_tokens: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -137,6 +141,10 @@ class Repository(Protocol):
     def tokens_used_on(self, run_date: date) -> int: ...
 
     def get_notification_targets(self, user_ids: Sequence[str]) -> list[NotificationTarget]: ...
+
+    def list_push_targets(self, user_ids: Sequence[str]) -> list[tuple[str, str]]: ...
+
+    def delete_push_tokens(self, tokens: Sequence[str]) -> int: ...
 
     # 運営のモニタリング（monitoring.py）が読むもの
     def list_sessions_since(self, start: date, limit: int) -> list[dict[str, Any]]: ...
@@ -515,19 +523,34 @@ class SupabaseRepository:
             ]
         return targets
 
+    def list_push_targets(self, user_ids: Sequence[str]) -> list[tuple[str, str]]:
+        """プッシュ通知を受け取る設定の利用者の、(user_id, 宛先) の並び（100人ずつ読む）。"""
+        targets: list[tuple[str, str]] = []
+        for chunk in _chunks(sorted(set(user_ids))):
+            rows = self._rpc("list_push_targets", {"p_user_ids": chunk}) or []
+            targets += [(row["user_id"], row["token"]) for row in rows if row.get("token")]
+        return targets
+
+    def delete_push_tokens(self, tokens: Sequence[str]) -> int:
+        """届かなくなったプッシュ通知の宛先を消す。"""
+        if not tokens:
+            return 0
+        return int(self._rpc("delete_push_tokens", {"p_tokens": sorted(set(tokens))}) or 0)
+
     # ------------------------------------------------------------------ メッセージの通知
 
     def claim_message_notifications(
-        self, delay_minutes: int, limit: int
+        self, delay_minutes: int, limit: int, include_push: bool = False
     ) -> list[MessageNotification]:
-        """未読のメッセージを知らせる相手を取り出す（知らせた時刻は DB 関数が記録する）。"""
-        rows = (
-            self._rpc(
-                "claim_message_notifications",
-                {"p_delay": f"{delay_minutes} minutes", "p_limit": limit},
-            )
-            or []
-        )
+        """未読のメッセージを知らせる相手を取り出す（知らせた時刻は DB 関数が記録する）。
+
+        include_push のときは、メールを止めていてもプッシュ通知の宛先がある人を含め、宛先も受け取る
+        （プッシュ通知を使わないときは前の版と同じ呼び方にする。設計判断 102）
+        """
+        args: dict[str, Any] = {"p_delay": f"{delay_minutes} minutes", "p_limit": limit}
+        if include_push:
+            args["p_include_push"] = True
+        rows = self._rpc("claim_message_notifications", args) or []
         return [
             MessageNotification(
                 match_id=row["match_id"],
@@ -537,6 +560,8 @@ class SupabaseRepository:
                 counterpart_name=row.get("counterpart_name") or "",
                 unread_count=int(row.get("unread_count") or 0),
                 notified_at=row["notified_at"],
+                email_enabled=row.get("email_enabled", True) is not False,
+                push_tokens=tuple(row.get("push_tokens") or ()),
             )
             for row in rows
         ]

@@ -59,6 +59,9 @@ PC と同じ Wi-Fi につないでください。本番の Supabase と Web に�
   ビルドの時に `SAKINI_ANDROID_PACKAGE`・`SAKINI_IOS_BUNDLE_ID` で入れる（`app.config.ts`）。本番の https の `EXPO_PUBLIC_WEB_URL` もあれば、
   招待リンクとメールのリンクをアプリで開く（App Links。`docs/deployment.md` の「アプリで開くリンク」。設計判断 99）
 - 配布の方法（EAS Build と EAS Submit など）と、Apple Developer Program・Google Play の開発者アカウント
+- プッシュ通知（設計判断 102）：EAS のプロジェクト ID をビルドの時に `EAS_PROJECT_ID` で入れると、登録の手続きが済んだ人に
+  通知の許可を聞き、宛先をサーバーに登録する（ないときは何もしない）。Expo 側の準備とサーバーの設定は `docs/deployment.md` の
+  「アプリのプッシュ通知」。通知のアイコンは `assets/notification-icon.png`
 - 有料会員の課金（設計判断 62：アプリでは各ストアの課金、Web は Stripe）
 - エラー監視（Sentry）の DSN と、ビルドでソースマップを送る設定（`docs/deployment.md` の「5. Sentry」）
 

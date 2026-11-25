@@ -5,7 +5,7 @@ import { enforceRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 /**
- * PATCH /api/settings：通知設定とお相手探しのお休み（設計書「画面一覧：設定」）。
+ * PATCH /api/settings：通知設定（メール・アプリのプッシュ通知）とお相手探しのお休み（設計書「画面一覧：設定」）。
  * status は運営（サーバー）だけが変えられるため、一時停止はこの API で行う。
  */
 export const PATCH = withErrorHandling(async (request: Request) => {
@@ -15,15 +15,22 @@ export const PATCH = withErrorHandling(async (request: Request) => {
 
   const { data: profile, error: loadError } = await supabase
     .from("profiles")
-    .select("status, email_notifications")
+    .select("status, email_notifications, push_notifications")
     .eq("user_id", user.id)
     .single();
   if (loadError) throw loadError;
 
-  if (body.emailNotifications !== undefined) {
+  if (body.emailNotifications !== undefined || body.pushNotifications !== undefined) {
     const { error } = await supabase
       .from("profiles")
-      .update({ email_notifications: body.emailNotifications })
+      .update({
+        ...(body.emailNotifications !== undefined
+          ? { email_notifications: body.emailNotifications }
+          : {}),
+        ...(body.pushNotifications !== undefined
+          ? { push_notifications: body.pushNotifications }
+          : {}),
+      })
       .eq("user_id", user.id);
     if (error) throw error;
   }
@@ -48,6 +55,7 @@ export const PATCH = withErrorHandling(async (request: Request) => {
 
   return jsonResponse<SettingsResponse>({
     emailNotifications: body.emailNotifications ?? profile.email_notifications,
+    pushNotifications: body.pushNotifications ?? profile.push_notifications,
     status,
   });
 });

@@ -8,7 +8,9 @@ EventBridge Scheduler が10分ごとに ECS のタスクとして起動する。
 同じお相手からは、読むまで次のメールを送らない（設計判断 64）。
 誰に送るかと、知らせた時刻の記録は DB 関数 claim_message_notifications が決める
 （メールの通知がオフの人、利用停止の人、ブロックしている相手には送らない）。
-送れなかった分は記録を戻し、次の回にもう一度送る。メールアドレスはログに出さない。
+アプリのプッシュ通知を使うとき（PUSH_ENABLED）は、プッシュ通知をオンにしている人の端末にも送る
+（メールを止めていても、プッシュ通知がオンなら知らせる。設計判断 102）。
+どれも送れなかった分は記録を戻し、次の回にもう一度送る。メールアドレスと宛先はログに出さない。
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from typing import Protocol
 
 from sakini_worker.config import Settings, get_settings
 from sakini_worker.notify import Notifier, build_notifier
+from sakini_worker.push import PushMessage, PushSender, build_push_sender
 from sakini_worker.repository import MessageNotification
 
 logger = logging.getLogger(__name__)
@@ -33,17 +36,21 @@ LIMIT_PER_RUN = 200
 
 class MessageNotificationSource(Protocol):
     def claim_message_notifications(
-        self, delay_minutes: int, limit: int
+        self, delay_minutes: int, limit: int, include_push: bool = False
     ) -> list[MessageNotification]: ...
 
     def release_message_notification(self, item: MessageNotification) -> None: ...
+
+    def delete_push_tokens(self, tokens: list[str]) -> int: ...
 
 
 @dataclass
 class MessageNotificationReport:
     claimed: int = 0
-    sent: int = 0
-    failed: int = 0
+    sent: int = 0  # メール
+    failed: int = 0  # メールもプッシュ通知も届けられず、次の回に回した数
+    pushed: int = 0  # プッシュ通知（端末ごと）
+    push_failed: int = 0
 
 
 def message_mail(item: MessageNotification, site_url: str) -> tuple[str, str]:
@@ -64,20 +71,54 @@ def message_mail(item: MessageNotification, site_url: str) -> tuple[str, str]:
     return subject, text
 
 
+def message_push(item: MessageNotification) -> tuple[str, str, str]:
+    """プッシュ通知の題・本文・アプリの中の行き先。お相手の名前と未読の数だけ（中身は書かない）。"""
+    counterpart = f"{item.counterpart_name}さん" if item.counterpart_name else "お相手"
+    return (
+        f"{counterpart}からメッセージ",
+        f"新しいメッセージが届いています（未読 {item.unread_count}件）。",
+        f"/messages/{item.match_id}",
+    )
+
+
+def _push_item(
+    push: PushSender, source: MessageNotificationSource, item: MessageNotification
+) -> tuple[int, int]:
+    title, body, url = message_push(item)
+    messages = [PushMessage(to=t, title=title, body=body, url=url) for t in item.push_tokens]
+    result = push.send(messages)
+    if result.unregistered:
+        try:
+            source.delete_push_tokens(result.unregistered)
+        except Exception:
+            logger.exception("failed to delete unregistered push tokens")
+    return result.sent, result.failed
+
+
 def run_message_notifications(
     source: MessageNotificationSource,
     notifier: Notifier,
     site_url: str,
     delay_minutes: int = DELAY_MINUTES,
     limit: int = LIMIT_PER_RUN,
+    push: PushSender | None = None,
 ) -> MessageNotificationReport:
     report = MessageNotificationReport()
-    items = source.claim_message_notifications(delay_minutes, limit)
+    items = source.claim_message_notifications(delay_minutes, limit, include_push=push is not None)
     report.claimed = len(items)
     for item in items:
-        subject, text = message_mail(item, site_url)
-        if notifier.send(item.email, subject, text):
-            report.sent += 1
+        delivered = False
+        if item.email_enabled:
+            subject, text = message_mail(item, site_url)
+            if notifier.send(item.email, subject, text):
+                report.sent += 1
+                delivered = True
+        if push is not None and item.push_tokens:
+            sent, failed = _push_item(push, source, item)
+            report.pushed += sent
+            report.push_failed += failed
+            delivered = delivered or sent > 0
+        if delivered:
             continue
         report.failed += 1
         try:
@@ -100,7 +141,9 @@ def main(settings: Settings | None = None) -> None:
         settings.supabase_url, settings.supabase_secret_key, settings.request_timeout_seconds
     )
     try:
-        report = run_message_notifications(repo, build_notifier(settings), settings.site_url)
+        report = run_message_notifications(
+            repo, build_notifier(settings), settings.site_url, push=build_push_sender(settings)
+        )
     except Exception:
         logger.exception("message notifications failed")
         sentry_sdk.flush()

@@ -59,6 +59,10 @@ class Settings(BaseSettings):
     mail_smtp_url: str = Field(default="smtp://127.0.0.1:54325")
     mail_from: str = Field(default="Sakini <no-reply@sakini.local>")
     mail_operator_to: str = Field(default="")  # 運営への警告（トークン上限など）の宛先
+    # アプリのプッシュ通知（設計判断 102）。true のときだけ、Expo のプッシュ通知サービスへ送る。
+    # EXPO_ACCESS_TOKEN は、Expo のプッシュ通知の安全の設定を強めたときに要る（秘密の値）
+    push_enabled: bool = Field(default=False)
+    expo_access_token: str = Field(default="")
     # エラー監視（Sentry）。DSN がなければ送らない
     sentry_dsn: str = Field(default="")
     sentry_environment: str = Field(default="development")

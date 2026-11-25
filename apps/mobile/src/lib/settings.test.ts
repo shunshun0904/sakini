@@ -22,6 +22,7 @@ function fakeSupabase(
 const activeProfile = {
   status: "active",
   email_notifications: true,
+  push_notifications: false,
   consented_at: "2026-11-01T00:00:00Z",
   terms_version: TERMS_VERSION,
   prefecture: "13",
@@ -37,6 +38,7 @@ describe("loadSettings", () => {
       pendingEmail: null,
       status: "active",
       emailNotifications: true,
+      pushNotifications: false,
       canPause: true,
       inService: true,
       blocked: false,

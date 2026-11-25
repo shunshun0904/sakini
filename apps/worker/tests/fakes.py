@@ -156,6 +156,10 @@ class FakeBatchRepository(FakeRepository):
         self.proposals: list[dict[str, Any]] = []
         self.emails: dict[str, str] = {}
         self.notifications_off: set[str] = set()
+        # アプリのプッシュ通知の宛先（設計判断 102）
+        self.push_tokens: dict[str, list[str]] = {}
+        self.push_off: set[str] = set()
+        self.deleted_push_tokens: list[str] = []
         self.expired = 0
         self.fail_complete: set[str] = set()
         self.ai_bonus: set[str] = set()
@@ -363,6 +367,22 @@ class FakeBatchRepository(FakeRepository):
             for u in sorted(set(user_ids))
             if u in self.emails and u not in self.notifications_off
         ]
+
+    def list_push_targets(self, user_ids: Any) -> list[tuple[str, str]]:
+        """プッシュ通知の宛先（push_tokens に入れた人の分。設定をオフにした人は除く）。"""
+        return [
+            (u, token)
+            for u in sorted(set(user_ids))
+            if u not in self.push_off
+            for token in self.push_tokens.get(u, [])
+        ]
+
+    def delete_push_tokens(self, tokens: Any) -> int:
+        gone = set(tokens)
+        self.deleted_push_tokens += sorted(gone)
+        for u, owned in self.push_tokens.items():
+            self.push_tokens[u] = [t for t in owned if t not in gone]
+        return len(gone)
 
 
 # ---------------------------------------------------------------------------- 運営のモニタリング用

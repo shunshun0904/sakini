@@ -9,6 +9,7 @@ const active: SettingsData = {
   pendingEmail: null,
   status: "active",
   emailNotifications: true,
+  pushNotifications: true,
   canPause: true,
   inService: true,
   blocked: false,
@@ -20,9 +21,14 @@ async function renderSettings(
   data: SettingsData,
   {
     onUpdate = jest.fn(
-      async (body: { emailNotifications?: boolean; agentPaused?: boolean }) =>
+      async (body: {
+        emailNotifications?: boolean;
+        pushNotifications?: boolean;
+        agentPaused?: boolean;
+      }) =>
         ({
           emailNotifications: body.emailNotifications ?? data.emailNotifications,
+          pushNotifications: body.pushNotifications ?? data.pushNotifications,
           status:
             body.agentPaused === undefined ? data.status : body.agentPaused ? "paused" : "active",
         }) satisfies SettingsResponse,
@@ -60,6 +66,13 @@ describe("SettingsView", () => {
     // ストアの決まりで、アプリからは Stripe の購入・お支払いの管理へ導かない（設計判断 70）
     expect(screen.queryByText(/有料会員/)).toBeNull();
     expect(screen.queryByText(/料金/)).toBeNull();
+  });
+
+  it("プッシュ通知を切り替えると保存する（設計判断 102）", async () => {
+    const { onUpdate } = await renderSettings(active);
+    await fireEvent(screen.getByRole("switch", { name: "プッシュ通知" }), "valueChange", false);
+    expect(onUpdate).toHaveBeenCalledWith({ pushNotifications: false });
+    expect(screen.getByRole("switch", { name: "プッシュ通知" }).props.value).toBe(false);
   });
 
   it("メール通知を切り替えると保存し、お休みを入れると状態も変わる", async () => {

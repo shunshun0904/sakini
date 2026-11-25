@@ -889,6 +889,7 @@ export type Database = {
           gender: Database["public"]["Enums"]["gender"] | null;
           plan: string;
           prefecture: string | null;
+          push_notifications: boolean;
           questionnaire_completed_at: string | null;
           reverification_requested_at: string | null;
           seeking_gender: Database["public"]["Enums"]["gender"] | null;
@@ -911,6 +912,7 @@ export type Database = {
           gender?: Database["public"]["Enums"]["gender"] | null;
           plan?: string;
           prefecture?: string | null;
+          push_notifications?: boolean;
           questionnaire_completed_at?: string | null;
           reverification_requested_at?: string | null;
           seeking_gender?: Database["public"]["Enums"]["gender"] | null;
@@ -932,6 +934,7 @@ export type Database = {
           gender?: Database["public"]["Enums"]["gender"] | null;
           plan?: string;
           prefecture?: string | null;
+          push_notifications?: boolean;
           questionnaire_completed_at?: string | null;
           reverification_requested_at?: string | null;
           seeking_gender?: Database["public"]["Enums"]["gender"] | null;
@@ -1005,6 +1008,39 @@ export type Database = {
           },
           {
             foreignKeyName: "proposals_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
+      push_tokens: {
+        Row: {
+          created_at: string;
+          last_seen_at: string;
+          platform: string;
+          token: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          last_seen_at?: string;
+          platform: string;
+          token: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          last_seen_at?: string;
+          platform?: string;
+          token?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "push_tokens_user_id_fkey";
             columns: ["user_id"];
             isOneToOne: false;
             referencedRelation: "profiles";
@@ -1513,12 +1549,14 @@ export type Database = {
       block_user: { Args: { p_blocked_id: string }; Returns: undefined };
       can_message: { Args: Record<PropertyKey, never>; Returns: boolean };
       claim_message_notifications: {
-        Args: { p_delay?: string; p_limit?: number };
+        Args: { p_delay?: string; p_include_push?: boolean; p_limit?: number };
         Returns: {
           counterpart_name: string;
           email: string;
+          email_enabled: boolean;
           match_id: string;
           notified_at: string;
+          push_tokens: string[];
           recipient_id: string;
           recipient_name: string;
           unread_count: number;
@@ -1595,6 +1633,7 @@ export type Database = {
           title: string;
         }[];
       };
+      delete_push_tokens: { Args: { p_tokens: string[] }; Returns: number };
       detect_message_caution: {
         Args: { p_body: string };
         Returns: Database["public"]["Enums"]["message_caution"];
@@ -1689,6 +1728,13 @@ export type Database = {
           status: Database["public"]["Enums"]["proposal_status"];
         }[];
       };
+      list_push_targets: {
+        Args: { p_user_ids: string[] };
+        Returns: {
+          token: string;
+          user_id: string;
+        }[];
+      };
       list_stale_personas: {
         Args: { p_limit?: number };
         Returns: {
@@ -1768,6 +1814,10 @@ export type Database = {
         };
       };
       referral_code_is_valid: { Args: { p_code: string }; Returns: boolean };
+      register_push_token: {
+        Args: { p_platform: string; p_token: string; p_user_id: string };
+        Returns: undefined;
+      };
       release_message_notification: {
         Args: { p_match_id: string; p_notified_at: string; p_recipient_id: string };
         Returns: undefined;
@@ -1803,6 +1853,7 @@ export type Database = {
       suspend_user: { Args: { p_user_id: string }; Returns: undefined };
       tokens_used_on: { Args: { p_run_date: string }; Returns: number };
       unread_message_count: { Args: Record<PropertyKey, never>; Returns: number };
+      unregister_push_token: { Args: { p_token: string; p_user_id: string }; Returns: undefined };
     };
     Enums: {
       ai_report_category:

@@ -1,12 +1,14 @@
-import { Stack } from "expo-router";
+import * as Notifications from "expo-notifications";
+import { Stack, useRouter, type Href } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { ConfigError } from "@/components/config-error";
 import { UpdateRequired } from "@/components/update-required";
 import { useUpdateCheck } from "@/lib/app-version";
 import { deviceReport } from "@/lib/device-report";
 import { readConfig } from "@/lib/env";
+import { notificationPath, showNotificationsInForeground } from "@/lib/push";
 import { initSentry, withErrorMonitoring } from "@/lib/sentry";
 import { AppProvider, createServices, useServices, useSession } from "@/lib/services";
 import { colors } from "@/theme";
@@ -16,6 +18,9 @@ initSentry();
 
 // 保存してあるログインの状態を読み終えるまで、起動の画面を出しておく
 void SplashScreen.preventAutoHideAsync();
+
+// アプリを開いている間に届いたプッシュ通知も、画面の上に出す（設計判断 102）
+showNotificationsInForeground();
 
 const configResult = readConfig();
 const services = configResult.ok ? createServices(configResult.config) : null;
@@ -55,6 +60,18 @@ function RootStack() {
     const report = deviceReport();
     if (report) api.reportDevice(report).catch(() => undefined);
   }, [signedIn, api]);
+  // プッシュ通知を開いたら、その画面（お相手・メッセージ）へ移る。決まった形の行き先だけ（設計判断 102）
+  const router = useRouter();
+  const lastResponse = Notifications.useLastNotificationResponse();
+  const handled = useRef<string | null>(null);
+  useEffect(() => {
+    if (!signedIn || !lastResponse) return;
+    const id = lastResponse.notification.request.identifier;
+    if (handled.current === id) return;
+    handled.current = id;
+    const path = notificationPath(lastResponse.notification.request.content.data);
+    if (path) router.push(path as Href);
+  }, [signedIn, lastResponse, router]);
   if (loading) return null;
   // 運営が決めた最低バージョンより古いアプリでは、アップデートのお願いだけを出す（設計判断 78）
   if (update.required) {

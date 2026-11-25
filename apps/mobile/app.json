@@ -45,6 +45,14 @@
         {
           "url": "https://sentry.io/"
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#0e7c76",
+          "defaultChannel": "default"
+        }
       ]
     ]
   }
