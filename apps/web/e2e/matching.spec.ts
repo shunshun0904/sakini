@@ -396,6 +396,12 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     const trends = operator.getByRole("table");
     await expect(trends.getByRole("columnheader", { name: "メッセージの開始" })).toBeVisible();
     await expect(trends.getByRole("rowheader", { name: /（今週）/ })).toBeVisible();
+    // 判定の偏り（設計判断 95）：今日の判定が、判定された側の性別・年代・地方ごとに入る（数はほかのテストの分も入る）
+    await operator.goto("/admin/bias");
+    await expect(operator.getByRole("heading", { level: 1, name: "判定の偏り" })).toBeVisible();
+    await expect(operator.getByText(/全体：判定 \d+件/)).toBeVisible();
+    await expect(operator.getByRole("heading", { name: "地方" })).toBeVisible();
+    await expect(operator.getByRole("rowheader", { name: /^女性/ })).toBeVisible();
     await operator.goto("/admin/sessions");
     await expect(operator.getByText(/あおい × かなた|かなた × あおい/).first()).toBeVisible();
     await snap(operator, "m3-11-admin-sessions");
