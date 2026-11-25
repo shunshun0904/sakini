@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@sakini/shared";
+import { redactError } from "@/lib/log-safety";
 import { sendMailSafely } from "@/lib/mailer";
 
 type Recipient = { userId: string; email: string; displayName: string };
@@ -15,6 +16,11 @@ type Audience = { includeOptedOut?: boolean };
 const MAIL_CONCURRENCY = 5;
 /** 全員に送るときに、一度に読む利用者の数 */
 const PAGE_SIZE = 500;
+/**
+ * 利用者の ID で絞って読むときに、1回に渡す数。ID は URL（user_id=in.(…)）に並ぶので、
+ * 多すぎると「URI too long」で読めず、だれにも送れなくなる（500人で約18KB）
+ */
+export const ID_CHUNK_SIZE = 100;
 
 /**
  * メール通知を受け取る設定の利用者に送る（設定でオフにした人、利用できない状態の人には送らない）。
@@ -27,24 +33,28 @@ export async function notifyUsers(
   { includeOptedOut = false }: Audience = {},
 ): Promise<number> {
   if (userIds.length === 0) return 0;
-  let query = admin
-    .from("profiles")
-    .select("user_id, display_name")
-    .in("user_id", userIds)
-    .in("status", ["active", "paused"]);
-  if (!includeOptedOut) query = query.eq("email_notifications", true);
-  const { data: profiles, error } = await query;
-  if (error) {
-    console.error("[notify] failed to load profiles", error);
-    return 0;
+  const profiles: { user_id: string; display_name: string | null }[] = [];
+  for (let from = 0; from < userIds.length; from += ID_CHUNK_SIZE) {
+    let query = admin
+      .from("profiles")
+      .select("user_id, display_name")
+      .in("user_id", userIds.slice(from, from + ID_CHUNK_SIZE))
+      .in("status", ["active", "paused"]);
+    if (!includeOptedOut) query = query.eq("email_notifications", true);
+    const { data, error } = await query;
+    if (error) {
+      console.error("[notify] failed to load profiles", redactError(error));
+      return 0;
+    }
+    profiles.push(...(data ?? []));
   }
-  if (!profiles || profiles.length === 0) return 0;
+  if (profiles.length === 0) return 0;
 
   const { data: emails, error: emailError } = await admin.rpc("get_user_emails", {
     p_user_ids: profiles.map((p) => p.user_id),
   });
   if (emailError) {
-    console.error("[notify] failed to load emails", emailError);
+    console.error("[notify] failed to load emails", redactError(emailError));
     return 0;
   }
   const names = new Map(profiles.map((p) => [p.user_id, p.display_name ?? ""]));
@@ -76,7 +86,7 @@ export async function notifyAllUsers(
     if (!audience.includeOptedOut) query = query.eq("email_notifications", true);
     const { data, error } = await query.order("user_id").range(from, from + PAGE_SIZE - 1);
     if (error) {
-      console.error("[notify] failed to load users", error);
+      console.error("[notify] failed to load users", redactError(error));
       break;
     }
     if (!data || data.length === 0) break;
