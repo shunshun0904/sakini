@@ -340,6 +340,30 @@ NEXT_PUBLIC_SUPABASE_URL=https://<プロジェクトの ref>.supabase.co SUPABAS
 iOS の公開は Android の後にする（オーナーの判断）ので、`SAKINI_IOS_BUNDLE_ID` と `apple_app_id`（チーム ID.バンドル ID）を入れたときだけ、
 `/.well-known/apple-app-site-association` を返し、アプリにドメインを結び付けます。
 
+### アプリのプッシュ通知（設計判断 102）
+
+AIマッチングと未読のメッセージを、メールに加えてアプリの通知でも知らせます（本人は設定の「プッシュ通知」で止められる）。
+サーバーは Expo のプッシュ通知サービス（`https://exp.host/--/api/v2/push/send`）へ送るだけで、Google（FCM）の鍵は持ちません。
+次の準備が済むまでは、アプリもサーバーも何もしません（既定で止めてある）。
+
+1. **オーナー**：Expo のアカウントで EAS のプロジェクトを作り、プロジェクト ID を控える。アプリを作るときに
+   `EAS_PROJECT_ID` に入れる（`apps/mobile/app.config.ts` が `extra.eas.projectId` に入れ、アプリが宛先を作れるようになる）
+2. **オーナー**：Android で届けるための Google の送信の鍵（Firebase のプロジェクトのサービスアカウントの鍵）を、
+   EAS の Android の認証情報に登録する。手順は Expo のプッシュ通知の設定の手順書で確かめる
+   （この作業をした環境からは Expo の手順書を読めなかったので、ここには書いていない）
+3. `terraform.tfvars` に `push_enabled = true` を入れて `terraform apply` し、ワーカーをデプロイする
+   （日次バッチと、メッセージの通知のタスクが送るようになる）
+4. Expo のプッシュ通知の安全の設定を強めた（送るときにアクセストークンを要るようにした）ときは、
+   `expo_access_token_enabled = true` も入れて `terraform apply` し、秘密 `sakini/production/expo-access-token` に
+   Expo のアクセストークンを入れる（3.4 と同じ入れ方）
+5. 端末にアプリを入れてログインし、登録の手続きを済ませてホームを開く。通知の許可を聞かれるので許可し、
+   日次バッチの後に「AIマッチングしました」、メッセージを15分読まなかったときに「〇〇さんからメッセージ」が届き、
+   開くとその画面へ移ることを確かめる
+
+- 宛先（Expo の push token）は端末の識別子の一つなので、データ セーフティの「Device or other IDs」（7. 不正な複数アカウント
+  と同じ項目）に含まれる。目的に「App functionality」を足す。プライバシーポリシーの追記は弁護士の確認へ（#19）
+- 通知のアイコンは `apps/mobile/assets/notification-icon.png`（アプリのアイコンの形を白一色にしたもの）
+
 ### Google Play の審査用アカウント（設計判断 76）
 
 Google Play の審査では、ワンタイムコードを通らずに何度でも使えるログイン情報が要ります。

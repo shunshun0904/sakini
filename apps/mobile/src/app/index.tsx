@@ -1,9 +1,10 @@
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator } from "react-native";
 import { HomeView } from "@/components/home-view";
 import { Brand, Button, Notice, Screen } from "@/components/ui";
 import { loadHome, type HomeData } from "@/lib/home";
+import { forgetPushToken, registerForPush } from "@/lib/push";
 import { useServices, useSession } from "@/lib/services";
 import type { AppSupabase } from "@/lib/supabase";
 import { openWebPage } from "@/lib/web";
@@ -23,11 +24,20 @@ async function fetchHome(supabase: AppSupabase, userId: string): Promise<Result>
 /** ホーム：いまの状態と次にやること。下に引っぱると読み込み直す。設定や登録の手続きから戻ったときも読み直す */
 export default function HomeScreen() {
   const router = useRouter();
-  const { supabase, config } = useServices();
+  const { supabase, config, api } = useServices();
   const { session } = useSession();
   const userId = session?.user.id ?? null;
   const [result, setResult] = useState<Result | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const pushAsked = useRef(false);
+
+  // 登録の手続きが済んだら、プッシュ通知の宛先を登録する（はじめてのときは許可を聞く。設計判断 102）
+  const registered = result?.status === "ready" && result.data.step.kind === "home";
+  useEffect(() => {
+    if (!registered || pushAsked.current) return;
+    pushAsked.current = true;
+    void registerForPush(api);
+  }, [registered, api]);
 
   useFocusEffect(
     useCallback(() => {
@@ -50,6 +60,7 @@ export default function HomeScreen() {
   }
 
   async function signOut() {
+    await forgetPushToken(api);
     await supabase.auth.signOut();
   }
 

@@ -20,15 +20,20 @@ describe("createAppApi", () => {
   it("Web の URL に、Supabase のアクセストークンを Bearer で付けて送る（Cookie は送らない）", async () => {
     const fetchMock = jest.fn(
       async (_input: string | URL | Request, _init?: RequestInit) =>
-        new Response(JSON.stringify({ emailNotifications: false, status: "active" }), {
-          status: 200,
-        }),
+        new Response(
+          JSON.stringify({ emailNotifications: false, pushNotifications: true, status: "active" }),
+          { status: 200 },
+        ),
     );
     const api = createAppApi(config, sessionSource("token-123"), fetchMock as typeof fetch);
 
     const result = await api.updateSettings({ emailNotifications: false });
 
-    expect(result).toEqual({ emailNotifications: false, status: "active" });
+    expect(result).toEqual({
+      emailNotifications: false,
+      pushNotifications: true,
+      status: "active",
+    });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe("https://sakini.example.jp/api/settings");

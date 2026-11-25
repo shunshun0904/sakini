@@ -76,6 +76,7 @@ export function SettingsView({
   onChangeEmail,
 }: Props) {
   const [notify, setNotify] = useState(data.emailNotifications);
+  const [push, setPush] = useState(data.pushNotifications);
   const [status, setStatus] = useState(data.status);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -83,17 +84,20 @@ export function SettingsView({
 
   async function update(body: SettingsUpdateRequest) {
     // 押した直後に表示を切り替え、保存に失敗したら元に戻す
-    const previous = { notify, status };
+    const previous = { notify, push, status };
     if (body.emailNotifications !== undefined) setNotify(body.emailNotifications);
+    if (body.pushNotifications !== undefined) setPush(body.pushNotifications);
     if (body.agentPaused !== undefined) setStatus(body.agentPaused ? "paused" : "active");
     setBusy(true);
     setError(null);
     try {
       const result = await onUpdate(body);
       setNotify(result.emailNotifications);
+      setPush(result.pushNotifications);
       setStatus((current) => toStatus(result.status, current));
     } catch (e) {
       setNotify(previous.notify);
+      setPush(previous.push);
       setStatus(previous.status);
       setError(messageOf(e, "保存できませんでした。"));
     } finally {
@@ -139,6 +143,14 @@ export function SettingsView({
               value={notify}
               disabled={busy}
               onValueChange={(value) => void update({ emailNotifications: value })}
+            />
+            <View style={styles.divider} />
+            <SwitchRow
+              label="プッシュ通知"
+              description="AIマッチングとメッセージを、このアプリの通知でお知らせします（端末の設定で通知を許可したときだけ届きます）。"
+              value={push}
+              disabled={busy}
+              onValueChange={(value) => void update({ pushNotifications: value })}
             />
             <View style={styles.divider} />
             <SwitchRow

@@ -28,13 +28,12 @@ locals {
       "stripe_webhook_secret",
       "account_signal_secret",
     ]
-    # ワーカーの内部API と日次バッチは同じロール（Stripe のキーは読めない）
-    worker = [
-      "supabase_secret_key",
-      "worker_shared_secret",
-      "anthropic_api_key",
-      "mail_smtp_url",
-    ]
+    # ワーカーの内部API と日次バッチは同じロール（Stripe のキーは読めない）。
+    # Expo のアクセストークンは、作ったときだけ（設計判断 102）
+    worker = concat(
+      ["supabase_secret_key", "worker_shared_secret", "anthropic_api_key", "mail_smtp_url"],
+      var.expo_access_token_enabled ? ["expo_access_token"] : [],
+    )
     # 毎晩のバックアップ（DB の接続先を読めるのはここだけ）
     backup = [
       "supabase_secret_key",

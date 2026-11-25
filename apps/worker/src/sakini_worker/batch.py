@@ -34,6 +34,7 @@ from sakini_worker.llm_errors import is_api_unavailable
 from sakini_worker.matching import Candidate, pair_key, select_pairs
 from sakini_worker.notify import Notifier
 from sakini_worker.persona import PersonaGenerator
+from sakini_worker.push import PushMessage, PushSender
 from sakini_worker.repository import Repository
 from sakini_worker.services import (
     PreconditionError,
@@ -81,6 +82,9 @@ class BatchReport:
     tokens_used: int = 0
     token_limit: int | None = None
     notified_users: int = 0
+    # アプリのプッシュ通知（設計判断 102。PUSH_ENABLED のときだけ）
+    pushed: int = 0
+    push_failed: int = 0
     errors: list[str] = field(default_factory=list)
 
 
@@ -122,6 +126,7 @@ class DailyMatchingBatch:
         settings: Settings,
         now: Callable[[], datetime] | None = None,
         persona_generator: PersonaGenerator | None = None,
+        push: PushSender | None = None,
     ) -> None:
         self._repo = repo
         self._engine = engine
@@ -130,6 +135,7 @@ class DailyMatchingBatch:
         self._now = now or (lambda: datetime.now(JST))
         self._persona_generator = persona_generator
         self._persona_refresh_unavailable = 0
+        self._push = push
 
     # ------------------------------------------------------------------ 全体
 
@@ -210,6 +216,7 @@ class DailyMatchingBatch:
         report.tokens_used = used
 
         report.notified_users = self._notify_proposals(proposals, plans)
+        self._push_proposals(proposals, report)
         report.persona_refresh_unavailable = self._persona_refresh_unavailable
         self._alert_operator_if_needed(report)
         self._alert_api_unavailable(report)
@@ -497,6 +504,40 @@ class DailyMatchingBatch:
                 sent += 1
         return sent
 
+    def _push_proposals(self, proposals: list[dict[str, Any]], report: BatchReport) -> None:
+        """AIマッチングした人のアプリに、プッシュ通知でも知らせる（設計判断 102）。
+
+        プッシュ通知をオンにしている人の端末だけに送る（メールの設定とは別）。お相手の名前は書かない。
+        届かなくなった宛先は消す。送れなくてもバッチは止めない
+        """
+        counts = Counter(row["user_id"] for row in proposals)
+        if self._push is None or not counts:
+            return
+        try:
+            targets = self._repo.list_push_targets(list(counts))
+        except Exception:
+            logger.exception("failed to load push targets")
+            return
+        messages = [
+            PushMessage(
+                to=token,
+                title="AIマッチングしました",
+                body=f"AIマッチングしたお相手が{counts[user_id]}人います。AIどうしの会話を読んでみましょう。",
+                url="/proposals",
+            )
+            for user_id, token in targets
+        ]
+        if not messages:
+            return
+        result = self._push.send(messages)
+        report.pushed += result.sent
+        report.push_failed += result.failed
+        if result.unregistered:
+            try:
+                self._repo.delete_push_tokens(result.unregistered)
+            except Exception:
+                logger.exception("failed to delete unregistered push tokens")
+
     def _alert_api_unavailable(self, report: BatchReport) -> None:
         """Claude API が使えなかったら、運営に知らせる（設計判断 86）。"""
         to = self._settings.mail_operator_to
@@ -566,6 +607,7 @@ class DailyMatchingBatch:
 def run_daily_matching(settings: Settings | None = None) -> BatchReport:
     from sakini_worker.engine.registry import get_engine, get_persona_generator
     from sakini_worker.notify import build_notifier
+    from sakini_worker.push import build_push_sender
     from sakini_worker.repository import SupabaseRepository
 
     settings = settings or get_settings()
@@ -576,7 +618,12 @@ def run_daily_matching(settings: Settings | None = None) -> BatchReport:
         engine = get_engine(settings.conversation_engine, settings)
         generator = get_persona_generator(settings.persona_generator, settings)
         batch = DailyMatchingBatch(
-            repo, engine, build_notifier(settings), settings, persona_generator=generator
+            repo,
+            engine,
+            build_notifier(settings),
+            settings,
+            persona_generator=generator,
+            push=build_push_sender(settings),
         )
         return batch.run()
     finally:

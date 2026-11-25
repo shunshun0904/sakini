@@ -267,6 +267,31 @@ export const deviceReportSchema = z.object({
 });
 export type DeviceReportRequest = z.infer<typeof deviceReportSchema>;
 
+// POST・DELETE /api/account/push-token -----------------------------------------------
+/**
+ * アプリのプッシュ通知の宛先（Expo の push token。設計判断 102）。形は Expo の公式のサーバー用 SDK の
+ * isExpoPushToken と同じ（ExponentPushToken[…]・ExpoPushToken[…]、または UUID の形）
+ */
+export function isExpoPushToken(token: string): boolean {
+  return (
+    /^(?:ExponentPushToken|ExpoPushToken)\[[^[\]\s]{1,180}\]$/.test(token) ||
+    /^[a-z\d]{8}-[a-z\d]{4}-[a-z\d]{4}-[a-z\d]{4}-[a-z\d]{12}$/i.test(token)
+  );
+}
+
+const pushTokenSchema = z.string().trim().max(200).refine(isExpoPushToken, {
+  error: "プッシュ通知の宛先の形が正しくありません",
+});
+
+export const pushTokenRequestSchema = z.object({
+  token: pushTokenSchema,
+  platform: z.enum(["android", "ios"]),
+});
+export type PushTokenRequest = z.infer<typeof pushTokenRequestSchema>;
+
+export const pushTokenDeleteRequestSchema = z.object({ token: pushTokenSchema });
+export type PushTokenDeleteRequest = z.infer<typeof pushTokenDeleteRequestSchema>;
+
 /** 運営が、止めた紹介の特典を渡すか取り消すか（設計判断 100） */
 export const adminReferralDecisionSchema = z.object({
   decision: z.enum(["release", "cancel"]),
@@ -288,15 +313,22 @@ export type AccountDeleteRequest = z.infer<typeof accountDeleteRequestSchema>;
 export const settingsUpdateRequestSchema = z
   .object({
     emailNotifications: z.boolean().optional(),
+    /** アプリのプッシュ通知（設計判断 102） */
+    pushNotifications: z.boolean().optional(),
     agentPaused: z.boolean().optional(),
   })
-  .refine((v) => v.emailNotifications !== undefined || v.agentPaused !== undefined, {
-    error: "変更する項目がありません",
-  });
+  .refine(
+    (v) =>
+      v.emailNotifications !== undefined ||
+      v.pushNotifications !== undefined ||
+      v.agentPaused !== undefined,
+    { error: "変更する項目がありません" },
+  );
 export type SettingsUpdateRequest = z.infer<typeof settingsUpdateRequestSchema>;
 
 export const settingsResponseSchema = z.object({
   emailNotifications: z.boolean(),
+  pushNotifications: z.boolean(),
   status: z.string(),
 });
 export type SettingsResponse = z.infer<typeof settingsResponseSchema>;

@@ -6,6 +6,8 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
  *   SAKINI_IOS_BUNDLE_ID    iOS のバンドル ID
  *   EXPO_PUBLIC_WEB_URL     Web の URL。https で、アプリの ID もあるときだけ、そのドメインの招待リンクや
  *                           メールのリンクをアプリで開く（Android の App Links・iOS のユニバーサルリンク）
+ *   EAS_PROJECT_ID          EAS のプロジェクト ID。あるときだけ、アプリのプッシュ通知の宛先（Expo の push token）を
+ *                           作ってサーバーに登録する（extra.eas.projectId。設計判断 102）
  * アプリで開く道のりは packages/shared/src/app-links.ts と同じにする（テストで確かめる）。
  * Web は /.well-known/assetlinks.json と apple-app-site-association で、このアプリを認める
  */
@@ -22,10 +24,14 @@ export default function appConfig({ config }: ConfigContext): ExpoConfig {
   const host = appLinkHost(process.env.EXPO_PUBLIC_WEB_URL);
   const androidPackage = process.env.SAKINI_ANDROID_PACKAGE?.trim() || undefined;
   const iosBundle = process.env.SAKINI_IOS_BUNDLE_ID?.trim() || undefined;
+  const easProjectId = process.env.EAS_PROJECT_ID?.trim() || undefined;
   return {
     ...config,
     name: config.name ?? "Sakini",
     slug: config.slug ?? "sakini",
+    ...(easProjectId
+      ? { extra: { ...config.extra, eas: { ...config.extra?.eas, projectId: easProjectId } } }
+      : {}),
     ios: {
       ...config.ios,
       ...(iosBundle ? { bundleIdentifier: iosBundle } : {}),

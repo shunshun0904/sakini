@@ -2,7 +2,7 @@
 # 作った後に、docs/deployment.md の手順で aws secretsmanager put-secret-value を使って入れる
 
 locals {
-  secrets = {
+  required_secrets = {
     supabase_secret_key   = "Supabase の secret キー"
     worker_shared_secret  = "画面からワーカーの内部API を呼ぶときの共有シークレット"
     anthropic_api_key     = "Claude API のキー"
@@ -12,6 +12,10 @@ locals {
     database_url          = "Supabase の DB の接続先（Session pooler。パスワード入り）。毎晩のバックアップだけが使う"
     account_signal_secret = "端末と通信元を鍵付きのハッシュにする鍵（不正な複数アカウントの検出。設計判断 100）"
   }
+  # Expo のプッシュ通知の安全の設定を強めたときだけ作る（var.expo_access_token_enabled。設計判断 102）
+  optional_secrets = var.expo_access_token_enabled ? { expo_access_token = "Expo のプッシュ通知を送るときのアクセストークン" } : {}
+
+  secrets = merge(local.required_secrets, local.optional_secrets)
 }
 
 resource "aws_secretsmanager_secret" "app" {

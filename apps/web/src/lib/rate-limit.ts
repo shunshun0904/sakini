@@ -26,6 +26,8 @@ export const RATE_LIMITS = {
   accountDelete: { limit: 5, windowSeconds: 60 * 60 },
   // アプリの起動ごとに送る端末の識別子（設計判断 100）
   deviceReport: { limit: 60, windowSeconds: 60 * 60 },
+  // アプリのプッシュ通知の宛先の登録・削除（起動とログアウトのたび。設計判断 102）
+  pushToken: { limit: 60, windowSeconds: 60 * 60 },
   // Stripe の申し込み・管理の画面を作る（Stripe の API を呼ぶ）
   billingCheckout: { limit: 10, windowSeconds: 60 * 60 },
   billingPortal: { limit: 20, windowSeconds: 60 * 60 },

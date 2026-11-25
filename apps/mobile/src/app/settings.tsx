@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, AppState } from "react-native";
 import { SettingsView } from "@/components/settings-view";
 import { BackLink, Button, Notice, Screen, Title } from "@/components/ui";
+import { forgetPushToken } from "@/lib/push";
 import { useServices, useSession } from "@/lib/services";
 import { loadSettings, type SettingsData } from "@/lib/settings";
 import { openWebPage } from "@/lib/web";
@@ -72,6 +73,12 @@ export default function SettingsScreen() {
     else router.replace("/");
   }
 
+  async function signOut() {
+    // この端末のプッシュ通知の宛先を先に消す（ログアウトの後は、本人として消せないため。設計判断 102）
+    await forgetPushToken(api);
+    await supabase.auth.signOut();
+  }
+
   async function deleteAccount(reasons: WithdrawalReason[], comment: string) {
     await api.deleteAccount({
       acknowledged: true,
@@ -114,7 +121,7 @@ export default function SettingsScreen() {
               router.push(PROFILE_SCREENS[target]);
             }
           }}
-          onSignOut={() => void supabase.auth.signOut()}
+          onSignOut={() => void signOut()}
           onDelete={deleteAccount}
           onChangeEmail={async (email) => {
             const { error } = await supabase.auth.updateUser({ email });

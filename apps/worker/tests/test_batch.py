@@ -1,5 +1,6 @@
 """日次バッチ（候補選定 → 会話 → 判定 → 提案 → 通知）。DB と LLM は偽物に差し替える。"""
 
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 
 import anthropic
@@ -12,6 +13,7 @@ from sakini_worker.engine import EngineConfig, Judgment, PersonaInput, SessionRe
 from sakini_worker.engine.base import Concern
 from sakini_worker.notify import ConsoleNotifier
 from sakini_worker.persona import PersonaGenerator, TemplatePersonaGenerator
+from sakini_worker.push import PushMessage, PushResult, PushSender
 
 from .fakes import FakeBatchRepository
 
@@ -85,6 +87,7 @@ def make_batch(
     repo: FakeBatchRepository,
     engine: ScriptedEngine | None = None,
     persona_generator: PersonaGenerator | None = None,
+    push: PushSender | None = None,
     **settings,
 ) -> tuple[DailyMatchingBatch, ScriptedEngine, ConsoleNotifier]:
     engine = engine or ScriptedEngine()
@@ -98,7 +101,7 @@ def make_batch(
     }
     cfg = Settings(_env_file=None, **{**defaults, **settings})
     batch = DailyMatchingBatch(
-        repo, engine, notifier, cfg, now=lambda: NOW, persona_generator=persona_generator
+        repo, engine, notifier, cfg, now=lambda: NOW, persona_generator=persona_generator, push=push
     )
     return batch, engine, notifier
 
@@ -142,6 +145,57 @@ def test_both_ok_creates_proposals_and_notifies(repo: FakeBatchRepository) -> No
     assert a_input.hard_constraints["age"] == 31
     assert a_input.hard_constraints["prefecture"] == "13"
     assert engine.calls[0][2].max_turns == 12
+
+
+class RecordingPush:
+    """プッシュ通知を送ったことにする（gone の宛先は、届かなくなったものとして返す）。"""
+
+    def __init__(self, gone: set[str] | None = None) -> None:
+        self.gone = gone or set()
+        self.sent: list[PushMessage] = []
+
+    def send(self, messages: Sequence[PushMessage]) -> PushResult:
+        result = PushResult()
+        for message in messages:
+            if message.to in self.gone:
+                result.failed += 1
+                result.unregistered.append(message.to)
+            else:
+                self.sent.append(message)
+                result.sent += 1
+        return result
+
+
+def test_matched_people_also_get_a_push_on_every_device(repo: FakeBatchRepository) -> None:
+    repo.add_candidate("a", display_name="ひより")
+    add_man(repo, "b", display_name="みなと")
+    repo.push_tokens = {"a": ["ExponentPushToken[a1]", "ExponentPushToken[a2]"]}
+    repo.push_tokens["b"] = ["ExponentPushToken[old]"]
+    repo.notifications_off.add("a")  # メールを止めていても、プッシュ通知は届く
+    push = RecordingPush(gone={"ExponentPushToken[old]"})
+    batch, _, notifier = make_batch(repo, push=push)
+
+    report = batch.run()
+
+    assert [to for to, _, _ in notifier.sent] == ["b@example.com"]
+    assert [m.to for m in push.sent] == ["ExponentPushToken[a1]", "ExponentPushToken[a2]"]
+    message = push.sent[0]
+    assert (message.title, message.url) == ("AIマッチングしました", "/proposals")
+    assert "お相手が1人います" in message.body and "みなと" not in message.body
+    assert (report.pushed, report.push_failed) == (2, 1)
+    # アプリを消した端末など、届かなくなった宛先は消す
+    assert repo.deleted_push_tokens == ["ExponentPushToken[old]"]
+
+
+def test_no_push_without_the_setting(repo: FakeBatchRepository) -> None:
+    repo.add_candidate("a")
+    add_man(repo, "b")
+    repo.push_tokens = {"a": ["ExponentPushToken[a1]"]}
+    batch, _, _ = make_batch(repo)  # PUSH_ENABLED でないときは、送る仕組みを渡さない
+
+    report = batch.run()
+
+    assert (report.matched_pairs, report.pushed) == (1, 0)
 
 
 def test_no_proposal_unless_both_say_ok(repo: FakeBatchRepository) -> None:
