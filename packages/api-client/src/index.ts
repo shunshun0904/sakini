@@ -253,7 +253,9 @@ export function createApiClient(options: ApiClientOptions = {}) {
       request("GET", "/api/billing/google-play/account", googlePlayAccountResponseSchema),
 
     /** Google Play で購入した後に、サーバーで確かめて有料会員にする */
-    verifyGooglePlayPurchase: (body: GooglePlayPurchaseRequest): Promise<GooglePlayPurchaseResponse> =>
+    verifyGooglePlayPurchase: (
+      body: GooglePlayPurchaseRequest,
+    ): Promise<GooglePlayPurchaseResponse> =>
       request("POST", "/api/billing/google-play/purchases", googlePlayPurchaseResponseSchema, body),
 
     /** アプリのプッシュ通知の宛先を登録する（設計判断 102） */
