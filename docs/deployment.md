@@ -73,6 +73,9 @@ pnpm exec supabase db push --remote
 **CloudShell で実行するとき**
 
 パソコンに Node.js などを入れずに、AWS のコンソールの CloudShell（上部の「>_」のアイコン）でも実行できます。
+リポジトリは非公開なので（設計判断 112）、`git clone` で GitHub のユーザー名とパスワードを聞かれます。パスワードの欄には、
+このリポジトリの Contents を読むだけの fine-grained personal access token（期限は短く）を入れ、終わったら GitHub でそのトークンを消します。
+パソコンの準備が済んでいれば、パソコンで実行するほうが簡単です。
 CloudShell には Node.js（npm）と git が入っていて、インターネットにつながります。保存できるのは地域ごとに 1GB までなので、リポジトリ全体の `pnpm install` はせず、Supabase CLI だけを `npx` で動かします（版はリポジトリの `package.json` の `supabase` に合わせる）。
 
 ```bash
@@ -673,9 +676,9 @@ Google Play の審査では、ワンタイムコードを通らずに何度で�
   （`.github/dependabot.yml`。メジャーの更新と、Expo・React の版は手で上げる）。
   **オーナー**：GitHub のリポジトリの Settings → Code security（または Advanced Security）で、Dependabot alerts と
   Dependabot security updates を有効にする（脆弱性の知らせと、その修正の PR が届くようになる）
-- コードスキャン（設計判断 89）：CodeQL が、PR・main・毎週月曜に JavaScript・TypeScript、Python、ワークフローを調べる（`.github/workflows/codeql.yml`）。
-  見つかったものはリポジトリの Security の「Code scanning」に出る。直すのが基本で、誤検知は理由を書いて閉じる。
-  **オーナー**：リポジトリの設定で、シークレットスキャンとプッシュ保護がオンで、CodeQL が「Default」になっていないことを確かめる（`docs/security-self-check.md`）
+- コードスキャン：リポジトリを非公開にしたため、CodeQL とシークレットスキャンは使えず、外した（設計判断 112。`docs/security-self-check.md`）。
+  GitHub Actions の CI は、非公開のリポジトリでは月 $12 分の無料枠（GitHub Free）を使い、支払い方法がないと使い切ったところで止まる。
+  **オーナー**：使った量が 90%・100% になるとメールが届く。止まったら、GitHub の Billing で使った量と予算を確かめる
 - 回数制限：API ごとの上限は `apps/web/src/lib/rate-limit.ts`。超えると 429 と「操作が続いたため…」の文言を返す。
   書き込む API を足したら制限も足す（足していないとユニットテストが落ちる）
 
