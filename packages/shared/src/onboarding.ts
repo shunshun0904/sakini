@@ -18,6 +18,8 @@ export const PATHS = {
   proposals: "/proposals",
   messages: "/messages",
   mypage: "/mypage",
+  /** ご意見を送る（β版の声。設計判断 94） */
+  feedback: "/feedback",
   settings: "/settings",
   terms: "/terms",
   privacy: "/privacy",
@@ -138,6 +140,7 @@ export function canAccess(path: AppPath, state: OnboardingState): boolean {
     case PATHS.proposals:
     case PATHS.messages:
     case PATHS.mypage:
+    case PATHS.feedback:
       return (
         isInServiceFlow(profile) &&
         profile.age_verified_at !== null &&

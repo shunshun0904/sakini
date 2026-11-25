@@ -16,6 +16,8 @@ type Props = {
   onContinue: (screen: RegistrationScreen) => void;
   /** 質問票を、その設問の段から開く（本人らしさの評価が低い人への案内） */
   onReviewQuestionnaire: (step: string) => void;
+  /** ご意見を送る画面を開く（β版の声。設計判断 94） */
+  onOpenFeedback: () => void;
   onSignOut: () => void;
 };
 
@@ -32,6 +34,7 @@ export function HomeView({
   onOpenSettings,
   onContinue,
   onReviewQuestionnaire,
+  onOpenFeedback,
   onSignOut,
 }: Props) {
   const { step, summary } = data;
@@ -144,6 +147,12 @@ export function HomeView({
             </Button>
           ))}
         </Card>
+      ) : null}
+
+      {step.kind === "home" ? (
+        <Button variant="text" onPress={onOpenFeedback}>
+          ご意見を送る
+        </Button>
       ) : null}
 
       {step.kind === "unavailable" ? (

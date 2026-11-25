@@ -21,6 +21,7 @@ const PROTECTED_PREFIXES = [
   "/home",
   "/proposals",
   "/messages",
+  "/feedback",
   "/settings",
   "/admin",
   "/operator",

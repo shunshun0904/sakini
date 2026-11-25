@@ -314,6 +314,11 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
 
     await page.goto("/settings");
     await page.getByRole("button", { name: "退会の手続きへ" }).click();
+    // 退会の理由（任意。利用者と結び付けずに残す。設計判断 94）
+    await page.getByLabel("料金が合わない").check();
+    await page.getByLabel("その他").check();
+    const reason = `退会の理由のテスト（${Date.now()}）`;
+    await page.getByLabel("ひとこと（任意）").fill(reason);
     await page.getByLabel("退会すると元に戻せないことを理解しました").check();
     await page.getByRole("button", { name: "退会する" }).click();
     await expect(page).toHaveURL(/\/$/);
@@ -330,6 +335,13 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     expect(profile?.status).toBe("deleted");
     expect(profile?.prefecture).toBeNull();
     expect(profile?.deleted_at).not.toBeNull();
+
+    const { data: reasons } = await admin
+      .from("feedback")
+      .select("user_id, reasons, body")
+      .eq("source", "withdrawal")
+      .eq("body", reason);
+    expect(reasons).toEqual([{ user_id: null, reasons: ["price", "other"], body: reason }]);
   });
 });
 

@@ -126,6 +126,14 @@ function ChatRoom({
         await api.endMatch(data.matchId);
         onChanged();
       }}
+      onSendFeedback={async (rating, body) => {
+        await api.sendFeedback({
+          source: "after_match",
+          matchId: data.matchId,
+          rating,
+          ...(rating !== null && body.trim() ? { body } : {}),
+        });
+      }}
     />
   );
 }

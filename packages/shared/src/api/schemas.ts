@@ -165,13 +165,14 @@ export const CONTACT_CATEGORIES = [
   { value: "safety", label: "安全・トラブル" },
   { value: "privacy", label: "個人情報" },
   { value: "security", label: "セキュリティ（脆弱性の報告）" },
+  { value: "feedback", label: "ご意見・ご要望" },
   { value: "other", label: "その他" },
 ] as const;
 
 export const contactRequestSchema = z.object({
   name: z.string().trim().max(50, { error: "50文字以内で入力してください" }).optional(),
   email: z.email({ error: "メールアドレスの形式が正しくありません" }),
-  category: z.enum(["general", "account", "safety", "privacy", "security", "other"], {
+  category: z.enum(["general", "account", "safety", "privacy", "security", "feedback", "other"], {
     error: "種類を選んでください",
   }),
   message: z
@@ -182,9 +183,83 @@ export const contactRequestSchema = z.object({
 });
 export type ContactRequest = z.infer<typeof contactRequestSchema>;
 
+// β版の声（設計判断 94） ------------------------------------------------------
+/** ホームから送るご意見の種類 */
+export const FEEDBACK_CATEGORIES = [
+  { value: "usability", label: "使いにくいところ" },
+  { value: "feature", label: "ほしい機能" },
+  { value: "ai", label: "あなたのAI・AIマッチング" },
+  { value: "other", label: "その他" },
+] as const;
+const FEEDBACK_CATEGORY_VALUES = ["usability", "feature", "ai", "other"] as const;
+
+/** 本マッチングのあとの一言：AIどうしの会話は、お相手を選ぶのに役立ったか（5段階） */
+export const AFTER_MATCH_QUESTION = "AIどうしの会話は、お相手を選ぶのに役立ちましたか？";
+export const AFTER_MATCH_RATING_LABELS = {
+  1: "まったく役立たなかった",
+  2: "あまり役立たなかった",
+  3: "どちらとも言えない",
+  4: "わりと役立った",
+  5: "とても役立った",
+} as const;
+
+/** 退会の理由（いくつでも選べる。選ばなくても退会できる） */
+export const WITHDRAWAL_REASONS = [
+  { value: "found_here", label: "Sakini でお相手が見つかった" },
+  { value: "found_elsewhere", label: "ほかでお相手が見つかった" },
+  { value: "few_matches", label: "AIマッチングが少ない" },
+  { value: "poor_matches", label: "紹介されるお相手が合わない" },
+  { value: "ai_not_like_me", label: "あなたのAIが自分らしくない" },
+  { value: "price", label: "料金が合わない" },
+  { value: "hard_to_use", label: "使い方が分かりにくい" },
+  { value: "safety", label: "安全面が心配" },
+  { value: "break", label: "しばらく休みたい" },
+  { value: "other", label: "その他" },
+] as const;
+const WITHDRAWAL_REASON_VALUES = [
+  "found_here",
+  "found_elsewhere",
+  "few_matches",
+  "poor_matches",
+  "ai_not_like_me",
+  "price",
+  "hard_to_use",
+  "safety",
+  "break",
+  "other",
+] as const;
+export type WithdrawalReason = (typeof WITHDRAWAL_REASON_VALUES)[number];
+
+// POST /api/feedback -----------------------------------------------------------
+export const feedbackRequestSchema = z.discriminatedUnion("source", [
+  z.object({
+    source: z.literal("home"),
+    category: z.enum(FEEDBACK_CATEGORY_VALUES, { error: "種類を選んでください" }),
+    body: z
+      .string()
+      .trim()
+      .min(5, { error: "5文字以上で入力してください" })
+      .max(1000, { error: "1000文字以内で入力してください" }),
+  }),
+  z.object({
+    source: z.literal("after_match"),
+    matchId: z.uuid(),
+    /** 答えないときは null（次から聞かない） */
+    rating: z.number().int().min(1).max(5).nullable(),
+    body: z.string().trim().max(500, { error: "500文字以内で入力してください" }).optional(),
+  }),
+]);
+export type FeedbackRequest = z.infer<typeof feedbackRequestSchema>;
+
 // POST /api/account/delete -----------------------------------------------------
 export const accountDeleteRequestSchema = z.object({
   acknowledged: z.literal(true, { error: "確認のチェックを入れてください" }),
+  /** 退会の理由（任意。利用者と結び付けずに残す。設計判断 94） */
+  reasons: z
+    .array(z.enum(WITHDRAWAL_REASON_VALUES))
+    .max(WITHDRAWAL_REASON_VALUES.length)
+    .optional(),
+  comment: z.string().trim().max(500, { error: "500文字以内で入力してください" }).optional(),
 });
 export type AccountDeleteRequest = z.infer<typeof accountDeleteRequestSchema>;
 

@@ -378,6 +378,58 @@ export type Database = {
         };
         Relationships: [];
       };
+      feedback: {
+        Row: {
+          body: string | null;
+          category: string | null;
+          created_at: string;
+          id: string;
+          match_id: string | null;
+          rating: number | null;
+          reasons: string[];
+          source: Database["public"]["Enums"]["feedback_source"];
+          user_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          body?: string | null;
+          category?: string | null;
+          created_at?: string;
+          id?: string;
+          match_id?: string | null;
+          rating?: number | null;
+          reasons?: string[];
+          source: Database["public"]["Enums"]["feedback_source"];
+          user_id?: string | null;
+        };
+        Update: {
+          body?: string | null;
+          category?: string | null;
+          created_at?: string;
+          id?: string;
+          match_id?: string | null;
+          rating?: number | null;
+          reasons?: string[];
+          source?: Database["public"]["Enums"]["feedback_source"];
+          user_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "feedback_match_id_fkey";
+            columns: ["match_id"];
+            isOneToOne: false;
+            referencedRelation: "matches";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "feedback_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
       hidden_messages: {
         Row: {
           hidden_at: string;
@@ -1618,6 +1670,7 @@ export type Database = {
         "offensive" | "sexual" | "discriminatory" | "personal_info" | "not_me" | "other";
       ai_report_source: "conversation" | "profile" | "preview" | "persona";
       document_type: "drivers_license" | "my_number_card" | "passport" | "residence_card";
+      feedback_source: "home" | "after_match" | "withdrawal" | "contact";
       gender: "female" | "male" | "other";
       judgment_decision: "ok" | "ng";
       match_status: "active" | "closed";
@@ -1750,6 +1803,7 @@ export const Constants = {
       ],
       ai_report_source: ["conversation", "profile", "preview", "persona"],
       document_type: ["drivers_license", "my_number_card", "passport", "residence_card"],
+      feedback_source: ["home", "after_match", "withdrawal", "contact"],
       gender: ["female", "male", "other"],
       judgment_decision: ["ok", "ng"],
       match_status: ["active", "closed"],

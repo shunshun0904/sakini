@@ -5,15 +5,27 @@ import {
   EMAIL_CHANGE_TEXT,
   PATHS,
   PROFILE_STATUS_LABELS,
+  WITHDRAWAL_REASONS,
   type AppWebPage,
   type ProfileStatus,
   type SettingsResponse,
   type SettingsUpdateRequest,
+  type WithdrawalReason,
 } from "@sakini/shared";
 import type { SettingsData } from "@/lib/settings";
 import { colors, font, space } from "@/theme";
 import { EmailChange } from "./email-change";
-import { Button, Card, Checkbox, LinkRow, Muted, Notice, SectionTitle, SwitchRow } from "./ui";
+import {
+  Button,
+  Card,
+  Checkbox,
+  LinkRow,
+  Muted,
+  Notice,
+  SectionTitle,
+  SwitchRow,
+  TextField,
+} from "./ui";
 
 export type ProfileTarget = "questionnaire" | "photos" | "agent" | "area";
 
@@ -25,8 +37,8 @@ type Props = {
   /** プロフィールの変更の画面を開く（質問票・写真・あなたのAI・お住まいの地域） */
   onOpenProfile: (target: ProfileTarget) => void;
   onSignOut: () => void;
-  /** 退会する（終わるとログアウトし、ログインの画面に移る） */
-  onDelete: () => Promise<void>;
+  /** 退会する（終わるとログアウトし、ログインの画面に移る）。理由と一言は任意（設計判断 94） */
+  onDelete: (reasons: WithdrawalReason[], comment: string) => Promise<void>;
   /** メールアドレスの変更の確認のメールを送る（設計判断 82）。送れなかったら理由の文言の例外を投げる */
   onChangeEmail: (email: string) => Promise<void>;
 };
@@ -193,9 +205,15 @@ export function SettingsView({
 }
 
 /** 退会（Web の delete-account.tsx と同じ説明と確かめ方） */
-function DeleteAccount({ onDelete }: { onDelete: () => Promise<void> }) {
+function DeleteAccount({
+  onDelete,
+}: {
+  onDelete: (reasons: WithdrawalReason[], comment: string) => Promise<void>;
+}) {
   const [open, setOpen] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
+  const [reasons, setReasons] = useState<WithdrawalReason[]>([]);
+  const [comment, setComment] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -204,7 +222,7 @@ function DeleteAccount({ onDelete }: { onDelete: () => Promise<void> }) {
     setPending(true);
     setError(null);
     try {
-      await onDelete();
+      await onDelete(reasons, comment);
     } catch (e) {
       setError(messageOf(e, "退会の手続きができませんでした。"));
       setPending(false);
@@ -236,6 +254,29 @@ function DeleteAccount({ onDelete }: { onDelete: () => Promise<void> }) {
       <Muted>
         年齢確認の審査記録（書類の種類・審査日時）は、法令への対応のため残ります。書類の画像は残りません。
       </Muted>
+      <Text style={styles.strong}>よければ、退会の理由を教えてください（任意）</Text>
+      <Muted>
+        あなたと結び付けずに残し、Sakini
+        をよくするのに使います。お休みしたいだけなら、「お相手探しをお休みする」も使えます。
+      </Muted>
+      {WITHDRAWAL_REASONS.map((r) => (
+        <Checkbox
+          key={r.value}
+          tone="brand"
+          label={r.label}
+          checked={reasons.includes(r.value)}
+          onChange={(checked) =>
+            setReasons((prev) => (checked ? [...prev, r.value] : prev.filter((v) => v !== r.value)))
+          }
+        />
+      ))}
+      <TextField
+        label="ひとこと（任意。500文字まで）"
+        value={comment}
+        onChangeText={setComment}
+        maxLength={500}
+        multiline
+      />
       <Checkbox
         label="退会すると元に戻せないことを理解しました"
         checked={acknowledged}

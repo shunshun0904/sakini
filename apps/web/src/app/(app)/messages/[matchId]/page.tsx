@@ -33,7 +33,7 @@ export default async function MatchMessagesPage(props: PageProps<"/messages/[mat
     (matchListResult.data ?? []).find((m) => m.match_id === matchId)?.unread_count ?? 0;
   const priceLabel = locked ? MEMBERSHIP_PRICE_LABEL : null;
 
-  const [latestResult, proposalResult, judgmentResult, photos] = await Promise.all([
+  const [latestResult, proposalResult, judgmentResult, photos, feedbackResult] = await Promise.all([
     supabase
       .from("messages")
       .select(CHAT_MESSAGE_COLUMNS)
@@ -50,6 +50,13 @@ export default async function MatchMessagesPage(props: PageProps<"/messages/[mat
     // 自分側の判定の理由（最初のメッセージの話題のヒントに使う。RLS で自分の側だけ読める）
     supabase.from("agent_judgments").select("reasons").eq("session_id", detail.session_id),
     firstPhotoUrls(supabase, [detail.counterpart_id]),
+    // 本マッチングのあとの一言に、もう答えたか（RLS で本人の分だけ読める。設計判断 94）
+    supabase
+      .from("feedback")
+      .select("id")
+      .eq("source", "after_match")
+      .eq("match_id", matchId)
+      .maybeSingle(),
   ]);
   if (latestResult.error) throw latestResult.error;
 
@@ -69,6 +76,7 @@ export default async function MatchMessagesPage(props: PageProps<"/messages/[mat
       locked={locked}
       lockedUnread={unread}
       priceLabel={priceLabel}
+      askFeedback={!feedbackResult.error && !feedbackResult.data}
     />
   );
 }

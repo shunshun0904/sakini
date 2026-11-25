@@ -137,8 +137,22 @@ describe("loadChat", () => {
       closed: false,
       locked: false,
       myName: "ゆうた",
+      // 本マッチングのあとの一言に、まだ答えていない
+      askFeedback: true,
     });
     expect(chat?.messages.map((m) => m.id)).toEqual(["a", "b"]);
+  });
+
+  it("本マッチングのあとの一言に答えていれば、もう聞かない（設計判断 94）", async () => {
+    const supabase = fakeSupabase(
+      { ...tables, feedback: [{ id: "f1", source: "after_match", match_id: MATCH_ID }] },
+      {
+        get_match_detail: [detail],
+        messaging_access: [{ allowed: true }],
+        list_my_matches: [matchRow({})],
+      },
+    );
+    expect((await loadChat(supabase, "u1", MATCH_ID))?.askFeedback).toBe(false);
   });
 
   it("読む・送る権利がなければ鍵をかけ、届いている件数を持つ", async () => {

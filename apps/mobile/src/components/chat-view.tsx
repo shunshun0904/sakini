@@ -9,6 +9,7 @@ import {
 import { chatDateKey, formatChatDate, formatTime } from "@/lib/format";
 import type { ChatData } from "@/lib/messages";
 import { colors, font, radius, space } from "@/theme";
+import { AfterMatchFeedback } from "./after-match-feedback";
 import { EndMatchAction } from "./end-match";
 import { Avatar } from "./photo";
 import { SafetyActions, type ReportInput } from "./safety-actions";
@@ -27,6 +28,8 @@ type Props = {
   onBlock: () => Promise<void>;
   /** 本マッチングを終える（設計判断 81）。終えたら呼ぶ側が読み直す */
   onEndMatch: () => Promise<void>;
+  /** 本マッチングのあとの一言を送る（答えないときは rating が null。設計判断 94） */
+  onSendFeedback: (rating: number | null, body: string) => Promise<void>;
 };
 
 /**
@@ -44,6 +47,7 @@ export function ChatView({
   onReport,
   onBlock,
   onEndMatch,
+  onSendFeedback,
 }: Props) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
@@ -124,6 +128,7 @@ export function ChatView({
         keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
       >
+        {data.askFeedback ? <AfterMatchFeedback onSend={onSendFeedback} /> : null}
         {data.locked ? (
           <View style={styles.intro}>
             <MatchedMark name={name} url={data.photoUrl} />

@@ -1,17 +1,22 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiError } from "@sakini/api-client";
+import { PATHS, WITHDRAWAL_REASONS, type WithdrawalReason } from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { TextArea } from "@/components/ui/field";
 import { api } from "@/lib/api-client";
 
 export function DeleteAccount() {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
+  const [reasons, setReasons] = useState<WithdrawalReason[]>([]);
+  const [comment, setComment] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -20,7 +25,11 @@ export function DeleteAccount() {
     setPending(true);
     setError(null);
     try {
-      await api.deleteAccount({ acknowledged: true });
+      await api.deleteAccount({
+        acknowledged: true,
+        ...(reasons.length > 0 ? { reasons } : {}),
+        ...(comment.trim() ? { comment } : {}),
+      });
       router.replace("/");
       router.refresh();
     } catch (e) {
@@ -57,6 +66,45 @@ export function DeleteAccount() {
         />
         <span className="text-sm">退会すると元に戻せないことを理解しました</span>
       </label>
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-bold">よければ、退会の理由を教えてください（任意）</legend>
+        <p className="text-xs text-muted">
+          あなたと結び付けずに残し、Sakini
+          をよくするのに使います。お休みしたいだけなら、設定の「お相手探しをお休みする」も使えます。
+        </p>
+        <div className="grid gap-1.5">
+          {WITHDRAWAL_REASONS.map((r) => (
+            <label key={r.value} className="flex items-center gap-3 text-sm">
+              <input
+                type="checkbox"
+                checked={reasons.includes(r.value)}
+                onChange={(e) =>
+                  setReasons((prev) =>
+                    e.target.checked ? [...prev, r.value] : prev.filter((v) => v !== r.value),
+                  )
+                }
+                className="size-5 accent-[var(--color-brand)]"
+              />
+              {r.label}
+            </label>
+          ))}
+        </div>
+        <TextArea
+          aria-label="ひとこと（任意）"
+          placeholder="ひとこと（任意。500文字まで）"
+          value={comment}
+          maxLength={500}
+          rows={3}
+          onChange={(e) => setComment(e.target.value)}
+        />
+        <p className="text-xs text-muted">
+          ご意見への返信が必要なときは、退会の前に
+          <Link href={PATHS.contact} className="underline">
+            お問い合わせ
+          </Link>
+          からどうぞ。
+        </p>
+      </fieldset>
       {error ? <Alert tone="danger">{error}</Alert> : null}
       <Button
         type="button"

@@ -23,6 +23,7 @@ import { Alert } from "@/components/ui/alert";
 import { chatDateKey, formatChatDate, formatTime } from "@/lib/format";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { CHAT_MESSAGE_COLUMNS, type ChatMessage } from "./chat-message";
+import { AfterMatchFeedback } from "./after-match-feedback";
 
 /**
  * 本マッチング後のメッセージ（普通のマッチングアプリのやりとり）。
@@ -42,6 +43,7 @@ export function ChatRoom({
   locked,
   lockedUnread,
   priceLabel,
+  askFeedback = false,
 }: {
   matchId: string;
   me: string;
@@ -57,6 +59,8 @@ export function ChatRoom({
   locked: boolean;
   lockedUnread: number;
   priceLabel: string | null;
+  /** 本マッチングのあとの一言を聞く（まだ答えていない。設計判断 94） */
+  askFeedback?: boolean;
 }) {
   const router = useRouter();
   const [messages, setMessages] = useState(initialMessages);
@@ -263,6 +267,8 @@ export function ChatRoom({
       ) : null}
 
       <h1 className="sr-only">{counterpartName}さんとのメッセージ</h1>
+
+      {askFeedback ? <AfterMatchFeedback matchId={matchId} /> : null}
 
       {locked ? (
         <section className="space-y-4 rounded-[var(--radius-card)] bg-gradient-to-br from-brand-soft to-surface p-5 text-center">
