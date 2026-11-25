@@ -10,28 +10,33 @@
 from collections.abc import Mapping
 from typing import Any
 
+_EMPTY: Mapping[str, Any] = {}
 
-def _get(d: Mapping[str, Any], key: str) -> Any:
-    return d.get(key) if isinstance(d, Mapping) else None
+
+def _mapping(d: Any) -> Mapping[str, Any]:
+    # 辞書でないものは、何も書かれていないものとして扱う。日次バッチでは組の数だけ呼ぶので、
+    # 項目ごとではなく、はじめに1回だけ確かめる（負荷試験で、この確かめが時間の半分を占めた）
+    return d if isinstance(d, Mapping) else _EMPTY
 
 
 def one_way_conflicts(me: Mapping[str, Any], other: Mapping[str, Any]) -> list[str]:
     """me の譲れない条件から見た other との衝突（理由の文言）を返す。"""
+    me, other = _mapping(me), _mapping(other)
     reasons: list[str] = []
 
-    seeking = _get(me, "seeking_gender")
-    if seeking and _get(other, "gender") and seeking != _get(other, "gender"):
+    seeking = me.get("seeking_gender")
+    if seeking and other.get("gender") and seeking != other.get("gender"):
         reasons.append("希望する相手の性別と合わない")
 
-    age_range = _get(me, "age_range")
-    other_age = _get(other, "age")
+    age_range = me.get("age_range")
+    other_age = other.get("age")
     if isinstance(age_range, Mapping) and isinstance(other_age, int):
         low, high = age_range.get("min"), age_range.get("max")
         if isinstance(low, int) and isinstance(high, int) and not (low <= other_age <= high):
             reasons.append("希望する年齢の範囲に入らない")
 
-    prefectures = _get(me, "prefectures")
-    other_pref = _get(other, "prefecture")
+    prefectures = me.get("prefectures")
+    other_pref = other.get("prefecture")
     if (
         isinstance(prefectures, list)
         and prefectures
@@ -40,14 +45,14 @@ def one_way_conflicts(me: Mapping[str, Any], other: Mapping[str, Any]) -> list[s
     ):
         reasons.append("希望する居住地に入らない")
 
-    if _get(me, "partner_smoking") == "non_smoker_only" and _get(other, "smoking") not in (
+    if me.get("partner_smoking") == "non_smoker_only" and other.get("smoking") not in (
         None,
         "never",
     ):
         reasons.append("たばこを吸わない人が条件だが、相手は吸う")
 
-    if _get(me, "children_dealbreaker") is True:
-        mine, theirs = _get(me, "wants_children"), _get(other, "wants_children")
+    if me.get("children_dealbreaker") is True:
+        mine, theirs = me.get("wants_children"), other.get("wants_children")
         if {mine, theirs} == {"yes", "no"}:
             reasons.append("子どもについての考えが合わない")
 
@@ -64,27 +69,28 @@ def verified_constraints(me: Mapping[str, Any], other: Mapping[str, Any]) -> set
       partner_smoking  吸わない人がいい（non_smoker_only か prefer_non_smoker）で、相手は吸わない
       children         子どもの考えが譲れない条件で、「欲しい」と「欲しくない」の組ではない
     """
+    me, other = _mapping(me), _mapping(other)
     verified: set[str] = set()
 
-    age_range = _get(me, "age_range")
-    other_age = _get(other, "age")
+    age_range = me.get("age_range")
+    other_age = other.get("age")
     if isinstance(age_range, Mapping) and isinstance(other_age, int):
         low, high = age_range.get("min"), age_range.get("max")
         if isinstance(low, int) and isinstance(high, int) and low <= other_age <= high:
             verified.add("age_range")
 
-    prefectures = _get(me, "prefectures")
-    other_pref = _get(other, "prefecture")
+    prefectures = me.get("prefectures")
+    other_pref = other.get("prefecture")
     if isinstance(prefectures, list) and prefectures and other_pref in prefectures:
         verified.add("prefectures")
 
-    if _get(me, "partner_smoking") in ("non_smoker_only", "prefer_non_smoker") and (
-        _get(other, "smoking") == "never"
+    if me.get("partner_smoking") in ("non_smoker_only", "prefer_non_smoker") and (
+        other.get("smoking") == "never"
     ):
         verified.add("partner_smoking")
 
-    if _get(me, "children_dealbreaker") is True:
-        mine, theirs = _get(me, "wants_children"), _get(other, "wants_children")
+    if me.get("children_dealbreaker") is True:
+        mine, theirs = me.get("wants_children"), other.get("wants_children")
         if mine and theirs and {mine, theirs} != {"yes", "no"}:
             verified.add("children")
 

@@ -13,8 +13,8 @@ vi.mock("@/lib/mailer", () => ({
 
 const { ID_CHUNK_SIZE, notifyUsers } = await import("./notifications");
 
-/** profiles を ID で絞って読む呼び出しを数える、Supabase の代わり */
-function fakeAdmin(chunks: string[][]) {
+/** profiles を ID で絞って読む呼び出しを数える、Supabase の代わり（DB 関数は Data API と同じく1000行まで返す） */
+function fakeAdmin(chunks: string[][], rpcSizes: number[] = []) {
   return {
     from: () => {
       let ids: string[] = [];
@@ -33,10 +33,15 @@ function fakeAdmin(chunks: string[][]) {
       };
       return chain;
     },
-    rpc: async (_name: string, args: { p_user_ids: string[] }) => ({
-      data: args.p_user_ids.map((id) => ({ user_id: id, email: `${id}@example.com` })),
-      error: null,
-    }),
+    rpc: async (_name: string, args: { p_user_ids: string[] }) => {
+      rpcSizes.push(args.p_user_ids.length);
+      return {
+        data: args.p_user_ids
+          .slice(0, 1000)
+          .map((id) => ({ user_id: id, email: `${id}@example.com` })),
+        error: null,
+      };
+    },
   } as unknown as SupabaseClient<Database>;
 }
 
@@ -52,5 +57,17 @@ describe("notifyUsers", () => {
     expect(chunks.map((c) => c.length)).toEqual([ID_CHUNK_SIZE, ID_CHUNK_SIZE, 50]);
     expect(count).toBe(250);
     expect(new Set(sent).size).toBe(250);
+  });
+
+  it("1000人を超えても全員に送る（メールアドレスも、ID と同じ人数ずつ読む）", async () => {
+    const ids = Array.from({ length: 2500 }, (_, i) => `u${i}`);
+    const rpcSizes: number[] = [];
+    const count = await notifyUsers(fakeAdmin([], rpcSizes), ids, () => ({
+      subject: "s",
+      text: "t",
+    }));
+    expect(count).toBe(2500);
+    expect(new Set(sent).size).toBe(2500);
+    expect(Math.max(...rpcSizes)).toBe(ID_CHUNK_SIZE);
   });
 });

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { BIAS_MIN_JUDGED, biasTables, type BiasRow } from "./admin-bias";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@sakini/shared";
+import { BIAS_MIN_JUDGED, biasTables, loadBiasRows, type BiasRow } from "./admin-bias";
 
 function row(overrides: Partial<BiasRow>): BiasRow {
   return {
@@ -71,5 +73,35 @@ describe("判定と紹介の偏り（設計判断 95）", () => {
     // 判定が少ない組は、差が大きくても目立たせない
     expect(gender.find((g) => g.label === "未設定")?.flagged).toBe(false);
     expect(gender.find((g) => g.label === "その他")?.okRate).toBeNull();
+  });
+});
+
+describe("loadBiasRows", () => {
+  it("1000行を超える組も、並びを決めてページに分けて全部読む（Data API は1000行で打ち切る）", async () => {
+    const all = Array.from({ length: 1344 }, (_, i) => ({ prefecture: String(i) }));
+    const ranges: [number, number][] = [];
+    const orders: string[] = [];
+    const admin = {
+      rpc: () => {
+        const builder = {
+          order: (column: string) => {
+            orders.push(column);
+            return builder;
+          },
+          range: async (from: number, to: number) => {
+            ranges.push([from, to]);
+            return { data: all.slice(from, Math.min(to + 1, from + 1000)), error: null };
+          },
+        };
+        return builder;
+      },
+    } as unknown as SupabaseClient<Database>;
+    const rows = await loadBiasRows(admin, 30);
+    expect(rows).toHaveLength(1344);
+    expect(ranges).toEqual([
+      [0, 999],
+      [1000, 1999],
+    ]);
+    expect(orders.slice(0, 3)).toEqual(["gender", "age_band", "prefecture"]);
   });
 });

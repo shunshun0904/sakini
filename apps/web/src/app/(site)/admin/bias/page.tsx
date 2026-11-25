@@ -1,5 +1,11 @@
 import { Card, PageTitle } from "@/components/ui/card";
-import { BIAS_FLAG_GAP, BIAS_MIN_JUDGED, biasTables, type BiasGroup } from "@/lib/admin-bias";
+import {
+  BIAS_FLAG_GAP,
+  BIAS_MIN_JUDGED,
+  biasTables,
+  loadBiasRows,
+  type BiasGroup,
+} from "@/lib/admin-bias";
 import { requireOperatorPage } from "@/lib/admin-page";
 
 /** 見る期間（日） */
@@ -20,9 +26,7 @@ function decimal(value: number | null, digits = 2): string {
  */
 export default async function AdminBiasPage() {
   const { admin } = await requireOperatorPage();
-  const { data, error } = await admin.rpc("admin_judgment_bias", { p_days: DAYS });
-  if (error) throw error;
-  const { overall, tables } = biasTables(data ?? []);
+  const { overall, tables } = biasTables(await loadBiasRows(admin, DAYS));
 
   return (
     <div className="space-y-6">

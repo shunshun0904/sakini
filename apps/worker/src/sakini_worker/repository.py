@@ -205,6 +205,28 @@ class SupabaseRepository:
             raise RepositoryError(f"RPC {fn} failed: {response.status_code} {response.text[:300]}")
         return response.json() if response.content else None
 
+    def _rpc_all(self, fn: str, args: dict[str, Any], order: str) -> list[dict[str, Any]]:
+        """行を返す DB 関数を、ページに分けて全部読む。
+
+        Data API は、DB 関数の結果も1回に最大1000行（max_rows）で打ち切り、知らせない。
+        order には行が一意に並ぶ列を入れる（ページの間で行が抜けたり重なったりしないように）。
+        """
+        rows: list[dict[str, Any]] = []
+        while True:
+            response = self._client.post(
+                f"/rpc/{fn}",
+                params={"order": order, "limit": str(_PAGE), "offset": str(len(rows))},
+                json=args,
+            )
+            if response.status_code >= 400:
+                raise RepositoryError(
+                    f"RPC {fn} failed: {response.status_code} {response.text[:300]}"
+                )
+            page = response.json() if response.content else []
+            rows += page or []
+            if len(page or []) < _PAGE:
+                return rows
+
     def _patch(
         self, path: str, params: dict[str, str], body: dict[str, Any]
     ) -> list[dict[str, Any]]:
@@ -310,19 +332,21 @@ class SupabaseRepository:
         return int(self._rpc("expire_proposals", {}) or 0)
 
     def list_matching_candidates(self) -> list[dict[str, Any]]:
-        return list(self._rpc("list_matching_candidates", {}) or [])
+        return self._rpc_all("list_matching_candidates", {}, "user_id.asc")
 
     def list_excluded_pairs(self) -> list[tuple[str, str]]:
-        rows = self._rpc("list_excluded_pairs", {}) or []
+        """ブロックした組と、これまでに会話した組（会話が増えるほど行が増えるので、全ページ読む）。"""
+        rows = self._rpc_all("list_excluded_pairs", {}, "user_x.asc,user_y.asc")
         return [(row["user_x"], row["user_y"]) for row in rows]
 
     def list_session_load(self, run_date: date) -> list[dict[str, Any]]:
         """その日に作った会話と、まだ実行していない会話（1人あたりの件数を数えるため）。"""
-        return self._get(
+        return self._get_all(
             "/agent_sessions",
             {
                 "select": "id,user_a,user_b",
                 "or": f"(run_date.eq.{run_date.isoformat()},status.eq.queued)",
+                "order": "id.asc",
             },
         )
 
@@ -333,13 +357,14 @@ class SupabaseRepository:
 
     def list_ai_bonus_users(self, now: datetime) -> set[str]:
         """友だち紹介の特典（女性）で、今夜のAIの会話が1回増える人。"""
-        rows = self._get(
+        rows = self._get_all(
             "/referral_rewards",
             {
-                "select": "user_id",
+                "select": "id,user_id",
                 "kind": "eq.ai_bonus",
                 "status": "eq.applied",
                 "ai_bonus_until": f"gt.{now.isoformat()}",
+                "order": "id.asc",
             },
         )
         return {row["user_id"] for row in rows}
@@ -350,14 +375,15 @@ class SupabaseRepository:
         return int(self._rpc("create_agent_sessions", {"p_rows": rows}) or 0)
 
     def list_queued_sessions(self, limit: int = 5000) -> list[dict[str, Any]]:
-        return self._get(
+        """未実行の会話（古い順に limit 件まで。1000件を超えてもページに分けて読む）。"""
+        return self._get_all(
             "/agent_sessions",
             {
                 "select": "id,user_a,user_b,attempt,run_date,created_at",
                 "status": "eq.queued",
                 "order": "created_at.asc,id.asc",
-                "limit": str(limit),
             },
+            limit=limit,
         )
 
     def claim_session(
@@ -463,10 +489,10 @@ class SupabaseRepository:
         return int(self._rpc("tokens_used_on", {"p_run_date": run_date.isoformat()}) or 0)
 
     def get_notification_targets(self, user_ids: Sequence[str]) -> list[NotificationTarget]:
-        """メール通知を受け取る設定の利用者と、そのメールアドレス。"""
-        ids = sorted(set(user_ids))
-        names: dict[str, str] = {}
-        for chunk in _chunks(ids):
+        """メール通知を受け取る設定の利用者と、そのメールアドレス（100人ずつ読む）。"""
+        targets: list[NotificationTarget] = []
+        for chunk in _chunks(sorted(set(user_ids))):
+            names: dict[str, str] = {}
             for row in self._get(
                 "/profiles",
                 {
@@ -477,16 +503,17 @@ class SupabaseRepository:
                 },
             ):
                 names[row["user_id"]] = row.get("display_name") or ""
-        if not names:
-            return []
-        rows = self._rpc("get_user_emails", {"p_user_ids": sorted(names)}) or []
-        return [
-            NotificationTarget(
-                user_id=row["user_id"], email=row["email"], display_name=names[row["user_id"]]
-            )
-            for row in rows
-            if row.get("email") and row["user_id"] in names
-        ]
+            if not names:
+                continue
+            rows = self._rpc("get_user_emails", {"p_user_ids": sorted(names)}) or []
+            targets += [
+                NotificationTarget(
+                    user_id=row["user_id"], email=row["email"], display_name=names[row["user_id"]]
+                )
+                for row in rows
+                if row.get("email") and row["user_id"] in names
+            ]
+        return targets
 
     # ------------------------------------------------------------------ メッセージの通知
 
