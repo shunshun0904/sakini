@@ -25,6 +25,7 @@ import {
   type AdminModerationRequest,
   type AdminPhaseRequest,
   type AdminPhaseResponse,
+  type AdminReferralDecisionRequest,
   type AdminReportResolveRequest,
   type AdminReviewRequest,
   type AdminSiteNoticeEmailResponse,
@@ -45,6 +46,7 @@ import {
   type ConsentRequest,
   type ConsentResponse,
   type ContactRequest,
+  type DeviceReportRequest,
   type FeedbackRequest,
   type OkResponse,
   type ProposalRespondRequest,
@@ -234,6 +236,10 @@ export function createApiClient(options: ApiClientOptions = {}) {
     contact: (body: ContactRequest): Promise<OkResponse> =>
       request("POST", "/api/contact", okResponseSchema, body),
 
+    /** アプリの端末の識別子を送る（不正な複数アカウントの検出。設計判断 100） */
+    reportDevice: (body: DeviceReportRequest): Promise<OkResponse> =>
+      request("POST", "/api/account/device", okResponseSchema, body),
+
     /** 退会（理由は任意。利用者と結び付けずに残す） */
     deleteAccount: (body: AccountDeleteRequest): Promise<OkResponse> =>
       request("POST", "/api/account/delete", okResponseSchema, body),
@@ -243,6 +249,17 @@ export function createApiClient(options: ApiClientOptions = {}) {
       request("POST", "/api/feedback", okResponseSchema, body),
 
     admin: {
+      /** 止めた紹介の特典を渡すか取り消す（設計判断 100） */
+      decideReferral: (
+        inviteeId: string,
+        body: AdminReferralDecisionRequest,
+      ): Promise<OkResponse> =>
+        request(
+          "POST",
+          `/api/admin/referrals/${encodeURIComponent(inviteeId)}`,
+          okResponseSchema,
+          body,
+        ),
       reviewAgeVerification: (id: string, body: AdminReviewRequest): Promise<OkResponse> =>
         request(
           "POST",

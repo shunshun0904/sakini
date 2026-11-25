@@ -26,6 +26,7 @@ locals {
       "mail_smtp_url",
       "stripe_secret_key",
       "stripe_webhook_secret",
+      "account_signal_secret",
     ]
     # ワーカーの内部API と日次バッチは同じロール（Stripe のキーは読めない）
     worker = [

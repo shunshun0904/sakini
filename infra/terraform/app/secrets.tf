@@ -10,6 +10,7 @@ locals {
     stripe_secret_key     = "Stripe のシークレットキー"
     stripe_webhook_secret = "Stripe の Webhook の署名シークレット"
     database_url          = "Supabase の DB の接続先（Session pooler。パスワード入り）。毎晩のバックアップだけが使う"
+    account_signal_secret = "端末と通信元を鍵付きのハッシュにする鍵（不正な複数アカウントの検出。設計判断 100）"
   }
 }
 

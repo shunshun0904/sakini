@@ -93,9 +93,21 @@ export function withErrorHandling<Args extends unknown[]>(
   };
 }
 
-/** リクエスト元のIP（回数制限のキーに使う） */
+/**
+ * リクエスト元の IP（回数制限のキーと、不正な複数アカウントの検出に使う。設計判断 100）。
+ * ロードバランサー（ALB）は X-Forwarded-For の最後に、接続してきた相手の IP を足すので、最後の値を使う。
+ * 先頭の値は送り手が自由に書けるため使わない（書き換えて回数制限を逃れられないように）。
+ * 手元では、Next.js が接続元を入れる
+ */
 export function clientIp(request: Request): string {
   const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) return forwarded.split(",")[0]?.trim() || "unknown";
+  if (forwarded) {
+    const last = forwarded
+      .split(",")
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .at(-1);
+    return last || "unknown";
+  }
   return request.headers.get("x-real-ip") ?? "unknown";
 }

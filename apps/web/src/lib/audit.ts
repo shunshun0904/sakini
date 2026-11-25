@@ -27,6 +27,9 @@ export const OPERATOR_ACTION_LABELS = {
   end_notice: "お知らせを終えた",
   email_notice: "お知らせをメールで送った",
   change_email: "メールアドレスを変えた（運営のスクリプト）",
+  view_shared_accounts: "同じ端末・通信元のアカウントを見た",
+  release_referral: "止めた紹介の特典を渡した",
+  cancel_referral: "止めた紹介を取り消した",
 } as const;
 
 export type OperatorAction = keyof typeof OPERATOR_ACTION_LABELS;

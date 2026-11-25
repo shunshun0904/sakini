@@ -15,6 +15,7 @@ EventBridge Scheduler が1時間ごとに ECS のタスクとして起動する�
 
 あわせて、その日の有料会員と利用中の人の数を残す（record_daily_counts。運営の画面の推移に使う。
 設計判断 91）。送り先がなくても残し、残せなくても通知は続ける。
+端末と通信元の記録のうち、180日使われていないものも消す（prune_account_signals。設計判断 100）。
 """
 
 from __future__ import annotations
@@ -44,6 +45,19 @@ class OpsAlertSource(Protocol):
 
 class DailyCountsSink(Protocol):
     def record_daily_counts(self) -> None: ...
+
+
+class AccountSignalSink(Protocol):
+    def prune_account_signals(self) -> int: ...
+
+
+def prune_account_signals(sink: AccountSignalSink) -> int | None:
+    """端末と通信元の、長く使われていない記録を消す。失敗しても通知は止めない。消した数を返す。"""
+    try:
+        return sink.prune_account_signals()
+    except Exception:
+        logger.exception("failed to prune account signals")
+        return None
 
 
 def record_daily_counts(sink: DailyCountsSink) -> bool:
@@ -154,6 +168,7 @@ def main(settings: Settings | None = None) -> None:
     )
     try:
         record_daily_counts(repo)
+        prune_account_signals(repo)
         report = run_ops_alerts(
             repo, build_notifier(settings), settings.mail_operator_to, settings.site_url
         )

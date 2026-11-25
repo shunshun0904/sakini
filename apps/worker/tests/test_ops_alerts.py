@@ -193,3 +193,27 @@ def test_repository_records_the_daily_counts(monkeypatch: pytest.MonkeyPatch) ->
     repo.record_daily_counts()
     assert calls == [("record_daily_counts", {})]
     repo.close()
+
+
+class FakeSignals:
+    def __init__(self, fail: bool = False) -> None:
+        self.fail = fail
+
+    def prune_account_signals(self) -> int:
+        if self.fail:
+            raise RuntimeError("db down")
+        return 3
+
+
+def test_old_account_signals_are_pruned_and_a_failure_does_not_stop_the_alerts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # 端末と通信元の、長く使われていない記録を消す（設計判断 100）
+    assert oa.prune_account_signals(FakeSignals()) == 3
+    assert oa.prune_account_signals(FakeSignals(fail=True)) is None  # 例外は外に出さない
+    repo = SupabaseRepository("http://127.0.0.1:1", "secret")
+    calls: list[tuple[str, dict[str, Any]]] = []
+    monkeypatch.setattr(repo, "_rpc", lambda fn, args: calls.append((fn, args)) or 2)
+    assert repo.prune_account_signals() == 2
+    assert calls == [("prune_account_signals", {})]
+    repo.close()

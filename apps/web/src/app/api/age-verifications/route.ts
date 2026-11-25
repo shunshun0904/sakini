@@ -9,7 +9,8 @@ import {
   type AgeVerificationResponse,
 } from "@sakini/shared";
 import { requireRequestAuth } from "@/lib/auth";
-import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
+import { recordAccountSignals } from "@/lib/account-signals";
+import { HttpError, clientIp, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { loadOnboardingState } from "@/lib/onboarding";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -59,6 +60,8 @@ export const POST = withErrorHandling(async (request: Request) => {
   }
 
   const admin = createSupabaseAdminClient();
+  // 年齢確認を申し込んだ通信元を残す（不正な複数アカウントの検出。設計判断 100）
+  await recordAccountSignals(admin, user.id, { ip: clientIp(request) });
 
   // アップロード済みの画像（書類と自撮り）があるか確かめる
   for (const field of ["storagePath", "selfiePath"] as const) {

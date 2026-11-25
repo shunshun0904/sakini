@@ -8,7 +8,8 @@ import {
   type ReferralClaimResult,
 } from "@sakini/shared";
 import { requireRequestAuth } from "@/lib/auth";
-import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
+import { recordAccountSignals } from "@/lib/account-signals";
+import { HttpError, clientIp, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { loadOnboardingState } from "@/lib/onboarding";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -41,6 +42,8 @@ export const POST = withErrorHandling(async (request: Request) => {
   }
 
   const admin = createSupabaseAdminClient();
+  // 登録した通信元を残す（不正な複数アカウントの検出。設計判断 100）
+  await recordAccountSignals(admin, user.id, { ip: clientIp(request) });
   const consentedAt = new Date().toISOString();
   const { error } = await admin
     .from("profiles")
