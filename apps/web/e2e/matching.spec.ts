@@ -247,11 +247,25 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     ).toBeVisible();
     await expect(bPage.getByText("月額 2,980円（税込）")).toBeVisible();
     await expect(bPage.getByLabel("メッセージを入力")).toHaveCount(0);
-    await bPage.getByRole("button", { name: "有料会員になってメッセージする" }).click();
-    await expect(bPage.getByText("有料会員の申し込みは準備中です")).toBeVisible();
     await snap(bPage, "m3-05-locked");
-    // 料金プランのページ：無料会員として、自分の列と申し込みのボタンが出る
     const bChatUrl = bPage.url();
+    // 申し込みは、最終確認画面（特定商取引法 第12条の6。設計判断 110）で内容を見せてから支払いの画面へ移る
+    await bPage.getByRole("button", { name: "有料会員になってメッセージする" }).click();
+    await expect(
+      bPage.getByRole("heading", { level: 1, name: "お申し込み内容の確認" }),
+    ).toBeVisible();
+    const terms = bPage.getByLabel("お申し込みの内容");
+    await expect(
+      terms.getByText("月額 2,980円（税込）。解約するまで、1か月ごとにかかります。"),
+    ).toBeVisible();
+    await expect(
+      terms.getByText(/次の更新日より前に解約すると、次のお支払いはありません/),
+    ).toBeVisible();
+    await snap(bPage, "m3-05a-confirm");
+    await bPage.getByRole("button", { name: "この内容で申し込む（カードの入力へ）" }).click();
+    await expect(bPage.getByText("有料会員の申し込みは準備中です")).toBeVisible();
+    await bPage.goto(bChatUrl);
+    // 料金プランのページ：無料会員として、自分の列と申し込みのボタンが出る
     await bPage.getByRole("link", { name: "料金プラン", exact: true }).click();
     await expect(bPage.getByRole("heading", { level: 1, name: "料金プラン" })).toBeVisible();
     const bPlan = bPage.getByRole("region", { name: /あなたのプラン/ });

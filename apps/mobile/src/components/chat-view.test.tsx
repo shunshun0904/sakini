@@ -156,9 +156,26 @@ describe("ChatView", () => {
         }}
       />,
     );
-    await fireEvent.press(screen.getByText("有料会員になる（月額 ￥2,980）"));
-    expect(onBuy).toHaveBeenCalledTimes(1);
     expect(screen.getByText(/Google Play の定期購入です/)).toBeTruthy();
+    // 押すと、すぐには買わず、最終確認（特定商取引法 第12条の6。設計判断 110）で内容を見せる
+    await fireEvent.press(screen.getByText("有料会員になる（月額 ￥2,980）"));
+    expect(onBuy).not.toHaveBeenCalled();
+    expect(screen.getByText("お申し込み内容の確認")).toBeTruthy();
+    expect(
+      screen.getByText("月額 ￥2,980（税込）。解約するまで、1か月ごとにかかります。"),
+    ).toBeTruthy();
+    expect(screen.getByText(/Google Play の「定期購入」から、いつでも解約できます/)).toBeTruthy();
+    expect(screen.getByText(/48時間以内/)).toBeTruthy();
+
+    // 戻ると、申し込みのボタンに戻る
+    await fireEvent.press(screen.getByRole("button", { name: "申し込まずに戻る" }));
+    expect(screen.queryByText("お申し込み内容の確認")).toBeNull();
+
+    await fireEvent.press(screen.getByText("有料会員になる（月額 ￥2,980）"));
+    await fireEvent.press(
+      screen.getByRole("button", { name: "この内容で申し込む（Google Play の購入へ）" }),
+    );
+    expect(onBuy).toHaveBeenCalledTimes(1);
     expect(screen.getByText("購入を確かめられませんでした。")).toBeTruthy();
     // Web の料金や申し込みへの案内は出さない（設計判断 71）
     expect(screen.queryByText(/ブラウザ|Web/)).toBeNull();
