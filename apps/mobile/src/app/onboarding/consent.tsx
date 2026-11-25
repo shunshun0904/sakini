@@ -3,13 +3,16 @@ import { ALL_AGREEMENTS, PATHS, TERMS_VERSION } from "@sakini/shared";
 import { useRouter } from "expo-router";
 import { ConsentView, type ConsentError } from "@/components/consent-view";
 import { RegistrationFrame } from "@/components/registration-frame";
+import { inviteCodes } from "@/lib/invite-code";
 import { routeAfterStep } from "@/lib/onboarding";
 import { useServices } from "@/lib/services";
 import { useRegistrationScreen, type RegistrationContext } from "@/lib/use-registration";
 import { openWebPage } from "@/lib/web";
 
 async function loadConsent({ state }: RegistrationContext) {
-  return { isRenewal: state.profile.consented_at !== null };
+  const isRenewal = state.profile.consented_at !== null;
+  // 招待リンクでアプリを開いていたら、そのコードを入れておく（設計判断 99）
+  return { isRenewal, inviteCode: isRenewal ? "" : await inviteCodes.read() };
 }
 
 /** 同意（Web の /onboarding/consent と同じ）。規約が改定されたときも、ここで同意し直す */
@@ -25,6 +28,7 @@ export default function ConsentScreen() {
         termsVersion: TERMS_VERSION,
         agreements: ALL_AGREEMENTS,
       });
+      void inviteCodes.forget();
       router.replace(routeAfterStep(response.next));
       return null;
     } catch (e) {
@@ -39,6 +43,7 @@ export default function ConsentScreen() {
       {(data) => (
         <ConsentView
           isRenewal={data.isRenewal}
+          initialInviteCode={data.inviteCode}
           onOpenPage={(page) => void openWebPage(config.webUrl, page)}
           onSubmit={submit}
         />

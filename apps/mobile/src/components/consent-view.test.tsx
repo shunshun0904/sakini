@@ -24,6 +24,22 @@ describe("ConsentView", () => {
     expect(onSubmit).toHaveBeenCalledWith("ABCD2345");
   });
 
+  it("招待リンクで開いたときは、招待コードが入っている（設計判断 99）", async () => {
+    const onSubmit = jest.fn().mockResolvedValue(null);
+    await render(
+      <ConsentView
+        isRenewal={false}
+        initialInviteCode="ABCD2345"
+        onOpenPage={jest.fn()}
+        onSubmit={onSubmit}
+      />,
+    );
+    expect(screen.getByLabelText("招待コード（お持ちの方）").props.value).toBe("ABCD2345");
+    await checkAll();
+    await fireEvent.press(screen.getByRole("button", { name: "同意して次へ" }));
+    expect(onSubmit).toHaveBeenCalledWith("ABCD2345");
+  });
+
   it("規約と プライバシーポリシーを、アプリの中のブラウザで開ける", async () => {
     const onOpenPage = jest.fn();
     await render(<ConsentView isRenewal={false} onOpenPage={onOpenPage} onSubmit={jest.fn()} />);

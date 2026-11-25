@@ -181,6 +181,24 @@ variable "supabase_url" {
   type        = string
 }
 
+variable "android_app_package" {
+  description = "Android アプリのパッケージ名（App Links の確認用。設計判断 99）。決まるまでは空（確認用のファイルは 404）"
+  type        = string
+  default     = ""
+}
+
+variable "android_app_cert_sha256" {
+  description = "Android アプリの署名の証明書の SHA-256 の指紋（カンマ区切り。Play Console のアプリの署名の鍵の証明書）"
+  type        = string
+  default     = ""
+}
+
+variable "apple_app_id" {
+  description = "iOS アプリの ID（チーム ID.バンドル ID。ユニバーサルリンクの確認用）。決まるまでは空"
+  type        = string
+  default     = ""
+}
+
 variable "judge_prompt" {
   description = "判定の指示の版（v1＝今の本番。戻すときは v0。v2 は評価で確かめ用が下がったので使わない。設計判断 96）"
   type        = string
