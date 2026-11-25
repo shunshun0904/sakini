@@ -42,6 +42,12 @@ variable "route53_zone_id" {
   type        = string
 }
 
+variable "redirect_www" {
+  description = "www.<domain_name> で開いた人を domain_name へ転送する（設計判断 111）。domain_name を app.example.jp のような下の階層にしたときは false"
+  type        = bool
+  default     = true
+}
+
 # ---------------------------------------------------------------- ネットワーク
 
 variable "vpc_cidr" {

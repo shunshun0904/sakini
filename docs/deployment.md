@@ -137,8 +137,25 @@ npx --yes supabase@3.3.0 logout                  # 終わったらログアウ�
 ### 3.1 はじめに用意するもの
 
 - AWS のアカウント。ふだんの操作にルートユーザーは使わず（ルートユーザーには MFA を付ける）、IAM Identity Center などの管理者で操作する
-- 本番のドメインと、それを置く Route 53 のホストゾーン（ゾーンの ID を控える）。ほかの会社で買ったドメインなら、ネームサーバーを Route 53 に向ける
+- 本番のドメインと、それを置く Route 53 のホストゾーン（ゾーンの ID を控える）。用意の仕方は次の「ドメインを用意する」
 - 手元に Terraform（1.10 以降）と AWS CLI v2。`aws sts get-caller-identity` で、使うアカウントに入れていることを確かめる
+
+**ドメインを用意する（設計判断 111）**
+
+Route 53 で買います。買うと同じ名前のホストゾーンができ、ネームサーバーもそこへ向きます。サイトの住所はドメインそのもの
+（例：`https://sakini.example.jp`）にし、`www.<ドメイン>` で開いた人はドメインへ転送します（Terraform の `redirect_www`。既定でオン）。
+
+1. Route 53 の「Registered domains」→「Register domains」で名前を探し、連絡先を入れて申し込む。自動更新は既定でオン（切らない）。
+   `.jp` は日本国内に住所がある個人・組織だけが取れます。Route 53 の `.jp` では、WHOIS の連絡先を隠す機能（プライバシー保護）は使えません
+2. 登録者のメールアドレスに届く確認のリンクを開く。期限はドメインの種類によって3〜15日で、開かないとドメインが止まります。
+   進み具合は「Domains」→「Requests」で見られます
+3. 承認されたら、「Hosted zones」にできた同じ名前のゾーンの「Hosted zone ID」（`Z` で始まる）を `route53_zone_id` に入れる。
+   同じ名前のゾーンを自分で作らない（ドメインが向いていないゾーンにレコードを作っても効かない）
+
+ほかの会社で買ったドメインを使うときは、Route 53 で公開のホストゾーン（Public hosted zone）を作り、その NS レコードの4つの
+ネームサーバーを、買った会社の画面でドメインのネームサーバーに入れます（反映に最大で2日ほど）。メールなどで使っている
+ドメインなら、先に今の DNS のレコード（MX など）をゾーンに写します。Cloudflare で買ったドメインは、ネームサーバーを
+Cloudflare 以外に向けられないので使えません。向いたかは `dig NS <ドメイン> +short` で、ゾーンの NS と同じ4つが返ることで確かめます。
 
 ### 3.2 Terraform の状態を置く S3 バケット（最初に1回だけ）
 
@@ -164,7 +181,8 @@ terraform apply plan.tfplan
 作られるもの（`infra/terraform/app/*.tf`）：
 
 - VPC（2つのアベイラビリティゾーン。公開のサブネットにロードバランサーと NAT、非公開のサブネットに ECS のタスク）、VPC フローログ
-- ロードバランサー（HTTPS。TLS 1.2 以上、HTTP は HTTPS へ転送、形のおかしいヘッダーは捨てる）と ACM の証明書、ドメインの A レコード
+- ロードバランサー（HTTPS。TLS 1.2 以上、HTTP は HTTPS へ転送、形のおかしいヘッダーは捨てる）と ACM の証明書、ドメインの A レコード。
+  `www.<ドメイン>` の A レコードと、www からドメインへの転送（`redirect_www`）
 - WAF（同じ IP から5分間に3000回まで、悪い評判の IP、よくある攻撃、既知の悪い入力。ログは CloudWatch Logs に、Cookie と Authorization は伏せて残す）
 - ECR（画面とワーカーのイメージ。載せたときに脆弱性を調べる。`main` 以外のタグは上書きできない）
 - ECS（画面1つ〜4つ・ワーカーの内部API 1つ・日次バッチのタスク定義）、Service Connect、CPU による画面の数の増減
@@ -263,6 +281,7 @@ GitHub の Actions → **Deploy to AWS** → Run workflow（ブランチは main
 ### 3.8 確かめる
 
 - `https://<本番のドメイン>/api/health` が `{"status":"ok"}`（DB まで届く）。ロードバランサーは DB を見ない `/api/health/live` で見張っています
+- `curl -sI https://www.<本番のドメイン>/login` で、301 と `Location: https://<本番のドメイン>/login` が返る（www の転送。設計判断 111）
 - ECS のコンソールで、サービス `web` と `worker` のタスクが動いていること。ログは CloudWatch Logs の `/sakini/production/web`・`/worker`・`/batch`
 - ワーカーには外から届かない（公開の URL がない）。オンボーディングの「あなたのAI」のサンプル会話が作れれば、画面からワーカーに届いています
 - 日次バッチを手で動かす（サブネットとセキュリティグループは `terraform output batch_network`）：

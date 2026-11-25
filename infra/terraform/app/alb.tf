@@ -1,8 +1,10 @@
 # 入口：インターネットからの HTTPS をロードバランサーで受け、画面のタスクへ渡す（WAF を前に置く）
 
 resource "aws_acm_certificate" "web" {
-  domain_name       = var.domain_name
-  validation_method = "DNS"
+  domain_name = var.domain_name
+  # www.<ドメイン> も同じ証明書で受け、ドメインへ転送する（設計判断 111）
+  subject_alternative_names = var.redirect_www ? ["www.${var.domain_name}"] : []
+  validation_method         = "DNS"
 
   lifecycle {
     create_before_destroy = true
@@ -86,9 +88,46 @@ resource "aws_lb_listener" "https" {
   }
 }
 
+# www.<ドメイン> で開いた人を、ドメインへ転送する（パスと問い合わせの部分はそのまま。設計判断 111）。
+# http:// で来たときは、上の http の受け口が https:// の www へ送り、ここでドメインへ送る
+resource "aws_lb_listener_rule" "www_redirect" {
+  count        = var.redirect_www ? 1 : 0
+  listener_arn = aws_lb_listener.https.arn
+  priority     = 10
+
+  action {
+    type = "redirect"
+    redirect {
+      host        = var.domain_name
+      port        = "443"
+      protocol    = "HTTPS"
+      status_code = "HTTP_301"
+    }
+  }
+
+  condition {
+    host_header {
+      values = ["www.${var.domain_name}"]
+    }
+  }
+}
+
 resource "aws_route53_record" "web" {
   zone_id = var.route53_zone_id
   name    = var.domain_name
+  type    = "A"
+
+  alias {
+    name                   = aws_lb.web.dns_name
+    zone_id                = aws_lb.web.zone_id
+    evaluate_target_health = true
+  }
+}
+
+resource "aws_route53_record" "www" {
+  count   = var.redirect_www ? 1 : 0
+  zone_id = var.route53_zone_id
+  name    = "www.${var.domain_name}"
   type    = "A"
 
   alias {

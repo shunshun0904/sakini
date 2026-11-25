@@ -6,6 +6,10 @@ mail_operator_to = "ops@example.jp"
 stripe_price_id  = "price_..."
 # worker_sentry_dsn = "https://...@o0.ingest.sentry.io/0"
 
+# www.<ドメイン> で開いた人をドメインへ転送する（既定でオン。設計判断 111）。domain_name を app.example.jp のような
+# 下の階層にしたときは、次の行を有効にする
+# redirect_www = false
+
 # アプリで開くリンク（設計判断 99）。パッケージ名と、Play Console のアプリの署名の鍵の SHA-256 が決まったら入れる
 # android_app_package     = "jp.example.sakini"
 # android_app_cert_sha256 = "AA:BB:...（32組）"

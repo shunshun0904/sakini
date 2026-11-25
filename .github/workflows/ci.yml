@@ -116,6 +116,8 @@ jobs:
             terraform -chdir="$dir" init -backend=false -input=false -lockfile=readonly
             terraform -chdir="$dir" validate
           done
+      - name: テスト（模擬のプロバイダーで計画だけを作る。AWS にはつながない）
+        run: terraform -chdir=infra/terraform/app test
 
   images:
     name: コンテナのイメージ（AWS 用）を作って動かす
