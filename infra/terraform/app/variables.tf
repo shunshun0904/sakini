@@ -182,9 +182,25 @@ variable "supabase_url" {
 }
 
 variable "judge_prompt" {
-  description = "判定の指示の版（v1＝今の本番。戻すときは v0）"
+  description = "判定の指示の版（v1＝今の本番。戻すときは v0。v2 は評価で確かめ用が下がったので使わない。設計判断 96）"
   type        = string
   default     = "v1"
+
+  validation {
+    condition     = contains(["v0", "v1", "v2"], var.judge_prompt)
+    error_message = "judge_prompt は v0・v1・v2 のどれかにしてください。"
+  }
+}
+
+variable "agent_prompt" {
+  description = "会話の指示の版（v0＝今の本番。v2 は話し方の設定が効く版で、切り替えはオーナーの判断。設計判断 96）"
+  type        = string
+  default     = "v0"
+
+  validation {
+    condition     = contains(["v0", "v1", "v2"], var.agent_prompt)
+    error_message = "agent_prompt は v0・v1・v2 のどれかにしてください。"
+  }
 }
 
 variable "batch_concurrency" {
