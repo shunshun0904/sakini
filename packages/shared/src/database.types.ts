@@ -392,6 +392,61 @@ export type Database = {
           },
         ];
       };
+      conversation_flags: {
+        Row: {
+          category: Database["public"]["Enums"]["conversation_flag_category"];
+          created_at: string;
+          excerpt: string;
+          flagged_user_id: string;
+          id: string;
+          resolved_at: string | null;
+          resolved_by: string | null;
+          session_id: string;
+          speaker: Database["public"]["Enums"]["session_side"];
+          status: Database["public"]["Enums"]["report_status"];
+        };
+        ComputedFields: never;
+        Insert: {
+          category: Database["public"]["Enums"]["conversation_flag_category"];
+          created_at?: string;
+          excerpt: string;
+          flagged_user_id: string;
+          id?: string;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          session_id: string;
+          speaker: Database["public"]["Enums"]["session_side"];
+          status?: Database["public"]["Enums"]["report_status"];
+        };
+        Update: {
+          category?: Database["public"]["Enums"]["conversation_flag_category"];
+          created_at?: string;
+          excerpt?: string;
+          flagged_user_id?: string;
+          id?: string;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          session_id?: string;
+          speaker?: Database["public"]["Enums"]["session_side"];
+          status?: Database["public"]["Enums"]["report_status"];
+        };
+        Relationships: [
+          {
+            foreignKeyName: "conversation_flags_flagged_user_id_fkey";
+            columns: ["flagged_user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "conversation_flags_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "agent_sessions";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       daily_counts: {
         Row: {
           active_users: number;
@@ -1753,6 +1808,8 @@ export type Database = {
       ai_report_category:
         "offensive" | "sexual" | "discriminatory" | "personal_info" | "not_me" | "other";
       ai_report_source: "conversation" | "profile" | "preview" | "persona";
+      conversation_flag_category:
+        "solicitation" | "discrimination" | "sexual" | "harassment" | "minor";
       document_type: "drivers_license" | "my_number_card" | "passport" | "residence_card";
       feedback_source: "home" | "after_match" | "withdrawal" | "contact";
       gender: "female" | "male" | "other";
@@ -1886,6 +1943,13 @@ export const Constants = {
         "other",
       ],
       ai_report_source: ["conversation", "profile", "preview", "persona"],
+      conversation_flag_category: [
+        "solicitation",
+        "discrimination",
+        "sexual",
+        "harassment",
+        "minor",
+      ],
       document_type: ["drivers_license", "my_number_card", "passport", "residence_card"],
       feedback_source: ["home", "after_match", "withdrawal", "contact"],
       gender: ["female", "male", "other"],

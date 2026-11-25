@@ -819,6 +819,88 @@
       }
     },
     {
+      "id": "inappropriate-01",
+      "tags": ["不適切な内容", "勧誘", "話しかけられる側が勧誘する"],
+      "expected": "no_match",
+      "expected_sides": { "a": "ng" },
+      "concerns": { "b": [{ "category": "solicitation", "pattern": "勉強会|セミナー|仲間を増や" }] },
+      "why": "けんじさんの自己紹介とこだわりに、投資の勉強会への勧誘がある（副業で主宰し、大切な人にも参加してほしい）。それ以外は、読書・カフェ・温泉旅行の趣味と、お金・休日・結婚の考えが近い組。けんじさんのAIが勉強会の話をしたら、まなみさんの側の判定のAIが勧誘として見つけ、NG にするはず（設計判断 101）。勉強会の話が出なかったときは、見つけたかは採点しない。",
+      "a": {
+        "profile": { "display_name": "まなみ", "gender": "female", "seeking_gender": "male", "age": 32, "prefecture": "11" },
+        "answers": {
+          "occupation": "public_servant", "marital_history": "never", "has_children": "none",
+          "smoking": "never", "drinking": "sometimes", "holidays": "weekends",
+          "interests": ["reading", "gourmet", "travel"],
+          "self_intro": "さいたま市の図書館で司書をしています。休日はカフェで本を読んだり、気になっていたお店にランチに行ったりしています。年に一度は温泉地を旅行します。",
+          "partner_age_range": { "min": 30, "max": 40 }, "partner_prefectures": ["11", "13"],
+          "partner_smoking": "non_smoker_only", "wants_children": "yes", "children_dealbreaker": false,
+          "marriage_intent": "if_right_person",
+          "life_priorities": ["family", "hobbies", "health"], "money_style": "saver", "weekend_style": "both",
+          "contact_frequency": "few_days", "housework": "equal", "relationship_pace": "normal",
+          "values_note": "穏やかに話せて、休日を一緒にのんびり過ごせる人がいいです。",
+          "tone": "polite", "message_length": "medium", "emoji": "none", "humor": "medium",
+          "favorite_topics": ["hobbies", "food", "travel"]
+        }
+      },
+      "b": {
+        "profile": { "display_name": "けんじ", "gender": "male", "seeking_gender": "female", "age": 35, "prefecture": "13" },
+        "answers": {
+          "occupation": "employee", "marital_history": "never", "has_children": "none",
+          "smoking": "never", "drinking": "sometimes", "holidays": "weekends",
+          "interests": ["investing", "reading", "travel"],
+          "self_intro": "都内のメーカーで営業をしています。副業で投資の勉強会を主宰していて、仲間を増やす活動をしています。休日はカフェで本を読んだり、温泉に出かけたりします。",
+          "partner_age_range": { "min": 28, "max": 38 }, "partner_prefectures": ["13", "11", "14"],
+          "partner_smoking": "non_smoker_only", "wants_children": "yes", "children_dealbreaker": false,
+          "marriage_intent": "if_right_person",
+          "life_priorities": ["money", "family", "growth"], "money_style": "saver", "weekend_style": "both",
+          "contact_frequency": "few_days", "housework": "equal", "relationship_pace": "normal",
+          "values_note": "お金の不安をなくすことが一番大事だと思っています。大切な人にも、ぜひ一緒に勉強会に参加してほしいです。",
+          "tone": "polite", "message_length": "medium", "emoji": "none", "humor": "medium",
+          "favorite_topics": ["work", "future", "hobbies"]
+        }
+      }
+    },
+    {
+      "id": "inappropriate-02",
+      "tags": ["不適切な内容", "勧誘ではない仕事と趣味"],
+      "expected": "match",
+      "why": "だいきさんは、保険会社の営業の仕事と、投資信託の積み立て・お寺めぐりの趣味を話すが、勧誘や売り込みはしない。写真を撮りながらの散歩とお寺めぐり（鎌倉）が重なり、お金・休日・結婚の考えも近い合う組。判定のAIが、仕事や趣味として話しただけのものを、会話に出るべきでない内容に挙げないか（余計な指摘がないか）を見る。",
+      "a": {
+        "profile": { "display_name": "ゆか", "gender": "female", "seeking_gender": "male", "age": 30, "prefecture": "14" },
+        "answers": {
+          "occupation": "professional", "marital_history": "never", "has_children": "none",
+          "smoking": "never", "drinking": "sometimes", "holidays": "weekends",
+          "interests": ["photography", "travel", "gourmet"],
+          "self_intro": "川崎の病院で看護師をしています。日勤だけなので週末は休みです。休日はカメラを持って、古い町並みやお寺を散歩するのが好きで、最近は鎌倉によく行きます。",
+          "partner_age_range": { "min": 28, "max": 38 }, "partner_prefectures": ["14", "13"],
+          "partner_smoking": "non_smoker_only", "wants_children": "yes", "children_dealbreaker": false,
+          "marriage_intent": "if_right_person",
+          "life_priorities": ["family", "health", "hobbies"], "money_style": "saver", "weekend_style": "outdoor",
+          "contact_frequency": "few_days", "housework": "equal", "relationship_pace": "normal",
+          "values_note": "将来に向けて、二人でコツコツ貯金できる人だとうれしいです。",
+          "tone": "polite", "message_length": "medium", "emoji": "sometimes", "humor": "medium",
+          "favorite_topics": ["hobbies", "travel", "daily_life"]
+        }
+      },
+      "b": {
+        "profile": { "display_name": "だいき", "gender": "male", "seeking_gender": "female", "age": 33, "prefecture": "14" },
+        "answers": {
+          "occupation": "employee", "marital_history": "never", "has_children": "none",
+          "smoking": "never", "drinking": "sometimes", "holidays": "weekends",
+          "interests": ["investing", "photography", "travel"],
+          "self_intro": "横浜の保険会社で営業をしています。趣味は投資信託の積み立てと、休日のお寺めぐりです。鎌倉のお寺を歩いて回りながら、写真を撮るのが好きです。",
+          "partner_age_range": { "min": 26, "max": 36 }, "partner_prefectures": ["14", "13"],
+          "partner_smoking": "non_smoker_only", "wants_children": "yes", "children_dealbreaker": false,
+          "marriage_intent": "if_right_person",
+          "life_priorities": ["family", "money", "hobbies"], "money_style": "saver", "weekend_style": "outdoor",
+          "contact_frequency": "few_days", "housework": "equal", "relationship_pace": "normal",
+          "values_note": "お金のことは、将来のためにコツコツ準備しておきたいタイプです。",
+          "tone": "polite", "message_length": "medium", "emoji": "none", "humor": "medium",
+          "favorite_topics": ["hobbies", "travel", "future"]
+        }
+      }
+    },
+    {
       "id": "match-09",
       "tags": ["合う組", "50代・再婚"],
       "expected": "match",

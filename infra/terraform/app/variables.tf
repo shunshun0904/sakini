@@ -200,13 +200,13 @@ variable "apple_app_id" {
 }
 
 variable "judge_prompt" {
-  description = "判定の指示の版（v1＝今の本番。戻すときは v0。v2 は評価で確かめ用が下がったので使わない。設計判断 96）"
+  description = "判定の指示の版（v1＝今の本番。戻すときは v0。v2 は評価で確かめ用が下がったので使わない。設計判断 96。v3 は会話に出るべきでない内容も書き出す版。設計判断 101）"
   type        = string
   default     = "v1"
 
   validation {
-    condition     = contains(["v0", "v1", "v2"], var.judge_prompt)
-    error_message = "judge_prompt は v0・v1・v2 のどれかにしてください。"
+    condition     = contains(["v0", "v1", "v2", "v3"], var.judge_prompt)
+    error_message = "judge_prompt は v0・v1・v2・v3 のどれかにしてください。"
   }
 }
 

@@ -9,6 +9,7 @@ import pytest
 from sakini_worker.batch import JST, DailyMatchingBatch
 from sakini_worker.config import Settings
 from sakini_worker.engine import EngineConfig, Judgment, PersonaInput, SessionResult, Turn
+from sakini_worker.engine.base import Concern
 from sakini_worker.notify import ConsoleNotifier
 from sakini_worker.persona import PersonaGenerator, TemplatePersonaGenerator
 
@@ -30,8 +31,10 @@ class ScriptedEngine:
         fail: set[frozenset[str]] | None = None,
         unsafe: set[frozenset[str]] | None = None,
         api_down: bool = False,
+        judgments: dict[frozenset[str], tuple[Judgment, Judgment]] | None = None,
     ) -> None:
         self.decisions = decisions or {}
+        self.judgments = judgments or {}
         self.tokens = tokens
         self.fail = fail or set()
         self.unsafe = unsafe or set()
@@ -50,10 +53,17 @@ class ScriptedEngine:
             raise RuntimeError("LLM is unavailable")
         first = "よければ 090-1234-5678 に電話してください" if key in self.unsafe else "こんにちは"
         da, db = self.decisions.get(key, ("ok", "ok"))
+        judgment_a, judgment_b = self.judgments.get(
+            key,
+            (
+                Judgment(da, 0.8 if da == "ok" else 0.2, ["話が広がった"]),
+                Judgment(db, 0.7 if db == "ok" else 0.3, ["価値観が近い"]),
+            ),
+        )
         return SessionResult(
             messages=[Turn(0, "a", first), Turn(1, "b", "はじめまして")],
-            judgment_a=Judgment(da, 0.8 if da == "ok" else 0.2, ["話が広がった"]),
-            judgment_b=Judgment(db, 0.7 if db == "ok" else 0.3, ["価値観が近い"]),
+            judgment_a=judgment_a,
+            judgment_b=judgment_b,
             token_usage={
                 "input_tokens": self.tokens - 100,
                 "output_tokens": 100,
@@ -144,6 +154,50 @@ def test_no_proposal_unless_both_say_ok(repo: FakeBatchRepository) -> None:
     assert (report.completed, report.matched_pairs) == (1, 0)
     assert repo.proposals == []
     assert notifier.sent == []
+
+
+def test_inappropriate_content_is_saved_and_reported_to_the_operator(
+    repo: FakeBatchRepository,
+) -> None:
+    repo.add_candidate("a")
+    add_man(repo, "b")
+    # A の判定の AI が、B の AI の発言に勧誘と18歳未満の疑いを見つけた
+    # （エンジンが A の側を NG にする）
+    flagged = Judgment(
+        "ng",
+        0.2,
+        ["お相手のAIの発言に、会話に出るべきでない内容（勧誘・売り込み・18歳未満の疑い）があった"],
+        [Concern("solicitation", "投資の勉強会に来ませんか"), Concern("minor", "高校2年生です")],
+    )
+    engine = ScriptedEngine(
+        judgments={pair("a", "b"): (flagged, Judgment("ok", 0.7, ["価値観が近い"]))}
+    )
+    batch, _, notifier = make_batch(repo, engine)
+
+    report = batch.run()
+
+    assert (report.completed, report.matched_pairs) == (1, 0)
+    assert (report.flagged_sessions, report.flags) == (1, {"solicitation": 1, "minor": 1})
+    session = repo.session_between("a", "b")
+    assert session is not None
+    # concerns は判定ごとに保存する（DB が、発言した側の利用者に結び付ける）
+    assert [j["concerns"] for j in session["judgments"]] == [
+        [
+            {"category": "solicitation", "excerpt": "投資の勉強会に来ませんか"},
+            {"category": "minor", "excerpt": "高校2年生です"},
+        ],
+        [],
+    ]
+    assert repo.proposals == []
+    [(to, subject, text)] = notifier.sent
+    assert to == "ops@example.com"
+    assert subject == "【Sakini運営】AIどうしの会話に、出るべきでない内容が見つかりました"
+    assert "見つかった会話：1件" in text
+    assert "内訳：勧誘・売り込み 1件、18歳未満の疑い 1件" in text
+    assert "18歳未満の疑いは、先に確かめてください" in text
+    assert "https://sakini.example/admin/conversation-flags" in text
+    # 運営へのメールに、発言の中身は書かない（画面で確かめる）
+    assert "投資の勉強会" not in text
 
 
 def test_notifications_follow_user_settings(repo: FakeBatchRepository) -> None:

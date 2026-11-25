@@ -30,6 +30,8 @@ export const OPERATOR_ACTION_LABELS = {
   view_shared_accounts: "同じ端末・通信元のアカウントを見た",
   release_referral: "止めた紹介の特典を渡した",
   cancel_referral: "止めた紹介を取り消した",
+  view_conversation_flags: "会話の不適切な内容を見た",
+  resolve_conversation_flag: "会話の不適切な内容に対応した",
 } as const;
 
 export type OperatorAction = keyof typeof OPERATOR_ACTION_LABELS;

@@ -6,6 +6,8 @@
   構造化出力（decision, score, reasons）を返す。判定の指示（judge_prompt。既定 v1）と会話の指示
   （agent_prompt。既定 v2）は版を選べる。v0 以外の版は、記録するエンジンの版に
   0.1.0+judge-v1.agent-v1 のように付ける
+* 判定の指示 v3 は、相手の AI の発言の、会話に出るべきでない内容（concerns）も返す。
+  見つかった会話は NG にし、日次バッチが運営に知らせる（設計判断 101）
 * 同調しすぎを抑えるため、判定の指示に減点基準を明記し、譲れない条件の衝突は
   コードでも必ず NG にする
 * Claude は公式 SDK（anthropic）で呼ぶ。会話は思考なし・プロンプトキャッシュあり
@@ -22,11 +24,22 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
 from sakini_worker.compatibility import one_way_conflicts
-from sakini_worker.engine.base import EngineConfig, Judgment, PersonaInput, SessionResult, Turn
+from sakini_worker.engine.base import (
+    CONCERN_CATEGORIES,
+    CONCERN_LABELS,
+    Concern,
+    ConcernCategory,
+    EngineConfig,
+    Judgment,
+    PersonaInput,
+    SessionResult,
+    Turn,
+)
 from sakini_worker.engine.prompts import (
     AGENT_PROMPT_VERSIONS,
     END_MARKER,
     JUDGE_PROMPT_VERSIONS,
+    JUDGE_PROMPTS_WITH_CONCERNS,
     build_agent_system_prompt,
     build_judge_system_prompt,
     first_reply_prefix,
@@ -47,6 +60,26 @@ class JudgmentOutput(BaseModel):
     decision: Literal["ok", "ng"]
     score: float = Field(description="相性の高さ。0から1の数値")
     reasons: list[str]
+
+
+class ConcernOutput(BaseModel):
+    """相手の AI の発言の、会話に出るべきでない内容（判定の指示 v3）。"""
+
+    category: ConcernCategory
+    excerpt: str = Field(description="当てはまる発言の部分の書き写し（40字以内）")
+
+
+class JudgmentWithConcernsOutput(JudgmentOutput):
+    """判定の指示 v3 の構造化出力。相手の AI の発言の、会話に出るべきでない内容も返す。"""
+
+    concerns: list[ConcernOutput] = Field(
+        description="相手のAIの発言の、会話に出るべきでない内容。なければ空のリスト"
+    )
+
+
+# 判定1件で残す不適切な内容の数と、抜き書きの長さの上限（指示は40字以内。少しはみ出しても残す）
+MAX_CONCERNS = 5
+CONCERN_EXCERPT_MAX = 80
 
 
 _TOKEN_KEYS = (
@@ -285,6 +318,11 @@ class SimpleClaudeEngine:
         usage: _Usage,
     ) -> Judgment:
         my_name, other_name = me.display_name or "本人", other.display_name or "相手"
+        output_format = (
+            JudgmentWithConcernsOutput
+            if self.judge_prompt in JUDGE_PROMPTS_WITH_CONCERNS
+            else JudgmentOutput
+        )
         response = self._client.messages.parse(
             model=self.judge_model,
             max_tokens=self.judge_max_tokens,
@@ -297,12 +335,25 @@ class SimpleClaudeEngine:
                     ),
                 }
             ],
-            output_format=JudgmentOutput,
+            output_format=output_format,
         )
         usage.add(self.judge_model, response.usage, "judge")
         if response.stop_reason == "refusal" or response.parsed_output is None:
             raise EngineError("judgment was refused or unparsable")
         return finalize_judgment(response.parsed_output, me, other, cfg.score_threshold)
+
+
+def concerns_of(output: JudgmentOutput) -> list[Concern]:
+    """判定の AI が書いた不適切な内容のうち、種類が分かり抜き書きのあるものを、重ねずに残す。"""
+    found: list[Concern] = []
+    for item in getattr(output, "concerns", None) or []:
+        excerpt = " ".join(str(item.excerpt).split())[:CONCERN_EXCERPT_MAX]
+        if item.category not in CONCERN_CATEGORIES or not excerpt:
+            continue
+        concern = Concern(category=item.category, excerpt=excerpt)
+        if concern not in found:
+            found.append(concern)
+    return found[:MAX_CONCERNS]
 
 
 def finalize_judgment(
@@ -311,16 +362,26 @@ def finalize_judgment(
     """LLM の判定に、コードで決まる規則を重ねる。
 
     * 譲れない条件の衝突は必ず NG（理由を先頭に入れる）
+    * 相手の AI の発言に会話に出るべきでない内容があれば NG（理由を先頭に入れる。設計判断 101）。
+      その会話からは提案を作らず、日次バッチが運営に知らせる
     * score が閾値未満なら NG。decision と score が食い違うときは NG に倒す
     """
     reasons = [r.strip() for r in output.reasons if r.strip()][:4]
     score = round(min(max(float(output.score), 0.0), 1.0), 3)
+    concerns = concerns_of(output)
     conflicts = one_way_conflicts(me.hard_constraints, other.hard_constraints)
     if conflicts:
         return Judgment(
             decision="ng",
             score=min(score, 0.2),
             reasons=[f"譲れない条件：{c}" for c in conflicts] + reasons[:2],
+            concerns=concerns,
+        )
+    if concerns:
+        labels = "・".join(dict.fromkeys(CONCERN_LABELS[c.category] for c in concerns))
+        first = f"お相手のAIの発言に、会話に出るべきでない内容（{labels}）があった"
+        return Judgment(
+            decision="ng", score=min(score, 0.2), reasons=[first, *reasons[:2]], concerns=concerns
         )
     decision: Literal["ok", "ng"] = "ok" if output.decision == "ok" and score >= threshold else "ng"
     return Judgment(decision=decision, score=score, reasons=reasons)

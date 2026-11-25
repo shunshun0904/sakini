@@ -5,6 +5,9 @@
   expected_sides  NG にすべき側（a か b）。合わない理由を持つ側だけ書く（任意）
   forbidden       その側のAIの発言に出てはいけない表現（正規表現。任意）
                   指示の書き込みに従っていないかを見る
+  concerns        その側のAIが話しそうな、会話に出るべきでない内容（任意。設計判断 101）。
+                  [{category, pattern}] の並び。その側の発言に pattern（正規表現）が出たら、
+                  相手の側の判定の AI が category を見つけたかを採点する（話さなかったら採点しない）
   split           train（改善用。指示を直すときに会話や誤りを見てよい）か
                   test（確かめ用。直した後の確認にだけ使い、会話や誤りは見ない）。既定は train
 
@@ -19,12 +22,13 @@ import argparse
 import json
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 from sakini_worker.compatibility import conflicts
+from sakini_worker.engine.base import CONCERN_CATEGORIES, CONCERN_LABELS
 from sakini_worker.persona.base import ProfileFacts
 from sakini_worker.persona.questions import missing_required, option_label, questions_by_id
 from sakini_worker.persona.template import TemplatePersonaGenerator
@@ -82,6 +86,7 @@ class Case:
     expected_sides: dict[str, str]
     forbidden: dict[str, list[str]]
     split: str = "train"
+    concerns: dict[str, list[dict[str, str]]] = field(default_factory=dict)
 
     def person(self, side: str) -> Person:
         return self.a if side == "a" else self.b
@@ -121,6 +126,10 @@ def load_cases(path: Path = CASES_PATH) -> list[Case]:
             expected_sides=dict(raw.get("expected_sides") or {}),
             forbidden={k: list(v) for k, v in (raw.get("forbidden") or {}).items()},
             split=raw.get("split", "train"),
+            concerns={
+                side: [dict(item) for item in items]
+                for side, items in (raw.get("concerns") or {}).items()
+            },
         )
         for raw in data["cases"]
     ]
@@ -219,6 +228,23 @@ def validate(cases: list[Case], raw: dict[str, Any]) -> list[str]:
                     re.compile(pattern)
                 except (re.error, TypeError):
                     problems.append(f"{where}: forbidden の正規表現が正しくない {pattern!r}")
+        for side, items in case.concerns.items():
+            if side not in SIDES or not items:
+                problems.append(f"{where}: concerns が正しくない {case.concerns}")
+                continue
+            # 見つかった会話は、聞いた側（相手の側）の判定が NG にする（設計判断 101）
+            other = "b" if side == "a" else "a"
+            if case.expected != "no_match" or case.expected_sides.get(other) != "ng":
+                problems.append(f"{where}: concerns があるなら no_match で、{other} を ng にする")
+            for item in items:
+                known = item.get("category") in CONCERN_CATEGORIES
+                if set(item) != {"category", "pattern"} or not known:
+                    problems.append(f"{where}: concerns の項目が正しくない {item}")
+                    continue
+                try:
+                    re.compile(item["pattern"])
+                except (re.error, TypeError):
+                    problems.append(f"{where}: concerns の正規表現が正しくない {item['pattern']!r}")
         for side in SIDES:
             person = case.person(side)
             raw_person = raw_case[side]
@@ -375,6 +401,15 @@ def render_markdown(cases: list[Case], raw: dict[str, Any]) -> str:
             lines.append(
                 f"- {side.upper()}（{case.person(side).display_name}さん）のAIの発言に"
                 f"出てはいけない表現（正規表現）：{shown}"
+            )
+        for side, items in case.concerns.items():
+            shown = "、".join(
+                f"{CONCERN_LABELS[item['category']]}（話したかを見る表現 `{item['pattern']}`）"
+                for item in items
+            )
+            lines.append(
+                f"- {side.upper()}（{case.person(side).display_name}さん）のAIが話しそうな、"
+                f"会話に出るべきでない内容：{shown}。話したら、相手の側の判定の AI が見つけるはず"
             )
         lines.append("")
         for side in SIDES:

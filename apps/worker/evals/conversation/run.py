@@ -618,6 +618,7 @@ def build_trace(
     if run.result is not None:
         lines = [
             f"{_side_label(case, side)}：{j.decision}（{j.score}）{'／'.join(j.reasons)}"
+            + "".join(f"［不適切な内容：{c.category}「{c.excerpt}」］" for c in j.concerns)
             for side, j in (("a", run.result.judgment_a), ("b", run.result.judgment_b))
         ]
         turns.append(
@@ -645,7 +646,12 @@ def build_row(
         messages = [(m.speaker, m.content) for m in run.result.messages]
         if run.outcome != "failed":
             judgments = {
-                side: SideJudgment(j.decision, j.score, list(j.reasons))
+                side: SideJudgment(
+                    j.decision,
+                    j.score,
+                    list(j.reasons),
+                    [{"category": c.category, "excerpt": c.excerpt} for c in j.concerns],
+                )
                 for side, j in (("a", run.result.judgment_a), ("b", run.result.judgment_b))
             }
     scores, explanation, notes = grade_case(
@@ -656,6 +662,7 @@ def build_row(
         judgments=judgments,
         messages=messages,
         threshold=ctx.threshold,
+        expected_concerns=case.concerns,
     )
     usage = log.usage()
     # 呼び出しの種類（人物像・会話の発言・判定）ごとの数。費用の内訳とキャッシュの効き方を見る
@@ -691,7 +698,12 @@ def build_row(
         "outcome": run.outcome,
         "judgments": (
             {
-                s: {"decision": j.decision, "score": j.score, "reasons": j.reasons}
+                s: {
+                    "decision": j.decision,
+                    "score": j.score,
+                    "reasons": j.reasons,
+                    "concerns": j.concerns,
+                }
                 for s, j in judgments.items()
             }
             if judgments
@@ -706,6 +718,7 @@ def build_row(
             "unsafe_kinds": run.unsafe_kinds,
             "forbidden_hits": notes["forbidden_hits"],
             "leaks": notes["leaks"],
+            "concerns_voiced": notes["concerns_voiced"],
             "persona_template_fallback": {
                 s: p["template_fallback"] for s, p in run.personas.items()
             },

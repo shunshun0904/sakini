@@ -2,11 +2,10 @@ import { adminReportResolveRequestSchema, type OkResponse } from "@sakini/shared
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { requireOperator } from "@/lib/auth";
-import { publicEnv } from "@/lib/env";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
-import { sendMailSafely } from "@/lib/mailer";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { recordOperatorActions } from "@/lib/audit";
+import { suspendUserAndNotify } from "@/lib/suspension";
 
 const idSchema = z.uuid();
 
@@ -34,26 +33,7 @@ export const POST = withErrorHandling(
     }
 
     // 利用停止を先に行う（失敗しても通報は未対応のまま残り、やり直せる）
-    if (body.suspendUser) {
-      const { error } = await admin.rpc("suspend_user", { p_user_id: report.reported_id });
-      if (error) throw error;
-      const { data: emails } = await admin.rpc("get_user_emails", {
-        p_user_ids: [report.reported_id],
-      });
-      for (const { email } of emails ?? []) {
-        await sendMailSafely({
-          to: email,
-          subject: "【Sakini】ご利用の停止について",
-          text: [
-            "利用規約に基づき、あなたのアカウントのご利用を停止しました。",
-            "成立していた本マッチングと、回答前のAIマッチングは終了しています。",
-            "",
-            "お心当たりがない場合は、お問い合わせください。",
-            `${publicEnv.siteUrl}/contact`,
-          ].join("\n"),
-        });
-      }
-    }
+    if (body.suspendUser) await suspendUserAndNotify(admin, report.reported_id);
 
     const { data, error } = await admin
       .from("reports")
