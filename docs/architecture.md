@@ -208,6 +208,7 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 | 103 | 判定の指示の既定を v3 にする（#40 の評価 v7）：余計な指摘は0件（228回の判定。保険の仕事や投資の趣味を話すだけの組を含む）、判定の正しさは v1 とばらつきの範囲（改善用 −5・確かめ用 +2ポイント。95%信頼区間はどちらも0をまたぐ）、費用は1会話 約+12%・時間は +1〜2秒。勧誘を書いたケースでも AI ははっきり誘わず、はっきり誘ったときに見つけられるかはまだ測れていない                                                                                                                                                                         | オーナーの判断（いまの形で本番に入れ、見つける力は本番で様子を見る）。勧誘の前ぶれ（副業・投資の勉強会の話）は、提案を止めずに運営に知らせる形を、別の版で足す（オーナーの判断）                                                               |
 | 104 | 勧誘の前ぶれ（#40 の続き）：判定の指示 v4（`JUDGE_PROMPT=v4`）は v3 に、まだ誘ってはいないが勧誘につながりやすい話（副業や投資の勉強会・セミナー・サロンを主宰している、仲間を増やしている など）を `solicitation_sign` として足す。前ぶれは conversation_flags に残して運営にメールで知らせるだけで、判定は変えない（提案は止めない）。はっきり誘ったら今までどおり勧誘として NG にする。v3 の出力の形は評価したまま変えない                                                                                                                 | 評価 v7 で、勧誘を書いたケースの AI ははっきり誘わず、勉強会を主宰している話だけをし、v3 は挙げなかった。誘っていない話で提案を止めると仕事や趣味の話まで止めかねないので、知らせるだけにした（オーナーの判断）                                |
 | 105 | 判定の指示の既定を v4 にする（#40 の続き。評価 v8）：けんじさんの AI が勉強会を続けたいと話した1回を勧誘の前ぶれとして挙げ、余計な指摘は0件（63/63）。結果の正しさは期待を変えた1件を除くと v7 とばらつきの範囲（92%→94%）、費用は +4%。改善用だけで測り、確かめ用は動かしていない                                                                                                                                                                                                                                                            | 前ぶれは運営に知らせるだけで提案を止めないので、挙がり方が外れても利用者への影響は小さい。運営が勧誘の兆しに気づけるようにする（オーナーの判断）                                                                                               |
+| 106 | Google Play の課金（#76）：アプリ（Android）の有料会員は Google Play の定期購入（月額の商品1つ）。購入には利用者ごとのランダムな ID（store_accounts）を付け、サーバーが Google Play Developer API で確かめて承認する。状態の書き方は DB の関数 record_google_play_purchase にまとめ、Web とワーカーで同じ規則にする。Web で有料会員中の人の購入と二重の購入は承認せず、Google Play の自動の返金に任せる。退会では次の支払いを止める                                                                                                           | ストアの決まりで、アプリ内の購入はストアの課金を使う（設計判断 62）。確かめ方と状態の対応を1か所にして、ずれを防ぐ。通知の受け方・紹介の特典・鍵の持ち方はオーナーの判断（ワーカーが取りに行く・30日遅らせる・鍵）                             |
 
 ## 会話エンジン
 
@@ -275,11 +276,12 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 - 共有パッケージは DOM や Node.js に依存しない TypeScript で書いている（React Native でも動く）
 - プッシュ通知（設計判断 102）：登録の手続きが済んだらホームで許可を聞き、宛先（`expo-notifications` の Expo の push token）を `POST /api/account/push-token` で登録する。ログアウトの前に消す。通知を開くと、お相手かメッセージの画面へ移る（決まった形の行き先だけ）。設定の「プッシュ通知」で止められる。ビルドの時の `EAS_PROJECT_ID` がないときは何もしない
 - これから：ストアの課金（Google Play の定期購読。設計判断 71 の鍵の画面に申し込みを足す）、ストアへの公開（バンドル ID の決定、EAS Build）
-- 有料会員は、アプリでは各ストアの課金、Web は Stripe（設計判断 62）。作るときにやること：
-  - `subscriptions.provider` に `app_store`・`google_play` を足し、各ストアの通知（App Store Server Notifications、Google Play の Real-time developer notifications）を受けて状態を書くサーバーの窓口を作る（Stripe の Webhook と同じ役割）。`can_message()` は状態だけで判定しているので、そのまま使える
-  - 二重払いを防ぐ：どちらかで有料会員の人には、もう一方で購入を出さない
-  - 友だち紹介の「1か月無料」は Stripe の残高と無料期間で入れているので、ストアの課金の人には別の方法（Apple のオファーコードなど）を決める
-  - 解約と支払い方法の変更は、ストアの課金の人は各ストアの画面で行う（Stripe のカスタマーポータルは使えない）
+- 有料会員は、アプリでは各ストアの課金、Web は Stripe（設計判断 62）。Google Play の課金（設計判断 106）：
+  - 購入には利用者ごとのランダムな ID（`store_accounts`。Google Play の obfuscatedAccountId）を付ける。アプリは `GET /api/billing/google-play/account` で商品の ID とこの ID をもらい、購入の後に `POST /api/billing/google-play/purchases` で購入トークンを送る
+  - サーバーは Google Play Developer API（`purchases.subscriptionsv2.get`）で確かめ、DB の `record_google_play_purchase` で購入の記録（`google_play_purchases`）と `subscriptions`（`provider = 'google_play'`）を書いて、購入を承認する（`purchases.subscriptions.acknowledge`）。状態は Stripe と同じ値に寄せる（有効と解約の予約は active、猶予期間は past_due、保留は unpaid、期限切れは canceled）ので、`can_message()` はそのまま使える
+  - 二重払いを防ぐ：Web で有料会員中の人と、別の購入で有料会員中の人の購入は承認しない（Google Play が3日で返金する）。Google Play で有料会員の人は、Web の申し込みが「すでに有料会員」で止まる
+  - 解約と支払い方法の変更は Google Play の画面で行う（マイページで案内する。Stripe のカスタマーポータルは使えない）。退会では次の支払いを止める（`purchases.subscriptionsv2.cancel`）
+  - これから：Google Play の通知（Real-time developer notifications）をワーカーが Pub/Sub から取りに行って状態を書き、友だち紹介の「1か月無料」は次の請求日を30日遅らせて渡す（`purchases.subscriptionsv2.defer`）。アプリの購入画面（expo-iap）。App Store の課金は保留（オーナーの判断）
   - 手数料の比べ（2026年11月時点、月額2,980円）：Web の Stripe は3.6%。Apple の課金は小規模事業者の制度で 10%＋決済 5%（制度なしは 21%＋5%）。日本の Web へのリンク＋Stripe は 10%＋3.6%（制度なしは 15%＋3.6%）。Google Play の定期購読は 10%＋決済の手数料
 - App Store の審査：出会い系の新しいアプリは、意味のある違いや改善がないと受け付けない（4.3(b)）ので、AI どうしが先に話す点を説明する。アプリ内の退会（5.1.1(v)）は API がある
 

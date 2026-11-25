@@ -17,6 +17,11 @@ stripe_price_id  = "price_..."
 # 前ぶれを知らせない指示に戻すときは次の行を有効にする（設計判断 105。検出の前に戻すときは "v1"）
 # judge_prompt = "v3"
 
+# アプリの有料会員の Google Play の定期購入（設計判断 106）。Play Console で商品とサービスアカウントを用意してから有効にし、
+# 秘密 google-play-service-account に鍵（JSON）を入れる
+# google_play_enabled    = true
+# google_play_product_id = "sakini_membership"
+
 # アプリのプッシュ通知（設計判断 102）。EAS でアプリを作り、Expo に Android の送信の鍵を登録したら有効にする。
 # Expo のプッシュ通知の安全の設定を強めたら、2行目も有効にして秘密 expo-access-token に値を入れる
 # push_enabled              = true

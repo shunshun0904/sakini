@@ -521,6 +521,60 @@ export type Database = {
           },
         ];
       };
+      google_play_purchases: {
+        Row: {
+          acknowledged: boolean;
+          auto_renewing: boolean;
+          created_at: string;
+          expires_at: string | null;
+          latest_order_id: string | null;
+          linked_purchase_token: string | null;
+          product_id: string;
+          purchase_token: string;
+          state: string;
+          test_purchase: boolean;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          acknowledged?: boolean;
+          auto_renewing?: boolean;
+          created_at?: string;
+          expires_at?: string | null;
+          latest_order_id?: string | null;
+          linked_purchase_token?: string | null;
+          product_id: string;
+          purchase_token: string;
+          state: string;
+          test_purchase?: boolean;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          acknowledged?: boolean;
+          auto_renewing?: boolean;
+          created_at?: string;
+          expires_at?: string | null;
+          latest_order_id?: string | null;
+          linked_purchase_token?: string | null;
+          product_id?: string;
+          purchase_token?: string;
+          state?: string;
+          test_purchase?: boolean;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "google_play_purchases_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
       hidden_messages: {
         Row: {
           hidden_at: string;
@@ -1389,6 +1443,33 @@ export type Database = {
         };
         Relationships: [];
       };
+      store_accounts: {
+        Row: {
+          created_at: string;
+          google_play_account_id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          google_play_account_id?: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          google_play_account_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "store_accounts_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
       subscriptions: {
         Row: {
           cancel_at_period_end: boolean;
@@ -1671,6 +1752,7 @@ export type Database = {
           user_id: string;
         }[];
       };
+      google_play_account_id: { Args: { p_user_id: string }; Returns: string };
       hidden_message_body: { Args: Record<PropertyKey, never>; Returns: string };
       is_operator: { Args: Record<PropertyKey, never>; Returns: boolean };
       issue_selfie_pose: { Args: Record<PropertyKey, never>; Returns: string };
@@ -1812,6 +1894,15 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      record_google_play_purchase: {
+        Args: { p_purchase: Json; p_purchase_token: string; p_user_id?: string };
+        Returns: {
+          outcome: string;
+          should_acknowledge: boolean;
+          status: string;
+          user_id: string;
+        }[];
       };
       referral_code_is_valid: { Args: { p_code: string }; Returns: boolean };
       register_push_token: {

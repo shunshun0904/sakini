@@ -91,11 +91,13 @@ export async function applyFreeMonthsAsCredit(
     try {
       const { data: subscription, error } = await admin
         .from("subscriptions")
-        .select("status, customer_id")
+        .select("provider, status, customer_id")
         .eq("user_id", userId)
         .maybeSingle();
       if (error) throw error;
-      if (!subscription?.customer_id || !ENTITLED_STATUSES.has(subscription.status)) continue;
+      // Google Play の有料会員には、ワーカーが次の請求日を遅らせて渡す（設計判断 106）
+      if (subscription?.provider !== "stripe") continue;
+      if (!subscription.customer_id || !ENTITLED_STATUSES.has(subscription.status)) continue;
 
       for (const reward of await pendingFreeMonths(admin, userId, now)) {
         const transaction = await stripe.customers.createBalanceTransaction(

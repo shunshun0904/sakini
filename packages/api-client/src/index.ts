@@ -11,6 +11,8 @@ import {
   agentRefreshResponseSchema,
   areaResponseSchema,
   consentResponseSchema,
+  googlePlayAccountResponseSchema,
+  googlePlayPurchaseResponseSchema,
   isApiErrorBody,
   okResponseSchema,
   proposalRespondResponseSchema,
@@ -44,6 +46,9 @@ import {
   type AreaResponse,
   type BillingCheckoutRequest,
   type BillingSessionResponse,
+  type GooglePlayAccountResponse,
+  type GooglePlayPurchaseRequest,
+  type GooglePlayPurchaseResponse,
   type ConsentRequest,
   type ConsentResponse,
   type ContactRequest,
@@ -242,6 +247,14 @@ export function createApiClient(options: ApiClientOptions = {}) {
     /** アプリの端末の識別子を送る（不正な複数アカウントの検出。設計判断 100） */
     reportDevice: (body: DeviceReportRequest): Promise<OkResponse> =>
       request("POST", "/api/account/device", okResponseSchema, body),
+
+    /** Google Play の定期購入を始めるときの、商品の ID と購入に付ける ID（アプリ。設計判断 106） */
+    googlePlayAccount: (): Promise<GooglePlayAccountResponse> =>
+      request("GET", "/api/billing/google-play/account", googlePlayAccountResponseSchema),
+
+    /** Google Play で購入した後に、サーバーで確かめて有料会員にする */
+    verifyGooglePlayPurchase: (body: GooglePlayPurchaseRequest): Promise<GooglePlayPurchaseResponse> =>
+      request("POST", "/api/billing/google-play/purchases", googlePlayPurchaseResponseSchema, body),
 
     /** アプリのプッシュ通知の宛先を登録する（設計判断 102） */
     registerPushToken: (body: PushTokenRequest): Promise<OkResponse> =>

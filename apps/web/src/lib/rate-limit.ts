@@ -30,6 +30,7 @@ export const RATE_LIMITS = {
   pushToken: { limit: 60, windowSeconds: 60 * 60 },
   // Stripe の申し込み・管理の画面を作る（Stripe の API を呼ぶ）
   billingCheckout: { limit: 10, windowSeconds: 60 * 60 },
+  googlePlayPurchase: { limit: 30, windowSeconds: 60 * 60 },
   billingPortal: { limit: 20, windowSeconds: 60 * 60 },
 } as const;
 

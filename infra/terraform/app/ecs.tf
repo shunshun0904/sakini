@@ -29,6 +29,8 @@ locals {
     ACCOUNT_SIGNAL_SECRET = aws_secretsmanager_secret.app["account_signal_secret"].arn
     # 作ったときだけ使う（var.expo_access_token_enabled。設計判断 102）
     EXPO_ACCESS_TOKEN = try(aws_secretsmanager_secret.app["expo_access_token"].arn, null)
+    # 作ったときだけ使う（var.google_play_enabled。設計判断 106）
+    GOOGLE_PLAY_SERVICE_ACCOUNT_JSON = try(aws_secretsmanager_secret.app["google_play_service_account"].arn, null)
   }
 
   # 画面：NEXT_PUBLIC_ の値はイメージを作るときに入れる（.github/workflows/deploy-aws.yml）
@@ -42,10 +44,16 @@ locals {
     ANDROID_APP_PACKAGE     = var.android_app_package
     ANDROID_APP_CERT_SHA256 = var.android_app_cert_sha256
     APPLE_APP_ID            = var.apple_app_id
+    # Google Play の課金（設計判断 106）。パッケージ名はアプリで開くリンクと同じ。使わない間は商品の ID を空にする
+    GOOGLE_PLAY_PACKAGE_NAME = var.android_app_package
+    GOOGLE_PLAY_PRODUCT_ID   = var.google_play_enabled ? var.google_play_product_id : ""
     # 本番の目印。メールの設定を忘れたとき、宛先と本文をログに出さずに送れなかった扱いにする（設計判断 84）
     APP_ENV = "production"
   }
-  web_secrets = ["SUPABASE_SECRET_KEY", "WORKER_SHARED_SECRET", "MAIL_SMTP_URL", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "ACCOUNT_SIGNAL_SECRET"]
+  web_secrets = concat(
+    ["SUPABASE_SECRET_KEY", "WORKER_SHARED_SECRET", "MAIL_SMTP_URL", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "ACCOUNT_SIGNAL_SECRET"],
+    var.google_play_enabled ? ["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"] : [],
+  )
 
   worker_environment = {
     PORT                = "8080"

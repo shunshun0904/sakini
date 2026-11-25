@@ -265,6 +265,29 @@ GitHub の Actions → **Deploy to AWS** → Run workflow（ブランチは main
 退会すると定期購読は直ちに解約されます。
 友だち紹介の「1か月無料」は、有料会員中の人には Stripe の顧客の残高（次の請求から差し引く値引き）として入り、まだ有料会員でない人には申し込み時の無料期間（30日×特典の数）になります。Stripe 側で追加の設定はいりません。
 
+### 4.1 Google Play の課金（アプリの有料会員。設計判断 106）
+
+アプリ（Android）の有料会員は、Google Play の定期購入で受けます。次の準備が済むまでは、アプリの申し込みは「準備中」です
+（Terraform の `google_play_enabled` が false のあいだは、画面に鍵も商品の ID も渡さない）。
+
+1. **オーナー**：Play Console でアプリの定期購入の商品を作る。商品の ID は `sakini_membership`（変えるなら Terraform の
+   `google_play_product_id` も同じにする）。月額で自動更新の基本プランを1つ作り、価格を決めて有効にする
+2. **オーナー**：Google Cloud のプロジェクトで「Google Play Android Developer API」を有効にし、サービスアカウントを作って
+   鍵（JSON）を作る。Play Console の「ユーザーと権限」にサービスアカウントのメールアドレスを招待し、このアプリに権限を付ける。
+   Google の案内では、課金の機能には「財務データの表示（View financial data）」の権限が要る。購入の承認・退会のときの
+   支払いの停止・更新日の延期にも使うので、注文と定期購入を管理する権限も付ける（権限の名前は Play Console の画面で確かめる）
+3. 鍵（JSON）を Secrets Manager の `sakini/production/google-play-service-account` に入れる（3.4 の方法）。鍵はリポジトリや
+   チャットに貼らない。漏れたときは Google Cloud で鍵を消して作り直す
+4. マイグレーション `20261125200000_google_play_billing.sql` を適用してから、`terraform.tfvars` で `google_play_enabled = true`
+   （パッケージ名は App Links と同じ `android_app_package`）にして `terraform apply` し、画面のタスクを入れ替える（3.7）
+5. Play Console のライセンス テスターで、テスト用の購入を確かめる（購入の記録の `test_purchase` が true になる）
+
+アプリで購入すると、アプリが購入トークンを `POST /api/billing/google-play/purchases` に送り、サーバーが Google Play で確かめて
+有料会員にし、購入を承認します（3日以内に承認しないと Google Play が返金して取り消す）。Web で有料会員中の人の購入は承認しない
+ので、自動で返金されます。Google Play で申し込んだ人の解約とお支払いの変更は Google Play の画面で行い、退会では次の支払いを
+止めます（返金はしない）。更新・解約・返金などの通知の受け取りと、友だち紹介の「1か月無料」（次の請求日を30日遅らせる）は、
+ワーカーの仕組みを作ってから足します。
+
 ## 5. Sentry（エラー監視）
 
 DSN を入れたときだけ送ります（入れなければ何も送りません）。個人情報は送らない設定にしてあります（`docs/architecture.md` の51・93）。

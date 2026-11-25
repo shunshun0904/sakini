@@ -21,6 +21,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
 import { requirePageAccess } from "@/lib/onboarding";
 import { firstPhotoUrls } from "@/lib/photos";
+import { GOOGLE_PLAY_MANAGE_MESSAGE, GOOGLE_PLAY_SUBSCRIPTIONS_URL } from "@/lib/membership-text";
 import { loadProfileCompleteness } from "@/lib/profile-completeness";
 import { loadReferralSummary } from "@/lib/referral-rewards";
 import { getServicePhase } from "@/lib/service-phase";
@@ -67,9 +68,11 @@ export default async function MyPage(props: PageProps<"/mypage">) {
   const { supabase, user, state } = await requirePageAccess(PATHS.mypage);
   const params = await props.searchParams;
   const profile = state.profileRow;
-  const [photos, accessResult, referral, phase, completeness] = await Promise.all([
+  const [photos, accessResult, providerResult, referral, phase, completeness] = await Promise.all([
     firstPhotoUrls(supabase, [user.id], { approvedOnly: false }),
     supabase.rpc("messaging_access"),
+    // 有料会員の申し込みの手段（Web の Stripe か、アプリの Google Play か。設計判断 106）
+    supabase.from("subscriptions").select("provider").eq("user_id", user.id).maybeSingle(),
     // 友だち紹介の状況は、読めなくてもマイページは出す
     loadReferralSummary(supabase, user.id).catch((error: unknown) => {
       console.error("[mypage] failed to load the referral summary", error);
@@ -79,6 +82,7 @@ export default async function MyPage(props: PageProps<"/mypage">) {
     loadProfileCompleteness(supabase, user.id),
   ]);
   const access = accessResult.data?.[0];
+  const viaGooglePlay = providerResult.data?.provider === "google_play";
   const name = profile.display_name ?? "あなた";
   const age = profile.birth_date ? calculateAge(profile.birth_date, todayInJapan()) : null;
   const paused = profile.status === "paused";
@@ -129,7 +133,21 @@ export default async function MyPage(props: PageProps<"/mypage">) {
                   : `次の更新日：${formatDate(access.current_period_end)}`
                 : null}
             </p>
-            <MembershipButton mode="portal" label="お支払い・解約の管理" variant="secondary" />
+            {viaGooglePlay ? (
+              <p className="text-sm text-muted">
+                {GOOGLE_PLAY_MANAGE_MESSAGE}
+                <a
+                  href={GOOGLE_PLAY_SUBSCRIPTIONS_URL}
+                  className="ml-1 underline"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Google Play の定期購入を開く
+                </a>
+              </p>
+            ) : (
+              <MembershipButton mode="portal" label="お支払い・解約の管理" variant="secondary" />
+            )}
           </>
         ) : access?.reason === "beta" ? (
           <>

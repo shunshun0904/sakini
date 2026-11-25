@@ -233,6 +233,18 @@ variable "expo_access_token_enabled" {
   default     = false
 }
 
+variable "google_play_enabled" {
+  description = "アプリ（Android）の有料会員を Google Play の定期購入で売るか（設計判断 106）。true にすると秘密 google-play-service-account を作って画面に渡す（値は手で入れる）。先に Play Console で定期購入の商品とサービスアカウントを用意する（docs/deployment.md）"
+  type        = bool
+  default     = false
+}
+
+variable "google_play_product_id" {
+  description = "Google Play の定期購入の商品の ID（Play Console で作る。秘密ではない）"
+  type        = string
+  default     = "sakini_membership"
+}
+
 variable "batch_concurrency" {
   description = "日次バッチで同時に走らせる会話の数"
   type        = number

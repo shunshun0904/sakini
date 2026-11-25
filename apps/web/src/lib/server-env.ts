@@ -45,4 +45,17 @@ export const serverEnv = {
   get stripePriceId(): string {
     return process.env.STRIPE_PRICE_ID ?? "";
   },
+  /**
+   * Google Play の課金（設計判断 106）。アプリのパッケージ名・定期購入の商品の ID・Google Play の API を使う
+   * サービスアカウントの鍵（JSON）。どれかが空のあいだは、アプリでの申し込みは「準備中」になる
+   */
+  get googlePlayPackageName(): string {
+    return process.env.GOOGLE_PLAY_PACKAGE_NAME?.trim() ?? "";
+  },
+  get googlePlayProductId(): string {
+    return process.env.GOOGLE_PLAY_PRODUCT_ID?.trim() ?? "";
+  },
+  get googlePlayServiceAccountJson(): string {
+    return process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON ?? "";
+  },
 };

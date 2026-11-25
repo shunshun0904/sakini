@@ -434,6 +434,33 @@ export type BillingCheckoutRequest = z.infer<typeof billingCheckoutRequestSchema
 export const billingSessionResponseSchema = z.object({ url: z.url() });
 export type BillingSessionResponse = z.infer<typeof billingSessionResponseSchema>;
 
+// GET /api/billing/google-play/account、POST /api/billing/google-play/purchases -------
+// アプリ（Android）の有料会員は Google Play の定期購入（設計判断 106）
+/** 定期購入を始めるときに使う商品の ID と、購入に付ける ID（obfuscatedAccountId。利用者ごとのランダムな値） */
+export const googlePlayAccountResponseSchema = z.object({
+  productId: z.string().min(1),
+  accountId: z.uuid(),
+});
+export type GooglePlayAccountResponse = z.infer<typeof googlePlayAccountResponseSchema>;
+
+/** 購入の後に、サーバーで確かめて有料会員にする（Google Play の購入トークン） */
+export const googlePlayPurchaseRequestSchema = z.object({
+  productId: z.string().trim().min(1).max(200),
+  purchaseToken: z
+    .string()
+    .trim()
+    .min(1, { error: "購入の情報がありません" })
+    .max(1000, { error: "購入の情報が正しくありません" }),
+});
+export type GooglePlayPurchaseRequest = z.infer<typeof googlePlayPurchaseRequestSchema>;
+
+/** 確かめた後の有料会員の状態（subscribed が true ならメッセージを使える） */
+export const googlePlayPurchaseResponseSchema = z.object({
+  status: z.string(),
+  subscribed: z.boolean(),
+});
+export type GooglePlayPurchaseResponse = z.infer<typeof googlePlayPurchaseResponseSchema>;
+
 // GET /api/referrals/me ---------------------------------------------------------
 export const referralSummarySchema = z.object({
   code: z.string(),
