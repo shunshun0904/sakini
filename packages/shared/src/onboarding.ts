@@ -46,6 +46,8 @@ export type OnboardingProfile = {
   prefecture: string | null;
   age_verified_at: string | null;
   questionnaire_completed_at: string | null;
+  /** 運営が本人確認のやり直しを頼んだ時刻（設計判断 83）。やり直しが承認されると null */
+  reverification_requested_at?: string | null;
 };
 
 export type OnboardingState = {
@@ -73,8 +75,19 @@ export function isInServiceFlow(profile: OnboardingProfile): boolean {
   );
 }
 
-/** 年齢確認の申請が必要か（未申請、または却下されて未承認） */
+/** 運営から本人確認（年齢確認）のやり直しを頼まれていて、まだ承認されていないか（設計判断 83） */
+export function isReverificationRequested(profile: OnboardingProfile): boolean {
+  return (profile.reverification_requested_at ?? null) !== null;
+}
+
+/**
+ * 年齢確認の申請が必要か（未申請、または却下されて未承認）。
+ * 本人確認のやり直しを頼まれたときは、出し直して審査を待つまで申請が必要（前の承認は数えない）
+ */
 export function needsAgeVerificationSubmission(state: OnboardingState): boolean {
+  if (isReverificationRequested(state.profile)) {
+    return state.latestAgeVerificationStatus !== "pending";
+  }
   if (state.profile.age_verified_at !== null) return false;
   return (
     state.latestAgeVerificationStatus === null || state.latestAgeVerificationStatus === "rejected"
@@ -97,7 +110,7 @@ export function resolveNextPath(state: OnboardingState): AppPath {
   if (needsAgeVerificationSubmission(state)) return PATHS.age;
   if (profile.questionnaire_completed_at === null) return PATHS.profile;
   if (!state.hasActivePersona) return PATHS.agent;
-  if (profile.age_verified_at === null) return PATHS.age;
+  if (profile.age_verified_at === null || isReverificationRequested(profile)) return PATHS.age;
   return PATHS.home;
 }
 
@@ -128,6 +141,7 @@ export function canAccess(path: AppPath, state: OnboardingState): boolean {
       return (
         isInServiceFlow(profile) &&
         profile.age_verified_at !== null &&
+        !isReverificationRequested(profile) &&
         profile.questionnaire_completed_at !== null &&
         state.hasActivePersona
       );

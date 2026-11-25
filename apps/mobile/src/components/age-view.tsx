@@ -1,5 +1,6 @@
 import {
   AGE_RETRY_BLOCKED_TEXT,
+  REVERIFICATION_TEXT,
   DOCUMENT_TYPES,
   MINIMUM_AGE,
   PATHS,
@@ -112,6 +113,7 @@ export function AgeFormView({
   pose,
   initialBirthDate,
   rejectReason,
+  reverification = false,
   today = todayInJapan(),
   onPickDocument,
   onTakeSelfie,
@@ -122,6 +124,8 @@ export function AgeFormView({
   initialBirthDate: string | null;
   /** 前の申請が却下された理由（却下されていなければ null） */
   rejectReason: string | null;
+  /** 運営から本人確認のやり直しを頼まれている（設計判断 83） */
+  reverification?: boolean;
   /** テストで「今日」を決めるため */
   today?: string;
   onPickDocument: (source: "camera" | "library") => Promise<PickResult>;
@@ -176,6 +180,11 @@ export function AgeFormView({
         title="年齢確認"
         lead="法律により、18歳以上であることの確認が必要です。年齢と生年月日がわかる書類の画像と、ご本人の確認のための自撮り（顔認証）を提出してください。運営が目視で確認します。"
       />
+      {reverification ? (
+        <Notice tone="warn" title={REVERIFICATION_TEXT.title}>
+          {REVERIFICATION_TEXT.body}
+        </Notice>
+      ) : null}
       {rejectReason !== null ? (
         <Notice tone="danger" title="提出いただいた書類・自撮りでは確認できませんでした">
           {rejectReason ? `理由：${rejectReason}\n` : ""}お手数ですが、もう一度提出してください。
@@ -287,22 +296,33 @@ export function AgeStatusView({
   latest,
   next,
   onNext,
+  reverification = false,
 }: {
   approved: boolean;
   latest: LatestAgeVerification | null;
   /** 次に進むべき画面（Web のパス） */
   next: string;
   onNext: () => void;
+  /** 本人確認のやり直しを審査中（設計判断 83） */
+  reverification?: boolean;
 }) {
   return (
     <View style={styles.stack}>
       <OnboardingSteps current={approved ? "agent" : "age"} />
       <Title
-        title={approved ? "年齢確認が完了しています" : "年齢確認の審査中です"}
+        title={
+          reverification
+            ? REVERIFICATION_TEXT.pendingTitle
+            : approved
+              ? "年齢確認が完了しています"
+              : "年齢確認の審査中です"
+        }
         lead={
-          approved
-            ? "ありがとうございました。"
-            : "審査が終わるとメールでお知らせします。審査を待つ間に、質問票とあなたのAIの準備を進められます。"
+          reverification
+            ? REVERIFICATION_TEXT.pendingBody
+            : approved
+              ? "ありがとうございました。"
+              : "審査が終わるとメールでお知らせします。審査を待つ間に、質問票とあなたのAIの準備を進められます。"
         }
       />
       {latest ? (

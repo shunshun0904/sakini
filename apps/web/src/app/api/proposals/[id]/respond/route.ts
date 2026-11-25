@@ -34,13 +34,21 @@ export const POST = withErrorHandling(
     // 本人宛ての提案か（RLS 付きのクライアントで確かめる）と、利用できる状態か
     const [proposalResult, profileResult] = await Promise.all([
       supabase.from("proposals").select("id").eq("id", id).eq("user_id", user.id).maybeSingle(),
-      supabase.from("profiles").select("status").eq("user_id", user.id).single(),
+      supabase
+        .from("profiles")
+        .select("status, reverification_requested_at")
+        .eq("user_id", user.id)
+        .single(),
     ]);
     if (proposalResult.error) throw proposalResult.error;
     if (profileResult.error) throw profileResult.error;
     if (!proposalResult.data) throw new HttpError("not_found", "提案が見つかりません。");
     if (!["active", "paused"].includes(profileResult.data.status)) {
       throw new HttpError("forbidden");
+    }
+    // 本人確認のやり直し中は、AIマッチングをお休みする（設計判断 83）
+    if (profileResult.data.reverification_requested_at) {
+      throw new HttpError("forbidden", "本人確認のやり直しが済むまで、回答できません。");
     }
 
     const admin = createSupabaseAdminClient();

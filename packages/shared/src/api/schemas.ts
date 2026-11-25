@@ -399,6 +399,7 @@ export const MODERATION_ACTIONS = [
   "restore_message",
   "hide_photo",
   "reset_display_name",
+  "request_reverification",
 ] as const;
 export type ModerationAction = (typeof MODERATION_ACTIONS)[number];
 
@@ -407,6 +408,7 @@ export const MODERATION_ACTION_LABELS: Record<ModerationAction, string> = {
   restore_message: "メッセージを元に戻す",
   hide_photo: "写真を非表示",
   reset_display_name: "ニックネームを初期化",
+  request_reverification: "本人確認のやり直しを依頼",
 };
 
 /** 非表示にしたメッセージの本文（DB 関数 hidden_message_body と同じ） */
@@ -414,7 +416,7 @@ export const HIDDEN_MESSAGE_BODY = "このメッセージは運営が非表示�
 
 export const adminModerationRequestSchema = z.object({
   action: z.enum(MODERATION_ACTIONS),
-  /** メッセージ・写真の ID、または表示名を初期化する利用者の ID */
+  /** メッセージ・写真の ID、または表示名を初期化する・本人確認のやり直しを頼む利用者の ID */
   targetId: z.uuid(),
   /** 対応のもとになった通報 */
   reportId: z.uuid().optional(),

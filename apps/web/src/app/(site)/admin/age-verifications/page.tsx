@@ -30,10 +30,37 @@ export default async function AgeVerificationQueue() {
     userIds.length > 0
       ? await admin
           .from("profiles")
-          .select("user_id, birth_date, prefecture, display_name")
+          .select("user_id, birth_date, prefecture, display_name, reverification_requested_at")
           .in("user_id", userIds)
       : { data: [] };
   const profileById = new Map((profiles ?? []).map((p) => [p.user_id, p]));
+  // 本人確認のやり直し（設計判断 83）は、自撮りとプロフィールの写真を見比べる
+  const reverifyIds = (profiles ?? [])
+    .filter((p) => p.reverification_requested_at !== null)
+    .map((p) => p.user_id);
+  const { data: profilePhotos, error: photoError } =
+    reverifyIds.length > 0
+      ? await admin
+          .from("photos")
+          .select("user_id, storage_path")
+          .in("user_id", reverifyIds)
+          .eq("review_status", "approved")
+          .order("sort_order")
+      : { data: [], error: null };
+  if (photoError) throw photoError;
+  const { data: photoSigned } =
+    (profilePhotos ?? []).length > 0
+      ? await admin.storage.from(STORAGE_BUCKETS.photos).createSignedUrls(
+          (profilePhotos ?? []).map((p) => p.storage_path),
+          SIGNED_URL_TTL,
+        )
+      : { data: [] };
+  const photoUrlByPath = new Map((photoSigned ?? []).map((s) => [s.path, s.signedUrl]));
+  const photosByUser = new Map<string, string[]>();
+  for (const photo of profilePhotos ?? []) {
+    const url = photoUrlByPath.get(photo.storage_path);
+    if (url) photosByUser.set(photo.user_id, [...(photosByUser.get(photo.user_id) ?? []), url]);
+  }
   // これまでの却下の回数（上限に達すると、本人は画面から出し直せない。設計判断 80）
   const { data: retries, error: retryError } =
     userIds.length > 0
@@ -69,6 +96,8 @@ export default async function AgeVerificationQueue() {
             const selfieUrl = row.selfie_path ? urlByPath.get(row.selfie_path) : undefined;
             const pose = selfiePoseOf(row.selfie_pose);
             const age = profile?.birth_date ? calculateAge(profile.birth_date) : null;
+            const reverify = Boolean(profile?.reverification_requested_at);
+            const comparePhotos = photosByUser.get(row.user_id) ?? [];
             const retry = retryById.get(row.user_id);
             return (
               <li key={row.id}>
@@ -102,6 +131,31 @@ export default async function AgeVerificationQueue() {
                     <Alert tone="warn">
                       却下すると出し直しの上限に達し、本人は画面から出し直せなくなります（メールと画面でお問い合わせへ案内します）。
                     </Alert>
+                  ) : null}
+                  {reverify ? (
+                    <div className="space-y-3">
+                      <Alert tone="warn" title="本人確認のやり直し（なりすましの通報など）">
+                        自撮りの顔が、プロフィールの写真と同じ人かも確かめてください。違うときは却下し、通報の画面から写真を非表示にするか、利用停止にしてください。
+                      </Alert>
+                      {comparePhotos.length > 0 ? (
+                        <ul className="grid grid-cols-3 gap-2">
+                          {comparePhotos.map((url, index) => (
+                            <li key={url}>
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={url}
+                                alt={`プロフィールの写真（${index + 1}枚目）`}
+                                className="aspect-square w-full rounded-xl bg-line object-cover"
+                              />
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="text-sm text-muted">
+                          承認済みのプロフィールの写真はありません。
+                        </p>
+                      )}
+                    </div>
                   ) : null}
                   {age !== null && age < MINIMUM_AGE ? (
                     <Alert tone="danger">

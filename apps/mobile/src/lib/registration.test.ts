@@ -78,7 +78,49 @@ describe("loadAgeData", () => {
       pose: "thumbs_up",
       birthDate: "1995-04-03",
       rejectReason: null,
+      reverification: false,
     });
+  });
+
+  it("本人確認のやり直しを頼まれたら、承認済みでもフォームを出す（設計判断 83）", async () => {
+    const supabase = fakeSupabase(
+      { status: "approved", document_type: "passport", reject_reason: null, created_at: "x" },
+      { age_verification_retry: OPEN, issue_selfie_pose: "peace" },
+    );
+    const requested = state(
+      {
+        status: "active",
+        age_verified_at: "2026-11-01T00:00:00Z",
+        reverification_requested_at: "2026-11-25T00:00:00Z",
+      } as Partial<LoadedState["profile"]>,
+      "approved",
+    );
+    expect(await loadAgeData(supabase, "u1", requested)).toMatchObject({
+      kind: "form",
+      reverification: true,
+      rejectReason: null,
+    });
+    // 出し直して審査を待つ間は、やり直しの審査中として出す（承認済みとは出さない）
+    const waiting = fakeSupabase({
+      status: "pending",
+      document_type: "passport",
+      reject_reason: null,
+      created_at: "2026-11-25T01:00:00Z",
+    });
+    expect(
+      await loadAgeData(
+        waiting,
+        "u1",
+        state(
+          {
+            status: "active",
+            age_verified_at: "2026-11-01T00:00:00Z",
+            reverification_requested_at: "2026-11-25T00:00:00Z",
+          } as Partial<LoadedState["profile"]>,
+          "pending",
+        ),
+      ),
+    ).toMatchObject({ kind: "status", approved: false, reverification: true });
   });
 
   it("却下されていたら、理由を付けてフォームを出す", async () => {
@@ -140,6 +182,7 @@ describe("loadAgeData", () => {
     expect(await loadAgeData(supabase, "u1", state({}, "pending"))).toEqual({
       kind: "status",
       approved: false,
+      reverification: false,
       latest: {
         status: "pending",
         documentType: "drivers_license",
