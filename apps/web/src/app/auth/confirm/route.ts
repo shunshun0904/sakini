@@ -14,6 +14,10 @@ const OTP_TYPES: readonly EmailOtpType[] = [
   "email_change",
 ];
 
+function redirectTo(request: NextRequest, path: string) {
+  return NextResponse.redirect(new URL(path, request.nextUrl.origin));
+}
+
 /**
  * メールのリンク（/auth/confirm?token_hash=…&type=email）を検証してログインする。
  * PKCE と違い、リンクを別のブラウザで開いても使える。
@@ -26,30 +30,29 @@ export async function GET(request: NextRequest) {
   const type = searchParams.get("type") as EmailOtpType | null;
   const next = safeNextPath(searchParams.get("next"));
 
-  if (tokenHash && type && OTP_TYPES.includes(type)) {
-    const supabase = await createSupabaseServerClient();
-    const { data, error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
-    if (!error && type === "email_change") {
-      const user = data.user;
-      // 新しいメールアドレスで確かめたら変わる。前のメールアドレスでも確かめる設定（Secure email change）の
-      // ときは、片方だけでは変わらない（user.new_email が残るか、ログインの状態が返らない）
-      const done = Boolean(user?.email) && !user?.new_email && data.session !== null;
-      if (done && user?.email) await syncBillingEmail(supabase, user.id, user.email);
-      const status = done ? "" : "?status=pending";
-      return NextResponse.redirect(
-        new URL(`${PATHS.emailChanged}${status}`, request.nextUrl.origin),
-      );
-    }
-    if (!error) {
-      return NextResponse.redirect(new URL(next, request.nextUrl.origin));
-    }
-    console.warn("[auth/confirm] verifyOtp failed", error.message);
-    if (type === "email_change") {
-      return NextResponse.redirect(
-        new URL(`${PATHS.emailChanged}?status=invalid`, request.nextUrl.origin),
-      );
-    }
+  // リンクの形が違うときは、確かめずに無効として扱う。ログインできるかは、必ず下の verifyOtp
+  // （Supabase がトークンを確かめる）で決まる
+  if (!tokenHash || !type || !OTP_TYPES.includes(type)) {
+    return redirectTo(request, "/login?error=link_invalid");
   }
 
-  return NextResponse.redirect(new URL("/login?error=link_invalid", request.nextUrl.origin));
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
+  if (error) {
+    console.warn("[auth/confirm] verifyOtp failed", error.message);
+    return type === "email_change"
+      ? redirectTo(request, `${PATHS.emailChanged}?status=invalid`)
+      : redirectTo(request, "/login?error=link_invalid");
+  }
+
+  if (type === "email_change") {
+    const user = data.user;
+    // 新しいメールアドレスで確かめたら変わる。前のメールアドレスでも確かめる設定（Secure email change）の
+    // ときは、片方だけでは変わらない（user.new_email が残るか、ログインの状態が返らない）
+    const done = Boolean(user?.email) && !user?.new_email && data.session !== null;
+    if (done && user?.email) await syncBillingEmail(supabase, user.id, user.email);
+    return redirectTo(request, `${PATHS.emailChanged}${done ? "" : "?status=pending"}`);
+  }
+
+  return redirectTo(request, next);
 }

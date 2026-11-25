@@ -454,6 +454,9 @@ Google Play の審査では、ワンタイムコードを通らずに何度で�
   （`.github/dependabot.yml`。メジャーの更新と、Expo・React の版は手で上げる）。
   **オーナー**：GitHub のリポジトリの Settings → Code security（または Advanced Security）で、Dependabot alerts と
   Dependabot security updates を有効にする（脆弱性の知らせと、その修正の PR が届くようになる）
+- コードスキャン（設計判断 89）：CodeQL が、PR・main・毎週月曜に JavaScript・TypeScript、Python、ワークフローを調べる（`.github/workflows/codeql.yml`）。
+  見つかったものはリポジトリの Security の「Code scanning」に出る。直すのが基本で、誤検知は理由を書いて閉じる。
+  **オーナー**：リポジトリの設定で、シークレットスキャンとプッシュ保護がオンで、CodeQL が「Default」になっていないことを確かめる（`docs/security-self-check.md`）
 - 回数制限：API ごとの上限は `apps/web/src/lib/rate-limit.ts`。超えると 429 と「操作が続いたため…」の文言を返す。
   書き込む API を足したら制限も足す（足していないとユニットテストが落ちる）
 
