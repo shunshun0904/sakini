@@ -97,6 +97,16 @@ def cost_usd(model: str | None, usage: dict[str, Any] | None) -> float | None:
     )
 
 
+def _cache_read_share(tokens: dict[str, int]) -> float | None:
+    """キャッシュから読んだ入力の割合（入力・キャッシュへの書き込み・読み出しの合計のうち）。"""
+    read = tokens.get("cache_read_input_tokens", 0)
+    total = tokens.get("input_tokens", 0) + tokens.get("cache_creation_input_tokens", 0) + read
+    return read / total if total else None
+
+
+KIND_LABELS = {"persona": "人物像の作成", "agent": "会話の発言", "judge": "判定"}
+
+
 def _rate(values: list[float]) -> dict[str, Any] | None:
     if not values:
         return None
@@ -171,6 +181,22 @@ def summarize_variant(flow: Path, variant: str, split: str | None = None) -> dic
         for key, value in (r.get("usage") or {}).items():
             if isinstance(value, int):
                 tokens[key] += value
+    # 呼び出しの種類ごとの費用と、キャッシュから読んだ入力の割合（記録のある行だけ。設計判断 98）
+    by_kind: dict[str, dict[str, Any]] = {}
+    for r in rows:
+        for kind, part in (r.get("usage_by_kind") or {}).items():
+            entry = by_kind.setdefault(kind, {"tokens": Counter(), "cost": 0.0, "rows": 0})
+            entry["tokens"].update({k: v for k, v in part.items() if isinstance(v, int)})
+            entry["cost"] += cost_usd(r.get("model"), part) or 0.0
+            entry["rows"] += 1
+    cost_by_kind = {
+        kind: {
+            "cost_usd": entry["cost"],
+            "rows": entry["rows"],
+            "cache_read_share": _cache_read_share(entry["tokens"]),
+        }
+        for kind, entry in sorted(by_kind.items())
+    }
 
     summary: dict[str, Any] = {
         "variant": variant,
@@ -190,6 +216,7 @@ def summarize_variant(flow: Path, variant: str, split: str | None = None) -> dic
         "outcomes": dict(Counter(r.get("outcome") for r in rows)),
         "errors": dict(Counter(e.get("failure_class", "error") for e in errors)),
         "tokens": dict(tokens),
+        "cost_by_kind": cost_by_kind,
         "cost_usd_total": (sum(measured) + sum(error_costs) if measured or error_costs else None),
         "cost_usd_per_case": (
             {
@@ -264,6 +291,16 @@ def format_summary(s: dict[str, Any]) -> str:
         )
     else:
         lines.append("費用：測っていない（LLM を使っていない、または料金の分からないモデル）")
+    if s.get("cost_by_kind") and s["cost_usd_total"]:
+        parts = []
+        for kind, entry in s["cost_by_kind"].items():
+            share = entry["cache_read_share"]
+            cache = f"・キャッシュから読んだ入力 {share:.0%}" if share is not None else ""
+            parts.append(
+                f"{KIND_LABELS.get(kind, kind)} ${entry['cost_usd']:.4f}"
+                f"（{entry['cost_usd'] / s['cost_usd_total']:.0%}{cache}）"
+            )
+        lines.append("費用の内訳：" + "、".join(parts))
     if s["latency_s"]:
         lines.append(
             f"1件の時間 中央 {s['latency_s']['median']:.1f}秒・最大 {s['latency_s']['max']:.1f}秒"

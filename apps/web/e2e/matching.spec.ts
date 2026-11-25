@@ -404,6 +404,10 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await expect(operator.getByRole("rowheader", { name: /^女性/ })).toBeVisible();
     await operator.goto("/admin/sessions");
     await expect(operator.getByText(/あおい × かなた|かなた × あおい/).first()).toBeVisible();
+    // AI の費用の内訳（設計判断 98）：直近30日の費用・1会話あたり・利用中の人1人あたり
+    const cost = operator.getByRole("region", { name: "直近30日の費用" });
+    await expect(cost.getByText("1会話あたり")).toBeVisible();
+    await expect(cost.getByText("利用中の人1人あたり")).toBeVisible();
     await snap(operator, "m3-11-admin-sessions");
 
     // 13. ブロックしたあおいの一覧からは、かなたが消える。女性のマイページ

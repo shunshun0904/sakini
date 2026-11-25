@@ -49,6 +49,14 @@ class JudgmentOutput(BaseModel):
     reasons: list[str]
 
 
+_TOKEN_KEYS = (
+    "input_tokens",
+    "output_tokens",
+    "cache_creation_input_tokens",
+    "cache_read_input_tokens",
+)
+
+
 @dataclass
 class _Usage:
     input_tokens: int = 0
@@ -57,16 +65,22 @@ class _Usage:
     cache_read_input_tokens: int = 0
     llm_calls: int = 0
     models: dict[str, int] = field(default_factory=dict)
+    # 呼び出しの種類（agent＝会話の発言、judge＝判定）ごとの数。費用の内訳と、
+    # 会話のキャッシュの効き方を運営の画面で見るため（設計判断 98）
+    by_kind: dict[str, dict[str, int]] = field(default_factory=dict)
 
-    def add(self, model: str, usage: Any) -> None:
-        self.input_tokens += int(getattr(usage, "input_tokens", 0) or 0)
-        self.output_tokens += int(getattr(usage, "output_tokens", 0) or 0)
-        self.cache_creation_input_tokens += int(
-            getattr(usage, "cache_creation_input_tokens", 0) or 0
-        )
-        self.cache_read_input_tokens += int(getattr(usage, "cache_read_input_tokens", 0) or 0)
+    def add(self, model: str, usage: Any, kind: str) -> None:
+        values = {key: int(getattr(usage, key, 0) or 0) for key in _TOKEN_KEYS}
+        self.input_tokens += values["input_tokens"]
+        self.output_tokens += values["output_tokens"]
+        self.cache_creation_input_tokens += values["cache_creation_input_tokens"]
+        self.cache_read_input_tokens += values["cache_read_input_tokens"]
         self.llm_calls += 1
         self.models[model] = self.models.get(model, 0) + 1
+        part = self.by_kind.setdefault(kind, {key: 0 for key in (*_TOKEN_KEYS, "llm_calls")})
+        for key, value in values.items():
+            part[key] += value
+        part["llm_calls"] += 1
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -80,6 +94,7 @@ class _Usage:
             + self.cache_read_input_tokens,
             "llm_calls": self.llm_calls,
             "models": dict(self.models),
+            "by_kind": {kind: dict(part) for kind, part in self.by_kind.items()},
         }
 
 
@@ -238,7 +253,7 @@ class SimpleClaudeEngine:
             thinking={"type": "disabled"},
             cache_control={"type": "ephemeral"},
         )
-        usage.add(self.conversation_model, response.usage)
+        usage.add(self.conversation_model, response.usage, "agent")
         if response.stop_reason == "refusal":
             raise EngineError("conversation turn was refused")
         text, ended = _strip_end_marker(_text_of(response))
@@ -284,7 +299,7 @@ class SimpleClaudeEngine:
             ],
             output_format=JudgmentOutput,
         )
-        usage.add(self.judge_model, response.usage)
+        usage.add(self.judge_model, response.usage, "judge")
         if response.stop_reason == "refusal" or response.parsed_output is None:
             raise EngineError("judgment was refused or unparsable")
         return finalize_judgment(response.parsed_output, me, other, cfg.score_threshold)

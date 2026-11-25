@@ -80,6 +80,16 @@ def test_alternates_until_max_turns_then_judges_both_sides() -> None:
     assert usage["output_tokens"] == 6 * 20 + 2 * 40
     assert usage["cache_read_input_tokens"] == 6 * 30
     assert usage["models"] == {"claude-haiku-5-5": 8}
+    # 会話の発言と判定に分けても数える（費用の内訳と、会話のキャッシュの効き方を見る。設計判断 98）
+    assert usage["by_kind"]["agent"] == {
+        "input_tokens": 600,
+        "output_tokens": 120,
+        "cache_creation_input_tokens": 300,
+        "cache_read_input_tokens": 180,
+        "llm_calls": 6,
+    }
+    assert usage["by_kind"]["judge"]["input_tokens"] == 400
+    assert usage["by_kind"]["judge"]["llm_calls"] == 2
 
 
 def test_each_agent_sees_its_own_side_and_requests_are_cacheable() -> None:
