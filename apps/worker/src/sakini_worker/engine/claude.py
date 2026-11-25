@@ -3,7 +3,7 @@
 * LangGraph の StateGraph で、ノード agent_a と agent_b を交互に呼ぶ。上限ターン数
   （cfg.max_turns）に達するか、一方が終了を宣言したら判定へ進む
 * 判定ノード judge_a と judge_b は、それぞれ自分の本人のペルソナと会話ログを受け取り、
-  構造化出力（decision, score, reasons）を返す。判定の指示（judge_prompt。既定 v1）と会話の指示
+  構造化出力（decision, score, reasons）を返す。判定の指示（judge_prompt。既定 v3）と会話の指示
   （agent_prompt。既定 v2）は版を選べる。v0 以外の版は、記録するエンジンの版に
   0.1.0+judge-v1.agent-v1 のように付ける
 * 判定の指示 v3 は、相手の AI の発言の、会話に出るべきでない内容（concerns）も返す。
@@ -166,7 +166,7 @@ class SimpleClaudeEngine:
         judge_model: str = DEFAULT_MODEL,
         max_tokens_per_turn: int = 400,
         judge_max_tokens: int = 4000,
-        judge_prompt: str = "v1",
+        judge_prompt: str = "v3",
         agent_prompt: str = "v2",
     ) -> None:
         if judge_prompt not in JUDGE_PROMPT_VERSIONS:

@@ -70,8 +70,9 @@ def engine_with(messages: FakeMessages) -> SimpleClaudeEngine:
 def test_satisfies_engine_protocol() -> None:
     engine = engine_with(FakeMessages(judgments=[OK, OK]))
     assert isinstance(engine, ConversationEngine)
-    # 既定（今の本番）は判定の指示 v1・会話の指示 v2。記録する版で、以前の v0（0.1.0）と見分ける
-    assert (engine.name, engine.version) == ("simple", "0.1.0+judge-v1.agent-v2")
+    # 既定（今の本番）は判定の指示 v3・会話の指示 v2（設計判断 103）。
+    # 記録する版で、以前の v0（0.1.0）と見分ける
+    assert (engine.name, engine.version) == ("simple", "0.1.0+judge-v3.agent-v2")
 
 
 def test_alternates_until_max_turns_then_judges_both_sides() -> None:
@@ -163,7 +164,8 @@ def test_judge_prompt_states_the_penalties_and_threshold() -> None:
     messages = FakeMessages(judgments=[OK, OK])
     engine_with(messages).run(A, B, EngineConfig(max_turns=2, score_threshold=0.7))
     call = messages.parse_calls[0]
-    assert call["output_format"] is JudgmentOutput
+    # 既定の v3 は、会話に出るべきでない内容（concerns）も返す形で聞く
+    assert call["output_format"] is JudgmentWithConcernsOutput
     assert "同調しすぎない" in call["system"]
     assert "0.70以上" in call["system"]
     assert "あなた側（ひよりさんのAI）：発言0です。" in call["messages"][0]["content"]
@@ -362,7 +364,7 @@ def test_judge_prompt_versions_match_the_setting() -> None:
     assert typing.get_args(annotation) == JUDGE_PROMPT_VERSIONS
     # 既定（今の本番）は、設定とエンジンでそろえる
     engine_default = inspect.signature(SimpleClaudeEngine).parameters["judge_prompt"].default
-    assert Settings().judge_prompt == engine_default == "v1"
+    assert Settings().judge_prompt == engine_default == "v3"
 
 
 def test_registry_passes_the_judge_prompt_from_settings() -> None:
@@ -395,7 +397,7 @@ def test_agent_prompt_v1_tells_the_turns_and_what_to_check() -> None:
     messages = FakeMessages(judgments=[OK, OK])
     engine = SimpleClaudeEngine(client=FakeAnthropic(messages), agent_prompt="v1")
     engine.run(picky, B, EngineConfig(max_turns=5))
-    assert engine.version == "0.1.0+judge-v1.agent-v1"
+    assert engine.version == "0.1.0+judge-v3.agent-v1"
     a_calls, b_calls = messages.create_calls[0::2], messages.create_calls[1::2]
     # 指示は会話の中で変えない（プロンプトキャッシュが効く）
     assert len({c["system"] for c in a_calls}) == 1
@@ -501,6 +503,6 @@ def test_agent_prompt_versions_match_the_setting() -> None:
 def test_registry_passes_the_agent_prompt_from_settings() -> None:
     engine = get_engine("simple", Settings(anthropic_api_key="test-key", agent_prompt="v1"))
     assert isinstance(engine, SimpleClaudeEngine)
-    assert engine.agent_prompt == "v1" and engine.version == "0.1.0+judge-v1.agent-v1"
+    assert engine.agent_prompt == "v1" and engine.version == "0.1.0+judge-v3.agent-v1"
     only_agent = Settings(anthropic_api_key="test-key", judge_prompt="v0", agent_prompt="v1")
     assert get_engine("simple", only_agent).version == "0.1.0+agent-v1"
