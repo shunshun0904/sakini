@@ -11,6 +11,7 @@ export * from "./constants/prefectures";
 export * from "./email-change";
 export * from "./face-check";
 export * from "./interests";
+export * from "./likeness-review";
 export * from "./messages";
 export * from "./persona-style";
 export * from "./onboarding";

@@ -108,7 +108,35 @@ describe("loadHome", () => {
       phase: "beta",
       paused: false,
       summary: { awaitingYou: 1, newMatches: 1, talks: 0, unread: 0 },
+      suggestReview: false,
     });
+  });
+
+  it("今のあなたのAIへの本人らしさの評価が低ければ、質問票の見直しを勧める（お休み中は勧めない）", async () => {
+    const tables = {
+      profiles: readyProfile,
+      age_verifications: { status: "approved" },
+      agent_personas: { id: "persona-1" },
+    };
+    const rpcs = {
+      service_phase: "beta",
+      list_my_proposals: [],
+      list_my_matches: [],
+      my_recent_likeness_ratings: [
+        { likeness_rating: 2, responded_at: "2026-11-24T10:00:00Z" },
+        { likeness_rating: 3, responded_at: "2026-11-23T10:00:00Z" },
+      ],
+    };
+    expect((await loadHome(fakeSupabase(tables, rpcs), "u1", NOW))?.suggestReview).toBe(true);
+
+    const paused = { ...tables, profiles: { ...readyProfile, status: "paused" } };
+    expect((await loadHome(fakeSupabase(paused, rpcs), "u1", NOW))?.suggestReview).toBe(false);
+
+    const good = {
+      ...rpcs,
+      my_recent_likeness_ratings: [{ likeness_rating: 4, responded_at: "2026-11-24T10:00:00Z" }],
+    };
+    expect((await loadHome(fakeSupabase(tables, good), "u1", NOW))?.suggestReview).toBe(false);
   });
 
   it("登録の途中なら件数は読まず、次の手続きを返す", async () => {

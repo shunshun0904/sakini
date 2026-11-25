@@ -1,6 +1,8 @@
 import {
+  LIKENESS_REVIEW,
   greetingFor,
   proposalView,
+  shouldSuggestQuestionnaireReview,
   toServicePhase,
   type Database,
   type ServicePhase,
@@ -58,6 +60,8 @@ export type HomeData = {
   paused: boolean;
   /** 登録が済んでいるときだけ */
   summary: HomeSummary | null;
+  /** 本人らしさの評価が低いので、質問票の見直しを勧める（設計判断 92。Web のホームと同じ判定） */
+  suggestReview: boolean;
 };
 
 /** ホームに出すものを読む。プロフィールがない（作られる前）ときは null */
@@ -75,15 +79,24 @@ export async function loadHome(
   const phase = phaseResult.error ? "live" : toServicePhase(phaseResult.data);
   const step = describeNextStep(state);
 
+  const paused = state.profile.status === "paused";
+
   let summary: HomeSummary | null = null;
+  let suggestReview = false;
   if (step.kind === "home") {
-    const [proposals, matches] = await Promise.all([
+    const [proposals, matches, likeness] = await Promise.all([
       supabase.rpc("list_my_proposals"),
       supabase.rpc("list_my_matches"),
+      supabase.rpc("my_recent_likeness_ratings", { p_limit: LIKENESS_REVIEW.recent }),
     ]);
     if (proposals.error) throw proposals.error;
     if (matches.error) throw matches.error;
     summary = summarizeHome(proposals.data ?? [], matches.data ?? [], now);
+    // 評価を読めなくても、ホームは出す（案内を出さないだけ）
+    suggestReview =
+      phase !== "prelaunch" &&
+      !paused &&
+      shouldSuggestQuestionnaireReview((likeness.data ?? []).map((r) => r.likeness_rating));
   }
 
   return {
@@ -91,7 +104,8 @@ export async function loadHome(
     name: state.profileRow.display_name?.trim() || null,
     step,
     phase,
-    paused: state.profile.status === "paused",
+    paused,
     summary,
+    suggestReview,
   };
 }

@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
+  LIKENESS_REVIEW,
   PATHS,
+  QUESTIONNAIRE_REVIEW_TEXT,
   compatibilityPercent,
   greetingFor,
   prefectureName,
   proposalView,
+  shouldSuggestQuestionnaireReview,
 } from "@sakini/shared";
 import { Avatar } from "@/components/avatar";
 import { ChatIcon, ChevronRightIcon, SparkleIcon, UserIcon } from "@/components/icons";
@@ -26,20 +29,28 @@ export const metadata: Metadata = { title: "ホーム" };
 export default async function HomePage() {
   const { supabase, user, state } = await requirePageAccess(PATHS.home);
 
-  const [proposalsResult, matchesResult, completeness, partnerAreaResult, serviceArea, phase] =
-    await Promise.all([
-      supabase.rpc("list_my_proposals"),
-      supabase.rpc("list_my_matches"),
-      loadProfileCompleteness(supabase, user.id),
-      supabase
-        .from("questionnaire_answers")
-        .select("answer, updated_at")
-        .eq("user_id", user.id)
-        .eq("question_id", "partner_prefectures")
-        .maybeSingle(),
-      getServiceArea(),
-      getServicePhase(),
-    ]);
+  const [
+    proposalsResult,
+    matchesResult,
+    completeness,
+    partnerAreaResult,
+    likenessResult,
+    serviceArea,
+    phase,
+  ] = await Promise.all([
+    supabase.rpc("list_my_proposals"),
+    supabase.rpc("list_my_matches"),
+    loadProfileCompleteness(supabase, user.id),
+    supabase
+      .from("questionnaire_answers")
+      .select("answer, updated_at")
+      .eq("user_id", user.id)
+      .eq("question_id", "partner_prefectures")
+      .maybeSingle(),
+    supabase.rpc("my_recent_likeness_ratings", { p_limit: LIKENESS_REVIEW.recent }),
+    getServiceArea(),
+    getServicePhase(),
+  ]);
   if (proposalsResult.error) throw proposalsResult.error;
   if (matchesResult.error) throw matchesResult.error;
 
@@ -83,6 +94,29 @@ export default async function HomePage() {
       serviceArea,
     });
 
+  // 本人らしさの評価が低い人には、質問票の見直しを勧める（設計判断 92。読めなくてもホームは出す）
+  const suggestReview =
+    !prelaunch &&
+    !paused &&
+    shouldSuggestQuestionnaireReview((likenessResult.data ?? []).map((r) => r.likeness_rating));
+  // お相手の紹介があるときは、その下に出す（プロフィールの充実度と同じ）
+  const reviewNudge = suggestReview ? (
+    <Alert title={QUESTIONNAIRE_REVIEW_TEXT.title}>
+      {QUESTIONNAIRE_REVIEW_TEXT.body}
+      <span className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
+        {QUESTIONNAIRE_REVIEW_TEXT.actions.map((action) => (
+          <Link
+            key={action.step}
+            href={`${PATHS.profile}?step=${action.step}`}
+            className="font-bold text-brand-strong underline"
+          >
+            {action.label}
+          </Link>
+        ))}
+      </span>
+    </Alert>
+  ) : null;
+
   return (
     <div className="space-y-8">
       <header>
@@ -123,6 +157,7 @@ export default async function HomePage() {
         </Alert>
       ) : null}
 
+      {fresh.length === 0 ? reviewNudge : null}
       {fresh.length === 0 ? <ProfileCompletenessNudge completeness={completeness} /> : null}
 
       {fresh.length > 0 ? (
@@ -167,6 +202,7 @@ export default async function HomePage() {
         </section>
       )}
 
+      {fresh.length > 0 ? reviewNudge : null}
       {fresh.length > 0 ? <ProfileCompletenessNudge completeness={completeness} /> : null}
 
       {newMatches.length > 0 ? (

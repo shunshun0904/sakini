@@ -1540,6 +1540,13 @@ export type Database = {
         Args: { p_message_id: string; p_operator: string; p_reason: string; p_report_id?: string };
         Returns: undefined;
       };
+      my_recent_likeness_ratings: {
+        Args: { p_limit?: number };
+        Returns: {
+          likeness_rating: number;
+          responded_at: string;
+        }[];
+      };
       my_referral_code: { Args: Record<PropertyKey, never>; Returns: string };
       persona_interests: { Args: { p_persona_id: string; p_user_id: string }; Returns: string[] };
       persona_is_stale: { Args: { p_user_id: string }; Returns: boolean };

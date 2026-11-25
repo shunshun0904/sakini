@@ -85,6 +85,9 @@ export default function HomeScreen() {
           onOpenMessages={() => router.push("/messages")}
           onOpenSettings={() => router.push("/settings")}
           onContinue={(screen) => router.push(screen)}
+          onReviewQuestionnaire={(step) =>
+            router.push({ pathname: "/onboarding/profile", params: { step } })
+          }
           onSignOut={() => void signOut()}
         />
       ) : null}
