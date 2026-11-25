@@ -9,6 +9,7 @@ import { publicEnv } from "@/lib/env";
 import { jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { sendMailSafely } from "@/lib/mailer";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { recordOperatorAction } from "@/lib/audit";
 
 /**
  * PUT /api/admin/areas：提供エリアを更新し、新たに対象になった待機リストの利用者へ通知する。
@@ -57,5 +58,11 @@ export const PUT = withErrorHandling(async (request: Request) => {
     }
   }
 
+  await recordOperatorAction(admin, operator.id, {
+    action: "change_service_area",
+    targetType: "service_setting",
+    targetId: "service_area_prefectures",
+    detail: { prefectures, notifiedWaitlistUsers: notified },
+  });
   return jsonResponse<AdminAreasResponse>({ prefectures, notifiedWaitlistUsers: notified });
 });

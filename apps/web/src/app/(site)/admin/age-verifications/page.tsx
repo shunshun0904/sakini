@@ -10,12 +10,13 @@ import { Alert } from "@/components/ui/alert";
 import { Card, PageTitle } from "@/components/ui/card";
 import { requireOperatorPage } from "@/lib/admin-page";
 import { ReviewButtons } from "../review-buttons";
+import { recordOperatorActions } from "@/lib/audit";
 
 /** 署名URLの有効期間（秒）。身分証の画像は短くする */
 const SIGNED_URL_TTL = 120;
 
 export default async function AgeVerificationQueue() {
-  const { admin } = await requireOperatorPage();
+  const { admin, operator } = await requireOperatorPage();
 
   const { data: rows, error } = await admin
     .from("age_verifications")
@@ -24,6 +25,18 @@ export default async function AgeVerificationQueue() {
     .order("created_at")
     .limit(20);
   if (error) throw error;
+
+  // 身分証と自撮りを見たことを残す（設計判断 85）
+  await recordOperatorActions(
+    admin,
+    operator.id,
+    (rows ?? []).map((r) => ({
+      action: "view_age_documents" as const,
+      targetType: "age_verification",
+      targetId: r.id,
+      targetUserId: r.user_id,
+    })),
+  );
 
   const userIds = (rows ?? []).map((r) => r.user_id);
   const { data: profiles } =

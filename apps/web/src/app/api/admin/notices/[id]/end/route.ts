@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireOperator } from "@/lib/auth";
 import { HttpError, jsonResponse, withErrorHandling } from "@/lib/http";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { recordOperatorAction } from "@/lib/audit";
 
 const idSchema = z.uuid();
 
@@ -24,6 +25,11 @@ export const POST = withErrorHandling(
     if (!data || data.length === 0) {
       throw new HttpError("conflict", "このお知らせは、すでに終わっています。");
     }
+    await recordOperatorAction(admin, operator.id, {
+      action: "end_notice",
+      targetType: "site_notice",
+      targetId: id,
+    });
     return jsonResponse<OkResponse>({ ok: true });
   },
 );

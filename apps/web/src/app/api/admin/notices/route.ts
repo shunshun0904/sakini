@@ -3,6 +3,7 @@ import type { NextRequest } from "next/server";
 import { requireOperator } from "@/lib/auth";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { recordOperatorAction } from "@/lib/audit";
 
 /**
  * POST /api/admin/notices：障害などのお知らせを出す（設計判断 69）。
@@ -19,5 +20,10 @@ export const POST = withErrorHandling(async (request: NextRequest) => {
   });
   if (error) throw error;
   if (!data) throw new HttpError("internal_error");
+  await recordOperatorAction(admin, operator.id, {
+    action: "create_notice",
+    targetType: "site_notice",
+    targetId: data,
+  });
   return jsonResponse<AdminSiteNoticeResponse>({ id: data }, 201);
 });

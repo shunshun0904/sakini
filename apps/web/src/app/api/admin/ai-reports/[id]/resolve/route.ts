@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireOperator } from "@/lib/auth";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { recordOperatorAction } from "@/lib/audit";
 
 const idSchema = z.uuid();
 
@@ -42,6 +43,12 @@ export const POST = withErrorHandling(
       if (!existing) throw new HttpError("not_found");
       throw new HttpError("conflict", "この報告はすでに対応済みです。");
     }
+    await recordOperatorAction(admin, operator.id, {
+      action: "resolve_ai_report",
+      targetType: "ai_content_report",
+      targetId: id,
+      detail: { decision: body.decision },
+    });
     return jsonResponse<OkResponse>({ ok: true });
   },
 );

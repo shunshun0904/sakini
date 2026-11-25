@@ -5,10 +5,11 @@ import { ConversationLog, toReasons } from "@/components/conversation-log";
 import { Card, PageTitle } from "@/components/ui/card";
 import { requireOperatorPage } from "@/lib/admin-page";
 import { formatDateTime } from "@/lib/format";
+import { recordOperatorAction } from "@/lib/audit";
 
 /** エージェント同士の会話ログと双方の判定（品質の確認と研究開発のため） */
 export default async function SessionDetailPage(props: PageProps<"/admin/sessions/[id]">) {
-  const { admin } = await requireOperatorPage();
+  const { admin, operator } = await requireOperatorPage();
   const { id } = await props.params;
   if (!z.uuid().safeParse(id).success) notFound();
 
@@ -19,6 +20,12 @@ export default async function SessionDetailPage(props: PageProps<"/admin/session
     .maybeSingle();
   if (error) throw error;
   if (!session) notFound();
+  // AIどうしの会話を見たことを残す（設計判断 85）
+  await recordOperatorAction(admin, operator.id, {
+    action: "view_session",
+    targetType: "agent_session",
+    targetId: session.id,
+  });
 
   const [messagesResult, judgmentsResult, profilesResult] = await Promise.all([
     admin

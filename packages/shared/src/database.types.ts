@@ -582,6 +582,48 @@ export type Database = {
           },
         ];
       };
+      operator_audit_log: {
+        Row: {
+          action: string;
+          created_at: string;
+          detail: NonNullable<Json>;
+          id: string;
+          operator_id: string | null;
+          target_id: string | null;
+          target_type: string | null;
+          target_user_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: string;
+          created_at?: string;
+          detail?: NonNullable<Json>;
+          id?: string;
+          operator_id?: string | null;
+          target_id?: string | null;
+          target_type?: string | null;
+          target_user_id?: string | null;
+        };
+        Update: {
+          action?: string;
+          created_at?: string;
+          detail?: NonNullable<Json>;
+          id?: string;
+          operator_id?: string | null;
+          target_id?: string | null;
+          target_type?: string | null;
+          target_user_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "operator_audit_log_target_user_id_fkey";
+            columns: ["target_user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
       ops_alerts: {
         Row: {
           kind: string;

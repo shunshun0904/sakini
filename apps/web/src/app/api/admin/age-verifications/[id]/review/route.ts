@@ -14,6 +14,7 @@ import { removeIdDocumentImages } from "@/lib/id-documents";
 import { applyFreeMonthsAsCredit, referralParties } from "@/lib/referral-rewards";
 import { getServicePhase } from "@/lib/service-phase";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { recordOperatorAction } from "@/lib/audit";
 
 const idSchema = z.uuid();
 
@@ -158,6 +159,13 @@ export const POST = withErrorHandling(
       await applyFreeMonthsAsCredit(admin, await referralParties(admin, reviewed.user_id));
     }
 
+    await recordOperatorAction(admin, operator.id, {
+      action: "review_age_verification",
+      targetType: "age_verification",
+      targetId: id,
+      targetUserId: reviewed.user_id,
+      detail: { decision: body.decision, reverification },
+    });
     return jsonResponse<OkResponse>({ ok: true });
   },
 );

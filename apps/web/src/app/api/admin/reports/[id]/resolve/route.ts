@@ -6,6 +6,7 @@ import { publicEnv } from "@/lib/env";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { sendMailSafely } from "@/lib/mailer";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { recordOperatorActions } from "@/lib/audit";
 
 const idSchema = z.uuid();
 
@@ -68,6 +69,26 @@ export const POST = withErrorHandling(
     if (!data || data.length === 0) {
       throw new HttpError("conflict", "この通報はすでに対応済みです。");
     }
+    await recordOperatorActions(admin, operator.id, [
+      ...(body.suspendUser
+        ? [
+            {
+              action: "suspend_user" as const,
+              targetType: "user",
+              targetId: report.reported_id,
+              targetUserId: report.reported_id,
+              detail: { reportId: report.id },
+            },
+          ]
+        : []),
+      {
+        action: "resolve_report",
+        targetType: "report",
+        targetId: report.id,
+        targetUserId: report.reported_id,
+        detail: { decision: body.decision, suspended: Boolean(body.suspendUser) },
+      },
+    ]);
     return jsonResponse<OkResponse>({ ok: true });
   },
 );

@@ -10,6 +10,7 @@ import { jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { notifyAllUsers } from "@/lib/notifications";
 import { phaseAnnouncementMail } from "@/lib/phase-announcement";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { recordOperatorAction } from "@/lib/audit";
 
 // 登録している利用者へのお知らせを送り終えるまで待つ（人数が多いと時間がかかる）。
 // AWS ではロードバランサーの待ち時間（infra/terraform の alb_idle_timeout、300秒）をこれに合わせている
@@ -45,5 +46,11 @@ export const PUT = withErrorHandling(async (request: Request) => {
       )
     : 0;
 
+  await recordOperatorAction(admin, operator.id, {
+    action: "change_service_phase",
+    targetType: "service_setting",
+    targetId: "service_phase",
+    detail: { from: previous, to: body.phase, notifiedUsers },
+  });
   return jsonResponse<AdminPhaseResponse>({ phase: body.phase, previous, notifiedUsers });
 });

@@ -83,6 +83,12 @@ test("年齢確認を却下されたら、理由のメールが届き、ポー�
     .getByRole("button", { name: "承認" })
     .click();
   await expect(operator.locator("section", { hasText: userId })).toHaveCount(0);
+
+  // 運営の操作の記録に、身分証と自撮りを見たことと、審査したことが残る（設計判断 85）
+  await operator.goto(`/admin/audit?user=${userId}`);
+  await expect(operator.getByText("身分証と自撮りを見た").first()).toBeVisible();
+  await expect(operator.getByText("年齢確認を審査した").first()).toBeVisible();
+  await expect(operator.getByText('"decision":"rejected"').first()).toBeVisible();
   await operatorContext.close();
   await waitForMail(email, "年齢確認が完了しました");
 
