@@ -30,21 +30,19 @@ Notion #49「自分でできる診断を行う」の記録です（設計判断 
 - 本番の Supabase の設定（Notion #48）：ダッシュボードの設定（メールの確認、パスワードの決まり、回数制限など）は、本番で確かめる
 - AWS の設定：WAF・ロードバランサー・ネットワークの設定は Terraform のとおりで、ここでは本番の画面では確かめていない
 
-## GitHub の守り（Notion #53・設計判断 89）
+## GitHub の守り（Notion #53・設計判断 89・112）
 
-リポジトリは公開なので、次のどれも費用はかかりません。
+リポジトリは非公開です（設計判断 112）。個人のアカウント（Free・Pro）の非公開のリポジトリでは、CodeQL のコードスキャンと、
+シークレットスキャン・プッシュ保護が使えません（有料の組織のプランが要る）。そのため CodeQL のワークフローは外しました。
+公開に戻すときは、`.github/workflows/codeql.yml` と `.github/codeql/codeql-config.yml` を git の履歴から戻します。
 
-| 守り                               | 中身                                                                                                                                       | 置き場・設定                                                                       |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| コードスキャン（CodeQL）           | JavaScript・TypeScript、Python、GitHub Actions のワークフローを、守りに関わる調べ方（security-extended）で調べる。PR・main・毎週月曜に動く | `.github/workflows/codeql.yml`（調べる範囲は `.github/codeql/codeql-config.yml`）  |
-| シークレットスキャンとプッシュ保護 | キーやトークンを見つけて知らせる。プッシュ保護は、見つけたものを含むプッシュを止める                                                       | リポジトリの設定（オーナー）                                                       |
-| 依存パッケージの脆弱性             | CI の検査（設計判断 68）と、Dependabot の知らせと修正の PR                                                                                 | `.github/workflows/ci.yml`、`.github/dependabot.yml`、リポジトリの設定（オーナー） |
+| 守り                   | 中身                                                                        | 置き場・設定                                                                       |
+| ---------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 依存パッケージの脆弱性 | CI の検査（設計判断 68）と、Dependabot の知らせと修正の PR                  | `.github/workflows/ci.yml`、`.github/dependabot.yml`、リポジトリの設定（オーナー） |
+| 秘密を入れない         | 秘密の値は Secrets Manager と GitHub の変数・Secrets に置き、コミットしない | `.gitignore`（`.env`・`.env.*`・`*.tfvars`・`*.tfstate` など）                     |
 
-**オーナー**：GitHub のリポジトリの Settings → Code security（または Advanced Security）で、次を確かめます。
+**オーナー**：GitHub のリポジトリの Settings → Code security（または Advanced Security）で、Dependency graph、
+Dependabot alerts、Dependabot security updates をオンにします（はじめはオフ。`docs/deployment.md` の 8.）。
 
-1. Secret Protection（シークレットスキャン）と Push protection がオンになっている（2024年3月より後に作った個人の公開リポジトリは、はじめからオン）
-2. Code scanning の CodeQL analysis が「Default」になっていない（Default にすると、このリポジトリのワークフローが止まり、結果を送れなくなる）。Default になっていたら、Advanced に切り替える
-3. Dependabot alerts と Dependabot security updates がオンになっている（`docs/deployment.md` の 8.）
-
-見つかったものは、リポジトリの Security の「Code scanning」と「Secret scanning」に出ます。直すのが基本で、誤検知や直さないものは、理由を書いて閉じます（Dismiss）。
-シークレットが見つかったら、閉じる前にそのキーを作り直して差し替えます（`docs/deployment.md` の 3.4。リポジトリの履歴からは消えないため）。
+シークレットスキャンがないので、キーやトークンをコミットしてしまったときは自分で気づく必要があります。気づいたら、そのキーを
+作り直して差し替えます（`docs/deployment.md` の 3.4。リポジトリの履歴からは消えないため）。
