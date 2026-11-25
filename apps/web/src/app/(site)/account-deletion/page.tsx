@@ -18,7 +18,7 @@ export default async function AccountDeletionPage() {
   const linkClass = "text-brand-strong underline";
 
   return (
-    <LegalPage title="アカウントの削除（退会）" updatedAt="2026-11-24">
+    <LegalPage title="アカウントの削除（退会）" updatedAt="2026-11-25">
       <p>Sakini（サキニ）のアカウントと、関連するデータを削除する方法です。</p>
 
       <section>
@@ -60,6 +60,7 @@ export default async function AccountDeletionPage() {
           <li>あなたのAIの設定</li>
           <li>プロフィール写真と、年齢確認の書類・自撮りの画像</li>
           <li>招待コード。使っていない友だち紹介の特典は取り消します</li>
+          <li>ご意見と、本マッチングのあとのアンケートの回答</li>
         </ul>
         <p>
           有料会員の方は、退会と同時に解約します。返事を待っているAIマッチングは取り消し、本マッチングは終了します。
@@ -73,6 +74,7 @@ export default async function AccountDeletionPage() {
             年齢確認の審査の記録（書類の種類と審査の日時。画像は消します）：法令への対応のため
           </li>
           <li>友だち紹介の記録：紹介した方・招待された方の特典の管理のため</li>
+          <li>退会の理由（任意で答えたとき）：あなたと結び付けずに、サービスの改善のため</li>
           <li>
             お相手との間のAIどうしの会話ログとメッセージ：お相手の側にも残る記録のため（保存の期間は決まりしだい、
             <Link href={href(PATHS.privacy)} className={linkClass}>

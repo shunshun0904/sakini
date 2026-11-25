@@ -21,6 +21,7 @@ async function renderHome(data: HomeData) {
   const onOpenSettings = jest.fn();
   const onContinue = jest.fn();
   const onReviewQuestionnaire = jest.fn();
+  const onOpenFeedback = jest.fn();
   const onSignOut = jest.fn();
   await render(
     <HomeView
@@ -31,6 +32,7 @@ async function renderHome(data: HomeData) {
       onOpenSettings={onOpenSettings}
       onContinue={onContinue}
       onReviewQuestionnaire={onReviewQuestionnaire}
+      onOpenFeedback={onOpenFeedback}
       onSignOut={onSignOut}
     />,
   );
@@ -41,6 +43,7 @@ async function renderHome(data: HomeData) {
     onOpenSettings,
     onContinue,
     onReviewQuestionnaire,
+    onOpenFeedback,
     onSignOut,
   };
 }
@@ -58,6 +61,12 @@ describe("HomeView", () => {
     expect(onReviewQuestionnaire).toHaveBeenLastCalledWith("self_intro");
     // アプリの質問票の画面で直す（Web は開かない）
     expect(onOpenPage).not.toHaveBeenCalled();
+  });
+
+  it("登録が済んでいれば、ご意見を送る画面を開ける", async () => {
+    const { onOpenFeedback } = await renderHome(base);
+    await fireEvent.press(screen.getByText("ご意見を送る"));
+    expect(onOpenFeedback).toHaveBeenCalledTimes(1);
   });
 
   it("勧めないときは出さない", async () => {

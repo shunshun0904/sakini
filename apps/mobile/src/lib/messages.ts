@@ -75,6 +75,8 @@ export type ChatData = {
   /** 鍵の画面で知らせる、届いている件数 */
   lockedUnread: number;
   myName: string;
+  /** 本マッチングのあとの一言を聞く（まだ答えていない。設計判断 94） */
+  askFeedback: boolean;
 };
 
 const idSchema = z.uuid();
@@ -93,27 +95,35 @@ export async function loadChat(
   const detail = detailRows?.[0];
   if (!detail) return null;
 
-  const [access, matchList, latest, proposal, judgment, photos, profile] = await Promise.all([
-    supabase.rpc("messaging_access"),
-    supabase.rpc("list_my_matches"),
-    supabase
-      .from("messages")
-      .select(CHAT_MESSAGE_COLUMNS)
-      .eq("match_id", matchId)
-      .order("created_at", { ascending: false })
-      .limit(200),
-    // お相手のプロフィール（提案の画面）へ移るときに使う、自分宛ての提案
-    supabase
-      .from("proposals")
-      .select("id")
-      .eq("session_id", detail.session_id)
-      .eq("user_id", userId)
-      .maybeSingle(),
-    // 自分の側の判定の理由（RLS で自分の側だけ読める）
-    supabase.from("agent_judgments").select("reasons").eq("session_id", detail.session_id),
-    firstPhotoUrls(supabase, [detail.counterpart_id]),
-    supabase.from("profiles").select("display_name").eq("user_id", userId).maybeSingle(),
-  ]);
+  const [access, matchList, latest, proposal, judgment, photos, profile, feedback] =
+    await Promise.all([
+      supabase.rpc("messaging_access"),
+      supabase.rpc("list_my_matches"),
+      supabase
+        .from("messages")
+        .select(CHAT_MESSAGE_COLUMNS)
+        .eq("match_id", matchId)
+        .order("created_at", { ascending: false })
+        .limit(200),
+      // お相手のプロフィール（提案の画面）へ移るときに使う、自分宛ての提案
+      supabase
+        .from("proposals")
+        .select("id")
+        .eq("session_id", detail.session_id)
+        .eq("user_id", userId)
+        .maybeSingle(),
+      // 自分の側の判定の理由（RLS で自分の側だけ読める）
+      supabase.from("agent_judgments").select("reasons").eq("session_id", detail.session_id),
+      firstPhotoUrls(supabase, [detail.counterpart_id]),
+      supabase.from("profiles").select("display_name").eq("user_id", userId).maybeSingle(),
+      // 本マッチングのあとの一言に、もう答えたか（RLS で本人の分だけ読める）
+      supabase
+        .from("feedback")
+        .select("id")
+        .eq("source", "after_match")
+        .eq("match_id", matchId)
+        .maybeSingle(),
+    ]);
   if (access.error) throw access.error;
   if (latest.error) throw latest.error;
 
@@ -129,6 +139,8 @@ export async function loadChat(
     locked: !(access.data?.[0]?.allowed ?? false),
     lockedUnread: (matchList.data ?? []).find((m) => m.match_id === matchId)?.unread_count ?? 0,
     myName: profile.data?.display_name?.trim() ?? "",
+    // 読めなかったときは聞かない（やり取りの邪魔をしない）
+    askFeedback: !feedback.error && !feedback.data,
   };
 }
 

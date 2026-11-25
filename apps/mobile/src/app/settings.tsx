@@ -1,4 +1,4 @@
-import { emailChangeErrorText } from "@sakini/shared";
+import { emailChangeErrorText, type WithdrawalReason } from "@sakini/shared";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, AppState } from "react-native";
@@ -72,8 +72,12 @@ export default function SettingsScreen() {
     else router.replace("/");
   }
 
-  async function deleteAccount() {
-    await api.deleteAccount({ acknowledged: true });
+  async function deleteAccount(reasons: WithdrawalReason[], comment: string) {
+    await api.deleteAccount({
+      acknowledged: true,
+      ...(reasons.length > 0 ? { reasons } : {}),
+      ...(comment.trim() ? { comment } : {}),
+    });
     // サーバーではログインがもう無効。端末に残ったログインの状態を消すと、ログインの画面に移る
     await supabase.auth.signOut({ scope: "local" });
   }

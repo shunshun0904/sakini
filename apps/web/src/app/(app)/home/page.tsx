@@ -272,6 +272,20 @@ export default async function HomePage() {
           </ul>
         </section>
       ) : null}
+
+      {/* β版の声（設計判断 94） */}
+      <Link
+        href={PATHS.feedback}
+        className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3"
+      >
+        <span className="min-w-0 flex-1 [word-break:auto-phrase]">
+          <span className="block font-bold">ご意見を送る</span>
+          <span className="block text-xs text-muted">
+            使いにくいところや、ほしい機能を教えてください
+          </span>
+        </span>
+        <ChevronRightIcon width={18} height={18} className="shrink-0 text-muted" />
+      </Link>
     </div>
   );
 }

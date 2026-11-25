@@ -88,6 +88,7 @@ export default function HomeScreen() {
           onReviewQuestionnaire={(step) =>
             router.push({ pathname: "/onboarding/profile", params: { step } })
           }
+          onOpenFeedback={() => router.push("/feedback")}
           onSignOut={() => void signOut()}
         />
       ) : null}

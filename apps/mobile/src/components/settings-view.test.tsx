@@ -147,6 +147,23 @@ describe("SettingsView", () => {
     );
     await fireEvent.press(screen.getByText("退会する"));
     expect(onDelete).toHaveBeenCalledTimes(1);
+    // 理由は任意（選ばなくても退会できる）
+    expect(onDelete).toHaveBeenCalledWith([], "");
+  });
+
+  it("退会の理由と一言を選んで書くと、一緒に渡す（設計判断 94）", async () => {
+    const { onDelete } = await renderSettings(active);
+    await fireEvent.press(screen.getByText("退会の手続きへ"));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "料金が合わない" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "その他" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "その他" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "ほかでお相手が見つかった" }));
+    await fireEvent.changeText(screen.getByLabelText("ひとこと（任意。500文字まで）"), "高かった");
+    await fireEvent.press(
+      screen.getByRole("checkbox", { name: "退会すると元に戻せないことを理解しました" }),
+    );
+    await fireEvent.press(screen.getByText("退会する"));
+    expect(onDelete).toHaveBeenCalledWith(["price", "found_elsewhere"], "高かった");
   });
 
   it("退会できなければ、理由を出す", async () => {

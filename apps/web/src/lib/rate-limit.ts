@@ -14,6 +14,8 @@ export const RATE_LIMITS = {
   questionnaire: { limit: 120, windowSeconds: 60 * 60 },
   report: { limit: 10, windowSeconds: 60 * 60 },
   aiReport: { limit: 10, windowSeconds: 60 * 60 },
+  // β版の声（ホームのご意見と、本マッチングのあとの一言。設計判断 94）
+  feedback: { limit: 20, windowSeconds: 60 * 60 },
   block: { limit: 30, windowSeconds: 60 * 60 },
   endMatch: { limit: 30, windowSeconds: 60 * 60 },
   proposalRespond: { limit: 60, windowSeconds: 60 * 60 },

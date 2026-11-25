@@ -14,6 +14,7 @@ const LINKS = [
   { href: "/admin/message-cautions", label: "注意のメッセージ" },
   { href: "/admin/sessions", label: "バッチと費用" },
   { href: "/admin/agents", label: "AIの様子" },
+  { href: "/admin/feedback", label: "利用者の声" },
   { href: "/admin/areas", label: "提供エリア" },
   { href: "/admin/phase", label: "サービスの段階" },
   { href: "/admin/notice", label: "お知らせ" },

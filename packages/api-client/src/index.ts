@@ -45,6 +45,7 @@ import {
   type ConsentRequest,
   type ConsentResponse,
   type ContactRequest,
+  type FeedbackRequest,
   type OkResponse,
   type ProposalRespondRequest,
   type ProposalRespondResponse,
@@ -233,9 +234,13 @@ export function createApiClient(options: ApiClientOptions = {}) {
     contact: (body: ContactRequest): Promise<OkResponse> =>
       request("POST", "/api/contact", okResponseSchema, body),
 
-    /** 退会 */
+    /** 退会（理由は任意。利用者と結び付けずに残す） */
     deleteAccount: (body: AccountDeleteRequest): Promise<OkResponse> =>
       request("POST", "/api/account/delete", okResponseSchema, body),
+
+    /** ご意見と、本マッチングのあとの一言（設計判断 94） */
+    sendFeedback: (body: FeedbackRequest): Promise<OkResponse> =>
+      request("POST", "/api/feedback", okResponseSchema, body),
 
     admin: {
       reviewAgeVerification: (id: string, body: AdminReviewRequest): Promise<OkResponse> =>

@@ -15,6 +15,7 @@ const base: ChatData = {
   locked: false,
   lockedUnread: 0,
   myName: "ゆうた",
+  askFeedback: false,
 };
 
 function message(
@@ -41,12 +42,36 @@ async function renderChat(
     onReport: jest.fn(async () => undefined),
     onBlock: jest.fn(async () => undefined),
     onEndMatch: jest.fn(async () => undefined),
+    onSendFeedback: jest.fn(async () => undefined),
   };
   await render(<ChatView data={data} me="u1" messages={messages} {...handlers} />);
   return handlers;
 }
 
 describe("ChatView", () => {
+  it("本マッチングのあとの一言：選んでひとこと添えて送れ、送ったらお礼に変わる（設計判断 94）", async () => {
+    const { onSendFeedback } = await renderChat({ ...base, askFeedback: true });
+    expect(screen.getByText("AIどうしの会話は、お相手を選ぶのに役立ちましたか？")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: "わりと役立った" }));
+    await fireEvent.changeText(
+      screen.getByLabelText("よければ、ひとこと（任意）"),
+      "話題が分かって話しやすかった",
+    );
+    await fireEvent.press(screen.getByRole("button", { name: "送る" }));
+    expect(onSendFeedback).toHaveBeenCalledWith(4, "話題が分かって話しやすかった");
+    expect(screen.getByText("ありがとうございました")).toBeTruthy();
+  });
+
+  it("本マッチングのあとの一言は「答えない」も送り、カードを閉じる。聞かないときは出さない", async () => {
+    const { onSendFeedback } = await renderChat({ ...base, askFeedback: true });
+    await fireEvent.press(screen.getByRole("button", { name: "答えない" }));
+    expect(onSendFeedback).toHaveBeenCalledWith(null, "");
+    expect(screen.queryByText("AIどうしの会話は、お相手を選ぶのに役立ちましたか？")).toBeNull();
+
+    await renderChat(base);
+    expect(screen.queryByText("ひとことアンケート")).toBeNull();
+  });
+
   it("まだメッセージがなければ、話題のヒントと最初のメッセージの例を出し、押すと入力欄に入る", async () => {
     const { onSend } = await renderChat(base);
     expect(screen.getByText("あやねさんと本マッチングしました！")).toBeTruthy();
