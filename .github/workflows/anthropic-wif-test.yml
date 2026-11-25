@@ -37,14 +37,14 @@ on:
         type: string
         default: baseline
       judge_prompt:
-        description: eval で使う判定の指示の版（v1＝今の本番、v0＝以前の指示）
+        description: eval で使う判定の指示の版（v1＝今の本番、v0＝以前の指示、v2＝暮らしの大事な考えの食い違いを見送る版）
         type: choice
-        options: [v1, v0]
+        options: [v1, v0, v2]
         default: v1
       agent_prompt:
-        description: eval で使う会話の指示の版（v0＝今の本番、v1＝確かめたいことを早めに話題にする版）
+        description: eval で使う会話の指示の版（v0＝今の本番、v1＝確かめたいことを早めに話題にする版、v2＝話し方の目安を字数と例で伝える版）
         type: choice
-        options: [v0, v1]
+        options: [v0, v1, v2]
         default: v0
       run_id:
         description: report で読む、過去の eval の実行番号（Actions の URL の runs/ の後ろの数字）
