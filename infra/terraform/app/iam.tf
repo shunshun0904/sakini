@@ -26,10 +26,11 @@ locals {
       var.google_play_enabled ? ["google_play_service_account"] : [],
     )
     # ワーカーの内部API と日次バッチは同じロール（Stripe のキーは読めない）。
-    # Expo のアクセストークンは、作ったときだけ（設計判断 102）
+    # Expo のアクセストークン（設計判断 102）と Google Play の API の鍵（設計判断 106）は、作ったときだけ
     worker = concat(
       ["supabase_secret_key", "worker_shared_secret", "anthropic_api_key", "mail_smtp_url"],
       var.expo_access_token_enabled ? ["expo_access_token"] : [],
+      var.google_play_enabled ? ["google_play_service_account"] : [],
     )
     # 毎晩のバックアップ（DB の接続先を読めるのはここだけ）
     backup = [

@@ -281,7 +281,8 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
   - サーバーは Google Play Developer API（`purchases.subscriptionsv2.get`）で確かめ、DB の `record_google_play_purchase` で購入の記録（`google_play_purchases`）と `subscriptions`（`provider = 'google_play'`）を書いて、購入を承認する（`purchases.subscriptions.acknowledge`）。状態は Stripe と同じ値に寄せる（有効と解約の予約は active、猶予期間は past_due、保留は unpaid、期限切れは canceled）ので、`can_message()` はそのまま使える
   - 二重払いを防ぐ：Web で有料会員中の人と、別の購入で有料会員中の人の購入は承認しない（Google Play が3日で返金する）。Google Play で有料会員の人は、Web の申し込みが「すでに有料会員」で止まる
   - 解約と支払い方法の変更は Google Play の画面で行う（マイページで案内する。Stripe のカスタマーポータルは使えない）。退会では次の支払いを止める（`purchases.subscriptionsv2.cancel`）
-  - これから：Google Play の通知（Real-time developer notifications）をワーカーが Pub/Sub から取りに行って状態を書き、友だち紹介の「1か月無料」は次の請求日を30日遅らせて渡す（`purchases.subscriptionsv2.defer`）。アプリの購入画面（expo-iap）。App Store の課金は保留（オーナーの判断）
+  - ワーカー（`python -m sakini_worker.google_play`。10分ごと）：Google Play の通知（Real-time developer notifications）を Pub/Sub の取り出し型のサブスクリプションから取りに行き、Google Play で確かめて同じ関数で書く（書けなかった通知は受け取ったと返さず、もう一度届けてもらう）。期限が近い・過ぎた有料会員と承認がまだの購入も確かめ直し、承認がまだなら承認する。友だち紹介の「1か月無料」は、Google Play で有料会員中（自動更新あり）の人の次の請求日を30日遅らせて渡す（`purchases.subscriptionsv2.defer`。`referral_rewards.store_reference` に記録）
+  - これから：アプリの購入画面（expo-iap）。App Store の課金は保留（オーナーの判断）
   - 手数料の比べ（2026年11月時点、月額2,980円）：Web の Stripe は3.6%。Apple の課金は小規模事業者の制度で 10%＋決済 5%（制度なしは 21%＋5%）。日本の Web へのリンク＋Stripe は 10%＋3.6%（制度なしは 15%＋3.6%）。Google Play の定期購読は 10%＋決済の手数料
 - App Store の審査：出会い系の新しいアプリは、意味のある違いや改善がないと受け付けない（4.3(b)）ので、AI どうしが先に話す点を説明する。アプリ内の退会（5.1.1(v)）は API がある
 
