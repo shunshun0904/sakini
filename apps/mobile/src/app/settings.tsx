@@ -7,6 +7,7 @@ import { BackLink, Button, Notice, Screen, Title } from "@/components/ui";
 import { forgetPushToken } from "@/lib/push";
 import { useServices, useSession } from "@/lib/services";
 import { loadSettings, type SettingsData } from "@/lib/settings";
+import { useSubscriptionManagement } from "@/lib/store-billing";
 import { openWebPage } from "@/lib/web";
 import { colors } from "@/theme";
 
@@ -23,6 +24,8 @@ const PROFILE_SCREENS = {
 export default function SettingsScreen() {
   const router = useRouter();
   const { supabase, api, config } = useServices();
+  // Google Play の定期購入の管理（設計判断 106。この端末の Google アカウントで持っているときだけ）
+  const manageSubscription = useSubscriptionManagement();
   const { session } = useSession();
   const userId = session?.user.id ?? null;
   const sessionEmail = session?.user.email ?? null;
@@ -127,6 +130,7 @@ export default function SettingsScreen() {
             const { error } = await supabase.auth.updateUser({ email });
             if (error) throw new Error(emailChangeErrorText(error));
           }}
+          onManageSubscription={manageSubscription ? () => void manageSubscription() : null}
         />
       ) : null}
     </Screen>

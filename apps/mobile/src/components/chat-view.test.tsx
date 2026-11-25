@@ -134,6 +134,36 @@ describe("ChatView", () => {
     expect(screen.queryByLabelText("メッセージを入力")).toBeNull();
   });
 
+  it("鍵の画面に、Google Play の定期購入の申し込みだけを出す（設計判断 106）", async () => {
+    const onBuy = jest.fn();
+    await render(
+      <ChatView
+        data={{ ...base, locked: true }}
+        me="u1"
+        messages={[]}
+        onBack={jest.fn()}
+        onOpenProfile={null}
+        onSend={jest.fn(async () => null)}
+        onReport={jest.fn(async () => undefined)}
+        onBlock={jest.fn(async () => undefined)}
+        onEndMatch={jest.fn(async () => undefined)}
+        onSendFeedback={jest.fn(async () => undefined)}
+        membership={{
+          price: "￥2,980",
+          busy: false,
+          message: "購入を確かめられませんでした。",
+          onBuy,
+        }}
+      />,
+    );
+    await fireEvent.press(screen.getByText("有料会員になる（月額 ￥2,980）"));
+    expect(onBuy).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Google Play の定期購入です/)).toBeTruthy();
+    expect(screen.getByText("購入を確かめられませんでした。")).toBeTruthy();
+    // Web の料金や申し込みへの案内は出さない（設計判断 71）
+    expect(screen.queryByText(/ブラウザ|Web/)).toBeNull();
+  });
+
   it("終了した本マッチングでは送れないことを伝え、入力欄を出さない", async () => {
     await renderChat({ ...base, closed: true }, [
       message("a", "u2", "こんにちは", "2026-11-24T01:00:00Z"),

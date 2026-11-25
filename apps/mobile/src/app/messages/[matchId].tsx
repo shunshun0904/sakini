@@ -5,6 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ChatView } from "@/components/chat-view";
 import { BackLink, Button, Notice } from "@/components/ui";
 import { loadChat, type ChatData } from "@/lib/messages";
+import { useMembershipPurchase } from "@/lib/store-billing";
 import { useServices, useSession } from "@/lib/services";
 import { useChatRoom } from "@/lib/use-chat-room";
 import { colors, space } from "@/theme";
@@ -102,6 +103,8 @@ function ChatRoom({
     initialMessages: data.messages,
     locked: data.locked,
   });
+  // 鍵の画面の申し込み（Google Play。設計判断 106）。有料会員になったら読み直す
+  const membership = useMembershipPurchase(api, data.locked, onChanged);
   const { proposalId } = data;
 
   return (
@@ -116,6 +119,16 @@ function ChatRoom({
           : null
       }
       onSend={send}
+      membership={
+        membership.offer
+          ? {
+              price: membership.offer.price,
+              busy: membership.busy,
+              message: membership.message,
+              onBuy: () => void membership.buy(),
+            }
+          : null
+      }
       onReport={async (input) => {
         await api.report({ reportedId: data.counterpartId, matchId: data.matchId, ...input });
       }}

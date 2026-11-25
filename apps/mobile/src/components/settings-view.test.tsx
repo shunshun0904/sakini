@@ -68,6 +68,25 @@ describe("SettingsView", () => {
     expect(screen.queryByText(/料金/)).toBeNull();
   });
 
+  it("Google Play で定期購入を持っていれば、管理の画面への入口だけを出す（設計判断 106）", async () => {
+    const onManageSubscription = jest.fn();
+    await render(
+      <SettingsView
+        data={active}
+        onUpdate={jest.fn()}
+        onOpenPage={jest.fn()}
+        onOpenProfile={jest.fn()}
+        onSignOut={jest.fn()}
+        onDelete={jest.fn(async () => undefined)}
+        onChangeEmail={jest.fn(async () => undefined)}
+        onManageSubscription={onManageSubscription}
+      />,
+    );
+    await fireEvent.press(screen.getByText("Google Play の定期購入を管理"));
+    expect(onManageSubscription).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/料金|円/)).toBeNull();
+  });
+
   it("プッシュ通知を切り替えると保存する（設計判断 102）", async () => {
     const { onUpdate } = await renderSettings(active);
     await fireEvent(screen.getByRole("switch", { name: "プッシュ通知" }), "valueChange", false);

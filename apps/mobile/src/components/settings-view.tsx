@@ -41,6 +41,11 @@ type Props = {
   onDelete: (reasons: WithdrawalReason[], comment: string) => Promise<void>;
   /** メールアドレスの変更の確認のメールを送る（設計判断 82）。送れなかったら理由の文言の例外を投げる */
   onChangeEmail: (email: string) => Promise<void>;
+  /**
+   * Google Play の定期購入の管理の画面を開く（設計判断 106）。この端末の Google アカウントで定期購入を
+   * 持っているときだけ渡す
+   */
+  onManageSubscription?: (() => void) | null;
 };
 
 const PAGES: { page: AppWebPage; label: string }[] = [
@@ -64,7 +69,8 @@ function toStatus(value: string, fallback: ProfileStatus): ProfileStatus {
 
 /**
  * 設定の中身（Web の apps/web/src/app/(app)/settings と同じ項目と文言）。データを受け取って描くだけ。
- * 有料会員の申し込みとお支払いの管理は出さない（ストアの決まり。設計判断 70）
+ * Web の有料会員の申し込みとお支払いの管理は出さない（ストアの決まり。設計判断 70）。Google Play で
+ * 申し込んだ人には、Google Play の定期購入の管理の画面への入口だけを出す（設計判断 106）
  */
 export function SettingsView({
   data,
@@ -74,6 +80,7 @@ export function SettingsView({
   onSignOut,
   onDelete,
   onChangeEmail,
+  onManageSubscription = null,
 }: Props) {
   const [notify, setNotify] = useState(data.emailNotifications);
   const [push, setPush] = useState(data.pushNotifications);
@@ -187,6 +194,18 @@ export function SettingsView({
             <View style={styles.divider} />
             <LinkRow label="お住まいの地域" onPress={() => onOpenProfile("area")} />
           </Card>
+        </View>
+      ) : null}
+
+      {onManageSubscription ? (
+        <View style={styles.section}>
+          <SectionTitle>有料会員</SectionTitle>
+          <Card>
+            <LinkRow label="Google Play の定期購入を管理" onPress={onManageSubscription} />
+          </Card>
+          <Text style={styles.body}>
+            解約やお支払い方法の変更は、Google Play の「定期購入」の画面でできます。
+          </Text>
         </View>
       ) : null}
 
