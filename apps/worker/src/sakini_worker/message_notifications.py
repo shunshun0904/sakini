@@ -90,10 +90,10 @@ def run_message_notifications(
 def main(settings: Settings | None = None) -> None:
     import sentry_sdk
 
-    from sakini_worker.observability import init_sentry
+    from sakini_worker.observability import configure_logging, init_sentry
     from sakini_worker.repository import SupabaseRepository
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    configure_logging()
     settings = settings or get_settings()
     init_sentry(settings, "message-notifications")
     repo = SupabaseRepository(

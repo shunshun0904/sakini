@@ -25,8 +25,9 @@ export async function callWorker<T>(path: `/internal/${string}`, body: unknown):
   }
 
   if (!response.ok) {
-    const text = await response.text().catch(() => "");
-    console.error("[worker] error response", path, response.status, text.slice(0, 500));
+    // 応答の本文は残さない（入力の確かめの失敗では、質問票の回答などがそのまま返ることがある。設計判断 84）
+    await response.body?.cancel().catch(() => undefined);
+    console.error("[worker] error response", path, response.status);
     if (response.status === 404) throw new HttpError("not_found");
     if (response.status === 409 || response.status === 412) {
       throw new HttpError("precondition_failed");

@@ -36,14 +36,28 @@ def test_production_with_claude_starts() -> None:
         app_env="production",
         conversation_engine="simple",
         persona_generator="claude",
+        mail_transport="smtp",
     )
     assert settings.app_env == "production"
+
+
+def test_production_refuses_to_log_mails_instead_of_sending() -> None:
+    """console のままだと、宛先と本文をログに出してしまう（設計判断 84）。"""
+    with pytest.raises(ValidationError) as excinfo:
+        Settings(
+            _env_file=None,
+            app_env="production",
+            conversation_engine="simple",
+            persona_generator="claude",
+        )
+    assert "MAIL_TRANSPORT を smtp にする" in str(excinfo.value)
 
 
 def test_app_env_is_read_from_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("CONVERSATION_ENGINE", "simple")
     monkeypatch.setenv("PERSONA_GENERATOR", "claude")
+    monkeypatch.setenv("MAIL_TRANSPORT", "smtp")
     assert Settings(_env_file=None).app_env == "production"
     monkeypatch.setenv("CONVERSATION_ENGINE", "mock")
     with pytest.raises(ValidationError):

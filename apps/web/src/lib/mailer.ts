@@ -1,6 +1,7 @@
 import "server-only";
 import * as Sentry from "@sentry/nextjs";
 import nodemailer, { type Transporter } from "nodemailer";
+import { redactError } from "@/lib/log-safety";
 import { serverEnv } from "@/lib/server-env";
 
 /**
@@ -25,6 +26,10 @@ function getTransporter(): Transporter {
 
 export async function sendMail(mail: Mail): Promise<void> {
   if (serverEnv.mailTransport === "console") {
+    // 本番で設定を忘れると、送らずに宛先と本文をログに出してしまう。本番では送れなかった扱いにする（設計判断 84）
+    if (process.env.APP_ENV === "production") {
+      throw new Error("MAIL_TRANSPORT must be smtp in production");
+    }
     console.info(`[mail] to=${mail.to} subject=${mail.subject}\n${mail.text}`);
     return;
   }
@@ -44,7 +49,8 @@ export async function sendMailSafely(mail: Mail): Promise<boolean> {
     await sendMail(mail);
     return true;
   } catch (error) {
-    console.error("[mail] failed to send", { to: mail.to, subject: mail.subject, error });
+    // 宛先はログにも残さない（件名だけ）
+    console.error("[mail] failed to send", { subject: mail.subject, error: redactError(error) });
     // 宛先は送らない（件名だけを付ける）
     Sentry.captureException(error, { tags: { area: "mail" }, extra: { subject: mail.subject } });
     return false;

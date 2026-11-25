@@ -36,4 +36,24 @@ describe("Sentry に送る前に、個人情報になりうるものを消す", 
       scrubBreadcrumb({ category: "navigation", data: { from: "/a?x=1", to: "/b?y=2" } }).data,
     ).toEqual({ from: "/a", to: "/b" });
   });
+
+  it("例外の文・追加の情報・console のパンくずに載ったメールアドレスや DB の行の中身を伏せる", () => {
+    const event = scrubEvent({
+      type: undefined,
+      message: "mail to a@example.com failed",
+      exception: { values: [{ type: "Error", value: "Failing row contains (u1, 本文)" }] },
+      extra: { details: "Key (email)=(b@example.com) already exists." },
+      breadcrumbs: [
+        {
+          category: "console",
+          message: "[mail] failed to send c@example.com",
+          data: { arguments: [{ to: "c@example.com" }] },
+        },
+      ],
+    } as ErrorEvent);
+    const text = JSON.stringify(event);
+    expect(text).not.toContain("@example.com");
+    expect(event.exception?.values?.[0]?.value).toBe("Failing row contains (省略)");
+    expect(event.breadcrumbs?.[0]?.data).toBeUndefined();
+  });
 });
