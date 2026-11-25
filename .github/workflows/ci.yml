@@ -170,6 +170,10 @@ jobs:
         run: pnpm exec supabase start -x "$SUPABASE_EXCLUDE"
       - name: pgTAP で RLS と関数をテスト
         run: pnpm db:test
+      # 本番の Advisors と同じ検査を、マイグレーションを全部当てた DB で動かす（設計判断 108）。
+      # RLS のない公開の表、security definer の見え方、検索パスの固定されていない関数などの指摘（WARN 以上）で止める
+      - name: DB の自動診断（Supabase の Advisors・守り）
+        run: pnpm exec supabase db advisors --type security --level warn --fail-on warn
       - name: DB の型（packages/shared/src/database.types.ts）がマイグレーションと一致するか
         run: |
           pnpm db:types

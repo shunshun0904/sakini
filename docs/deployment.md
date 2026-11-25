@@ -45,7 +45,7 @@ Free には自動のバックアップがなく、1週間使われないとプ�
 （AWS への毎晩の写しと戻し方は「10. バックアップと復旧」）。
 
 本番のプロジェクト（東京）は作成済みで、最初の3つのマイグレーション（foundation、tables、rls）を適用済みです。
-残り（2026-11-24 時点で16本。functions から site_notices まで）を、オーナーが Supabase CLI で適用します。
+残り（2026-11-25 時点で39本。functions から foreign_key_indexes まで）を、オーナーが Supabase CLI で適用します。
 実行する場所は、**オーナーのパソコン**か、**AWS のコンソールの CloudShell**（下の「CloudShell で実行するとき」）です。
 
 パソコンで実行するときに、はじめに用意するもの（1回だけ）：
@@ -66,7 +66,8 @@ pnpm exec supabase db push --remote
 
 - DB のパスワードは、ふつうは要りません。CLI 3.x は、パスワードを渡さないと、`login` した権限で一時的なログイン用のロールを作って本番の DB につなぎます。それができないと言われたときだけ、ダッシュボードのデータベースの設定（`https://supabase.com/dashboard/project/<プロジェクトの ref>/settings/database`）の「Reset database password」でパスワードを作り直し、`-p` で渡します（リポジトリやチャットには書かない）
 - Supabase CLI 3.x の `db push` は、何も付けないとローカルの DB が対象です。本番には `--remote` を付けます
-- 適用後、ダッシュボードの Advisors（Security・Performance）で指摘がないことを確かめます
+- DB に直接つなげる IP を絞ったあと（下の「DB・API キー・組織の守り」）は、`db push` の前に、作業するパソコン（CloudShell なら CloudShell）の IP を許可に足し、終わったら外します
+- 適用後、ダッシュボードの Advisors（Security・Performance）で指摘がないことを確かめます。CI でも、マイグレーションを全部当てた DB で同じ守りの検査を毎回動かしています（設計判断 108）
 - `plan_limits` と `service_settings` の初期値はマイグレーションで入ります（K=3、T=12、提案の期限72時間、提供エリアは全国、日次のトークン上限1000万、サービスの段階は事前登録など）
 
 **CloudShell で実行するとき**
@@ -94,13 +95,29 @@ npx --yes supabase@3.3.0 logout                  # 終わったらログアウ�
 | Email Templates（変更）    | 「Change Email Address」の件名を `【Sakini】メールアドレスの変更の確認`、本文を `supabase/templates/email_change.html` に        |
 | Providers → Email          | 「Secure email change」をオフにする（確認は新しいメールアドレスだけ。設計判断 82）                                               |
 | Emails の通知              | 「Email address changed」をオン。件名 `【Sakini】メールアドレスが変わりました`、本文 `email_changed_notification.html`           |
-| メールのワンタイムコード   | 桁数を 6 にする（ログイン画面は6桁のコードを前提にしている）                                                                     |
+| メールのワンタイムコード   | 桁数を 6、有効期限を 3600 秒（1時間。設計判断 108）にする（ログイン画面は6桁のコードを前提にしている）                           |
 | SMTP Settings              | Amazon SES の SMTP を設定する（下の「メール（Amazon SES）」）。Supabase 標準のメール送信は送信数の上限が小さく、本番向けではない |
-| Rate Limits                | 認証メールの送信上限を、見込みの登録数に合わせる                                                                                 |
+| Rate Limits                | 認証メールの送信上限（独自の SMTP では、既定で1時間に30人分）を、見込みの登録数に合わせる                                        |
 | Multi-Factor               | 認証アプリ（TOTP）を有効にする（運営者の管理画面で必須）。                                                                       |
 | Providers → Google（任意） | Google ログインを使うときだけ有効にし、GitHub の変数 `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED` を `true` にしてデプロイし直す            |
 
 メール配信のリンクの書き換え（クリック計測）は使わないでください。ログイン用のリンクが使えなくなることがあります。
+
+機械による登録とログインのコードの大量送信を防ぐ確認（CAPTCHA。Attack Protection）は、Cloudflare Turnstile を使います（設計判断 108）。
+ログイン画面に入れる PR をデプロイしてから有効にします。先に有効にすると、ログインのコードを送れなくなります。
+
+**DB・API キー・組織の守り（設計判断 108）**
+
+1. データベースの設定の「SSL Configuration」で、SSL を使わない接続を断る（Enforce SSL on incoming connections）
+2. データベースの設定の「Network Restrictions」で、DB に直接つなげる IP を AWS の NAT の IP だけにする
+   - IP は `terraform -chdir=infra/terraform/app output nat_public_ips` で出る。それぞれに `/32` を付けて IPv4 の欄に入れ、IPv6 は足さない
+     （毎晩のバックアップは Session pooler に IPv4 でつなぐ。10.1）
+   - 画面・アプリ・ワーカーが使う API（HTTPS）は、この制限を受けない
+   - マイグレーションを当てるときだけ、作業するパソコンの IP（IPv6 も使っているならそれも）を足し、終わったら外す。
+     許可は入れた一覧で置き換わるので、足すときは NAT の IP も一緒に入れる
+   - 設定したら、10.1 の手順でバックアップを一度手で動かし、写しができることを確かめる
+3. 「Settings → API Keys」で、旧来の鍵（`anon` と `service_role`）を無効にする。Sakini は publishable と secret の鍵だけを使う（無効にしても元に戻せる）
+4. Supabase のアカウントに二要素認証（MFA）を設定し（認証アプリを2つ登録しておく）、組織の「Security」で「Require MFA to access organization」をオンにする（Pro 以上）
 
 ## 3. AWS
 
