@@ -200,9 +200,9 @@ variable "apple_app_id" {
 }
 
 variable "judge_prompt" {
-  description = "判定の指示の版（v1＝今の本番。戻すときは v0。v2 は評価で確かめ用が下がったので使わない。設計判断 96。v3 は会話に出るべきでない内容も書き出す版。設計判断 101）"
+  description = "判定の指示の版（v3＝今の本番。会話に出るべきでない内容も書き出す。設計判断 101・103。検出の前に戻すときは v1、さらに前は v0。v2 は評価で確かめ用が下がったので使わない）"
   type        = string
-  default     = "v1"
+  default     = "v3"
 
   validation {
     condition     = contains(["v0", "v1", "v2", "v3"], var.judge_prompt)
