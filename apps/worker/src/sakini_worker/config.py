@@ -30,10 +30,10 @@ class Settings(BaseSettings):
     judge_model: str = Field(default="claude-haiku-5-5")
     persona_model: str = Field(default="claude-haiku-5-5")
     # 判定の指示の版（engine/prompts.py）。v1 が今の本番（評価セットで v0 と比べて切り替えた）。
-    # 以前の指示に戻すときは JUDGE_PROMPT=v0
-    judge_prompt: Literal["v0", "v1"] = Field(default="v1")
-    # 会話の指示の版（engine/prompts.py）。v0 が今の本番。v1 は評価セットで比べてから使う
-    agent_prompt: Literal["v0", "v1"] = Field(default="v0")
+    # 以前の指示に戻すときは JUDGE_PROMPT=v0。v2 は評価セットで比べてから使う
+    judge_prompt: Literal["v0", "v1", "v2"] = Field(default="v1")
+    # 会話の指示の版（engine/prompts.py）。v0 が今の本番。v1・v2 は評価セットで比べてから使う
+    agent_prompt: Literal["v0", "v1", "v2"] = Field(default="v0")
 
     # 日次バッチ
     batch_concurrency: int = Field(default=4)  # 同時に走らせる会話の数

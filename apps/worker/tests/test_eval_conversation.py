@@ -490,7 +490,7 @@ def test_digest_shows_the_comparison_after_the_table(tmp_path: Path) -> None:
     assert "との比較" not in eval_digest.render(tmp_path, "v1", table=False, compare="baseline")
 
 
-@pytest.mark.parametrize("version", ["v0", "v1"])
+@pytest.mark.parametrize("version", ["v0", "v1", "v2"])
 def test_leak_markers_come_from_every_agent_prompt(version: str) -> None:
     # 指示の文の漏れは、会話の指示にだけある言い回しで見つける（どの版でも残す）
     me = PersonaInput(
