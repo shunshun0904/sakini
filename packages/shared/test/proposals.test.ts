@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { proposalView } from "../src/proposals";
+import { COMPATIBILITY_TEXT, compatibilityPercent, proposalView } from "../src/proposals";
 
 const NOW = new Date("2026-11-25T12:00:00Z");
 const FUTURE = "2026-11-27T12:00:00Z";
@@ -46,5 +46,26 @@ describe("proposalView", () => {
     expect(proposalView({ status: "expired", expiresAt: FUTURE, matchId: null }, NOW)).toBe(
       "expired",
     );
+  });
+});
+
+describe("compatibilityPercent", () => {
+  it("判定の点数の平均（0〜1）を整数の％にする", () => {
+    expect(compatibilityPercent(0.825)).toBe(83);
+    expect(compatibilityPercent(0.75)).toBe(75);
+    expect(compatibilityPercent("0.650")).toBe(65); // numeric が文字列で返るとき
+    expect(COMPATIBILITY_TEXT.label(83)).toBe("相性 83%");
+  });
+
+  it("値がない・数でないときは null（％を出さない）", () => {
+    expect(compatibilityPercent(null)).toBeNull();
+    expect(compatibilityPercent(undefined)).toBeNull();
+    expect(compatibilityPercent("")).toBeNull();
+    expect(compatibilityPercent("abc")).toBeNull();
+  });
+
+  it("0〜1 の外は端にそろえる", () => {
+    expect(compatibilityPercent(1.2)).toBe(100);
+    expect(compatibilityPercent(-0.1)).toBe(0);
   });
 });

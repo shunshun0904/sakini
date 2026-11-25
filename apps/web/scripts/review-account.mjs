@@ -322,6 +322,8 @@ must(
       counterpart_id: counterpartId,
       status: "accepted",
       likeness_rating: 4,
+      // 相性の目安（2人の判定の点数 0.84 と 0.81 の平均。設計判断 90）
+      compatibility: 0.825,
       expires_at: expiresAt,
       responded_at: iso(200),
     },
@@ -331,6 +333,7 @@ must(
       counterpart_id: reviewerId,
       status: "accepted",
       likeness_rating: 4,
+      compatibility: 0.825,
       expires_at: expiresAt,
       responded_at: iso(190),
     },

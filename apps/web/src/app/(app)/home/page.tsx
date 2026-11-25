@@ -1,6 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PATHS, greetingFor, prefectureName, proposalView } from "@sakini/shared";
+import {
+  PATHS,
+  compatibilityPercent,
+  greetingFor,
+  prefectureName,
+  proposalView,
+} from "@sakini/shared";
 import { Avatar } from "@/components/avatar";
 import { ChatIcon, ChevronRightIcon, SparkleIcon, UserIcon } from "@/components/icons";
 import { ProfileCompletenessNudge } from "@/components/profile-completeness";
@@ -141,6 +147,7 @@ export default async function HomePage() {
                   interests={interestLabels(p.counterpart_interests)}
                   highlight={toReasons(p.my_reasons)[0]}
                   expiresAt={p.expires_at}
+                  compatibility={compatibilityPercent(p.compatibility)}
                 />
               </li>
             ))}

@@ -16,6 +16,7 @@ const base: ProposalDetail = {
   ],
   personaText: "都内で働いています。",
   reasons: ["休日の過ごし方が近い"],
+  compatibility: 83,
   messages: Array.from({ length: 8 }, (_, i) => ({
     turn: i + 1,
     speaker: i % 2 === 0 ? ("a" as const) : ("b" as const),
@@ -59,6 +60,8 @@ describe("ProposalDetailView", () => {
     expect(screen.getByRole("header", { name: "あやね　30歳" })).toBeTruthy();
     expect(screen.getByLabelText("旅行（共通）")).toBeTruthy();
     expect(screen.getByText("休日の過ごし方が近い")).toBeTruthy();
+    expect(screen.getByText("相性 83%")).toBeTruthy();
+    expect(screen.getByText("AIどうしの会話からの目安です")).toBeTruthy();
     expect(screen.getByText("都内で働いています。")).toBeTruthy();
     expect(screen.getByText("発言4")).toBeTruthy();
     expect(screen.queryByText("発言5")).toBeNull();

@@ -1,5 +1,5 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { PROPOSAL_VIEW_LABELS, type ProposalView } from "@sakini/shared";
+import { COMPATIBILITY_TEXT, PROPOSAL_VIEW_LABELS, type ProposalView } from "@sakini/shared";
 import { formatDateTime } from "@/lib/format";
 import type { ProposalItem, ProposalList } from "@/lib/proposals";
 import { colors, font, radius, space } from "@/theme";
@@ -73,6 +73,13 @@ function FreshCard({ item, onPress }: { item: ProposalItem; onPress: () => void 
         <View style={styles.badge}>
           <Text style={styles.badgeLabel}>✦ AIマッチング</Text>
         </View>
+        {item.compatibility !== null ? (
+          <View style={styles.compatibility} accessibilityLabel={COMPATIBILITY_TEXT.note}>
+            <Text style={styles.compatibilityLabel}>
+              {COMPATIBILITY_TEXT.label(item.compatibility)}
+            </Text>
+          </View>
+        ) : null}
         <View style={styles.caption}>
           <Text style={styles.captionName}>
             {item.name}
@@ -149,6 +156,16 @@ const styles = StyleSheet.create({
     paddingVertical: space.xs,
   },
   badgeLabel: { color: colors.brandStrong, fontSize: 12, fontWeight: "700" },
+  compatibility: {
+    position: "absolute",
+    right: space.md,
+    top: space.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.brand,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+  },
+  compatibilityLabel: { color: colors.surface, fontSize: 12, fontWeight: "800" },
   caption: {
     position: "absolute",
     left: 0,

@@ -46,3 +46,20 @@ export const PROPOSAL_VIEW_LABELS: Record<ProposalView, string> = {
   declined: "見送りました",
   expired: "期限切れ",
 };
+
+/**
+ * 相性の目安（設計判断 90）。2人の AI の判定の点数の平均（0〜1）を、整数の％にする。
+ * 提案は双方の AI が OK のときだけ作られるので、ふつうは閾値（0.6）以上になる。値がなければ null
+ */
+export function compatibilityPercent(score: number | string | null | undefined): number | null {
+  if (score === null || score === undefined || score === "") return null;
+  const value = Number(score);
+  if (!Number.isFinite(value)) return null;
+  return Math.round(Math.min(Math.max(value, 0), 1) * 100);
+}
+
+export const COMPATIBILITY_TEXT = {
+  label: (percent: number) => `相性 ${percent}%`,
+  /** ％の意味（目安であること）。％の近くに小さく出す */
+  note: "AIどうしの会話からの目安です",
+} as const;
