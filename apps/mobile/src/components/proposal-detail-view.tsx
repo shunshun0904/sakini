@@ -1,5 +1,5 @@
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-import { truncateAiReportExcerpt, type AiReportRequest } from "@sakini/shared";
+import { COMPATIBILITY_TEXT, truncateAiReportExcerpt, type AiReportRequest } from "@sakini/shared";
 import { formatDateTime } from "@/lib/format";
 import type { ProposalDetail } from "@/lib/proposals";
 import { colors, font, radius, space } from "@/theme";
@@ -34,7 +34,17 @@ export function ProposalDetailView({
       <Photos name={name} urls={data.photoUrls} />
 
       <View style={styles.headline}>
-        <Text style={styles.badge}>✦ AIマッチング</Text>
+        <View style={styles.badgeRow}>
+          <Text style={styles.badge}>✦ AIマッチング</Text>
+          {data.compatibility !== null ? (
+            <>
+              <Text style={styles.compatibility}>
+                {COMPATIBILITY_TEXT.label(data.compatibility)}
+              </Text>
+              <Text style={styles.compatibilityNote}>{COMPATIBILITY_TEXT.note}</Text>
+            </>
+          ) : null}
+        </View>
         <Text style={styles.name} accessibilityRole="header">
           {name}
           {data.age !== null ? <Text style={styles.age}>　{data.age}歳</Text> : null}
@@ -191,6 +201,18 @@ const styles = StyleSheet.create({
   photo: { borderRadius: radius.lg },
   photoRow: { gap: space.sm },
   headline: { gap: space.xs },
+  badgeRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm },
+  compatibility: {
+    color: colors.surface,
+    backgroundColor: colors.brand,
+    fontSize: 12,
+    fontWeight: "800",
+    borderRadius: radius.pill,
+    paddingHorizontal: space.md,
+    paddingVertical: space.xs,
+    overflow: "hidden",
+  },
+  compatibilityNote: { color: colors.muted, fontSize: 12 },
   badge: {
     alignSelf: "flex-start",
     color: colors.brandStrong,

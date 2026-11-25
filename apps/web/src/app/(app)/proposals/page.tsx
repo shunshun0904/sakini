@@ -3,6 +3,7 @@ import Link from "next/link";
 import {
   PATHS,
   PROPOSAL_VIEW_LABELS,
+  compatibilityPercent,
   prefectureName,
   proposalView,
   type ProposalView,
@@ -83,6 +84,7 @@ export default async function ProposalsPage() {
                   interests={interestLabels(p.counterpart_interests)}
                   highlight={toReasons(p.my_reasons)[0]}
                   expiresAt={p.expires_at}
+                  compatibility={compatibilityPercent(p.compatibility)}
                 />
               </li>
             ))}

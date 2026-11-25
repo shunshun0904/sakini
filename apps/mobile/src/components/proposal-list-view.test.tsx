@@ -9,6 +9,7 @@ const fresh: ProposalItem = {
   area: "東京都",
   interests: ["旅行", "グルメ・カフェ"],
   highlight: "休日の過ごし方が近い",
+  compatibility: 83,
   expiresAt: "2026-11-27T00:00:00Z",
   view: "awaiting_you",
   matchId: null,
@@ -28,9 +29,15 @@ describe("ProposalListView", () => {
     expect(screen.getByText("新しいAIマッチング")).toBeTruthy();
     expect(screen.getByText("旅行")).toBeTruthy();
     expect(screen.getByText("休日の過ごし方が近い")).toBeTruthy();
+    expect(screen.getByText("相性 83%")).toBeTruthy();
     expect(screen.getByText("回答期限：2026/11/27 9:00")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "あやねさん 30歳 東京都" }));
     expect(onOpen).toHaveBeenCalledWith(fresh);
+  });
+
+  it("相性がないお相手（以前の提案など）には、％を出さない", async () => {
+    await renderList({ phase: "beta", fresh: [{ ...fresh, compatibility: null }], past: [] });
+    expect(screen.queryByText(/相性/)).toBeNull();
   });
 
   it("これまでのお相手には、状態のラベルを出す", async () => {

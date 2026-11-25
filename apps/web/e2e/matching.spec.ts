@@ -196,9 +196,17 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await expect(page.getByRole("heading", { name: "AIが先に話しておきました" })).toBeVisible();
     const card = page.getByRole("link", { name: /かなた.*34歳/ });
     await expect(card).toBeVisible();
+    // 相性の目安（2人の AI の判定の点数の平均。設計判断 90）。紹介は双方 OK のときだけなので60%以上
+    const percent = Number(
+      /相性 (\d+)%/.exec((await card.getByText(/相性 \d+%/).textContent()) ?? "")?.[1],
+    );
+    expect(percent).toBeGreaterThanOrEqual(60);
+    expect(percent).toBeLessThanOrEqual(100);
     await snap(page, "m3-01-home");
     await card.click();
     await expect(page.getByRole("heading", { level: 1, name: /かなた/ })).toBeVisible();
+    await expect(page.getByText(`相性 ${percent}%`)).toBeVisible();
+    await expect(page.getByText("AIどうしの会話からの目安です")).toBeVisible();
     await expect(page.getByRole("heading", { name: "AIどうしの会話から" })).toBeVisible();
     await expect(
       page.getByRole("list", { name: "AIどうしの会話" }).getByRole("listitem"),

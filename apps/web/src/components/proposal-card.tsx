@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { COMPATIBILITY_TEXT } from "@sakini/shared";
 import { PhotoPlaceholder } from "@/components/avatar";
 import { SparkleIcon } from "@/components/icons";
 import { formatDateTime } from "@/lib/format";
@@ -15,6 +16,7 @@ export function ProposalCard({
   interests,
   highlight,
   expiresAt,
+  compatibility,
 }: {
   href: string;
   name: string;
@@ -24,6 +26,8 @@ export function ProposalCard({
   interests: string[];
   highlight: string | undefined;
   expiresAt: string;
+  /** 相性の目安（％。設計判断 90）。null なら出さない */
+  compatibility: number | null;
 }) {
   return (
     <Link
@@ -41,6 +45,14 @@ export function ProposalCard({
           <SparkleIcon width={13} height={13} />
           AIマッチング
         </span>
+        {compatibility !== null ? (
+          <span
+            className="absolute right-3 top-3 rounded-full bg-brand px-3 py-1 text-xs font-extrabold text-white"
+            title={COMPATIBILITY_TEXT.note}
+          >
+            {COMPATIBILITY_TEXT.label(compatibility)}
+          </span>
+        ) : null}
         <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/75 to-transparent px-4 pb-3 pt-12 text-white">
           <p className="text-2xl font-extrabold leading-tight">
             {name}

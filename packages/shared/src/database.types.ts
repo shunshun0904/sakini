@@ -787,6 +787,7 @@ export type Database = {
       };
       proposals: {
         Row: {
+          compatibility: number | null;
           counterpart_id: string;
           created_at: string;
           expires_at: string;
@@ -799,6 +800,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          compatibility?: number | null;
           counterpart_id: string;
           created_at?: string;
           expires_at: string;
@@ -810,6 +812,7 @@ export type Database = {
           user_id: string;
         };
         Update: {
+          compatibility?: number | null;
           counterpart_id?: string;
           created_at?: string;
           expires_at?: string;
@@ -1450,6 +1453,7 @@ export type Database = {
       list_my_proposals: {
         Args: Record<PropertyKey, never>;
         Returns: {
+          compatibility: number;
           counterpart_age: number;
           counterpart_id: string;
           counterpart_interests: string[];

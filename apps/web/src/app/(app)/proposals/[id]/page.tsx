@@ -2,7 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { PATHS, prefectureName, proposalView, truncateAiReportExcerpt } from "@sakini/shared";
+import {
+  COMPATIBILITY_TEXT,
+  PATHS,
+  compatibilityPercent,
+  prefectureName,
+  proposalView,
+  truncateAiReportExcerpt,
+} from "@sakini/shared";
 import { AiReport } from "@/components/ai-report";
 import { PhotoPlaceholder } from "@/components/avatar";
 import { ConversationLog } from "@/components/conversation-log";
@@ -31,7 +38,7 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
   const [proposalResult, counterpartResult] = await Promise.all([
     supabase
       .from("proposals")
-      .select("id, session_id, counterpart_id, status, expires_at")
+      .select("id, session_id, counterpart_id, status, expires_at, compatibility")
       .eq("id", id)
       .maybeSingle(),
     supabase.rpc("get_proposal_counterpart", { p_proposal_id: id }),
@@ -81,6 +88,7 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
     matchStatus: matchResult.data?.status ?? null,
   });
   const reasons = toReasons(judgmentResult.data?.reasons);
+  const compatibility = compatibilityPercent(proposal.compatibility);
   const myStyle = myPersonaResult.data?.style as { interests?: unknown } | null | undefined;
   const myInterests = new Set(
     Array.isArray(myStyle?.interests) ? (myStyle.interests as string[]) : [],
@@ -129,10 +137,20 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
       )}
 
       <section className="space-y-2">
-        <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand-strong">
-          <SparkleIcon width={13} height={13} />
-          AIマッチング
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand-strong">
+            <SparkleIcon width={13} height={13} />
+            AIマッチング
+          </span>
+          {compatibility !== null ? (
+            <>
+              <span className="rounded-full bg-brand px-3 py-1 text-xs font-extrabold text-white">
+                {COMPATIBILITY_TEXT.label(compatibility)}
+              </span>
+              <span className="text-xs text-muted">{COMPATIBILITY_TEXT.note}</span>
+            </>
+          ) : null}
+        </div>
         <h1 className="text-2xl font-extrabold leading-tight">
           {name}
           {counterpart.age !== null ? (

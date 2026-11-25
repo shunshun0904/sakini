@@ -16,6 +16,7 @@ function proposal(overrides: Partial<ProposalRow>): ProposalRow {
     match_id: null as unknown as string,
     match_status: null as unknown as MatchRow["status"],
     my_reasons: [],
+    compatibility: 0.8,
     proposal_id: "p1",
     status: "pending",
     ...overrides,

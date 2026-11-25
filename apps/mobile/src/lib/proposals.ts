@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  compatibilityPercent,
   interestLabels,
   prefectureName,
   proposalView,
@@ -23,6 +24,8 @@ export type ProposalItem = {
   interests: string[];
   /** あなたのAIが「相性がよさそう」と思った理由の1つ目 */
   highlight: string | null;
+  /** 相性の目安（％。設計判断 90）。null なら出さない */
+  compatibility: number | null;
   expiresAt: string;
   view: ProposalView;
   /** 本マッチングが成立していれば、その id（一覧から押すとやり取りを開く） */
@@ -46,6 +49,7 @@ function toItem(row: ProposalRow, photos: Map<string, string>, now: Date): Propo
     area: prefectureName(row.counterpart_prefecture) ?? null,
     interests: interestLabels(row.counterpart_interests),
     highlight: toReasons(row.my_reasons)[0] ?? null,
+    compatibility: compatibilityPercent(row.compatibility),
     expiresAt: row.expires_at,
     view: proposalView(
       {
@@ -100,6 +104,8 @@ export type ProposalDetail = {
   interests: { value: string; label: string; common: boolean }[];
   personaText: string | null;
   reasons: string[];
+  /** 相性の目安（％。設計判断 90）。null なら出さない */
+  compatibility: number | null;
   messages: LogMessage[];
   mySide: "a" | "b";
   labels: { a: string; b: string };
@@ -124,7 +130,7 @@ export async function loadProposalDetail(
   const [proposalResult, counterpartResult, profileResult] = await Promise.all([
     supabase
       .from("proposals")
-      .select("id, session_id, counterpart_id, status, expires_at")
+      .select("id, session_id, counterpart_id, status, expires_at, compatibility")
       .eq("id", proposalId)
       .maybeSingle(),
     supabase.rpc("get_proposal_counterpart", { p_proposal_id: proposalId }),
@@ -184,6 +190,7 @@ export async function loadProposalDetail(
     interests,
     personaText: counterpart.persona_text ?? null,
     reasons: toReasons(judgmentResult.data?.reasons),
+    compatibility: compatibilityPercent(proposal.compatibility),
     messages: messagesResult.data ?? [],
     mySide: counterpart.my_side,
     labels:

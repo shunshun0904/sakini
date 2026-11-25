@@ -97,6 +97,12 @@ select is(
 
 select is(public.tokens_used_on('2026-11-24'), 1234::bigint, 'その日のトークン数を合計できる');
 
+select is(
+  (select array_agg(distinct compatibility) from public.proposals),
+  array[0.750]::numeric[],
+  '提案の相性は、2人の AI の判定の点数の平均（両者の提案で同じ。設計判断 90）'
+);
+
 select throws_ok(
   $$ select * from public.complete_agent_session((select id from public.agent_sessions limit 1),
        '[]', '[]', '{}', true, 72) $$,
@@ -119,6 +125,21 @@ select is(
   (select cardinality(interests) from public.get_proposal_counterpart((select id from public.proposals limit 1))),
   0,
   '相手の趣味は配列で返る（テストのペルソナには趣味がない）'
+);
+select is(
+  (select compatibility from public.list_my_proposals()),
+  0.750,
+  '自分宛ての提案の一覧に、相性が出る'
+);
+select is(
+  (select reasons from public.agent_judgments),
+  '["話が広がった"]'::jsonb,
+  '自分の側の判定の理由は読める'
+);
+select throws_ok(
+  $$ select score from public.agent_judgments $$,
+  '42501', null,
+  '判定の点数は読めない（自分の点数と相性の平均から、お相手の AI の点数が分かってしまうため）'
 );
 select throws_ok(
   $$ select public.persona_interests(null, '22222222-2222-2222-2222-222222222222') $$,
