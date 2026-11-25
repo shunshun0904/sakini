@@ -683,6 +683,7 @@ export type Database = {
           plan: string;
           prefecture: string | null;
           questionnaire_completed_at: string | null;
+          reverification_requested_at: string | null;
           seeking_gender: Database["public"]["Enums"]["gender"] | null;
           status: Database["public"]["Enums"]["profile_status"];
           terms_version: string | null;
@@ -704,6 +705,7 @@ export type Database = {
           plan?: string;
           prefecture?: string | null;
           questionnaire_completed_at?: string | null;
+          reverification_requested_at?: string | null;
           seeking_gender?: Database["public"]["Enums"]["gender"] | null;
           status?: Database["public"]["Enums"]["profile_status"];
           terms_version?: string | null;
@@ -724,6 +726,7 @@ export type Database = {
           plan?: string;
           prefecture?: string | null;
           questionnaire_completed_at?: string | null;
+          reverification_requested_at?: string | null;
           seeking_gender?: Database["public"]["Enums"]["gender"] | null;
           status?: Database["public"]["Enums"]["profile_status"];
           terms_version?: string | null;
@@ -1442,6 +1445,10 @@ export type Database = {
       };
       moderation_hide_photo: {
         Args: { p_operator: string; p_photo_id: string; p_reason: string; p_report_id?: string };
+        Returns: undefined;
+      };
+      moderation_request_reverification: {
+        Args: { p_operator: string; p_reason: string; p_report_id?: string; p_user_id: string };
         Returns: undefined;
       };
       moderation_reset_display_name: {

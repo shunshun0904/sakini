@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { AGE_RETRY_BLOCKED_TEXT, TERMS_VERSION } from "@sakini/shared";
+import { AGE_RETRY_BLOCKED_TEXT, REVERIFICATION_TEXT, TERMS_VERSION } from "@sakini/shared";
 import {
   adminClient,
   completeMember,
@@ -192,6 +192,91 @@ test("年齢確認の却下が上限（3回）に達すると、メールと画�
   await expect(page.getByRole("button", { name: "提出する" })).toBeVisible();
   await expect(page.getByText("理由：画像が不鮮明で読み取れない")).toBeVisible();
   await expect(page.getByText(AGE_RETRY_BLOCKED_TEXT.title)).toHaveCount(0);
+});
+
+test("なりすましの通報で本人確認のやり直しを頼むと、出し直して承認されるまでお休みになる", async ({
+  page,
+  browser,
+}) => {
+  const admin = adminClient();
+  const email = uniqueEmail("e2e-reverify");
+  const { data: created, error } = await admin.auth.admin.createUser({
+    email,
+    email_confirm: true,
+  });
+  if (error) throw error;
+  const userId = created.user.id;
+  await completeMember(userId, "あかり", "female");
+  const { data: reporter, error: reporterError } = await admin.auth.admin.createUser({
+    email: uniqueEmail("e2e-reverify-reporter"),
+    email_confirm: true,
+  });
+  if (reporterError) throw reporterError;
+  await completeMember(reporter.user.id, "そら", "male");
+  try {
+    // そらから「なりすまし」の通報が届いている（通報の画面は matching.spec.ts で確かめている）
+    const { data: report, error: reportError } = await admin
+      .from("reports")
+      .insert({
+        reporter_id: reporter.user.id,
+        reported_id: userId,
+        category: "impersonation",
+        reason: "写真が別の人のようです",
+      })
+      .select("id")
+      .single();
+    if (reportError) throw reportError;
+
+    // 運営が通報の画面から、本人確認のやり直しを頼む（確かめてから）
+    const operatorContext = await browser.newContext();
+    const operator = await operatorContext.newPage();
+    await loginAsOperator(operator);
+    await operator.goto(`/admin/reports/${report.id}`);
+    await operator.getByRole("button", { name: "本人確認のやり直しを頼む" }).click();
+    await operator.getByRole("button", { name: "本人確認のやり直しを頼む" }).click();
+    await expect(operator.getByText("本人確認のやり直しを頼んでいます")).toBeVisible();
+    await expect(operator.getByText("本人確認のやり直しを依頼", { exact: true })).toBeVisible();
+
+    // 本人にメールが届く。ホームやメッセージを開くと、年齢確認の画面へ移る
+    const mail = await waitForMail(email, "本人確認のやり直しのお願い");
+    expect(mail.text).toContain("/onboarding/age");
+    await loginWithEmail(page, email);
+    await page.goto("/home");
+    await expect(page).toHaveURL(/\/onboarding\/age$/);
+    await expect(page.getByText(REVERIFICATION_TEXT.title)).toBeVisible();
+    await page.goto("/messages");
+    await expect(page).toHaveURL(/\/onboarding\/age$/);
+
+    // 書類と自撮りを出し直すと、やり直しの審査中になる
+    await choose(page, /^書類の種類/, "運転免許証");
+    await page.getByLabel(/^生年月日/).fill("1993-03-03");
+    await page.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
+    await page.getByLabel(/^顔認証の自撮り/).setInputFiles("e2e/fixtures/sample-photo.jpg");
+    await page.getByRole("button", { name: "提出する" }).click();
+    await expect(
+      page.getByRole("heading", { name: REVERIFICATION_TEXT.pendingTitle }),
+    ).toBeVisible();
+
+    // 運営の審査の画面に、やり直しであることと、見比べるプロフィールの写真が出る
+    await operator.goto("/admin/age-verifications");
+    const card = operator.locator("section", { hasText: userId });
+    await expect(card.getByText("本人確認のやり直し（なりすましの通報など）")).toBeVisible();
+    await expect(card.getByRole("img", { name: "プロフィールの写真（1枚目）" })).toBeVisible();
+    await card.getByRole("button", { name: "承認" }).click();
+    await expect(operator.locator("section", { hasText: userId })).toHaveCount(0);
+    await operatorContext.close();
+
+    // 済んだことのメールが届き、ホームに戻れる
+    await waitForMail(email, "本人確認が完了しました");
+    await page.goto("/home");
+    await expect(page).toHaveURL(/\/home$/);
+  } finally {
+    // 後の実行の日次バッチに混ざらないよう、一時停止にする
+    await admin
+      .from("profiles")
+      .update({ status: "paused" })
+      .in("user_id", [userId, reporter.user.id]);
+  }
 });
 
 test("写真を却下されたら、却下と表示されてメールが届き、別の写真を登録し直せる", async ({

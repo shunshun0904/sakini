@@ -44,6 +44,7 @@ export default function AgeScreen() {
             pose={data.pose}
             initialBirthDate={data.birthDate}
             rejectReason={data.rejectReason}
+            reverification={data.reverification}
             onPickDocument={(source) =>
               source === "camera" ? takePhoto("back") : chooseFromLibrary()
             }
@@ -54,6 +55,7 @@ export default function AgeScreen() {
         ) : (
           <AgeStatusView
             approved={data.approved}
+            reverification={data.reverification}
             latest={data.latest}
             next={data.next}
             // 年齢確認の審査待ちだけが残っているときは、ホームで待ってもらう

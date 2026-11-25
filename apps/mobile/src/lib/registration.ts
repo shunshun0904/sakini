@@ -9,6 +9,7 @@ import {
   type DocumentType,
   type ReviewStatus,
   type SelfiePose,
+  isReverificationRequested,
 } from "@sakini/shared";
 import type { AppApi } from "./api";
 import { IMAGE_MAX_SIDE, prepareJpeg, uploadJpeg, type PickedImage } from "./images";
@@ -39,10 +40,14 @@ export type AgeData =
       birthDate: string | null;
       /** 前の申請が却下されたときの理由 */
       rejectReason: string | null;
+      /** 運営から本人確認のやり直しを頼まれている（設計判断 83） */
+      reverification: boolean;
     }
   | {
       kind: "status";
       approved: boolean;
+      /** 本人確認のやり直しを審査中 */
+      reverification: boolean;
       latest: LatestAgeVerification | null;
       next: AppPath;
     }
@@ -83,11 +88,14 @@ export async function loadAgeData(
       pose,
       birthDate: state.profileRow.birth_date,
       rejectReason: latest?.status === "rejected" ? (latest.reject_reason ?? "") : null,
+      reverification: isReverificationRequested(state.profile),
     };
   }
+  const reverification = isReverificationRequested(state.profile);
   return {
     kind: "status",
-    approved: state.profile.age_verified_at !== null,
+    approved: state.profile.age_verified_at !== null && !reverification,
+    reverification,
     latest: latest
       ? {
           status: latest.status,

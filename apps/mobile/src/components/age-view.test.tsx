@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { AGE_RETRY_BLOCKED_TEXT, PATHS } from "@sakini/shared";
+import { AGE_RETRY_BLOCKED_TEXT, PATHS, REVERIFICATION_TEXT } from "@sakini/shared";
 import type { PickResult } from "@/lib/images";
 import { AgeBlockedView, AgeFormView, AgeStatusView } from "./age-view";
 
@@ -162,5 +162,32 @@ describe("AgeBlockedView", () => {
     expect(screen.queryByText("提出する")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "お問い合わせ" }));
     expect(onOpenContact).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("本人確認のやり直し（設計判断 83）", () => {
+  it("フォームの上に、やり直しのお願いを出す", async () => {
+    await renderForm({ reverification: true }).view;
+    expect(await screen.findByText(REVERIFICATION_TEXT.title)).toBeTruthy();
+    expect(screen.getByText(REVERIFICATION_TEXT.body)).toBeTruthy();
+  });
+
+  it("出し直したあとは、やり直しの審査中と出す", async () => {
+    await render(
+      <AgeStatusView
+        approved={false}
+        reverification
+        latest={{
+          status: "pending",
+          documentType: "passport",
+          rejectReason: null,
+          createdAt: "2026-11-25T03:05:00Z",
+        }}
+        next={PATHS.age}
+        onNext={jest.fn()}
+      />,
+    );
+    expect(screen.getByText(REVERIFICATION_TEXT.pendingTitle)).toBeTruthy();
+    expect(screen.queryByText("年齢確認が完了しています")).toBeNull();
   });
 });

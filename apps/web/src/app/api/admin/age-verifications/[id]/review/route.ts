@@ -22,7 +22,20 @@ async function reviewMail(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   userId: string,
   body: AdminReviewRequest,
+  reverification: boolean,
 ): Promise<{ subject: string; text: string }> {
+  if (body.decision === "approved" && reverification) {
+    // 本人確認のやり直し（設計判断 83）が済んだ
+    return {
+      subject: "【Sakini】本人確認が完了しました",
+      text: [
+        "本人確認のやり直しが完了しました。ご協力ありがとうございました。",
+        "これまでどおり、AIマッチングとメッセージをお使いいただけます。",
+        "",
+        `${publicEnv.siteUrl}${PATHS.home}`,
+      ].join("\n"),
+    };
+  }
   if (body.decision === "approved") {
     // 事前登録の間は、AIマッチングはβ版の公開から始まる
     const prelaunch = (await getServicePhase()) === "prelaunch";
@@ -80,6 +93,22 @@ export const POST = withErrorHandling(
     const body = await parseJsonBody(request, adminReviewRequestSchema);
 
     const admin = createSupabaseAdminClient();
+    // 本人確認のやり直しか（承認すると依頼が消えるので、審査の前に読む）
+    const { data: target, error: targetError } = await admin
+      .from("age_verifications")
+      .select("user_id")
+      .eq("id", id)
+      .maybeSingle();
+    if (targetError) throw targetError;
+    if (!target) throw new HttpError("not_found");
+    const { data: before, error: beforeError } = await admin
+      .from("profiles")
+      .select("reverification_requested_at")
+      .eq("user_id", target.user_id)
+      .maybeSingle();
+    if (beforeError) throw beforeError;
+    const reverification = Boolean(before?.reverification_requested_at);
+
     const { data, error } = await admin.rpc("review_age_verification", {
       p_verification_id: id,
       p_reviewer_id: operator.id,
@@ -118,7 +147,10 @@ export const POST = withErrorHandling(
     const { data: emails } = await admin.rpc("get_user_emails", { p_user_ids: [reviewed.user_id] });
     const to = emails?.[0]?.email;
     if (to) {
-      await sendMailSafely({ to, ...(await reviewMail(admin, reviewed.user_id, body)) });
+      await sendMailSafely({
+        to,
+        ...(await reviewMail(admin, reviewed.user_id, body, reverification)),
+      });
     }
 
     // 友だち紹介が成立したら（特典は DB のトリガーで作られる）、有料会員中の人には値引きを入れる

@@ -119,3 +119,47 @@ describe("canAccess", () => {
     expect(canAccess(PATHS.waitlist, s)).toBe(true);
   });
 });
+
+describe("本人確認のやり直し（設計判断 83）", () => {
+  const verified = {
+    ...consented,
+    prefecture: "13",
+    status: "active" as const,
+    age_verified_at: "2026-11-01T00:00:00Z",
+    questionnaire_completed_at: "2026-11-01T00:00:00Z",
+  };
+  const ready = { hasActivePersona: true, latestAgeVerificationStatus: "approved" as const };
+
+  it("頼まれたら、承認済みでも年齢確認の画面へ。ホーム・提案・メッセージは開けない", () => {
+    const requested = state(
+      { ...verified, reverification_requested_at: "2026-11-25T00:00:00Z" },
+      ready,
+    );
+    expect(resolveNextPath(requested)).toBe(PATHS.age);
+    expect(canAccess(PATHS.home, requested)).toBe(false);
+    expect(canAccess(PATHS.messages, requested)).toBe(false);
+    expect(canAccess(PATHS.proposals, requested)).toBe(false);
+    expect(canAccess(PATHS.age, requested)).toBe(true);
+    expect(canAccess(PATHS.settings, requested)).toBe(true);
+  });
+
+  it("出し直して審査を待つ間も年齢確認の画面。承認されて依頼が消えればホームへ", () => {
+    const waiting = state(
+      { ...verified, reverification_requested_at: "2026-11-25T00:00:00Z" },
+      { ...ready, latestAgeVerificationStatus: "pending" },
+    );
+    expect(resolveNextPath(waiting)).toBe(PATHS.age);
+    expect(canAccess(PATHS.home, waiting)).toBe(false);
+    const done = state({ ...verified, reverification_requested_at: null }, ready);
+    expect(resolveNextPath(done)).toBe(PATHS.home);
+    expect(canAccess(PATHS.home, done)).toBe(true);
+  });
+
+  it("出し直しが却下されたら、また出し直す", () => {
+    const rejected = state(
+      { ...verified, reverification_requested_at: "2026-11-25T00:00:00Z" },
+      { ...ready, latestAgeVerificationStatus: "rejected" },
+    );
+    expect(resolveNextPath(rejected)).toBe(PATHS.age);
+  });
+});

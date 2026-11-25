@@ -13,6 +13,7 @@ type Admin = ReturnType<typeof createSupabaseAdminClient>;
  *   hide_message / restore_message：メッセージを非表示にする・元に戻す（元の本文は運営だけが見られる）
  *   hide_photo：写真を非表示にする（審査の状態を却下にする）。本人にメールで知らせる
  *   reset_display_name：表示名（ニックネーム）を初期化する（あなたのAIは夜のバッチで作り直される）。本人にメールで知らせる
+ *   request_reverification：本人確認（年齢確認の書類と自撮り）のやり直しを頼む（設計判断 83）。本人にメールで知らせる
  * どれも、誰が・いつ・何を・なぜを moderation_actions に残す。
  */
 export const POST = withErrorHandling(async (request: NextRequest) => {
@@ -66,6 +67,21 @@ export const POST = withErrorHandling(async (request: NextRequest) => {
           "「プロフィールと写真を編集」から、新しいニックネームを登録してください。",
           "",
           `${publicEnv.siteUrl}${PATHS.profile}`,
+        ],
+      });
+      break;
+    case "request_reverification":
+      await call(
+        admin.rpc("moderation_request_reverification", { p_user_id: body.targetId, ...common }),
+      );
+      await notifyOwner(admin, body.targetId, {
+        subject: "【Sakini】本人確認のやり直しのお願い",
+        lines: [
+          "プロフィールの写真がご本人のものかを確かめるため、本人確認（年齢確認）のやり直しをお願いしています。",
+          "お手数ですが、次のページから、年齢と生年月日がわかる書類と、自撮り（顔認証）をもう一度提出してください。",
+          "運営が確かめ終わるまで、AIマッチングとメッセージはお休みになります。",
+          "",
+          `${publicEnv.siteUrl}${PATHS.age}`,
         ],
       });
       break;

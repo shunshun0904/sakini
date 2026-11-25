@@ -39,7 +39,7 @@ export default async function ReportDetailPage(props: PageProps<"/admin/reports/
     await Promise.all([
       admin
         .from("profiles")
-        .select("user_id, display_name, status")
+        .select("user_id, display_name, status, age_verified_at, reverification_requested_at")
         .in("user_id", [report.reporter_id, report.reported_id]),
       admin
         .from("reports")
@@ -68,7 +68,7 @@ export default async function ReportDetailPage(props: PageProps<"/admin/reports/
         .eq("user_id", report.reported_id)
         .order("sort_order")
         .order("created_at"),
-      // 通報された人への、これまでの非表示の記録
+      // 通報された人への、これまでの運営の対応の記録（非表示・本人確認のやり直し）
       admin
         .from("moderation_actions")
         .select("id, action, reason, report_id, created_at")
@@ -234,6 +234,34 @@ export default async function ReportDetailPage(props: PageProps<"/admin/reports/
 
       <Card className="space-y-3">
         <div>
+          <p className="font-bold">本人確認のやり直し</p>
+          <p className="text-xs text-muted">
+            写真がご本人のものか疑わしいとき（なりすましの通報など）に頼みます（設計判断
+            83）。本人にメールで知らせ、年齢確認（書類と指定のポーズの自撮り）を出し直してもらいます。「年齢確認の審査」で、新しい自撮りとプロフィールの写真を見比べてください。承認するまで、AIマッチングとメッセージはお休みになります。
+          </p>
+        </div>
+        {reported?.reverification_requested_at ? (
+          <Alert tone="info" title="本人確認のやり直しを頼んでいます">
+            {formatDateTime(reported.reverification_requested_at)}
+            に頼みました。出し直されると「年齢確認の審査」に出ます。
+          </Alert>
+        ) : reported?.age_verified_at && reported.status !== "banned" ? (
+          <ModerationButton
+            action="request_reverification"
+            targetId={report.reported_id}
+            reportId={report.id}
+            label="本人確認のやり直しを頼む"
+            confirm={`${reportedName}さんに、本人確認のやり直しを頼みます。本人にメールで知らせ、出し直したものを運営が承認するまで、AIマッチングとメッセージはお休みになります。`}
+          />
+        ) : (
+          <p className="text-sm text-muted">
+            年齢確認がまだ承認されていない人や、利用停止中の人には頼めません。
+          </p>
+        )}
+      </Card>
+
+      <Card className="space-y-3">
+        <div>
           <p className="font-bold">ニックネーム</p>
           <p className="text-sm">{reported?.display_name ?? "（未設定）"}</p>
         </div>
@@ -249,7 +277,7 @@ export default async function ReportDetailPage(props: PageProps<"/admin/reports/
       </Card>
 
       <Card className="space-y-3">
-        <p className="font-bold">{reportedName}さんへの非表示の記録</p>
+        <p className="font-bold">{reportedName}さんへの対応の記録</p>
         {(actionsResult.data ?? []).length === 0 ? (
           <p className="text-sm text-muted">まだありません。</p>
         ) : (

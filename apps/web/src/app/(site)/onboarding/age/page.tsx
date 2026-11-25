@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import {
   AGE_RETRY_BLOCKED_TEXT,
   PATHS,
+  REVERIFICATION_TEXT,
+  isReverificationRequested,
   documentTypeLabel,
   isSelfiePose,
   needsAgeVerificationSubmission,
@@ -65,6 +67,13 @@ export default async function AgeVerificationPage() {
           title="年齢確認"
           lead="法律により、18歳以上であることの確認が必要です。年齢と生年月日がわかる書類の画像と、ご本人の確認のための自撮り（顔認証）を提出してください。運営が目視で確認します。"
         />
+        {isReverificationRequested(state.profile) ? (
+          <div className="mb-4">
+            <Alert tone="warn" title={REVERIFICATION_TEXT.title}>
+              {REVERIFICATION_TEXT.body}
+            </Alert>
+          </div>
+        ) : null}
         {latest?.status === "rejected" ? (
           <div className="mb-4">
             <Alert tone="danger" title="提出いただいた書類・自撮りでは確認できませんでした">
@@ -84,17 +93,26 @@ export default async function AgeVerificationPage() {
   }
 
   const next = resolveNextPath(state);
-  const approved = state.profile.age_verified_at !== null;
+  const reverify = isReverificationRequested(state.profile);
+  const approved = state.profile.age_verified_at !== null && !reverify;
 
   return (
     <div className="space-y-6">
       <OnboardingSteps current={approved ? "agent" : "age"} />
       <PageTitle
-        title={approved ? "年齢確認が完了しています" : "年齢確認の審査中です"}
+        title={
+          reverify
+            ? REVERIFICATION_TEXT.pendingTitle
+            : approved
+              ? "年齢確認が完了しています"
+              : "年齢確認の審査中です"
+        }
         lead={
-          approved
-            ? "ありがとうございました。"
-            : "審査が終わるとメールでお知らせします。審査を待つ間に、質問票とあなたのAIの準備を進められます。"
+          reverify
+            ? REVERIFICATION_TEXT.pendingBody
+            : approved
+              ? "ありがとうございました。"
+              : "審査が終わるとメールでお知らせします。審査を待つ間に、質問票とあなたのAIの準備を進められます。"
         }
       />
       {latest ? (
