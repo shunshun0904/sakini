@@ -46,3 +46,13 @@ jobs:
       - uses: github/codeql-action/analyze@v4
         with:
           category: "/language:${{ matrix.language }}"
+          output: ${{ runner.temp }}/codeql-results
+      # 見つかった数だけを出す。公開のリポジトリなので、場所や中身はログに出さず、Security の Code scanning で見る
+      - name: 見つかった数
+        if: always()
+        run: |
+          shopt -s nullglob
+          for sarif in "$RUNNER_TEMP"/codeql-results/*.sarif; do
+            count=$(jq '[.runs[].results[]?] | length' "$sarif")
+            echo "${{ matrix.language }}: ${count}件" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
