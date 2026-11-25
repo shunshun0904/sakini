@@ -17,6 +17,7 @@ from sakini_worker import __version__
 from sakini_worker.config import Settings, get_settings
 from sakini_worker.engine import ConversationEngine, get_engine
 from sakini_worker.engine.registry import get_persona_generator
+from sakini_worker.llm_errors import is_api_unavailable
 from sakini_worker.monitoring import agent_monitoring, today_in_japan
 from sakini_worker.observability import configure_logging, init_sentry
 from sakini_worker.persona import PersonaGenerator
@@ -87,6 +88,15 @@ def healthz(settings: Annotated[Settings, Depends(get_settings)]) -> dict[str, s
     return {"status": "ok", "version": __version__, "engine": settings.conversation_engine}
 
 
+def _raise_if_api_unavailable(error: Exception, what: str) -> None:
+    """Claude API が使えないときは 503 で返す（画面は「時間をおいてお試しください」）。
+
+    設計判断 86。"""
+    if is_api_unavailable(error):
+        logger.warning("%s: Claude API unavailable (%s)", what, type(error).__name__)
+        raise HTTPException(status_code=503, detail="ai unavailable") from error
+
+
 @app.post("/internal/persona/generate", dependencies=[Depends(require_internal_secret)])
 def persona_generate(
     body: UserRequest,
@@ -102,6 +112,9 @@ def persona_generate(
     except RepositoryError as error:
         logger.exception("persona generation failed")
         raise HTTPException(status_code=502, detail="database error") from error
+    except Exception as error:
+        _raise_if_api_unavailable(error, "persona generation")
+        raise
 
 
 @app.post("/internal/sessions/preview", dependencies=[Depends(require_internal_secret)])
@@ -124,6 +137,9 @@ def sessions_preview(
     except RepositoryError as error:
         logger.exception("preview failed")
         raise HTTPException(status_code=502, detail="database error") from error
+    except Exception as error:
+        _raise_if_api_unavailable(error, "preview")
+        raise
 
 
 @app.post("/internal/monitoring/agents", dependencies=[Depends(require_internal_secret)])

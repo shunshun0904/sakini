@@ -1,7 +1,9 @@
+import anthropic
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from sakini_worker.api import app, get_repository
+from sakini_worker.api import app, get_persona_generator_dep, get_repository
 from sakini_worker.config import Settings, get_settings
 
 from .fakes import FakeMonitoringSource, FakeRepository, complete_answers
@@ -124,3 +126,27 @@ def test_monitoring_requires_the_secret_and_a_listed_period(client: TestClient) 
     }
     # 既定は14日
     assert client.post(path, json={}, headers=headers()).json()["days"] == 14
+
+
+class _DownGenerator:
+    """Claude API に接続できない人物像の作成。"""
+
+    name = "claude"
+    version = "test"
+
+    def generate(self, *args, **kwargs):
+        raise anthropic.APIConnectionError(
+            request=httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+        )
+
+
+def test_generate_returns_503_when_claude_is_unavailable(
+    client: TestClient, repo: FakeRepository
+) -> None:
+    """Claude API が使えないときは 503（画面は「時間をおいてお試しください」。設計判断 86）。"""
+    repo.add_user(USER)
+    app.dependency_overrides[get_persona_generator_dep] = lambda: _DownGenerator()
+    response = client.post("/internal/persona/generate", json={"user_id": USER}, headers=headers())
+    assert response.status_code == 503
+    assert response.json()["detail"] == "ai unavailable"
+    assert repo.personas == []

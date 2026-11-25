@@ -29,6 +29,7 @@ from zoneinfo import ZoneInfo
 
 from sakini_worker.config import Settings, get_settings
 from sakini_worker.engine import ConversationEngine, EngineConfig, PersonaInput, SessionResult
+from sakini_worker.llm_errors import is_api_unavailable
 from sakini_worker.matching import Candidate, pair_key, select_pairs
 from sakini_worker.notify import Notifier
 from sakini_worker.persona import PersonaGenerator
@@ -67,6 +68,11 @@ class BatchReport:
     retry_later: int = 0
     failed: int = 0
     deferred: int = 0  # トークン上限のため翌日へ回した
+    # Claude API が使えず、試した回数に数えずに翌日へ戻した会話と、
+    # そのために始めなかった会話（設計判断 86）
+    api_unavailable: int = 0
+    deferred_for_api: int = 0
+    persona_refresh_unavailable: int = 0  # Claude API が使えず作り直せなかった、あなたのAI
     tokens_used: int = 0
     token_limit: int | None = None
     notified_users: int = 0
@@ -75,7 +81,7 @@ class BatchReport:
 
 @dataclass(frozen=True)
 class _Outcome:
-    kind: str  # completed / discarded / retry / failed / skipped
+    kind: str  # completed / discarded / retry / failed / skipped / unavailable
     tokens: int = 0
     proposals: tuple[dict[str, Any], ...] = ()
     matched: bool = False
@@ -110,6 +116,7 @@ class DailyMatchingBatch:
         self._settings = settings
         self._now = now or (lambda: datetime.now(JST))
         self._persona_generator = persona_generator
+        self._persona_refresh_unavailable = 0
 
     # ------------------------------------------------------------------ 全体
 
@@ -190,7 +197,9 @@ class DailyMatchingBatch:
         report.tokens_used = used
 
         report.notified_users = self._notify_proposals(proposals, plans)
+        report.persona_refresh_unavailable = self._persona_refresh_unavailable
         self._alert_operator_if_needed(report)
+        self._alert_api_unavailable(report)
         return report
 
     # ------------------------------------------------------------------ 会話の実行
@@ -205,15 +214,32 @@ class DailyMatchingBatch:
             logger.exception("failed to list stale personas")
             return 0
         refreshed = 0
+        unavailable_in_a_row = 0
+        failure_limit = max(1, self._settings.batch_api_failure_limit)
         for user_id in user_ids:
+            if unavailable_in_a_row >= failure_limit:
+                # Claude API が使えないので、残りは翌晩に作り直す（設計判断 86）
+                logger.warning("Claude API unavailable: the remaining personas are left for later")
+                break
             try:
                 generate_persona(self._repo, self._persona_generator, user_id)
                 refreshed += 1
+                unavailable_in_a_row = 0
             except PreconditionError:
                 # 必須の設問が欠けている人は作り直せない（質問票を答え直したときに作り直す）
                 logger.info("persona of %s not refreshed: questionnaire incomplete", user_id)
-            except Exception:
-                logger.exception("failed to refresh the persona of %s", user_id)
+            except Exception as exc:
+                if is_api_unavailable(exc):
+                    unavailable_in_a_row += 1
+                    self._persona_refresh_unavailable += 1
+                    logger.warning(
+                        "persona of %s not refreshed: Claude API unavailable (%s)",
+                        user_id,
+                        type(exc).__name__,
+                    )
+                else:
+                    unavailable_in_a_row = 0
+                    logger.exception("failed to refresh the persona of %s", user_id)
         return refreshed
 
     def _service_phase(self) -> str:
@@ -256,6 +282,9 @@ class DailyMatchingBatch:
         concurrency = max(1, self._settings.batch_concurrency)
         pending = deque(sessions)
         in_flight: dict[Future[_Outcome], dict[str, Any]] = {}
+        failure_limit = max(1, self._settings.batch_api_failure_limit)
+        unavailable_in_a_row = 0
+        api_stopped = False
 
         def fits_budget() -> bool:
             # 実行中の会話は見込みのトークン数を確保しておき、上限を越えないようにする
@@ -263,7 +292,9 @@ class DailyMatchingBatch:
 
         with ThreadPoolExecutor(max_workers=concurrency) as pool:
             while pending or in_flight:
-                while pending and len(in_flight) < concurrency and fits_budget():
+                while (
+                    pending and len(in_flight) < concurrency and fits_budget() and not api_stopped
+                ):
                     session = pending.popleft()
                     a, b = by_id[session["user_a"]], by_id[session["user_b"]]
                     plan_a, plan_b = plans[a.plan], plans[b.plan]
@@ -276,7 +307,7 @@ class DailyMatchingBatch:
                     future = pool.submit(self._run_one, session, a, b, cfg, ttl, run_date)
                     in_flight[future] = session
                 if not in_flight:
-                    break  # 上限に届いたので、残りは翌日へ
+                    break  # 上限に届いたか、Claude API が使えないので、残りは翌日へ
                 done, _ = wait(in_flight, return_when=FIRST_COMPLETED)
                 for future in done:
                     session = in_flight.pop(future)
@@ -290,7 +321,21 @@ class DailyMatchingBatch:
                     used += outcome.tokens
                     self._count(outcome, report)
                     proposals.extend(outcome.proposals)
-        report.deferred = len(pending)
+                    if outcome.kind == "unavailable":
+                        unavailable_in_a_row += 1
+                        if unavailable_in_a_row >= failure_limit and not api_stopped:
+                            api_stopped = True
+                            logger.warning(
+                                "Claude API unavailable %s times in a row: "
+                                "the remaining conversations are left for the next run",
+                                unavailable_in_a_row,
+                            )
+                    elif outcome.kind != "skipped":
+                        unavailable_in_a_row = 0
+        if api_stopped:
+            report.deferred_for_api = len(pending)
+        else:
+            report.deferred = len(pending)
         return used
 
     def _count(self, outcome: _Outcome, report: BatchReport) -> None:
@@ -303,6 +348,8 @@ class DailyMatchingBatch:
             report.retry_later += 1
         elif outcome.kind == "failed":
             report.failed += 1
+        elif outcome.kind == "unavailable":
+            report.api_unavailable += 1
 
     def _run_one(
         self,
@@ -336,6 +383,20 @@ class DailyMatchingBatch:
             repo.release_session(session["id"], "failed", "unsafe_content", exc.token_usage)
             return _Outcome("discarded", tokens=total_tokens(exc.token_usage))
         except Exception as exc:
+            if is_api_unavailable(exc):
+                # 会話の中身のせいではないので、試した回数に数えずに翌日へ戻す（設計判断 86）
+                logger.warning(
+                    "session %s deferred: Claude API unavailable (%s)",
+                    session["id"],
+                    type(exc).__name__,
+                )
+                repo.release_session(
+                    session["id"],
+                    "queued",
+                    f"api_unavailable: {type(exc).__name__}",
+                    attempt=attempt - 1,
+                )
+                return _Outcome("unavailable")
             logger.exception("session %s failed (attempt %s)", session["id"], attempt)
             give_up = attempt >= self._settings.batch_max_attempts
             repo.release_session(
@@ -411,6 +472,26 @@ class DailyMatchingBatch:
             if self._notifier.send(target.email, "【Sakini】AIマッチングしました", text):
                 sent += 1
         return sent
+
+    def _alert_api_unavailable(self, report: BatchReport) -> None:
+        """Claude API が使えなかったら、運営に知らせる（設計判断 86）。"""
+        to = self._settings.mail_operator_to
+        unavailable = (
+            report.api_unavailable + report.deferred_for_api + report.persona_refresh_unavailable
+        )
+        if not to or unavailable == 0:
+            return
+        text = (
+            f"日次バッチ（{report.run_date}）で、Claude API が使えませんでした。\n\n"
+            f"使えずに翌日へ戻した会話：{report.api_unavailable}件\n"
+            f"続けて使えなかったため、始めずに翌日へ回した会話：{report.deferred_for_api}件\n"
+            f"作り直せなかったあなたのAI：{report.persona_refresh_unavailable}人\n"
+            f"会話エンジン：{report.engine}\n\n"
+            "回した会話は、次の日次バッチで、試した回数を増やさずにやり直します。\n"
+            "Anthropic の稼働状況（https://status.claude.com）と、API キー・残高（クレジット）を"
+            "確かめてください。"
+        )
+        self._notifier.send(to, "【Sakini運営】Claude API が使えず、会話を翌日に回しました", text)
 
     def _alert_operator_if_needed(self, report: BatchReport) -> None:
         to = self._settings.mail_operator_to

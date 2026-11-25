@@ -117,6 +117,7 @@ class Repository(Protocol):
         status: str,
         error: str,
         token_usage: dict[str, Any] | None = None,
+        attempt: int | None = None,
     ) -> None: ...
 
     def delete_queued_sessions(self, session_ids: Sequence[str]) -> None: ...
@@ -394,9 +395,13 @@ class SupabaseRepository:
         status: str,
         error: str,
         token_usage: dict[str, Any] | None = None,
+        attempt: int | None = None,
     ) -> None:
-        """失敗した会話を queued（次回もう一度）か failed（あきらめる）に戻す。"""
+        """失敗した会話を queued（次回もう一度）か failed（あきらめる）に戻す。
+        attempt を渡すと、試した回数をその値に戻す（Claude API が使えなかったときは数えない）。"""
         body: dict[str, Any] = {"status": status, "error": error[:500]}
+        if attempt is not None:
+            body["attempt"] = attempt
         if status == "failed":
             body["finished_at"] = datetime.now().astimezone().isoformat()
         if token_usage:
