@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   GENDERS,
   PREFECTURE_REGIONS,
@@ -45,6 +46,31 @@ const AGE_BANDS = [
   { key: "40-44", label: "40〜44歳" },
   { key: "45+", label: "45歳以上" },
 ] as const;
+
+/** Data API が1回に返す行の上限（supabase/config.toml の max_rows。本番の API の設定も同じ） */
+const PAGE_ROWS = 1000;
+
+/**
+ * admin_judgment_bias の行を全部読む。組（性別×年代×都道府県）は最大で千行を超えるが、Data API は
+ * DB 関数の結果も1回に1000行で打ち切って知らせないので、並びを決めてページに分けて読む
+ */
+export async function loadBiasRows(
+  admin: SupabaseClient<Database>,
+  days: number,
+): Promise<BiasRow[]> {
+  const rows: BiasRow[] = [];
+  for (;;) {
+    const { data, error } = await admin
+      .rpc("admin_judgment_bias", { p_days: days })
+      .order("gender")
+      .order("age_band")
+      .order("prefecture")
+      .range(rows.length, rows.length + PAGE_ROWS - 1);
+    if (error) throw error;
+    rows.push(...(data ?? []));
+    if ((data ?? []).length < PAGE_ROWS) return rows;
+  }
+}
 
 type Totals = Pick<BiasRow, "judged" | "judged_ok" | "score_sum" | "members" | "proposals">;
 

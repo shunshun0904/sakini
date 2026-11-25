@@ -33,7 +33,7 @@ export async function notifyUsers(
   { includeOptedOut = false }: Audience = {},
 ): Promise<number> {
   if (userIds.length === 0) return 0;
-  const profiles: { user_id: string; display_name: string | null }[] = [];
+  const queue: Recipient[] = [];
   for (let from = 0; from < userIds.length; from += ID_CHUNK_SIZE) {
     let query = admin
       .from("profiles")
@@ -41,30 +41,29 @@ export async function notifyUsers(
       .in("user_id", userIds.slice(from, from + ID_CHUNK_SIZE))
       .in("status", ["active", "paused"]);
     if (!includeOptedOut) query = query.eq("email_notifications", true);
-    const { data, error } = await query;
+    const { data: profiles, error } = await query;
     if (error) {
       console.error("[notify] failed to load profiles", redactError(error));
       return 0;
     }
-    profiles.push(...(data ?? []));
+    if (!profiles || profiles.length === 0) continue;
+    // メールアドレスも同じ人数ずつ読む（Data API は1回に最大1000行までしか返さず、まとめて読むと欠ける）
+    const { data: emails, error: emailError } = await admin.rpc("get_user_emails", {
+      p_user_ids: profiles.map((p) => p.user_id),
+    });
+    if (emailError) {
+      console.error("[notify] failed to load emails", redactError(emailError));
+      return 0;
+    }
+    const names = new Map(profiles.map((p) => [p.user_id, p.display_name ?? ""]));
+    for (const { user_id, email } of emails ?? []) {
+      queue.push({ userId: user_id, email, displayName: names.get(user_id) ?? "" });
+    }
   }
-  if (profiles.length === 0) return 0;
-
-  const { data: emails, error: emailError } = await admin.rpc("get_user_emails", {
-    p_user_ids: profiles.map((p) => p.user_id),
-  });
-  if (emailError) {
-    console.error("[notify] failed to load emails", redactError(emailError));
-    return 0;
-  }
-  const names = new Map(profiles.map((p) => [p.user_id, p.display_name ?? ""]));
-  const queue = [...(emails ?? [])];
   let sent = 0;
   async function sendNext(): Promise<void> {
     for (let next = queue.shift(); next; next = queue.shift()) {
-      const { user_id, email } = next;
-      const mail = compose({ userId: user_id, email, displayName: names.get(user_id) ?? "" });
-      if (await sendMailSafely({ to: email, ...mail })) sent += 1;
+      if (await sendMailSafely({ to: next.email, ...compose(next) })) sent += 1;
     }
   }
   await Promise.all(Array.from({ length: Math.min(MAIL_CONCURRENCY, queue.length) }, sendNext));

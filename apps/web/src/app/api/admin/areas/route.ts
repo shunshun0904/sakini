@@ -8,6 +8,7 @@ import { requireOperator } from "@/lib/auth";
 import { publicEnv } from "@/lib/env";
 import { jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { sendMailSafely } from "@/lib/mailer";
+import { ID_CHUNK_SIZE } from "@/lib/notifications";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { recordOperatorAction } from "@/lib/audit";
 
@@ -37,12 +38,17 @@ export const PUT = withErrorHandling(async (request: Request) => {
 
   let notified = 0;
   if (waiting && waiting.length > 0) {
-    const { data: emails, error: emailError } = await admin.rpc("get_user_emails", {
-      p_user_ids: waiting.map((w) => w.user_id),
-    });
-    if (emailError) throw emailError;
+    // メールアドレスは100人ずつ読む（Data API は1回に最大1000行までしか返さず、まとめて読むと欠ける）
+    const emails: { user_id: string; email: string }[] = [];
+    for (let from = 0; from < waiting.length; from += ID_CHUNK_SIZE) {
+      const { data, error: emailError } = await admin.rpc("get_user_emails", {
+        p_user_ids: waiting.slice(from, from + ID_CHUNK_SIZE).map((w) => w.user_id),
+      });
+      if (emailError) throw emailError;
+      emails.push(...(data ?? []));
+    }
     const prefectureByUser = new Map(waiting.map((w) => [w.user_id, w.prefecture]));
-    for (const { user_id, email } of emails ?? []) {
+    for (const { user_id, email } of emails) {
       const sent = await sendMailSafely({
         to: email,
         subject: "【Sakini】お住まいの地域で提供を始めました",

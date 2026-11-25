@@ -72,35 +72,40 @@ def _set(values: Any) -> set[str]:
     return {v for v in values if isinstance(v, str)} if isinstance(values, list) else set()
 
 
+_SAME_KEYS = ("marriage_intent", "contact_frequency", "weekend_style", "money_style", "housework")
+
+# 一致度に使う、1人分の値（趣味・大切にしていること・暮らし方の考え）。組ごとに作り直さない
+_Features = tuple[frozenset[str], frozenset[str], tuple[Any, ...]]
+
+
+def _features(c: Candidate) -> _Features:
+    values = c.style.get("values") if isinstance(c.style.get("values"), Mapping) else {}
+    return (
+        frozenset(_set(c.style.get("interests"))),
+        frozenset(_set(values.get("life_priorities"))),
+        tuple(values.get(k) or None for k in _SAME_KEYS),
+    )
+
+
+def _overlap(x: frozenset[str], y: frozenset[str]) -> float:
+    shared = len(x & y)
+    union = len(x) + len(y) - shared
+    return shared / union if union else 0.0
+
+
+def _score(fa: _Features, fb: _Features) -> float:
+    compared = [(va, vb) for va, vb in zip(fa[2], fb[2], strict=True) if va and vb]
+    same_score = sum(1 for va, vb in compared if va == vb) / len(compared) if compared else 0.0
+    return round(0.4 * _overlap(fa[0], fb[0]) + 0.3 * _overlap(fa[1], fb[1]) + 0.3 * same_score, 4)
+
+
 def compatibility_score(a: Candidate, b: Candidate) -> float:
-    """質問票の一致度（0〜1）。趣味・大切にしていること・暮らし方の考えの重なりを見る。"""
-    interests_a, interests_b = _set(a.style.get("interests")), _set(b.style.get("interests"))
-    union = interests_a | interests_b
-    interest_score = len(interests_a & interests_b) / len(union) if union else 0.0
+    """質問票の一致度（0〜1）。趣味・大切にしていること・暮らし方の考えの重なりを見る。
 
-    values_a = a.style.get("values") if isinstance(a.style.get("values"), Mapping) else {}
-    values_b = b.style.get("values") if isinstance(b.style.get("values"), Mapping) else {}
-    priorities_a = _set(values_a.get("life_priorities"))
-    priorities_b = _set(values_b.get("life_priorities"))
-    priority_union = priorities_a | priorities_b
-    priority_score = (
-        len(priorities_a & priorities_b) / len(priority_union) if priority_union else 0.0
-    )
-
-    same_keys = [
-        "marriage_intent",
-        "contact_frequency",
-        "weekend_style",
-        "money_style",
-        "housework",
-    ]
-    compared = [k for k in same_keys if values_a.get(k) and values_b.get(k)]
-    same_score = (
-        sum(1 for k in compared if values_a.get(k) == values_b.get(k)) / len(compared)
-        if compared
-        else 0.0
-    )
-    return round(0.4 * interest_score + 0.3 * priority_score + 0.3 * same_score, 4)
+    趣味と大切にしていることは重なりの割合、暮らし方の考え（結婚の時期・連絡の頻度・週末の過ごし方・
+    お金の使い方・家事）は、2人とも答えた項目のうち同じ答えの割合。0.4・0.3・0.3 の重みで足す。
+    """
+    return _score(_features(a), _features(b))
 
 
 @dataclass(frozen=True)
@@ -116,24 +121,76 @@ def select_pairs(
     remaining_quota: Mapping[str, int],
     today: date,
 ) -> list[SelectedPair]:
-    """会話させるペアを選ぶ。一致度の高い順に、双方の枠が残っているペアを取る。"""
-    pool = sorted(candidates, key=lambda c: c.user_id)
-    facts = {c.user_id: c.facts(today) for c in pool}
-    scored: list[SelectedPair] = []
-    for i, a in enumerate(pool):
-        for b in pool[i + 1 :]:
-            if pair_key(a.user_id, b.user_id) in excluded:
-                continue
-            if not is_compatible(facts[a.user_id], facts[b.user_id]):
-                continue
-            scored.append(SelectedPair(a=a, b=b, score=compatibility_score(a, b)))
+    """会話させるペアを選ぶ。一致度の高い順に、双方の枠が残っているペアを取る。
 
-    scored.sort(key=lambda p: (-p.score, p.a.user_id, p.b.user_id))
-    quota = {c.user_id: max(0, int(remaining_quota.get(c.user_id, 0))) for c in pool}
+    組み合わせは人数の2乗で増える（負荷試験。docs/deployment.md の 8.）ので、
+    結果を変えずに次で減らす。
+      * 枠が残っていない人は選ばれないので、組み合わせない
+      * 性別と希望する相手の性別が合わない組は、まとめて飛ばす（one_way_conflicts と同じ規則）
+      * 希望する居住地がある人は、そこに住む相手とだけ組み合わせる（同じ規則）
+      * 一致度と組は1つの整数にまとめて持つ（組ごとのオブジェクトを作らず、メモリを抑える）
+    最後は is_compatible で確かめるので、選ばれる組は、すべての組を調べたときと同じになる。
+    """
+    pool = sorted(candidates, key=lambda c: c.user_id)
+    left = [max(0, int(remaining_quota.get(c.user_id, 0))) for c in pool]
+    people = [c for c, q in zip(pool, left, strict=True) if q > 0]
+    left = [q for q in left if q > 0]
+    facts = [c.facts(today) for c in people]
+    features = [_features(c) for c in people]
+    n = len(people)
+
+    # 性別と希望する相手の性別の組ごとに、居住地で分ける（中の番号は user_id の順）
+    groups: dict[tuple[Any, Any], dict[Any, list[int]]] = {}
+    for i, c in enumerate(people):
+        groups.setdefault((c.gender, c.seeking_gender), {}).setdefault(c.prefecture, []).append(i)
+
+    def accepts(seeking: Any, gender: Any) -> bool:
+        # 希望する相手の性別か、相手の性別が分からなければ、衝突にしない（one_way_conflicts と同じ）
+        return not seeking or not gender or seeking == gender
+
+    def wanted_places(i: int) -> set[Any] | None:
+        # 希望する居住地（なければ None）。居住地の分からない相手は衝突にしないので含める
+        wanted = facts[i].get("prefectures")
+        if not isinstance(wanted, list) or not wanted:
+            return None
+        return {place for place in wanted if isinstance(place, str)} | {None, ""}
+
+    # 一致度の高い順（同じなら user_id の順）に並ぶ整数：(10000 − 一致度×10000) × n² + i × n + j
+    scored: list[int] = []
+    keys = list(groups)
+    for gi, key_a in enumerate(keys):
+        for key_b in keys[gi:]:
+            if not (accepts(key_a[1], key_b[0]) and accepts(key_b[1], key_a[0])):
+                continue
+            places_b = groups[key_b]
+            everyone_b = [j for members in places_b.values() for j in members]
+            same_group = key_a == key_b
+            for members_a in groups[key_a].values():
+                for i in members_a:
+                    places = wanted_places(i)
+                    others = (
+                        everyone_b
+                        if places is None
+                        else [j for place in places for j in places_b.get(place, ())]
+                    )
+                    for j in others:
+                        if same_group and j <= i:
+                            continue  # 同じ組どうしは、番号の小さい方から1回だけ調べる
+                        x, y = (i, j) if i < j else (j, i)
+                        if (people[x].user_id, people[y].user_id) in excluded:
+                            continue
+                        if not is_compatible(facts[x], facts[y]):
+                            continue
+                        rank = 10000 - round(_score(features[x], features[y]) * 10000)
+                        scored.append((rank * n + x) * n + y)
+
+    scored.sort()
     selected: list[SelectedPair] = []
-    for pair in scored:
-        if quota[pair.a.user_id] > 0 and quota[pair.b.user_id] > 0:
-            selected.append(pair)
-            quota[pair.a.user_id] -= 1
-            quota[pair.b.user_id] -= 1
+    for key in scored:
+        x, y = divmod(key % (n * n), n)
+        if left[x] > 0 and left[y] > 0:
+            a, b = people[x], people[y]
+            selected.append(SelectedPair(a=a, b=b, score=_score(features[x], features[y])))
+            left[x] -= 1
+            left[y] -= 1
     return selected

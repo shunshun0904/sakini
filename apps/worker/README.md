@@ -31,6 +31,9 @@ LLM を呼ぶ処理（会話エンジン、ペルソナ生成）と日次バッ�
   `RUN_LIVE_LLM_TESTS=1 ANTHROPIC_API_KEY=... uv run pytest tests/test_live_claude.py -s`
 - 会話と相性の判定の評価セット（36件）は `evals/`。Claude を使う実行は GitHub Actions の
   「Anthropic WIF test」から動かす（`evals/README.md`）
+- 日次バッチの負荷試験は `evals/load/batch_load.py`（`pnpm --filter @sakini/worker load:batch -- --users 2000`）。
+  手元の Supabase に架空の利用者を入れ、時間のかかる仮の会話エンジンで日次バッチを動かし、段階ごとの時間と、
+  本番の会話の時間での所要時間の見込みを出す（Claude は呼ばない。結果と目安は `docs/deployment.md` の 8.）
 
 ## 日次バッチ
 
@@ -39,7 +42,7 @@ LLM を呼ぶ処理（会話エンジン、ペルソナ生成）と日次バッ�
 
 | 設定 | 既定 | 内容 |
 | --- | --- | --- |
-| `BATCH_CONCURRENCY` | 4 | 同時に走らせる会話の数 |
+| `BATCH_CONCURRENCY` | 4 | 同時に走らせる会話の数（並列4で4時間に収まるのは利用者2,500人ほどまで。目安は `docs/deployment.md` の 8.） |
 | `BATCH_MAX_ATTEMPTS` | 3 | 失敗した会話を翌日以降に試す回数の上限 |
 | `BATCH_SESSION_TOKEN_ESTIMATE` | 32000 | 実行中の会話1回に見込むトークン数（日次上限の手前で止めるため） |
 | `MAIL_OPERATOR_TO` | | 運営の宛先（トークン上限の警告、通報の急増と審査の滞留の通知。空なら送らない） |
@@ -48,6 +51,7 @@ LLM を呼ぶ処理（会話エンジン、ペルソナ生成）と日次バッ�
 - 使用量が `token_alert_ratio`（既定 0.8）を超えるか、翌日へ回した会話があれば、運営にメールで知らせる
 - 失敗した会話は queued に戻して翌日以降にもう一度試す。連絡先を含んだ会話は破棄する（トークン数は記録する）
 - 途中で止まっても、完了した組は二重に実行しない。running のまま残った会話は次の実行で戻す
+- Data API は1回に最大1000行までしか返さないので、候補・除く組・未実行の会話・通知の宛先はページに分けて読む（設計判断 97）
 
 ## 開発
 
