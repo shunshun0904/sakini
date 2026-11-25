@@ -205,6 +205,30 @@ variable "batch_cron" {
   default     = "0 21 * * *"
 }
 
+variable "enable_backup" {
+  description = "毎晩のバックアップ（DB の中身と承認済みの写真を S3 に写す。設計判断 88）"
+  type        = bool
+  default     = true
+}
+
+variable "backup_schedule" {
+  description = "毎晩のバックアップの時刻（EventBridge Scheduler の cron。日本時間）"
+  type        = string
+  default     = "cron(0 4 * * ? *)"
+}
+
+variable "backup_cron" {
+  description = "毎晩のバックアップの時刻（Sentry Crons の見張り用。日本時間の crontab。backup_schedule と同じ時刻にする）"
+  type        = string
+  default     = "0 4 * * *"
+}
+
+variable "backup_retention_days" {
+  description = "写しを残す日数（退会した人のデータも、この日数のあいだは写しに残る。プライバシーポリシーの記載と合わせる）"
+  type        = number
+  default     = 30
+}
+
 variable "mail_operator_to" {
   description = "問い合わせ・通報・トークン上限の通知を受ける運営の宛先"
   type        = string

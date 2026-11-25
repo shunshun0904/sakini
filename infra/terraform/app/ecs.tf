@@ -25,6 +25,7 @@ locals {
     MAIL_SMTP_URL         = aws_secretsmanager_secret.app["mail_smtp_url"].arn
     STRIPE_SECRET_KEY     = aws_secretsmanager_secret.app["stripe_secret_key"].arn
     STRIPE_WEBHOOK_SECRET = aws_secretsmanager_secret.app["stripe_webhook_secret"].arn
+    DATABASE_URL          = aws_secretsmanager_secret.app["database_url"].arn
   }
 
   # 画面：NEXT_PUBLIC_ の値はイメージを作るときに入れる（.github/workflows/deploy-aws.yml）

@@ -4,6 +4,7 @@
 #   画面 → ワーカーの内部API（8080。VPC の中だけ。インターネットからは届かない）
 #   画面・ワーカー・日次バッチ → インターネット（443：Supabase・Claude API・Stripe・Sentry・AWS の API、
 #   465：SES の SMTP）
+#   毎晩のバックアップ → インターネット（443 と、Supabase の DB の接続プーラーの 5432。backup.tf）
 # VPC の DNS（Amazon が用意するもの）への問い合わせは、セキュリティグループの対象外
 
 resource "aws_security_group" "alb" {

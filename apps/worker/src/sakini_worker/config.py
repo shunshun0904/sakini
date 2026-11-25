@@ -63,6 +63,19 @@ class Settings(BaseSettings):
     batch_cron: str = Field(default="0 21 * * *")
     site_url: str = Field(default="http://localhost:3000")
 
+    # 毎晩のバックアップ（設計判断 88。python -m sakini_worker.backup）。
+    # DATABASE_URL は Supabase の DB の接続先（パスワード入り。本番は Secrets Manager から渡す）
+    database_url: str = Field(default="")
+    # 写しの置き場：s3://バケット（本番）か file:///フォルダ（開発と復旧の練習）
+    backup_target: str = Field(default="")
+    # S3 と同じ形の置き場（手元の Supabase Storage など）で試すときだけ入れる
+    backup_s3_endpoint_url: str = Field(default="")
+    # pg_dump と psql のコマンド（本番はイメージに入れた PostgreSQL 17 の版）
+    backup_pg_dump: str = Field(default="pg_dump")
+    backup_psql: str = Field(default="psql")
+    # 予定（EventBridge Scheduler と同じ時刻。Sentry Crons で見張る）
+    backup_cron: str = Field(default="0 4 * * *")
+
     @model_validator(mode="after")
     def _production_uses_real_implementations(self) -> "Settings":
         if self.app_env != "production":

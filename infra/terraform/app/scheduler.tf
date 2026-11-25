@@ -22,8 +22,11 @@ resource "aws_iam_role" "scheduler" {
 
 data "aws_iam_policy_document" "scheduler" {
   statement {
-    actions   = ["ecs:RunTask"]
-    resources = ["${aws_ecs_task_definition.batch.arn_without_revision}:*"]
+    actions = ["ecs:RunTask"]
+    resources = concat(
+      ["${aws_ecs_task_definition.batch.arn_without_revision}:*"],
+      [for task in aws_ecs_task_definition.backup : "${task.arn_without_revision}:*"],
+    )
     condition {
       test     = "ArnEquals"
       variable = "ecs:cluster"
@@ -32,10 +35,10 @@ data "aws_iam_policy_document" "scheduler" {
   }
   statement {
     actions = ["iam:PassRole"]
-    resources = compact([
-      aws_iam_role.execution["worker"].arn,
-      local.task_role_arn,
-    ])
+    resources = concat(
+      compact([aws_iam_role.execution["worker"].arn, local.task_role_arn]),
+      var.enable_backup ? [aws_iam_role.execution["backup"].arn, aws_iam_role.backup_task[0].arn] : [],
+    )
     condition {
       test     = "StringEquals"
       variable = "iam:PassedToService"
@@ -168,3 +171,39 @@ resource "aws_scheduler_schedule" "ops_alerts" {
   }
 }
 
+# 毎晩のバックアップ（設計判断 88。backup.tf）。夜のバッチが終わったあとの、利用の少ない時刻に動かす。
+# 失敗したら alerts.tf の「定期のタスクの失敗」で運営に知らせる
+resource "aws_scheduler_schedule" "backup" {
+  count                        = var.enable_backup ? 1 : 0
+  name                         = "${local.name}-backup"
+  description                  = "Nightly backup of the database and approved photos (python -m sakini_worker.backup)"
+  schedule_expression          = var.backup_schedule
+  schedule_expression_timezone = "Asia/Tokyo"
+
+  flexible_time_window {
+    mode = "OFF"
+  }
+
+  target {
+    arn      = aws_ecs_cluster.main.arn
+    role_arn = aws_iam_role.scheduler.arn
+
+    ecs_parameters {
+      task_definition_arn = aws_ecs_task_definition.backup[0].arn
+      launch_type         = "FARGATE"
+      task_count          = 1
+
+      network_configuration {
+        subnets          = aws_subnet.private[*].id
+        security_groups  = [aws_security_group.backup[0].id]
+        assign_public_ip = false
+      }
+    }
+
+    # タスクを始める呼び出しが失敗したら、1時間のあいだに2回までやり直す（同じ日の写しは上書きする）
+    retry_policy {
+      maximum_retry_attempts       = 2
+      maximum_event_age_in_seconds = 3600
+    }
+  }
+}

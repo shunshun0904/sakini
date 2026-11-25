@@ -36,6 +36,16 @@ output "batch_network" {
   }
 }
 
+output "backup" {
+  description = "毎晩のバックアップの写しの置き場と、手で動かすとき（写す・戻す）のタスク定義・ネットワーク"
+  value = var.enable_backup ? {
+    bucket          = aws_s3_bucket.backup[0].id
+    task_definition = aws_ecs_task_definition.backup[0].family
+    subnets         = aws_subnet.private[*].id
+    security_groups = [aws_security_group.backup[0].id]
+  } : null
+}
+
 output "github_deploy_role_arn" {
   description = "GitHub Actions のデプロイが使うロール（GitHub の変数 AWS_DEPLOY_ROLE_ARN）"
   value       = aws_iam_role.github_deploy.arn

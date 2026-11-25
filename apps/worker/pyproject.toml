@@ -13,6 +13,7 @@ dependencies = [
     "anthropic==2.12.0",
     "langgraph==1.2.24",
     "sentry-sdk[fastapi]==2.75.0",
+    "boto3>=1.44,<2",
 ]
 
 [dependency-groups]

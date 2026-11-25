@@ -22,6 +22,7 @@ logger = logging.getLogger("sakini_worker.observability")
 
 # 日次バッチの監視（Sentry Crons）。起動しなかった・失敗したときに知らせる
 BATCH_MONITOR_SLUG = "sakini-daily-matching"
+BACKUP_MONITOR_SLUG = "sakini-nightly-backup"
 
 
 LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
@@ -108,4 +109,14 @@ def batch_monitor_config(settings: Settings) -> dict[str, Any]:
         "timezone": "Asia/Tokyo",
         "checkin_margin": 30,  # 予定から30分たっても始まらなければ知らせる
         "max_runtime": 240,  # 4時間たっても終わらなければ知らせる
+    }
+
+
+def backup_monitor_config(settings: Settings) -> dict[str, Any]:
+    """毎晩のバックアップの予定（EventBridge Scheduler と同じ時刻にする）。"""
+    return {
+        "schedule": {"type": "crontab", "value": settings.backup_cron},
+        "timezone": "Asia/Tokyo",
+        "checkin_margin": 30,  # 予定から30分たっても始まらなければ知らせる
+        "max_runtime": 60,  # 1時間たっても終わらなければ知らせる
     }

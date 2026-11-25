@@ -129,7 +129,7 @@ jobs:
             -t sakini-web:ci .
       - name: ワーカーのイメージを作る
         run: docker build -t sakini-worker:ci apps/worker
-      - name: 動かして、見張りの窓口と、root でないこと・.env が入っていないことを確かめる
+      - name: 動かして、見張りの窓口と、root でないこと・.env が入っていないこと・バックアップの道具を確かめる
         run: |
           set -euo pipefail
           docker run -d --name web -p 3000:3000 sakini-web:ci
@@ -142,6 +142,10 @@ jobs:
           test "$(docker exec worker id -u)" != "0"
           if docker exec web find /app -name '.env*' -not -path '*/node_modules/*' | grep .; then exit 1; fi
           if docker exec worker find /app -name '.env*' -not -path '*/.venv/*' | grep .; then exit 1; fi
+          # 毎晩のバックアップ（設計判断 88）：Supabase の Postgres と同じ 17 の pg_dump・psql と、S3 に書く boto3
+          docker exec worker pg_dump --version | grep -q "(PostgreSQL) 17\."
+          docker exec worker psql --version | grep -q "(PostgreSQL) 17\."
+          docker exec worker python -c "import boto3, sakini_worker.backup"
       - if: failure()
         run: |
           docker logs web || true

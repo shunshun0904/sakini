@@ -32,12 +32,17 @@ CLI の版が違うときは `--help` で確かめてから実行してくださ
 | Supabase の secret キー                                  | Secrets Manager `sakini/production/supabase-secret-key`          | Supabase のダッシュボード（Project Settings → API Keys） |
 | `WORKER_SHARED_SECRET`                                   | Secrets Manager `sakini/production/worker-shared-secret`         | `openssl rand -hex 32`                                   |
 | `ANTHROPIC_API_KEY`                                      | Secrets Manager `sakini/production/anthropic-api-key`            | Claude Console で発行                                    |
+| Supabase の DB の接続先（`DATABASE_URL`）                | Secrets Manager `sakini/production/database-url`                 | ダッシュボードの「Connect」の Session pooler（10.1）     |
 | SES の SMTP の接続先（`MAIL_SMTP_URL`）                  | Secrets Manager `sakini/production/mail-smtp-url`、Supabase Auth | 下の「メール（Amazon SES）」                             |
 | Stripe のシークレットキー・Webhook の署名シークレット    | Secrets Manager `stripe-secret-key`・`stripe-webhook-secret`     | Stripe のダッシュボード（開発はテストモード）            |
 | 公開してよい値（Supabase の URL・publishable キー など） | GitHub のリポジトリの変数（画面のイメージを作るときに入れる）    | 下の「GitHub の変数」                                    |
 | 秘密でない設定（ドメイン・運営の宛先・Price の ID など） | `infra/terraform/app/terraform.tfvars`（手元だけ）               | `terraform.tfvars.example` を写す                        |
 
 ## 2. Supabase
+
+**プラン**：実在の人の登録を受け付ける前に、組織を Pro にします（組織の設定の Billing。設計判断 88）。
+Free には自動のバックアップがなく、1週間使われないとプロジェクトが一時停止します。Pro では毎日のバックアップが7日分残ります
+（AWS への毎晩の写しと戻し方は「10. バックアップと復旧」）。
 
 本番のプロジェクト（東京）は作成済みで、最初の3つのマイグレーション（foundation、tables、rls）を適用済みです。
 残り（2026-11-24 時点で16本。functions から site_notices まで）を、オーナーが Supabase CLI で適用します。
@@ -151,7 +156,7 @@ terraform apply plan.tfplan
 値はコマンドの引数にもシェルの履歴にも残さないよう、標準入力から渡します。
 
 ```bash
-for name in supabase-secret-key worker-shared-secret anthropic-api-key mail-smtp-url stripe-secret-key stripe-webhook-secret; do
+for name in supabase-secret-key worker-shared-secret anthropic-api-key mail-smtp-url stripe-secret-key stripe-webhook-secret database-url; do
   read -rs -p "$name: " value && echo
   printf '%s' "$value" | aws secretsmanager put-secret-value --region ap-northeast-1 \
     --secret-id "sakini/production/$name" --secret-string file:///dev/stdin >/dev/null
@@ -161,6 +166,7 @@ unset value
 
 - `worker-shared-secret` は `openssl rand -hex 32` で作った値
 - `mail-smtp-url` は次の「メール（Amazon SES）」で作る。Stripe の2つは「4. Stripe」で作る（まだなら仮の値を入れ、後で入れ直す）
+- `database-url` は Supabase の DB の接続先（Session pooler。パスワード入り）。毎晩のバックアップだけが読む（10.1）
 - 値を変えたら、ECS のタスクを入れ替える（3.7 のワークフローか、`aws ecs update-service --force-new-deployment`）。動いているタスクは古い値のまま
 
 ### 3.5 メール（Amazon SES）
@@ -235,6 +241,7 @@ GitHub の Actions → **Deploy to AWS** → Run workflow（ブランチは main
   ```
 
   結果は管理画面の「バッチと費用」と、ロググループ `/sakini/production/batch`（最後の行に集計の JSON）で確かめます。
+  毎晩のバックアップも、同じ形で一度手で動かして確かめます（10.1）。
   ECS のタスクには時間の上限がないので、終わらないときは `aws ecs stop-task` で止めます
   （途中で止めても、完了した組を二重に動かしません。続きは翌日の実行で進みます）
 
@@ -427,6 +434,8 @@ Google Play の審査では、ワンタイムコードを通らずに何度で�
   運営のスクリプトでメールアドレスを変えたときも残る
 - 公開後に追う指標：管理画面の「概要」に、設計書の6つの指標（年齢確認完了率・1人あたり提案数・本人承認率・マッチ数・往復率・1人あたりLLM費用）を出す。
   期間は直近7日（LLM費用は直近30日の会話のトークン数から計算した目安）
+- 毎晩のバックアップ（設計判断 88）：毎晩4時に、DB と承認済みの写真を AWS の S3 に写す（30日残す）。
+  失敗すると「定期のタスク（夜のバッチ・バックアップなど）が失敗しました」のメールが届く。対応と戻し方は「10. バックアップと復旧」
 - サービスの段階：事前登録 → β版（全員無料）→ 正式公開（料金あり）。管理画面の「サービスの段階」で切り替える
   - β版の公開と正式公開のときは、登録している利用者（利用中・お休み中で、メールの通知がオンの人）にお知らせのメールを送れる。
     送信は切り替えの API の中で行う（同時に5通ずつ。ロードバランサーは300秒まで応答を待つ。`alb_idle_timeout`）。数千人を超えたら、ワーカーのジョブに移すことを考える
@@ -462,17 +471,18 @@ Google Play の審査では、ワンタイムコードを通らずに何度で�
 | 公開 IPv4（ロードバランサー2つ・NAT 1つ）                 | $11           | 1つ1時間 $0.005                                                                                       |
 | WAF                                                       | $9〜10        | ACL $5、ルール4つ×$1、100万リクエスト $0.60                                                           |
 | GuardDuty                                                 | $1〜6         | 使った量で変わる。操作の記録100万件 $4.72、通信と DNS の記録 1GB $1.18                                |
-| Secrets Manager                                           | $2.4          | 1つ月 $0.40 × 6つ                                                                                     |
+| Secrets Manager                                           | $2.8          | 1つ月 $0.40 × 7つ                                                                                     |
 | CloudWatch Logs                                           | $1〜3         | 使った量で変わる。取り込み 1GB $0.76、保存 1GB 月 $0.033                                              |
 | 日次バッチ                                                | $0.3〜1.4     | 毎晩20〜90分                                                                                          |
 | メッセージの通知（10分ごとのタスク）                      | $2.2          | 1回1分（Fargate の最小の請求）×1日144回                                                               |
+| 毎晩のバックアップ（KMS の鍵・S3・タスク）                | $1〜2         | KMS の鍵 $1。S3 とタスクは量で変わる（数 GB まで $1 未満）                                            |
 | 運営への通知（1時間ごとのタスク）                         | $0.4          | 1回1分×1日24回                                                                                        |
 | その他（Route 53・ECR・SES・CloudTrail の保存・アラーム） | $1〜3         | SES は1,000通 $0.10、ホストゾーンは月 $0.50                                                           |
-| **AWS の合計**                                            | **$137〜149** | 1ドル159円で約2.2〜2.4万円                                                                            |
+| **AWS の合計**                                            | **$139〜151** | 1ドル159円で約2.2〜2.4万円                                                                            |
 | Supabase Pro                                              | $25           | 計算資源 $10 分の枠が付き、いちばん小さい Micro が賄える。利用者（MAU）10万人・DB 8GB・通信250GB まで |
 | Claude API（Haiku 5.5）                                   | $15〜31       | 下を参照                                                                                              |
 | Sentry                                                    | $0            | 無料の Developer プラン（1人・エラーは月5,000件まで）                                                 |
-| **全体**                                                  | **$177〜205** | 約2.8〜3.3万円。Stripe は決済ごとの手数料だけ                                                         |
+| **全体**                                                  | **$179〜207** | 約2.8〜3.3万円。Stripe は決済ごとの手数料だけ                                                         |
 
 - インターネットへの送信は、月100GBまでの無料枠に収まる見込み（超えた分は 1GB $0.114）
 - Claude：評価（v3）の実測で1会話 $0.0033（判定込み）。1人1晩3会話まで、1会話に2人なので、100人で月 約 $15。
@@ -484,3 +494,92 @@ Google Play の審査では、ワンタイムコードを通らずに何度で�
   - `container_insights = "enabled"`：タスクごとの細かい指標。指標1つ月 $0.30 で、月 約 $8〜20 増える
 - ARM（Graviton）にすると Fargate は2割安い（イメージを ARM 用に作るよう、CI とデプロイを直す必要がある）
 - NAT をやめてタスクに公開 IP を付けると月 約 $40 下がるが、しない（タスクがインターネットから直接見える住所を持ち、守りが一段弱くなる）
+
+## 10. バックアップと復旧（設計判断 88）
+
+DB と写真は、次の2つで守ります。どちらにも、年齢確認の書類と自撮りは入りません（審査が終わりしだい消すため）。
+
+| 種類                                 | 中身                                                                   | 残す期間 | 戻せる時点                                          |
+| ------------------------------------ | ---------------------------------------------------------------------- | -------- | --------------------------------------------------- |
+| Supabase の毎日のバックアップ（Pro） | DB の全部。写真などのファイルは入らない                                | 7日      | 1日ごとの時点。プロジェクトを消すと一緒に消える     |
+| AWS への写し（毎晩4時）              | DB（public の全部と、auth の利用者とログインの方法）と、承認済みの写真 | 30日     | 毎晩の時点。Supabase のプロジェクトを失っても戻せる |
+
+- 写しに入れないもの：審査前の写真（位置情報が残っている）と、ログインのセッション・使い捨てのコード・二要素認証の鍵・ログインの記録（漏れると悪用できる）
+- 写しは S3 の `sakini-production-backup-<アカウントID>` に、自前の KMS の鍵で暗号化して置きます。写しを読むたびに鍵を使うので、
+  誰がいつ読んだかが CloudTrail に残ります。写しを消しても前の版が残す期間のあいだ残り、バックアップのタスクには版を消す権限がありません
+- 退会した人のデータも、写しには30日ほど残ります（プライバシーポリシーの 8.）。期間を変えるときは、`backup_retention_days` とポリシーを一緒に直します
+- Supabase CLI の標準の戻し方（`schema.sql` を流す）は、auth と storage のスキーマを丸ごと外すので、auth.users のトリガー（登録したらプロフィールを作る）と
+  Storage のポリシーが戻りません。Sakini では、新しいプロジェクトにマイグレーションを当ててから、データだけを流します（`python -m sakini_worker.backup restore`）
+
+### 10.1 はじめに（オーナー）
+
+1. 実在の人の登録を受け付ける前に、Supabase の組織を Pro にする（2.）
+2. Supabase のダッシュボードの「Connect」で「Session pooler」の接続文字列をコピーし、パスワードを入れて、Secrets Manager の
+   `sakini/production/database-url` に入れる（3.4）。ECS からは IPv4 で出るので、IPv6 の Direct connection ではなく Session pooler を使う。
+   パスワードがわからないときは、データベースの設定の「Reset database password」で作り直す
+3. `terraform apply` で、置き場（S3）・鍵（KMS）・タスク（`sakini-production-backup`）・毎晩4時の予定ができる
+4. 一度手で動かし、写しができたことを確かめる（サブネットとセキュリティグループは `terraform output backup`）
+
+   ```bash
+   aws ecs run-task --region ap-northeast-1 --cluster sakini-production --launch-type FARGATE \
+     --task-definition sakini-production-backup \
+     --network-configuration 'awsvpcConfiguration={subnets=[<subnet-…>,<subnet-…>],securityGroups=[<sg-…>],assignPublicIp=DISABLED}'
+   aws s3 ls --recursive s3://sakini-production-backup-<アカウントID>/db/
+   ```
+
+ログは `/sakini/production/batch` の `backup/` で始まるストリームで、最後の行に集計の JSON が出ます。
+失敗したときは、運営に「定期のタスク（夜のバッチ・バックアップなど）が失敗しました」のメールが届き、Sentry Crons（`sakini-nightly-backup`）も知らせます。
+写真を写せなかったとき、写真の写しを一度にたくさん消そうとしたとき、前の写しには利用者がいたのに DB が空のときも、写さずに失敗として止まります。
+大勢の退会など本当に減ったのか、接続先や DB の読み違いかを確かめてください。
+
+### 10.2 戻し方
+
+起きたことに合わせて選びます。どの方法でも、戻した時点より後の登録・メッセージ・支払いの変化は戻りません。
+トップのお知らせ（8. の「障害などのお知らせ」）で利用者に伝えます。
+
+1. **一部の行を誤って変えた・消した**：本番は止めずに、写しを手元の Supabase に戻して（10.3 の手順）要る行を探し、本番を SQL で直す
+2. **DB 全体がおかしい**（壊れたマイグレーションなど）：Supabase のダッシュボードの Database → Backups で戻したい日を選び、Restore する。
+   戻している間はプロジェクトが使えない（長さは DB の大きさによる）。写真のファイルはそのまま残る
+3. **Supabase のプロジェクトを失った**（消した・アカウントを失った）：AWS の写しから、新しいプロジェクトに戻す
+   1. 新しいプロジェクト（東京）を作り、組織が Pro であることを確かめる
+   2. 写しの `db/<日付>/manifest.json` の `latest_migration` までのマイグレーションを当てる（2. の `db push`。リポジトリをその版に合わせる。違うと restore が止まる）
+   3. Secrets Manager の `supabase-secret-key` と `database-url` を新しいプロジェクトの値にし、`terraform.tfvars` の `supabase_url` を変えて `terraform apply`
+   4. 戻すタスクを動かす（10.1 の 4. の `run-task` に、コマンドを替える指定を足す）。ログの最後の JSON に、表ごとの行数の違い（`mismatches`）と、
+      出し直しをお願いする審査の数が出る。戻す先にすでに利用者がいると、何も変えずに止まる。
+      写真の一部が戻らなかった（`photos_failed`）ときは、`restore` に `--photos-only` を足してもう一度流す（何度流してもよい）
+
+      ```bash
+      --overrides '{"containerOverrides":[{"name":"backup","command":["python","-m","sakini_worker.backup","restore","--date","2026-12-01"]}]}'
+      ```
+
+   5. 2. の Auth の設定（URL、メールのテンプレート、SMTP、ワンタイムコード、送信上限、MFA）をし直す
+   6. 画面は GitHub の変数（`NEXT_PUBLIC_SUPABASE_URL`・`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`）を変えてデプロイし直す。
+      アプリは `EXPO_PUBLIC_*` を変えた新しい版をストアに出す（それまでの版は前のプロジェクトにつなごうとして使えない）
+   7. 利用者は全員ログインし直し、運営者は認証アプリを登録し直す。審査待ちだった年齢確認と写真は画像がないので、却下して出し直しをお願いする
+   8. 有料会員：戻した時点より後の Stripe の Webhook のイベントを送り直す（ダッシュボードの Resend はイベントから15日まで、
+      Stripe CLI の `stripe events resend` は30日まで）
+
+### 10.3 練習（年に1回と、DB の形を大きく変えたとき）
+
+手元の Supabase で、写す → DB を消してマイグレーションだけにする → 戻す、を通します。手元に PostgreSQL 17 の `pg_dump` と `psql` がなければ、
+DB のコンテナの中のものを使います（あれば `BACKUP_PG_DUMP`・`BACKUP_PSQL` は付けず、`DATABASE_URL` のポートを 54322 にする）。
+
+```bash
+cd apps/worker
+wrap="docker exec -i -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE supabase_db_sakini"
+export DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/postgres
+export BACKUP_PG_DUMP="$wrap pg_dump" BACKUP_PSQL="$wrap psql"
+export BACKUP_TARGET=file:///tmp/sakini-backup-drill
+export SUPABASE_SECRET_KEY=<pnpm exec supabase status の SECRET_KEY>
+uv run python -m sakini_worker.backup                                            # 写す
+(cd ../.. && pnpm exec supabase db reset)                                        # 手元の DB を消す（マイグレーションだけが残る）
+uv run python -m sakini_worker.backup restore --date "$(TZ=Asia/Tokyo date +%F)" # 戻す
+rm -rf /tmp/sakini-backup-drill
+```
+
+戻したら、ログの JSON の `mismatches` が空であること、ログインと写真の表示ができることを確かめます。
+β版の前に一度、本番の写しを一時的な新しいプロジェクトに 10.2 の 3. の手順で戻して確かめ、終わったらそのプロジェクトを消すと安心です。
+
+| 日付       | 場所 | 規模                                              | 結果                                                                                                                                                                                                                                                                                                            |
+| ---------- | ---- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-11-25 | 手元 | 30表・7,257行（利用者473人）、承認済みの写真186枚 | 写す5秒、戻す3秒。30表の行数と写真の中身が一致。auth.users のトリガーと Storage のポリシーはマイグレーションから戻り、戻した人のログイン・本人の行だけが見えること・新しい登録でプロフィールができることを確かめた。二度目の restore は止まった。CLI の標準の手順ではトリガーとポリシーが戻らないことも確かめた |

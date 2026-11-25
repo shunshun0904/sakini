@@ -137,7 +137,8 @@ resource "aws_cloudwatch_metric_alarm" "worker_not_running" {
 
 # ---------------------------------------------------------------- EventBridge の通知
 
-# 夜のバッチなど、ワーカーのイメージで動かす定期のタスクが失敗した（0 以外で終わった、または始まらなかった）
+# 夜のバッチ・毎晩のバックアップなど、ワーカーのイメージで動かす定期のタスクが失敗した
+# （0 以外で終わった、または始まらなかった）
 resource "aws_cloudwatch_event_rule" "batch_failed" {
   count       = var.enable_alerts ? 1 : 0
   name        = "${local.name}-batch-failed"
@@ -146,9 +147,12 @@ resource "aws_cloudwatch_event_rule" "batch_failed" {
     source        = ["aws.ecs"]
     "detail-type" = ["ECS Task State Change"]
     detail = {
-      clusterArn        = [aws_ecs_cluster.main.arn]
-      lastStatus        = ["STOPPED"]
-      taskDefinitionArn = [{ prefix = "arn:${local.partition}:ecs:${var.region}:${local.account_id}:task-definition/${aws_ecs_task_definition.batch.family}:" }]
+      clusterArn = [aws_ecs_cluster.main.arn]
+      lastStatus = ["STOPPED"]
+      taskDefinitionArn = [
+        for family in concat([aws_ecs_task_definition.batch.family], aws_ecs_task_definition.backup[*].family) :
+        { prefix = "arn:${local.partition}:ecs:${var.region}:${local.account_id}:task-definition/${family}:" }
+      ]
       "$or" = [
         { containers = { exitCode = [{ "anything-but" = 0 }] } },
         { stopCode = ["TaskFailedToStart"] },
@@ -168,7 +172,7 @@ resource "aws_cloudwatch_event_target" "batch_failed" {
       reason = "$.detail.stoppedReason"
       task   = "$.detail.taskArn"
     }
-    input_template = "\"[Sakini] 定期のタスク（夜のバッチなど）が失敗しました。時刻（UTC）: <at> / 理由: <reason> / タスク: <task> / ログ: CloudWatch Logs の ${aws_cloudwatch_log_group.app["batch"].name}\""
+    input_template = "\"[Sakini] 定期のタスク（夜のバッチ・バックアップなど）が失敗しました。時刻（UTC）: <at> / 理由: <reason> / タスク: <task> / ログ: CloudWatch Logs の ${aws_cloudwatch_log_group.app["batch"].name}\""
   }
 }
 
