@@ -7,6 +7,7 @@ import { HttpError, jsonResponse, withErrorHandling } from "@/lib/http";
 import { notifyAllUsers } from "@/lib/notifications";
 import { siteNoticeMail } from "@/lib/site-notice-mail";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { recordOperatorAction } from "@/lib/audit";
 
 const idSchema = z.uuid();
 
@@ -52,6 +53,12 @@ export const POST = withErrorHandling(
       .update({ emailed_count: sent })
       .eq("id", id);
     if (countError) console.error("[site-notice] failed to record the count", countError);
+    await recordOperatorAction(admin, operator.id, {
+      action: "email_notice",
+      targetType: "site_notice",
+      targetId: id,
+      detail: { sent },
+    });
     return jsonResponse<AdminSiteNoticeEmailResponse>({ sent });
   },
 );

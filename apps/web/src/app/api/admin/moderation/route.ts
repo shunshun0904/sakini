@@ -5,6 +5,7 @@ import { publicEnv } from "@/lib/env";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { sendMailSafely } from "@/lib/mailer";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { recordOperatorAction } from "@/lib/audit";
 
 type Admin = ReturnType<typeof createSupabaseAdminClient>;
 
@@ -86,6 +87,21 @@ export const POST = withErrorHandling(async (request: NextRequest) => {
       });
       break;
   }
+  await recordOperatorAction(admin, operator.id, {
+    action: "moderation",
+    targetType:
+      body.action === "hide_photo"
+        ? "photo"
+        : body.action.endsWith("_message")
+          ? "message"
+          : "user",
+    targetId: body.targetId,
+    targetUserId:
+      body.action === "reset_display_name" || body.action === "request_reverification"
+        ? body.targetId
+        : null,
+    detail: { kind: body.action, ...(body.reportId ? { reportId: body.reportId } : {}) },
+  });
   return jsonResponse<OkResponse>({ ok: true });
 });
 

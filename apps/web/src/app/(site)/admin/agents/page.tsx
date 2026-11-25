@@ -10,13 +10,16 @@ import {
 } from "@/lib/agent-monitoring";
 import { callWorker } from "@/lib/worker";
 import { AgentReport } from "./report";
+import { recordOperatorAction } from "@/lib/audit";
 
 /**
  * AIの様子：直近の会話から、AI が本人の設定どおりに話しているか、本人らしさの評価、
  * 判定の点数を集計する（数えるのはワーカー。評価セットと同じ数え方）。
  */
 export default async function AgentsPage(props: PageProps<"/admin/agents">) {
-  const { admin } = await requireOperatorPage();
+  const { admin, operator } = await requireOperatorPage();
+  // 全員の AI の様子（話し方の例など）を見たことを残す（設計判断 85）
+  await recordOperatorAction(admin, operator.id, { action: "view_agent_monitoring" });
   const params = await props.searchParams;
   const days = parsePeriod(params.days);
 

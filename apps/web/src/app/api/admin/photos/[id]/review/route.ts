@@ -7,6 +7,7 @@ import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib
 import { sendMailSafely } from "@/lib/mailer";
 import { stripStoredPhotoMetadata } from "@/lib/photo-metadata";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { recordOperatorAction } from "@/lib/audit";
 
 const idSchema = z.uuid();
 
@@ -80,6 +81,13 @@ export const POST = withErrorHandling(
       }
     }
 
+    await recordOperatorAction(admin, operator.id, {
+      action: "review_photo",
+      targetType: "photo",
+      targetId: id,
+      targetUserId: reviewed?.user_id ?? null,
+      detail: { decision: body.decision },
+    });
     return jsonResponse<OkResponse>({ ok: true });
   },
 );

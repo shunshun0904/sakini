@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireOperator } from "@/lib/auth";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { recordOperatorAction } from "@/lib/audit";
 
 const idSchema = z.uuid();
 
@@ -45,6 +46,12 @@ export const POST = withErrorHandling(
       reviewed_at: new Date().toISOString(),
     });
     if (error) throw error;
+    await recordOperatorAction(admin, operator.id, {
+      action: "review_message_caution",
+      targetType: "message",
+      targetId: id,
+      detail: { decision: body.decision },
+    });
     return jsonResponse<OkResponse>({ ok: true });
   },
 );

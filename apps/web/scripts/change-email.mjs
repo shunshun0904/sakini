@@ -75,6 +75,18 @@ must(
   "メールアドレスの変更",
 );
 console.log(`メールアドレスを変えました（利用者ID ${user.id}）`);
+// 運営者の操作の記録に残す（設計判断 85。メールアドレスそのものは残さない）
+must(
+  await admin.from("operator_audit_log").insert({
+    operator_id: null,
+    action: "change_email",
+    target_type: "user",
+    target_id: user.id,
+    target_user_id: user.id,
+    detail: { by: "script" },
+  }),
+  "操作の記録",
+);
 
 const subscription = must(
   await admin.from("subscriptions").select("customer_id").eq("user_id", user.id).maybeSingle(),

@@ -4,6 +4,7 @@ import { Card, PageTitle } from "@/components/ui/card";
 import { requireOperatorPage } from "@/lib/admin-page";
 import { formatDateTime } from "@/lib/format";
 import { CautionButtons } from "./caution-buttons";
+import { recordOperatorAction } from "@/lib/audit";
 
 const DECISION_LABELS = { ok: "問題なし", hidden: "非表示にした" } as const;
 
@@ -12,7 +13,7 @@ const DECISION_LABELS = { ok: "問題なし", hidden: "非表示にした" } as 
  * 運営が確かめていないものを先に出す。読むのは、同意画面のメッセージの確認への同意の範囲（設計判断 77）
  */
 export default async function MessageCautionsPage() {
-  const { admin } = await requireOperatorPage();
+  const { admin, operator } = await requireOperatorPage();
   const { data: messages, error } = await admin
     .from("messages")
     .select(
@@ -24,6 +25,11 @@ export default async function MessageCautionsPage() {
   if (error) throw error;
 
   const rows = (messages ?? []).map((m) => ({ ...m, review: m.message_caution_reviews }));
+  // 注意のメッセージ（本文）を見たことを残す（設計判断 85）
+  await recordOperatorAction(admin, operator.id, {
+    action: "view_message_cautions",
+    detail: { count: rows.length },
+  });
   const open = rows.filter((m) => !m.review && m.hidden_at === null);
   const done = rows.filter((m) => m.review || m.hidden_at !== null);
 

@@ -16,6 +16,7 @@ import { requireOperatorPage } from "@/lib/admin-page";
 import { formatDateTime } from "@/lib/format";
 import { ModerationButton } from "./moderation-button";
 import { ResolveButtons } from "./resolve-buttons";
+import { recordOperatorAction } from "@/lib/audit";
 
 /**
  * 通報の詳細。人間同士のメッセージは、通報に付けられたマッチのものだけを表示する
@@ -23,7 +24,7 @@ import { ResolveButtons } from "./resolve-buttons";
  * 通報された人のメッセージ・写真・ニックネームを非表示にでき、その記録も見られる（設計判断 65）。
  */
 export default async function ReportDetailPage(props: PageProps<"/admin/reports/[id]">) {
-  const { admin } = await requireOperatorPage();
+  const { admin, operator } = await requireOperatorPage();
   const { id } = await props.params;
   if (!z.uuid().safeParse(id).success) notFound();
 
@@ -34,6 +35,14 @@ export default async function ReportDetailPage(props: PageProps<"/admin/reports/
     .maybeSingle();
   if (error) throw error;
   if (!report) notFound();
+  // 通報（付けられたメッセージを含む）を見たことを残す（設計判断 85）
+  await recordOperatorAction(admin, operator.id, {
+    action: "view_report",
+    targetType: "report",
+    targetId: report.id,
+    targetUserId: report.reported_id,
+    detail: { category: report.category },
+  });
 
   const [profilesResult, openResult, messagesResult, sessionResult, photosResult, actionsResult] =
     await Promise.all([
