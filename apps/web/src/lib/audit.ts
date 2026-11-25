@@ -2,7 +2,7 @@ import "server-only";
 import * as Sentry from "@sentry/nextjs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@sakini/shared";
-import { redactError } from "@/lib/log-safety";
+import { redactError } from "@sakini/shared";
 
 /**
  * 運営者の操作の記録（設計判断 85）。誰が・いつ・何を・どれに、を operator_audit_log に残す。

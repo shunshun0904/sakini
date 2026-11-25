@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { redactDeep, redactError, redactText } from "./log-safety";
+import { redactDeep, redactError, redactText } from "../src/log-safety";
 
 describe("ログと Sentry に個人情報を残さない（設計判断 84）", () => {
   it("メールアドレスと、DB のエラーに載る行の中身を伏せる", () => {

@@ -39,6 +39,12 @@
           "resizeMode": "contain",
           "backgroundColor": "#0e7c76"
         }
+      ],
+      [
+        "@sentry/react-native/expo",
+        {
+          "url": "https://sentry.io/"
+        }
       ]
     ]
   }
