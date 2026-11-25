@@ -6,8 +6,12 @@ import { ConfigError } from "@/components/config-error";
 import { UpdateRequired } from "@/components/update-required";
 import { useUpdateCheck } from "@/lib/app-version";
 import { readConfig } from "@/lib/env";
+import { initSentry, withErrorMonitoring } from "@/lib/sentry";
 import { AppProvider, createServices, useServices, useSession } from "@/lib/services";
 import { colors } from "@/theme";
+
+// エラー監視（設計判断 93）は、ほかより先に始める（設定の読み込みのエラーも送れるように）
+initSentry();
 
 // 保存してあるログインの状態を読み終えるまで、起動の画面を出しておく
 void SplashScreen.preventAutoHideAsync();
@@ -15,7 +19,9 @@ void SplashScreen.preventAutoHideAsync();
 const configResult = readConfig();
 const services = configResult.ok ? createServices(configResult.config) : null;
 
-export default function RootLayout() {
+export default withErrorMonitoring(RootLayout);
+
+function RootLayout() {
   if (!services) {
     return (
       <>

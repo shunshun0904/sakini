@@ -1,7 +1,7 @@
 /**
  * ログと Sentry に個人情報を残さない（設計判断 84）。
  * メールアドレスと、DB（Postgres）のエラーに載る行の中身（Failing row contains … や Key (…)=(…)）を伏せる。
- * サーバーとブラウザの両方で使う（Node.js にも DOM にも頼らない）
+ * Web（サーバーとブラウザ）とアプリの両方で使う（Node.js にも DOM にも頼らない）
  */
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const FAILING_ROW = /Failing row contains \(.*$/gm;

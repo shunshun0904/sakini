@@ -1,5 +1,5 @@
 import type { Breadcrumb, ErrorEvent } from "@sentry/nextjs";
-import { redactDeep, redactText } from "./log-safety";
+import { redactDeep, redactText } from "@sakini/shared";
 
 /**
  * Sentry（エラー監視）の設定。サーバー・ブラウザで共通。

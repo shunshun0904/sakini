@@ -1,7 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@sakini/shared";
-import { redactError } from "@/lib/log-safety";
+import { redactError } from "@sakini/shared";
 import { sendMailSafely } from "@/lib/mailer";
 
 type Recipient = { userId: string; email: string; displayName: string };

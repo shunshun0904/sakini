@@ -58,6 +58,7 @@ PC と同じ Wi-Fi につないでください。本番の Supabase と Web に�
 - バンドル ID（iOS の `ios.bundleIdentifier`、Android の `android.package`）。本番のドメインを逆にした形（例：`jp.example.sakini`）にし、一度公開したら変えない
 - 配布の方法（EAS Build と EAS Submit など）と、Apple Developer Program・Google Play の開発者アカウント
 - 有料会員の課金（設計判断 62：アプリでは各ストアの課金、Web は Stripe）
+- エラー監視（Sentry）の DSN と、ビルドでソースマップを送る設定（`docs/deployment.md` の「5. Sentry」）
 
 ## 作り
 
@@ -66,6 +67,7 @@ PC と同じ Wi-Fi につないでください。本番の Supabase と Web に�
 | `src/app/`                    | 画面（`_layout.tsx` でログインの有無による出し分け、`login`・`verify`・`review-login`・`index`・`settings`・`proposals`・`proposals/[id]`・`messages`・`messages/[matchId]`・`onboarding/consent`・`onboarding/area`・`onboarding/age`・`onboarding/profile`・`onboarding/agent`）                                                                                                          |
 | `src/components/`             | 見た目の部品（`ui.tsx`・`photo.tsx`）、各画面の中身（`home-view.tsx`・`settings-view.tsx`・`proposal-*-view.tsx`・`respond-actions.tsx`・`safety-actions.tsx`・`message-list-view.tsx`・`chat-view.tsx`・`consent-view.tsx`・`area-view.tsx`・`age-view.tsx`・`questionnaire-view.tsx`・`question-input.tsx`・`photo-manager.tsx`・`agent-view.tsx`）、一覧から選ぶ欄（`select-field.tsx`） |
 | `src/lib/env.ts`              | 設定（`EXPO_PUBLIC_*`）の読み取りと確かめ                                                                                                                                                                                                                                                                                                                                                   |
+| `src/lib/sentry.ts`           | エラー監視（Sentry）。`EXPO_PUBLIC_SENTRY_DSN` があるときだけ送り、送る前に個人情報を消す（`observability.ts`。Web とそろえる。設計判断 93）                                                                                                                                                                                                                                                |
 | `src/lib/secure-storage.ts`   | ログインの状態の保存（SecureStore に分けて保存）                                                                                                                                                                                                                                                                                                                                            |
 | `src/lib/supabase.ts`         | Supabase のクライアント（アプリが前面にある間だけ期限を延ばす）                                                                                                                                                                                                                                                                                                                             |
 | `src/lib/api.ts`              | 利用者向けAPI のクライアント（Bearer トークン）                                                                                                                                                                                                                                                                                                                                             |

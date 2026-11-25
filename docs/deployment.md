@@ -265,15 +265,23 @@ GitHub の Actions → **Deploy to AWS** → Run workflow（ブランチは main
 
 ## 5. Sentry（エラー監視）
 
-DSN を入れたときだけ送ります（入れなければ何も送りません）。個人情報は送らない設定にしてあります（`docs/architecture.md` の51）。
+DSN を入れたときだけ送ります（入れなければ何も送りません）。個人情報は送らない設定にしてあります（`docs/architecture.md` の51・93）。
 
-1. Sentry で、Web（Next.js）とワーカー（Python）のプロジェクトを作り、それぞれの DSN を控える
+1. Sentry で、Web（Next.js）・ワーカー（Python）・アプリ（React Native）のプロジェクトを作り、それぞれの DSN を控える
 2. 画面：GitHub の変数 `NEXT_PUBLIC_SENTRY_DSN` に入れてデプロイし直す（`NEXT_PUBLIC_SENTRY_ENVIRONMENT` はワークフローが `production` にする）
 3. ワーカー（内部API と日次バッチの両方）：`terraform.tfvars` の `worker_sentry_dsn` に入れて `terraform apply`。
    日次バッチの時刻を変えたときは、`batch_schedule`（EventBridge Scheduler）と `batch_cron`（Sentry Crons の見張り。日本時間の crontab）を同じ時刻にする
-4. 日次バッチの監視（Crons の `sakini-daily-matching`）は、最初の実行で自動で作られる。始まらない・4時間で終わらない・失敗したときに通知される
-5. 通知の設定で、新しいエラーと Crons の失敗をメールで受け取るようにする
-6. 死活監視：`https://<本番のドメイン>/api/health` を、Sentry の稼働監視や Route 53 のヘルスチェックなどで定期的に呼ぶ。
+4. アプリ（設計判断 93）：公開用のビルドの環境変数に、次を入れる（EAS Build なら、その環境変数とシークレット）
+   - `EXPO_PUBLIC_SENTRY_DSN`：アプリの DSN（アプリに埋め込まれる。DSN は公開してよい値）。入れなければ送らない。
+     `EXPO_PUBLIC_SENTRY_ENVIRONMENT` を入れなければ、公開用のビルドは `production`
+   - エラーの場所を元のソースで見るため、ビルドでソースマップを送る：`SENTRY_AUTH_TOKEN`（秘密。シークレットに入れ、
+     リポジトリや `app.json` には書かない）・`SENTRY_ORG`・`SENTRY_PROJECT`。トークンがないとビルドが送るところで止まるので、
+     まだ送らないときは `SENTRY_DISABLE_AUTO_UPLOAD=true` を入れる
+   - Google Play Console のデータ セーフティで、アプリのエラーの情報を集めることを申告する
+     （データの種類「App info and performance」の「Crash logs」と「Diagnostics」。目的と共有の扱いは Play Console の案内に沿って選ぶ）
+5. 日次バッチの監視（Crons の `sakini-daily-matching`）は、最初の実行で自動で作られる。始まらない・4時間で終わらない・失敗したときに通知される
+6. 通知の設定で、新しいエラーと Crons の失敗をメールで受け取るようにする
+7. 死活監視：`https://<本番のドメイン>/api/health` を、Sentry の稼働監視や Route 53 のヘルスチェックなどで定期的に呼ぶ。
    ワーカーの `/healthz` は外から届かないので、ECS のコンテナの見張り（タスク定義の healthCheck）で見る
 
 ## 6. 運営者を作る

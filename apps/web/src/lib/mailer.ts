@@ -1,7 +1,7 @@
 import "server-only";
 import * as Sentry from "@sentry/nextjs";
 import nodemailer, { type Transporter } from "nodemailer";
-import { redactError } from "@/lib/log-safety";
+import { redactError } from "@sakini/shared";
 import { serverEnv } from "@/lib/server-env";
 
 /**

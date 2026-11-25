@@ -8,7 +8,7 @@ import {
 } from "@sakini/shared";
 import { NextResponse } from "next/server";
 import type { z } from "zod";
-import { redactError } from "@/lib/log-safety";
+import { redactError } from "@sakini/shared";
 
 /**
  * Route Handler 共通の処理。エラーは { error: { code, message, details } } の形で返す
