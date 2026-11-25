@@ -1,4 +1,4 @@
-import { PATHS, type AppWebPage } from "@sakini/shared";
+import { PATHS, QUESTIONNAIRE_REVIEW_TEXT, type AppWebPage } from "@sakini/shared";
 import { StyleSheet, Text, View } from "react-native";
 import type { HomeData } from "@/lib/home";
 import type { RegistrationScreen } from "@/lib/onboarding";
@@ -14,6 +14,8 @@ type Props = {
   onOpenSettings: () => void;
   /** 登録の手続きの画面を開く */
   onContinue: (screen: RegistrationScreen) => void;
+  /** 質問票を、その設問の段から開く（本人らしさの評価が低い人への案内） */
+  onReviewQuestionnaire: (step: string) => void;
   onSignOut: () => void;
 };
 
@@ -29,6 +31,7 @@ export function HomeView({
   onOpenMessages,
   onOpenSettings,
   onContinue,
+  onReviewQuestionnaire,
   onSignOut,
 }: Props) {
   const { step, summary } = data;
@@ -125,6 +128,22 @@ export function HomeView({
             メッセージを見る
           </Button>
         </>
+      ) : null}
+
+      {step.kind === "home" && data.suggestReview ? (
+        <Card>
+          <Text style={styles.cardTitle}>{QUESTIONNAIRE_REVIEW_TEXT.title}</Text>
+          <Text style={styles.body}>{QUESTIONNAIRE_REVIEW_TEXT.body}</Text>
+          {QUESTIONNAIRE_REVIEW_TEXT.actions.map((action, index) => (
+            <Button
+              key={action.step}
+              variant={index === 0 ? "secondary" : "text"}
+              onPress={() => onReviewQuestionnaire(action.step)}
+            >
+              {action.label}
+            </Button>
+          ))}
+        </Card>
       ) : null}
 
       {step.kind === "unavailable" ? (

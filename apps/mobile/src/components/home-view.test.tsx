@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { PATHS } from "@sakini/shared";
+import { PATHS, QUESTIONNAIRE_REVIEW_TEXT } from "@sakini/shared";
 import type { HomeData } from "@/lib/home";
 import { HomeView } from "./home-view";
 
@@ -10,6 +10,7 @@ const base: HomeData = {
   phase: "beta",
   paused: false,
   summary: { awaitingYou: 2, newMatches: 1, talks: 3, unread: 4 },
+  suggestReview: false,
 };
 
 // RNTL 14 では render と fireEvent が非同期（await する）
@@ -19,6 +20,7 @@ async function renderHome(data: HomeData) {
   const onOpenMessages = jest.fn();
   const onOpenSettings = jest.fn();
   const onContinue = jest.fn();
+  const onReviewQuestionnaire = jest.fn();
   const onSignOut = jest.fn();
   await render(
     <HomeView
@@ -28,13 +30,41 @@ async function renderHome(data: HomeData) {
       onOpenMessages={onOpenMessages}
       onOpenSettings={onOpenSettings}
       onContinue={onContinue}
+      onReviewQuestionnaire={onReviewQuestionnaire}
       onSignOut={onSignOut}
     />,
   );
-  return { onOpenPage, onOpenProposals, onOpenMessages, onOpenSettings, onContinue, onSignOut };
+  return {
+    onOpenPage,
+    onOpenProposals,
+    onOpenMessages,
+    onOpenSettings,
+    onContinue,
+    onReviewQuestionnaire,
+    onSignOut,
+  };
 }
 
 describe("HomeView", () => {
+  it("本人らしさの評価が低い人には、質問票の見直しを勧め、その設問の段から開く", async () => {
+    const { onReviewQuestionnaire, onOpenPage } = await renderHome({
+      ...base,
+      suggestReview: true,
+    });
+    expect(screen.getByText(QUESTIONNAIRE_REVIEW_TEXT.title)).toBeTruthy();
+    await fireEvent.press(screen.getByText("会話スタイルを見直す"));
+    expect(onReviewQuestionnaire).toHaveBeenLastCalledWith("tone");
+    await fireEvent.press(screen.getByText("自己紹介を見直す"));
+    expect(onReviewQuestionnaire).toHaveBeenLastCalledWith("self_intro");
+    // アプリの質問票の画面で直す（Web は開かない）
+    expect(onOpenPage).not.toHaveBeenCalled();
+  });
+
+  it("勧めないときは出さない", async () => {
+    await renderHome(base);
+    expect(screen.queryByText(QUESTIONNAIRE_REVIEW_TEXT.title)).toBeNull();
+  });
+
   it("登録が済んでいれば、あいさつと件数を出し、お相手とメッセージを開ける。Web は開かない", async () => {
     const { onOpenPage, onOpenProposals, onOpenMessages } = await renderHome(base);
     expect(screen.getByText("こんばんは、ゆうたさん")).toBeTruthy();

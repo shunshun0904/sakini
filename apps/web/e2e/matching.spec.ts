@@ -459,9 +459,18 @@ test.describe("見送る・通報を「問題なし」で閉じる", () => {
     await page.getByRole("button", { name: "見送る", exact: true }).click();
     const sheet = page.getByRole("dialog", { name: "見送る前に" });
     await expect(sheet.getByRole("button", { name: "見送る" })).toBeDisabled();
-    await choose(page, /あなたらしかったですか/, "3：どちらとも言えない");
+    await choose(page, /あなたらしかったですか/, "2：あまり自分らしくない");
     await sheet.getByRole("button", { name: "見送る" }).click();
     await expect(page.getByText("このお相手は見送りました")).toBeVisible();
+
+    // 本人らしさの評価が低いと、ホームで質問票の見直しを勧める（設計判断 92）。
+    // 押すと、質問票の会話スタイルの段に移る
+    await page.goto("/home");
+    await expect(page.getByText("あなたのAIを、もっとあなたらしくしませんか？")).toBeVisible();
+    await snap(page, "m3-17-review-questionnaire", { full: false });
+    await page.getByRole("link", { name: "会話スタイルを見直す" }).click();
+    await expect(page).toHaveURL(/\/onboarding\/profile\?step=tone$/);
+    await expect(page.getByRole("heading", { name: "会話スタイル" })).toBeVisible();
 
     // 2. そうた：あとから「いいね」しても、本マッチングにならない。
     //    見送られたことは伝えない（期限までは「返事を待っています」と出す。packages/shared の proposals.ts）
