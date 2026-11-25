@@ -391,6 +391,11 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await expect(operator.getByRole("heading", { name: "公開後に追う指標" })).toBeVisible();
     await expect(operator.getByText("マッチ数（直近7日）")).toBeVisible();
     await expect(operator.getByText("見る理由：マッチ後の質を見る")).toBeVisible();
+    // 週ごとの推移（設計判断 91）：今週の行に、今日の本マッチングが入る
+    await expect(operator.getByRole("heading", { name: "推移（直近8週）" })).toBeVisible();
+    const trends = operator.getByRole("table");
+    await expect(trends.getByRole("columnheader", { name: "メッセージの開始" })).toBeVisible();
+    await expect(trends.getByRole("rowheader", { name: /（今週）/ })).toBeVisible();
     await operator.goto("/admin/sessions");
     await expect(operator.getByText(/あおい × かなた|かなた × あおい/).first()).toBeVisible();
     await snap(operator, "m3-11-admin-sessions");

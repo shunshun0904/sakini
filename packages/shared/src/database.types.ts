@@ -356,6 +356,28 @@ export type Database = {
           },
         ];
       };
+      daily_counts: {
+        Row: {
+          active_users: number;
+          day: string;
+          paid_members: number;
+          recorded_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          active_users: number;
+          day: string;
+          paid_members: number;
+          recorded_at?: string;
+        };
+        Update: {
+          active_users?: number;
+          day?: string;
+          paid_members?: number;
+          recorded_at?: string;
+        };
+        Relationships: [];
+      };
       hidden_messages: {
         Row: {
           hidden_at: string;
@@ -1249,6 +1271,19 @@ export type Database = {
           verified_users: number;
         }[];
       };
+      admin_weekly_trends: {
+        Args: { p_now?: string; p_weeks?: number };
+        Returns: {
+          age_verified: number;
+          ai_matches: number;
+          matches: number;
+          matches_messaged: number;
+          new_paid: number;
+          paid_members: number;
+          registered: number;
+          week_start: string;
+        }[];
+      };
       age_verification_retries: {
         Args: { p_user_ids: string[] };
         Returns: {
@@ -1518,6 +1553,21 @@ export type Database = {
           bucket: string;
           path: string;
         }[];
+      };
+      record_daily_counts: {
+        Args: { p_now?: string };
+        Returns: {
+          active_users: number;
+          day: string;
+          paid_members: number;
+          recorded_at: string;
+        };
+        SetofOptions: {
+          from: "*";
+          to: "daily_counts";
+          isOneToOne: true;
+          isSetofReturn: false;
+        };
       };
       referral_code_is_valid: { Args: { p_code: string }; Returns: boolean };
       release_message_notification: {

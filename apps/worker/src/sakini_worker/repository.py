@@ -551,6 +551,10 @@ class SupabaseRepository:
         """送れなかった運営への通知の記録を戻す（次の回にもう一度送る）。"""
         self._rpc("release_ops_alert", {"p_kind": alert.kind, "p_notified_at": alert.notified_at})
 
+    def record_daily_counts(self) -> None:
+        """今日の有料会員と利用中の人の数を残す（同じ日は上書き。設計判断 91）。"""
+        self._rpc("record_daily_counts", {})
+
     # ------------------------------------------------------------------ 運営のモニタリング
 
     def list_sessions_since(self, start: date, limit: int) -> list[dict[str, Any]]:

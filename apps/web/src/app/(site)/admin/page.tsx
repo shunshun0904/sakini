@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { SERVICE_PHASE_LABELS, formatServiceArea, toServicePhase } from "@sakini/shared";
 import { Card, PageTitle } from "@/components/ui/card";
-import { metricTiles } from "@/lib/admin-metrics";
+import { TREND_COLUMNS, metricTiles, trendRows } from "@/lib/admin-metrics";
 import { requireOperatorPage } from "@/lib/admin-page";
 import { hoursSince } from "@/lib/time";
 
@@ -21,6 +21,7 @@ export default async function AdminDashboard() {
     areas,
     phase,
     metrics,
+    trends,
   ] = await Promise.all([
     admin
       .from("age_verifications")
@@ -70,9 +71,12 @@ export default async function AdminDashboard() {
       .maybeSingle(),
     admin.from("service_settings").select("value").eq("key", "service_phase").maybeSingle(),
     admin.rpc("admin_metrics"),
+    admin.rpc("admin_weekly_trends", { p_weeks: 8 }),
   ]);
   if (metrics.error) throw metrics.error;
+  if (trends.error) throw trends.error;
   const metricRow = metrics.data?.[0];
+  const trendTable = trendRows(trends.data ?? []);
 
   const oldestHours = oldestAge.data ? hoursSince(oldestAge.data.created_at) : null;
 
@@ -148,6 +152,54 @@ export default async function AdminDashboard() {
               </li>
             ))}
           </ul>
+        </section>
+      ) : null}
+      {trendTable.length > 0 ? (
+        <section className="space-y-3" aria-labelledby="trends-heading">
+          <div>
+            <h2 id="trends-heading" className="text-lg font-bold">
+              推移（直近8週）
+            </h2>
+            <p className="text-sm text-muted">
+              週は月曜はじまり（日本時間）。AIマッチングは組の数、メッセージの開始はその週の本マッチングのうち1通以上あるもの。有料会員（週の終わり）は、運営への通知のタスクが1時間ごとに残す数で、残す前の週は「—」です。審査用アカウントは数えません。
+            </p>
+          </div>
+          <div className="overflow-x-auto rounded-[var(--radius-card)] border border-line bg-surface">
+            <table className="w-full min-w-[640px] text-sm">
+              <thead>
+                <tr className="border-b border-line text-left text-xs text-muted">
+                  <th scope="col" className="px-3 py-2 font-bold">
+                    週
+                  </th>
+                  {TREND_COLUMNS.map((column) => (
+                    <th key={column.key} scope="col" className="px-3 py-2 text-right font-bold">
+                      {column.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {trendTable.map((row) => (
+                  <tr key={row.week} className="border-b border-line last:border-0">
+                    <th scope="row" className="whitespace-nowrap px-3 py-2 text-left font-bold">
+                      {row.week}
+                      {row.thisWeek ? (
+                        <span className="ml-1 text-xs text-muted">（今週）</span>
+                      ) : null}
+                    </th>
+                    {TREND_COLUMNS.map((column) => (
+                      <td
+                        key={column.key}
+                        className="whitespace-nowrap px-3 py-2 text-right tabular-nums"
+                      >
+                        {row[column.key]}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
       ) : null}
       <Link href="/admin/phase" className="block">
