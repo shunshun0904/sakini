@@ -6,6 +6,7 @@ export * from "./app-view";
 export * from "./api/errors";
 export * from "./api/schemas";
 export * from "./billing";
+export * from "./captcha";
 export * from "./constants/labels";
 export * from "./constants/legal";
 export * from "./constants/prefectures";

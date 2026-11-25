@@ -4,6 +4,7 @@ const config = {
   supabaseUrl: "https://abcdefgh.supabase.co",
   supabasePublishableKey: "sb_publishable_xxx",
   webUrl: "https://sakini.example.jp",
+  captchaEnabled: false,
 };
 
 function sessionSource(token: string | null) {

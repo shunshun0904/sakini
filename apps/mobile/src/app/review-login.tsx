@@ -12,7 +12,8 @@ import {
   TextField,
   Title,
 } from "@/components/ui";
-import { passwordLoginErrorMessage } from "@/lib/auth-messages";
+import { useCaptcha } from "@/components/captcha";
+import { CAPTCHA_ERROR_MESSAGE, passwordLoginErrorMessage } from "@/lib/auth-messages";
 import { useServices } from "@/lib/services";
 
 const emailSchema = z.email();
@@ -23,11 +24,13 @@ const emailSchema = z.email();
  * 審査の人が読めるよう、英語を添える。成功するとセッションが入り、ホームへ移る（src/app/_layout.tsx）
  */
 export default function ReviewLoginScreen() {
-  const { supabase } = useServices();
+  const { supabase, config } = useServices();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // パスワードでのログインにも、ロボットによる操作でないことの確認が要る（設計判断 109）
+  const captcha = useCaptcha(config.captchaEnabled, config.webUrl);
 
   async function signIn() {
     const address = email.trim();
@@ -37,12 +40,21 @@ export default function ReviewLoginScreen() {
     }
     setError(null);
     setPending(true);
+    let captchaToken: string | undefined;
+    try {
+      captchaToken = await captcha.request();
+    } catch {
+      setPending(false);
+      setError(CAPTCHA_ERROR_MESSAGE);
+      return;
+    }
     const { error: signInError } = await supabase.auth.signInWithPassword({
       email: address,
       password,
+      options: { captchaToken },
     });
     setPending(false);
-    if (signInError) setError(passwordLoginErrorMessage(signInError.status));
+    if (signInError) setError(passwordLoginErrorMessage(signInError.status, signInError.code));
   }
 
   return (
@@ -76,6 +88,7 @@ export default function ReviewLoginScreen() {
           returnKeyType="go"
           onSubmitEditing={() => void signIn()}
         />
+        {captcha.view}
         {error ? <Notice tone="danger">{error}</Notice> : null}
         <Button onPress={() => void signIn()} loading={pending}>
           ログインする（Sign in）

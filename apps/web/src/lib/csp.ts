@@ -1,3 +1,5 @@
+import { TURNSTILE_ORIGIN } from "@sakini/shared";
+
 /**
  * Content-Security-Policy（設計判断 67）。
  * スクリプトは、ページごとに作る nonce が付いたもの（Next.js が自分のスクリプトに自動で付ける）と、
@@ -14,6 +16,11 @@ export type CspOptions = {
   isDev: boolean;
   /** https で動かしているとき（本番）は、http の読み込みを https に上げる */
   https: boolean;
+  /**
+   * CAPTCHA（Cloudflare Turnstile。設計判断 109）を使うとき。部品の枠（iframe）を Cloudflare から読めるようにする。
+   * スクリプトは 'strict-dynamic' で動く。場所は、'strict-dynamic' を知らない古いブラウザのために足す
+   */
+  turnstile?: boolean;
 };
 
 function originOf(url: string | undefined): string | null {
@@ -33,13 +40,16 @@ export function contentSecurityPolicy(options: CspOptions): string {
   const sources = (...values: (string | null | false)[]) =>
     values.filter((v): v is string => Boolean(v)).join(" ");
 
+  const turnstile = options.turnstile ? TURNSTILE_ORIGIN : null;
+
   const directives = [
     `default-src 'self'`,
-    `script-src ${sources("'self'", `'nonce-${options.nonce}'`, "'strict-dynamic'", options.isDev && "'unsafe-eval'")}`,
+    `script-src ${sources("'self'", `'nonce-${options.nonce}'`, "'strict-dynamic'", turnstile, options.isDev && "'unsafe-eval'")}`,
     `style-src 'self' 'unsafe-inline'`,
     `img-src ${sources("'self'", "blob:", "data:", supabase)}`,
     `font-src 'self'`,
     `connect-src ${sources("'self'", supabase, realtime, sentry)}`,
+    ...(turnstile ? [`frame-src ${turnstile}`] : []),
     `object-src 'none'`,
     `base-uri 'self'`,
     `form-action 'self'`,

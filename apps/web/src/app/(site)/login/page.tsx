@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { EMAIL_CHANGE_TEXT, PATHS } from "@sakini/shared";
 import { PageTitle } from "@/components/ui/card";
@@ -35,6 +36,8 @@ export default async function LoginPage(props: PageProps<"/login">) {
         next={next}
         googleEnabled={publicEnv.googleAuthEnabled}
         siteUrl={publicEnv.siteUrl}
+        turnstileSiteKey={publicEnv.turnstileSiteKey}
+        nonce={(await headers()).get("x-nonce") ?? undefined}
       />
       <p className="mt-6 text-xs text-muted">
         {EMAIL_CHANGE_TEXT.lost}

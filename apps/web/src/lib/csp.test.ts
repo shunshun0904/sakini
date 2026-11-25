@@ -62,6 +62,27 @@ describe("Content-Security-Policy", () => {
     );
   });
 
+  it("CAPTCHA（Turnstile）を使うときだけ、Cloudflare の部品の枠を許す（設計判断 109）", () => {
+    const base = {
+      nonce: "abc123",
+      supabaseUrl: "https://example.supabase.co",
+      isDev: false,
+      https: true,
+    };
+    const without = directives(contentSecurityPolicy(base));
+    expect(without.has("frame-src")).toBe(false);
+    expect(without.get("script-src")).toBe("'self' 'nonce-abc123' 'strict-dynamic'");
+
+    const withTurnstile = directives(contentSecurityPolicy({ ...base, turnstile: true }));
+    expect(withTurnstile.get("frame-src")).toBe("https://challenges.cloudflare.com");
+    expect(withTurnstile.get("script-src")).toBe(
+      "'self' 'nonce-abc123' 'strict-dynamic' https://challenges.cloudflare.com",
+    );
+    // ほかの読み込み先と、この画面をほかのサイトに埋め込ませない決まりは変えない
+    expect(withTurnstile.get("connect-src")).toBe(without.get("connect-src"));
+    expect(withTurnstile.get("frame-ancestors")).toBe("'none'");
+  });
+
   it("nonce は毎回ちがう", () => {
     expect(createNonce()).not.toBe(createNonce());
   });

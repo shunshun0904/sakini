@@ -6,28 +6,36 @@ const expoConfig = require("eslint-config-expo/flat");
 // Web の画面を開くのは src/lib/web.ts の openWebPage（規約・プライバシーポリシー・運営者情報・お問い合わせ・安全への取り組み・アカウントの削除）だけ
 const STORE_POLICY = "アプリから支払いへ行き着く Web を開かない（設計判断 70）";
 
+const WEB_BROWSER_IMPORT = {
+  name: "expo-web-browser",
+  message: `Web の画面は src/lib/web.ts の openWebPage で開く。${STORE_POLICY}`,
+};
+const WEBVIEW_IMPORT = {
+  name: "react-native-webview",
+  message: `WebView は src/components/captcha.tsx（CAPTCHA の確認の画面だけを開く）でだけ使う。${STORE_POLICY}`,
+};
+
 module.exports = defineConfig([
   expoConfig,
   {
     ignores: ["dist/*", ".expo/*", "expo-env.d.ts"],
   },
+  // Web を開く部品は、決めたファイルだけが読み込める。
+  // expo-web-browser は web.ts（openWebPage）と、それを確かめるテストだけ。
+  // react-native-webview は CAPTCHA（Turnstile）の確認の画面だけを開く captcha.tsx と、そのテストだけ（設計判断 109）
   {
     files: ["src/**/*.{ts,tsx}"],
-    // web.ts と、それを確かめるテスト（expo-web-browser を偽物に差し替える）だけが読み込める
-    ignores: ["src/lib/web.ts", "src/lib/web.test.ts"],
     rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: [
-            {
-              name: "expo-web-browser",
-              message: `Web の画面は src/lib/web.ts の openWebPage で開く。${STORE_POLICY}`,
-            },
-          ],
-        },
-      ],
+      "no-restricted-imports": ["error", { paths: [WEB_BROWSER_IMPORT, WEBVIEW_IMPORT] }],
     },
+  },
+  {
+    files: ["src/lib/web.ts", "src/lib/web.test.ts"],
+    rules: { "no-restricted-imports": ["error", { paths: [WEBVIEW_IMPORT] }] },
+  },
+  {
+    files: ["src/components/captcha.tsx", "src/components/captcha.test.tsx"],
+    rules: { "no-restricted-imports": ["error", { paths: [WEB_BROWSER_IMPORT] }] },
   },
   {
     files: ["src/**/*.{ts,tsx}"],
