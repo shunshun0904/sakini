@@ -70,3 +70,60 @@ export function metricTiles(m: AdminMetricsRow): MetricTile[] {
     },
   ];
 }
+
+/** DB 関数 admin_weekly_trends の1行（週ごとの推移。設計判断 91） */
+export type AdminTrendRow =
+  Database["public"]["Functions"]["admin_weekly_trends"]["Returns"][number];
+
+export type TrendRow = {
+  /** 週の初め（月曜。日本時間）。表の行の見出し */
+  week: string;
+  thisWeek: boolean;
+  registered: number;
+  ageVerified: number;
+  aiMatches: number;
+  matches: number;
+  /** 本マッチングのうち、メッセージが1通以上あるもの（「3件（75%）」のように出す） */
+  messaged: string;
+  newPaid: number;
+  /** その週の終わりの有料会員。数を残す前の週は「—」 */
+  paidMembers: string;
+};
+
+export const TREND_COLUMNS = [
+  { key: "registered", label: "新規登録" },
+  { key: "ageVerified", label: "年齢確認" },
+  { key: "aiMatches", label: "AIマッチング" },
+  { key: "matches", label: "本マッチング" },
+  { key: "messaged", label: "メッセージの開始" },
+  { key: "newPaid", label: "新しい有料会員" },
+  { key: "paidMembers", label: "有料会員（週の終わり）" },
+] as const satisfies readonly {
+  key: Exclude<keyof TrendRow, "week" | "thisWeek">;
+  label: string;
+}[];
+
+function weekLabel(isoDate: string): string {
+  const [, month, day] = isoDate.split("-").map(Number);
+  return `${month}/${day}〜`;
+}
+
+/** 週ごとの推移を、表に出す形にする（新しい週が上。最初の行が今週） */
+export function trendRows(rows: AdminTrendRow[]): TrendRow[] {
+  return rows.map((r, index) => ({
+    week: weekLabel(r.week_start),
+    thisWeek: index === 0,
+    registered: r.registered,
+    ageVerified: r.age_verified,
+    aiMatches: r.ai_matches,
+    matches: r.matches,
+    messaged:
+      r.matches > 0
+        ? `${r.matches_messaged}件（${percent(r.matches_messaged, r.matches)}）`
+        : "0件",
+    newPaid: r.new_paid,
+    // 型では数になるが、数を残す前の週は null が返る
+    paidMembers:
+      r.paid_members === null || r.paid_members === undefined ? NONE : `${r.paid_members}人`,
+  }));
+}

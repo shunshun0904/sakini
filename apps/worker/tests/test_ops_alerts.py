@@ -164,3 +164,32 @@ def test_repository_reads_the_claimed_alerts(monkeypatch: pytest.MonkeyPatch) ->
         ),
     ]
     repo.close()
+
+
+class FakeCounts:
+    def __init__(self, fail: bool = False) -> None:
+        self.fail = fail
+        self.calls = 0
+
+    def record_daily_counts(self) -> None:
+        self.calls += 1
+        if self.fail:
+            raise RuntimeError("db down")
+
+
+def test_daily_counts_are_recorded_and_a_failure_does_not_stop_the_alerts() -> None:
+    ok = FakeCounts()
+    assert oa.record_daily_counts(ok) is True
+    assert ok.calls == 1
+    broken = FakeCounts(fail=True)
+    assert oa.record_daily_counts(broken) is False  # 例外は外に出さない
+    assert broken.calls == 1
+
+
+def test_repository_records_the_daily_counts(monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = SupabaseRepository("http://127.0.0.1:1", "secret")
+    calls: list[tuple[str, dict[str, Any]]] = []
+    monkeypatch.setattr(repo, "_rpc", lambda fn, args: calls.append((fn, args)))
+    repo.record_daily_counts()
+    assert calls == [("record_daily_counts", {})]
+    repo.close()

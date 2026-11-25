@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { metricTiles, type AdminMetricsRow } from "./admin-metrics";
+import {
+  TREND_COLUMNS,
+  metricTiles,
+  trendRows,
+  type AdminMetricsRow,
+  type AdminTrendRow,
+} from "./admin-metrics";
 
 const ROW: AdminMetricsRow = {
   area_registered: 200,
@@ -46,5 +52,61 @@ describe("公開後に追う指標", () => {
       matches_round_trip: 0,
     });
     expect(empty.map((t) => t.value)).toEqual(["—", "—", "—", "0件", "—", "—"]);
+  });
+});
+
+describe("週ごとの推移", () => {
+  const week = (overrides: Partial<AdminTrendRow>): AdminTrendRow => ({
+    week_start: "2026-11-23",
+    registered: 40,
+    age_verified: 25,
+    ai_matches: 12,
+    matches: 4,
+    matches_messaged: 3,
+    new_paid: 2,
+    paid_members: 7,
+    ...overrides,
+  });
+
+  it("週の初め（月曜）を見出しにし、メッセージの開始は本マッチングのうちの割合も出す", () => {
+    const rows = trendRows([
+      week({}),
+      week({
+        week_start: "2026-11-16",
+        matches: 0,
+        matches_messaged: 0,
+        paid_members: null as unknown as number,
+      }),
+    ]);
+    expect(rows[0]).toEqual({
+      week: "11/23〜",
+      thisWeek: true,
+      registered: 40,
+      ageVerified: 25,
+      aiMatches: 12,
+      matches: 4,
+      messaged: "3件（75%）",
+      newPaid: 2,
+      paidMembers: "7人",
+    });
+    // 本マッチングがない週は割合を出さない。数を残す前の週の有料会員は「—」
+    expect(rows[1]).toMatchObject({
+      week: "11/16〜",
+      thisWeek: false,
+      messaged: "0件",
+      paidMembers: "—",
+    });
+  });
+
+  it("表の列は、新規登録から有料会員までの7つ", () => {
+    expect(TREND_COLUMNS.map((c) => c.label)).toEqual([
+      "新規登録",
+      "年齢確認",
+      "AIマッチング",
+      "本マッチング",
+      "メッセージの開始",
+      "新しい有料会員",
+      "有料会員（週の終わり）",
+    ]);
   });
 });

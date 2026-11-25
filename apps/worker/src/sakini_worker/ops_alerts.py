@@ -12,6 +12,9 @@ EventBridge Scheduler が1時間ごとに ECS のタスクとして起動する�
 同じ種類の通知は、24時間（ops_alert_cooldown_hours）送り直さない。
 何をいつ送ったかは DB 関数 claim_ops_alerts が記録し、送れなかった分は記録を戻して次の回に送る。
 送り先は MAIL_OPERATOR_TO。未設定なら何もしない（送った記録も付けない）。
+
+あわせて、その日の有料会員と利用中の人の数を残す（record_daily_counts。運営の画面の推移に使う。
+設計判断 91）。送り先がなくても残し、残せなくても通知は続ける。
 """
 
 from __future__ import annotations
@@ -37,6 +40,20 @@ class OpsAlertSource(Protocol):
     def claim_ops_alerts(self) -> list[OpsAlert]: ...
 
     def release_ops_alert(self, alert: OpsAlert) -> None: ...
+
+
+class DailyCountsSink(Protocol):
+    def record_daily_counts(self) -> None: ...
+
+
+def record_daily_counts(sink: DailyCountsSink) -> bool:
+    """その日の数を残す。失敗しても通知は止めない（ログと Sentry で知らせる）。"""
+    try:
+        sink.record_daily_counts()
+    except Exception:
+        logger.exception("failed to record daily counts")
+        return False
+    return True
 
 
 @dataclass
@@ -136,6 +153,7 @@ def main(settings: Settings | None = None) -> None:
         settings.supabase_url, settings.supabase_secret_key, settings.request_timeout_seconds
     )
     try:
+        record_daily_counts(repo)
         report = run_ops_alerts(
             repo, build_notifier(settings), settings.mail_operator_to, settings.site_url
         )
