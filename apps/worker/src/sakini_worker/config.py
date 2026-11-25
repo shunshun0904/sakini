@@ -33,10 +33,10 @@ class Settings(BaseSettings):
     # 以前の指示に戻すときは JUDGE_PROMPT=v0。v2 は評価で確かめ用が下がったので使わない
     # （設計判断 96）
     judge_prompt: Literal["v0", "v1", "v2"] = Field(default="v1")
-    # 会話の指示の版（engine/prompts.py）。v0 が今の本番。v2 は正しさを保ったまま
-    # 話し方の設定が効く版で、本番に入れるかはオーナーの判断（Terraform の agent_prompt。
-    # 設計判断 96）。v1 は評価のうえ本番に入れなかった
-    agent_prompt: Literal["v0", "v1", "v2"] = Field(default="v0")
+    # 会話の指示の版（engine/prompts.py）。v2 が今の本番（評価で正しさは同じで、話し方の設定が
+    # 効くので、オーナーの判断で切り替えた。設計判断 96）。以前の指示に戻すときは AGENT_PROMPT=v0。
+    # v1 は評価のうえ本番に入れなかった
+    agent_prompt: Literal["v0", "v1", "v2"] = Field(default="v2")
 
     # 日次バッチ
     batch_concurrency: int = Field(default=4)  # 同時に走らせる会話の数

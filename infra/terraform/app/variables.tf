@@ -211,9 +211,9 @@ variable "judge_prompt" {
 }
 
 variable "agent_prompt" {
-  description = "会話の指示の版（v0＝今の本番。v2 は話し方の設定が効く版で、切り替えはオーナーの判断。設計判断 96）"
+  description = "会話の指示の版（v2＝今の本番。以前の指示に戻すときは v0。設計判断 96）"
   type        = string
-  default     = "v0"
+  default     = "v2"
 
   validation {
     condition     = contains(["v0", "v1", "v2"], var.agent_prompt)

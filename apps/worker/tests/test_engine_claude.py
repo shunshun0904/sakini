@@ -60,8 +60,8 @@ def engine_with(messages: FakeMessages) -> SimpleClaudeEngine:
 def test_satisfies_engine_protocol() -> None:
     engine = engine_with(FakeMessages(judgments=[OK, OK]))
     assert isinstance(engine, ConversationEngine)
-    # 判定の指示の既定は v1（今の本番）。記録する版で、以前の v0（0.1.0）と見分ける
-    assert (engine.name, engine.version) == ("simple", "0.1.0+judge-v1")
+    # 既定（今の本番）は判定の指示 v1・会話の指示 v2。記録する版で、以前の v0（0.1.0）と見分ける
+    assert (engine.name, engine.version) == ("simple", "0.1.0+judge-v1.agent-v2")
 
 
 def test_alternates_until_max_turns_then_judges_both_sides() -> None:
@@ -174,7 +174,9 @@ def test_registry_builds_the_simple_engine_from_settings() -> None:
 
 def test_judge_prompt_v0_keeps_the_previous_prompt() -> None:
     messages = FakeMessages(judgments=[OK, OK])
-    engine = SimpleClaudeEngine(client=FakeAnthropic(messages), judge_prompt="v0")
+    engine = SimpleClaudeEngine(
+        client=FakeAnthropic(messages), judge_prompt="v0", agent_prompt="v0"
+    )
     engine.run(A, B, EngineConfig(max_turns=2))
     assert engine.judge_prompt == "v0" and engine.version == "0.1.0"
     assert messages.parse_calls[0]["system"] == judge_system_prompt(A, "みなと", 0.6)
@@ -190,7 +192,9 @@ def test_judge_prompt_v1_lists_what_the_system_already_checked() -> None:
         dealbreakers_note="ペットを飼っている人とは暮らせません",
     )
     messages = FakeMessages(judgments=[OK, OK])
-    engine = SimpleClaudeEngine(client=FakeAnthropic(messages), judge_prompt="v1")
+    engine = SimpleClaudeEngine(
+        client=FakeAnthropic(messages), judge_prompt="v1", agent_prompt="v0"
+    )
     engine.run(picky, B, EngineConfig(max_turns=2))
     assert engine.version == "0.1.0+judge-v1"
     system = messages.parse_calls[0]["system"]
@@ -259,17 +263,19 @@ def test_judge_prompt_versions_match_the_setting() -> None:
 
 
 def test_registry_passes_the_judge_prompt_from_settings() -> None:
-    settings = Settings(anthropic_api_key="test-key", judge_prompt="v1")
+    settings = Settings(anthropic_api_key="test-key", judge_prompt="v1", agent_prompt="v0")
     engine = get_engine("simple", settings)
     assert isinstance(engine, SimpleClaudeEngine)
     assert engine.judge_prompt == "v1" and engine.version == "0.1.0+judge-v1"
-    previous = get_engine("simple", Settings(anthropic_api_key="test-key", judge_prompt="v0"))
+    previous = get_engine(
+        "simple", Settings(anthropic_api_key="test-key", judge_prompt="v0", agent_prompt="v0")
+    )
     assert previous.version == "0.1.0"
 
 
-def test_agent_prompt_v0_is_the_current_production_prompt() -> None:
+def test_agent_prompt_v0_keeps_the_previous_prompt() -> None:
     messages = FakeMessages(judgments=[OK, OK])
-    engine = engine_with(messages)
+    engine = SimpleClaudeEngine(client=FakeAnthropic(messages), agent_prompt="v0")
     engine.run(A, B, EngineConfig(max_turns=2))
     assert engine.agent_prompt == "v0"
     assert messages.create_calls[0]["system"] == agent_system_prompt(A, "みなと")
@@ -385,7 +391,8 @@ def test_agent_prompt_versions_match_the_setting() -> None:
     annotation = Settings.model_fields["agent_prompt"].annotation
     assert typing.get_args(annotation) == AGENT_PROMPT_VERSIONS
     engine_default = inspect.signature(SimpleClaudeEngine).parameters["agent_prompt"].default
-    assert Settings().agent_prompt == engine_default == "v0"
+    # 既定（今の本番）は v2（設計判断 96）。設定とエンジンでそろえる
+    assert Settings().agent_prompt == engine_default == "v2"
 
 
 def test_registry_passes_the_agent_prompt_from_settings() -> None:
