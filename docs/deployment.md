@@ -291,7 +291,9 @@ GitHub の Actions → **Deploy to AWS** → Run workflow（ブランチは main
    `google_play_pubsub_subscription` に入れて `terraform apply` する。ワーカーが10分ごとに通知を取りに行く
    （`python -m sakini_worker.google_play`。`google_play_sync_schedule`）。テストの通知は、ログに
    `received a test notification from Google Play` と出る
-7. Play Console のライセンス テスターで、テスト用の購入を確かめる（購入の記録の `test_purchase` が true になる）
+7. Play Console のライセンス テスターで、テスト用の購入を確かめる（購入の記録の `test_purchase` が true になる）。
+   アプリの申し込みは expo-iap（ネイティブのモジュール）を使うので、Expo Go ではなく EAS Build で作ったアプリで試す
+   （Play Console の内部テストのトラックに上げる）。パッケージ名はサーバーの `android_app_package` と同じにする
 
 アプリで購入すると、アプリが購入トークンを `POST /api/billing/google-play/purchases` に送り、サーバーが Google Play で確かめて
 有料会員にし、購入を承認します（3日以内に承認しないと Google Play が返金して取り消す）。Web で有料会員中の人の購入は承認しない

@@ -26,6 +26,10 @@ iOS と Android のアプリです。Expo SDK 58 と Expo Router（`src/app`）�
 - ログイン後の Web（ホーム・提案・メッセージ・マイページ・登録の手続き）は開かない
 - アプリの API クライアント（`src/lib/api.ts`）には、有料会員の申し込みとお支払いの管理（`billing`）を入れない。呼ぼうとすると型チェックで止まる
 - ESLint で、`expo-web-browser` を web.ts の外で読み込むことと、`Linking.openURL`・`PATHS.pricing`・`PATHS.commerce`・`PATHS.mypage` を止める
+- 有料会員の申し込みは、Google Play の定期購入だけ（`src/lib/store-billing.ts`。expo-iap。設計判断 106）。メッセージの鍵の画面に
+  「有料会員になる」を出し、購入トークンをサーバーに送って確かめてもらう（アプリでは承認しない）。設定には、この端末の Google
+  アカウントで定期購入を持っているときだけ「Google Play の定期購入を管理」を出す。ネイティブのモジュールが要るので、Expo Go と
+  Web 版では出ない（EAS Build で作ったアプリで動く）
 
 ログインの状態は、端末の安全な保存先（iOS はキーチェーン、Android は Keystore）に保存します。
 
@@ -62,7 +66,8 @@ PC と同じ Wi-Fi につないでください。本番の Supabase と Web に�
 - プッシュ通知（設計判断 102）：EAS のプロジェクト ID をビルドの時に `EAS_PROJECT_ID` で入れると、登録の手続きが済んだ人に
   通知の許可を聞き、宛先をサーバーに登録する（ないときは何もしない）。Expo 側の準備とサーバーの設定は `docs/deployment.md` の
   「アプリのプッシュ通知」。通知のアイコンは `assets/notification-icon.png`
-- 有料会員の課金（設計判断 62：アプリでは各ストアの課金、Web は Stripe）
+- 有料会員の課金（設計判断 62：アプリでは各ストアの課金、Web は Stripe）：Android の Google Play の定期購入は作った（設計判断 106。
+  サーバーとワーカーの準備は `docs/deployment.md` の「4.1 Google Play の課金」）。iOS の App Store の課金は保留（オーナーの判断）
 - エラー監視（Sentry）の DSN と、ビルドでソースマップを送る設定（`docs/deployment.md` の「5. Sentry」）
 
 ## 作り

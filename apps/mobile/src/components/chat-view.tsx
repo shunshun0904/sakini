@@ -13,7 +13,7 @@ import { AfterMatchFeedback } from "./after-match-feedback";
 import { EndMatchAction } from "./end-match";
 import { Avatar } from "./photo";
 import { SafetyActions, type ReportInput } from "./safety-actions";
-import { Notice } from "./ui";
+import { Button, Notice } from "./ui";
 
 type Props = {
   data: ChatData;
@@ -30,12 +30,26 @@ type Props = {
   onEndMatch: () => Promise<void>;
   /** 本マッチングのあとの一言を送る（答えないときは rating が null。設計判断 94） */
   onSendFeedback: (rating: number | null, body: string) => Promise<void>;
+  /**
+   * 鍵の画面の申し込み（Google Play の定期購入。設計判断 106）。申し込めないとき（Android でない・準備中・
+   * Google Play につながらないなど）は null で、申し込みを出さない
+   */
+  membership?: MembershipOffer | null;
+};
+
+export type MembershipOffer = {
+  /** 月の料金（Google Play が出す表示） */
+  price: string;
+  busy: boolean;
+  message: string | null;
+  onBuy: () => void;
 };
 
 /**
  * 本マッチング後のやり取り（Web の /messages/[matchId] と同じ中身）。データを受け取って描くだけ。
  * 読む・送る権利がない人（正式公開で、女性以外の有料会員でない人）には鍵の画面だけを出す。
- * 料金・申し込み・Web への案内は出さない（ストアの決まり。オーナーの判断。設計判断 71）。
+ * 申し込みは Google Play の定期購入だけを出す（設計判断 106）。Web の料金や申し込みへの案内は出さない
+ * （ストアの決まり。オーナーの判断。設計判断 71）。
  */
 export function ChatView({
   data,
@@ -48,6 +62,7 @@ export function ChatView({
   onBlock,
   onEndMatch,
   onSendFeedback,
+  membership = null,
 }: Props) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
@@ -141,6 +156,18 @@ export function ChatView({
             <Text style={styles.body14}>
               メッセージを読む・送るには、有料会員への登録が必要です。
             </Text>
+            {membership ? (
+              <View style={styles.membership}>
+                <Button onPress={membership.onBuy} loading={membership.busy}>
+                  {`有料会員になる（月額 ${membership.price}）`}
+                </Button>
+                <Text style={styles.muted}>
+                  Google Play の定期購入です。毎月自動で更新され、Google Play
+                  ストアの「定期購入」からいつでも解約できます。
+                </Text>
+                {membership.message ? <Notice tone="warn">{membership.message}</Notice> : null}
+              </View>
+            ) : null}
           </View>
         ) : messages.length === 0 ? (
           <View style={styles.intro}>
@@ -321,6 +348,11 @@ const styles = StyleSheet.create({
   },
   heartLabel: { color: colors.brand, fontSize: 18, fontWeight: "800" },
   introTitle: { color: colors.ink, fontSize: 18, fontWeight: "800", textAlign: "center" },
+  membership: {
+    alignSelf: "stretch",
+    gap: space.sm,
+    marginTop: space.md,
+  },
   lockedUnread: {
     alignSelf: "stretch",
     textAlign: "center",
