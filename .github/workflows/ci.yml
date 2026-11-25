@@ -10,6 +10,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# GITHUB_TOKEN は読むだけ（どのジョブもリポジトリに書かない。CodeQL の actions/missing-workflow-permissions）
+permissions:
+  contents: read
+
 env:
   PNPM_VERSION: 10.28.0
   UV_VERSION: 0.11.32
