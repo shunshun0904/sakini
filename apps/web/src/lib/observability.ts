@@ -1,9 +1,10 @@
 import type { Breadcrumb, ErrorEvent } from "@sentry/nextjs";
+import { redactDeep, redactText } from "./log-safety";
 
 /**
  * Sentry（エラー監視）の設定。サーバー・ブラウザで共通。
  * NEXT_PUBLIC_SENTRY_DSN がなければ送らない（ローカルとテストでは送らない）。
- * マッチングアプリなので、本文・Cookie・トークン・利用者の情報は送らない。
+ * マッチングアプリなので、本文・Cookie・トークン・利用者の情報・メールアドレスは送らない（設計判断 84）。
  */
 const dsn = process.env.NEXT_PUBLIC_SENTRY_DSN || undefined;
 
@@ -13,8 +14,17 @@ export function stripQuery(url: string): string {
   return index < 0 ? url : url.slice(0, index);
 }
 
-/** 記録の道筋（パンくず）から、URL の問い合わせ部分を消す */
+/**
+ * 記録の道筋（パンくず）から、URL の問い合わせ部分を消す。
+ * console のパンくずは引数（エラーの中身など）を落とし、文のメールアドレスなどを伏せる（設計判断 84）
+ */
 export function scrubBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb {
+  if (breadcrumb.category === "console") {
+    const scrubbed: Breadcrumb = { ...breadcrumb };
+    delete scrubbed.data;
+    if (scrubbed.message) scrubbed.message = redactText(scrubbed.message);
+    return scrubbed;
+  }
   if (!breadcrumb.data) return breadcrumb;
   const data: Record<string, unknown> = { ...breadcrumb.data };
   for (const key of ["url", "to", "from"]) {
@@ -36,6 +46,10 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent {
     event.request.headers = userAgent ? { "user-agent": userAgent } : {};
   }
   if (event.breadcrumbs) event.breadcrumbs = event.breadcrumbs.map(scrubBreadcrumb);
+  // 例外の文・メッセージ・追加の情報に載ったメールアドレスや DB の行の中身を伏せる
+  if (event.message) event.message = redactText(event.message);
+  if (event.exception) event.exception = redactDeep(event.exception);
+  if (event.extra) event.extra = redactDeep(event.extra);
   return event;
 }
 

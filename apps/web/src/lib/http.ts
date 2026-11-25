@@ -8,6 +8,7 @@ import {
 } from "@sakini/shared";
 import { NextResponse } from "next/server";
 import type { z } from "zod";
+import { redactError } from "@/lib/log-safety";
 
 /**
  * Route Handler 共通の処理。エラーは { error: { code, message, details } } の形で返す
@@ -83,7 +84,8 @@ export function withErrorHandling<Args extends unknown[]>(
       if (error instanceof HttpError) {
         return errorResponse(error.code, error.message, error.details);
       }
-      console.error("[api] unexpected error", error);
+      // ログには伏せた形で残す（DB のエラーの details に行の中身が載ることがある。設計判断 84）
+      console.error("[api] unexpected error", redactError(error));
       // 想定外のエラーは Sentry に送る（HttpError は想定どおりの応答なので送らない）
       Sentry.captureException(error);
       return errorResponse("internal_error");

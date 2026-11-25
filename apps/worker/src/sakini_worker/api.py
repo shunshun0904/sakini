@@ -18,7 +18,7 @@ from sakini_worker.config import Settings, get_settings
 from sakini_worker.engine import ConversationEngine, get_engine
 from sakini_worker.engine.registry import get_persona_generator
 from sakini_worker.monitoring import agent_monitoring, today_in_japan
-from sakini_worker.observability import init_sentry
+from sakini_worker.observability import configure_logging, init_sentry
 from sakini_worker.persona import PersonaGenerator
 from sakini_worker.repository import Repository, RepositoryError, SupabaseRepository
 from sakini_worker.services import (
@@ -31,6 +31,7 @@ from sakini_worker.services import (
 
 logger = logging.getLogger("sakini_worker.api")
 
+configure_logging()
 init_sentry(get_settings(), "worker-api")
 
 app = FastAPI(

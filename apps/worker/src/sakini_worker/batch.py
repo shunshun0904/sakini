@@ -453,9 +453,14 @@ def run_daily_matching(settings: Settings | None = None) -> BatchReport:
 def main() -> None:
     import sentry_sdk
 
-    from sakini_worker.observability import BATCH_MONITOR_SLUG, batch_monitor_config, init_sentry
+    from sakini_worker.observability import (
+        BATCH_MONITOR_SLUG,
+        batch_monitor_config,
+        configure_logging,
+        init_sentry,
+    )
 
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    configure_logging()
     settings = get_settings()
     monitored = init_sentry(settings, "daily-batch")
     try:

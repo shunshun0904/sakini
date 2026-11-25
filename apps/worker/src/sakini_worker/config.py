@@ -67,6 +67,9 @@ class Settings(BaseSettings):
             problems.append("CONVERSATION_ENGINE を simple にする（いまは mock）")
         if self.persona_generator == "template":
             problems.append("PERSONA_GENERATOR を claude にする（いまは template）")
+        if self.mail_transport != "smtp":
+            # console のままだと、メールを送らずに宛先と本文をログに出してしまう（設計判断 84）
+            problems.append(f"MAIL_TRANSPORT を smtp にする（いまは {self.mail_transport}）")
         if problems:
             raise ValueError(
                 "本番（APP_ENV=production）では仮の実装を使わない：" + "、".join(problems)
