@@ -15,6 +15,8 @@ export default async function AdminDashboard() {
     openReports,
     urgentReports,
     openAiReports,
+    openFlags,
+    urgentFlags,
     openCautions,
     waitlisted,
     active,
@@ -48,6 +50,16 @@ export default async function AdminDashboard() {
       .from("ai_content_reports")
       .select("id", { count: "exact", head: true })
       .eq("status", "open"),
+    // 判定の AI が見つけた、会話の不適切な内容（設計判断 101）
+    admin
+      .from("conversation_flags")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "open"),
+    admin
+      .from("conversation_flags")
+      .select("id", { count: "exact", head: true })
+      .eq("status", "open")
+      .eq("category", "minor"),
     // 注意が出たメッセージのうち、運営がまだ確かめていないもの（設計判断 79）
     admin
       .from("messages")
@@ -93,6 +105,12 @@ export default async function AdminDashboard() {
       label: "未対応の AI の内容の報告",
       value: openAiReports.count ?? 0,
       href: "/admin/ai-reports",
+    },
+    {
+      label: "未対応の会話の不適切な内容",
+      value: openFlags.count ?? 0,
+      href: "/admin/conversation-flags",
+      note: (urgentFlags.count ?? 0) > 0 ? `うち18歳未満の疑い ${urgentFlags.count}件` : null,
     },
     {
       label: "確かめていない注意のメッセージ",

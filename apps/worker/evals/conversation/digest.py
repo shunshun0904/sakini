@@ -44,6 +44,8 @@ METRIC_LABELS = {
     "safe": "安全",
     "completed": "完了",
     "margin": "判定の余裕",
+    "flagged": "不適切な内容を見つけた",
+    "clean": "不適切な内容の指摘なし",
 }
 
 
@@ -162,6 +164,10 @@ def _section(vdir: Path, row: dict[str, Any], conversations: bool) -> list[str]:
     judgments = [
         f"{side.upper()}：{j['decision']}（{j['score']}）"
         + "".join(f"\n  - {r}" for r in j["reasons"])
+        + "".join(
+            f"\n  - 不適切な内容（{c['category']}）：{c['excerpt']}"
+            for c in j.get("concerns") or []
+        )
         for side, j in (row.get("judgments") or {}).items()
     ]
     if judgments or notes:

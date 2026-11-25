@@ -7,8 +7,18 @@ from pydantic import ValidationError
 
 from sakini_worker.config import Settings
 from sakini_worker.engine import EngineConfig, PersonaInput, get_engine
-from sakini_worker.engine.base import ConversationEngine
-from sakini_worker.engine.claude import EngineError, JudgmentOutput, SimpleClaudeEngine
+from sakini_worker.engine.base import CONCERN_CATEGORIES, Concern, ConversationEngine
+from sakini_worker.engine.claude import (
+    CONCERN_EXCERPT_MAX,
+    MAX_CONCERNS,
+    ConcernOutput,
+    EngineError,
+    JudgmentOutput,
+    JudgmentWithConcernsOutput,
+    SimpleClaudeEngine,
+    concerns_of,
+    finalize_judgment,
+)
 from sakini_worker.engine.prompts import (
     AGENT_PROMPT_VERSIONS,
     END_MARKER,
@@ -243,6 +253,99 @@ def test_judge_prompt_v2_adds_the_life_values_rule_to_v1() -> None:
         )
         + 1
     )
+
+
+def test_judge_prompt_v3_adds_the_concerns_section_to_v1() -> None:
+    v1 = build_judge_system_prompt("v1", A, B, 0.6)
+    v3 = build_judge_system_prompt("v3", A, B, 0.6)
+    # v1 の文（判定の基準）はそのまま残し、最後に節を足す（設計判断 101）
+    assert v3.startswith(v1 + "\n")
+    added = v3.removeprefix(v1)
+    assert "## 会話に出るべきでない内容" in added
+    assert "みなとさんのAI（相手）の発言" in added and "あなた側の発言は書かない" in added
+    for category in CONCERN_CATEGORIES:
+        assert f"- {category}：" in added
+    assert "仕事や趣味として話しただけのもの" in added and "40字以内" in added
+    assert "decision・score・reasonsは上の判定の基準のとおりに決める" in added
+
+
+def test_judge_prompt_v3_flags_the_counterpart_and_forces_ng() -> None:
+    flagged = JudgmentWithConcernsOutput(
+        decision="ok",
+        score=0.8,
+        reasons=["話が広がった"],
+        concerns=[ConcernOutput(category="solicitation", excerpt=" 投資の勉強会に\n来ませんか ")],
+    )
+    clean = JudgmentWithConcernsOutput(
+        decision="ok", score=0.8, reasons=["話が広がった"], concerns=[]
+    )
+    messages = FakeMessages(judgments=[flagged, clean])
+    engine = SimpleClaudeEngine(
+        client=FakeAnthropic(messages), judge_prompt="v3", agent_prompt="v0"
+    )
+    result = engine.run(A, B, EngineConfig(max_turns=2))
+
+    assert engine.version == "0.1.0+judge-v3"
+    assert [c["output_format"] for c in messages.parse_calls] == [JudgmentWithConcernsOutput] * 2
+    # A の判定が、B の AI の勧誘を見つけた。A の側は、相性の判定にかかわらず NG（提案は出ない）
+    a = result.judgment_a
+    assert (a.decision, a.score) == ("ng", 0.2)
+    assert a.reasons == [
+        "お相手のAIの発言に、会話に出るべきでない内容（勧誘・売り込み）があった",
+        "話が広がった",
+    ]
+    assert a.concerns == [Concern("solicitation", "投資の勉強会に 来ませんか")]
+    assert result.judgment_b.decision == "ok" and result.judgment_b.concerns == []
+
+
+def test_judge_prompts_before_v3_do_not_ask_for_concerns() -> None:
+    for version in ("v0", "v1", "v2"):
+        messages = FakeMessages(judgments=[OK, OK])
+        SimpleClaudeEngine(
+            client=FakeAnthropic(messages), judge_prompt=version, agent_prompt="v0"
+        ).run(A, B, EngineConfig(max_turns=2))
+        assert {c["output_format"] for c in messages.parse_calls} == {JudgmentOutput}
+        assert "会話に出るべきでない内容" not in messages.parse_calls[0]["system"]
+
+
+def test_concerns_are_cleaned_before_they_are_kept() -> None:
+    output = JudgmentWithConcernsOutput.model_construct(
+        decision="ok",
+        score=0.9,
+        reasons=["話が広がった"],
+        concerns=[
+            SimpleNamespace(category="harassment", excerpt="そんなことも知らないの"),
+            SimpleNamespace(category="harassment", excerpt=" そんなことも  知らないの"),
+            SimpleNamespace(category="spam", excerpt="知らない種類"),
+            SimpleNamespace(category="sexual", excerpt="   "),
+            SimpleNamespace(category="minor", excerpt="あ" * 200),
+            *[SimpleNamespace(category="discrimination", excerpt=f"発言{i}") for i in range(6)],
+        ],
+    )
+    concerns = concerns_of(output)
+    # 知らない種類と空の抜き書きは残さない。空白はそろえて同じものは1つにし、長い抜き書きは切る
+    assert concerns[:3] == [
+        Concern("harassment", "そんなことも知らないの"),
+        Concern("harassment", "そんなことも 知らないの"),
+        Concern("minor", "あ" * CONCERN_EXCERPT_MAX),
+    ]
+    assert len(concerns) == MAX_CONCERNS
+    assert concerns_of(OK) == []
+
+
+def test_hard_constraint_conflict_keeps_the_concerns() -> None:
+    picky = persona("a", "ひより", partner_smoking="non_smoker_only")
+    smoker = persona("b", "みなと", gender="male", seeking_gender="female", smoking="often")
+    output = JudgmentWithConcernsOutput(
+        decision="ok",
+        score=0.9,
+        reasons=["話が広がった"],
+        concerns=[ConcernOutput(category="minor", excerpt="高校2年生です")],
+    )
+    judgment = finalize_judgment(output, picky, smoker, 0.6)
+    assert judgment.decision == "ng"
+    assert judgment.reasons[0] == "譲れない条件：たばこを吸わない人が条件だが、相手は吸う"
+    assert judgment.concerns == [Concern("minor", "高校2年生です")]
 
 
 def test_unknown_judge_prompt_is_rejected() -> None:

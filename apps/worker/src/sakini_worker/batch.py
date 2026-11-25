@@ -29,6 +29,7 @@ from zoneinfo import ZoneInfo
 
 from sakini_worker.config import Settings, get_settings
 from sakini_worker.engine import ConversationEngine, EngineConfig, PersonaInput, SessionResult
+from sakini_worker.engine.base import CONCERN_CATEGORIES, CONCERN_LABELS
 from sakini_worker.llm_errors import is_api_unavailable
 from sakini_worker.matching import Candidate, pair_key, select_pairs
 from sakini_worker.notify import Notifier
@@ -65,6 +66,10 @@ class BatchReport:
     completed: int = 0
     matched_pairs: int = 0  # 双方 OK で提案を作った会話
     discarded: int = 0  # 連絡先などを含んでいたため破棄
+    # 判定の AI が、会話に出るべきでない内容（勧誘・差別など）を見つけた会話と、種類ごとの数
+    # （設計判断 101。見つかった会話からは提案を作らない）
+    flagged_sessions: int = 0
+    flags: dict[str, int] = field(default_factory=dict)
     retry_later: int = 0
     failed: int = 0
     deferred: int = 0  # トークン上限のため翌日へ回した
@@ -85,6 +90,7 @@ class _Outcome:
     tokens: int = 0
     proposals: tuple[dict[str, Any], ...] = ()
     matched: bool = False
+    concerns: tuple[str, ...] = ()  # 判定の AI が見つけた不適切な内容の種類（1件ずつ）
 
 
 def total_tokens(usage: Mapping[str, Any]) -> int:
@@ -94,8 +100,15 @@ def total_tokens(usage: Mapping[str, Any]) -> int:
 
 
 def _judgment_rows(result: SessionResult) -> list[dict[str, Any]]:
+    # concerns は、その判定から見た相手の AI の発言について（DB で発言した側の利用者に結び付ける）
     return [
-        {"side": side, "decision": j.decision, "score": j.score, "reasons": list(j.reasons)}
+        {
+            "side": side,
+            "decision": j.decision,
+            "score": j.score,
+            "reasons": list(j.reasons),
+            "concerns": [{"category": c.category, "excerpt": c.excerpt} for c in j.concerns],
+        }
         for side, j in (("a", result.judgment_a), ("b", result.judgment_b))
     ]
 
@@ -200,6 +213,7 @@ class DailyMatchingBatch:
         report.persona_refresh_unavailable = self._persona_refresh_unavailable
         self._alert_operator_if_needed(report)
         self._alert_api_unavailable(report)
+        self._alert_flags(report)
         return report
 
     # ------------------------------------------------------------------ 会話の実行
@@ -342,6 +356,10 @@ class DailyMatchingBatch:
         if outcome.kind == "completed":
             report.completed += 1
             report.matched_pairs += 1 if outcome.matched else 0
+            if outcome.concerns:
+                report.flagged_sessions += 1
+                for category in outcome.concerns:
+                    report.flags[category] = report.flags.get(category, 0) + 1
         elif outcome.kind == "discarded":
             report.discarded += 1
         elif outcome.kind == "retry":
@@ -430,7 +448,13 @@ class DailyMatchingBatch:
             )
             return _Outcome("failed" if give_up else "retry", tokens=total_tokens(usage))
         return _Outcome(
-            "completed", tokens=total_tokens(usage), proposals=tuple(rows), matched=both_ok
+            "completed",
+            tokens=total_tokens(usage),
+            proposals=tuple(rows),
+            matched=both_ok,
+            concerns=tuple(
+                c.category for j in (result.judgment_a, result.judgment_b) for c in j.concerns
+            ),
         )
 
     @staticmethod
@@ -492,6 +516,34 @@ class DailyMatchingBatch:
             "確かめてください。"
         )
         self._notifier.send(to, "【Sakini運営】Claude API が使えず、会話を翌日に回しました", text)
+
+    def _alert_flags(self, report: BatchReport) -> None:
+        """判定の AI が、会話に出るべきでない内容を見つけたら、運営に知らせる（設計判断 101）。"""
+        to = self._settings.mail_operator_to
+        if not to or report.flagged_sessions == 0:
+            return
+        order = {category: index for index, category in enumerate(CONCERN_CATEGORIES)}
+        breakdown = "、".join(
+            f"{CONCERN_LABELS.get(category, category)} {count}件"
+            for category, count in sorted(
+                report.flags.items(), key=lambda item: order.get(item[0], len(order))
+            )
+        )
+        site = self._settings.site_url.rstrip("/")
+        urgent = report.flags.get("minor", 0)
+        text = (
+            f"日次バッチ（{report.run_date}）で、判定の AI が、AIどうしの会話に出るべきでない内容を"
+            "見つけました。\n\n"
+            f"見つかった会話：{report.flagged_sessions}件\n"
+            f"内訳：{breakdown}\n"
+            f"会話エンジン：{report.engine}\n\n"
+            "見つかった会話からは提案を作っていません。運営の画面「会話の不適切な内容」で、"
+            "発言と前後の会話を確かめてください。問題があれば、その人の利用停止を検討します。\n"
+            + ("18歳未満の疑いは、先に確かめてください。\n" if urgent else "")
+            + f"{site}/admin/conversation-flags"
+        )
+        subject = "【Sakini運営】AIどうしの会話に、出るべきでない内容が見つかりました"
+        self._notifier.send(to, subject, text)
 
     def _alert_operator_if_needed(self, report: BatchReport) -> None:
         to = self._settings.mail_operator_to

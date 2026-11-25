@@ -1,11 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { CONVERSATION_FLAG_LABELS } from "@sakini/shared";
 import { z } from "zod";
 import { ConversationLog, toReasons } from "@/components/conversation-log";
 import { Card, PageTitle } from "@/components/ui/card";
 import { requireOperatorPage } from "@/lib/admin-page";
 import { formatDateTime } from "@/lib/format";
 import { recordOperatorAction } from "@/lib/audit";
+
+const FLAG_STATUS_LABELS = { open: "未対応", resolved: "対応済み", dismissed: "問題なし" } as const;
 
 /** エージェント同士の会話ログと双方の判定（品質の確認と研究開発のため） */
 export default async function SessionDetailPage(props: PageProps<"/admin/sessions/[id]">) {
@@ -27,7 +30,7 @@ export default async function SessionDetailPage(props: PageProps<"/admin/session
     targetId: session.id,
   });
 
-  const [messagesResult, judgmentsResult, profilesResult] = await Promise.all([
+  const [messagesResult, judgmentsResult, profilesResult, flagsResult] = await Promise.all([
     admin
       .from("agent_messages")
       .select("turn, speaker, content")
@@ -38,9 +41,17 @@ export default async function SessionDetailPage(props: PageProps<"/admin/session
       .from("profiles")
       .select("user_id, display_name")
       .in("user_id", [session.user_a, session.user_b]),
+    // 判定の AI が見つけた不適切な内容（設計判断 101）
+    admin
+      .from("conversation_flags")
+      .select("id, speaker, category, excerpt, status")
+      .eq("session_id", id)
+      .order("created_at"),
   ]);
   if (messagesResult.error) throw messagesResult.error;
   if (judgmentsResult.error) throw judgmentsResult.error;
+  if (flagsResult.error) throw flagsResult.error;
+  const flags = flagsResult.data ?? [];
 
   const names = new Map(
     (profilesResult.data ?? []).map((p) => [p.user_id, p.display_name ?? "（未設定）"]),
@@ -75,6 +86,23 @@ export default async function SessionDetailPage(props: PageProps<"/admin/session
           );
         })}
       </div>
+
+      {flags.length > 0 ? (
+        <Card className="space-y-2 border-danger/40">
+          <p className="font-bold">判定の AI が見つけた不適切な内容</p>
+          <ul className="space-y-1 text-sm">
+            {flags.map((f) => (
+              <li key={f.id}>
+                {CONVERSATION_FLAG_LABELS[f.category]}（{f.speaker === "a" ? nameA : nameB}
+                のエージェント）：「{f.excerpt}」・{FLAG_STATUS_LABELS[f.status]}
+              </li>
+            ))}
+          </ul>
+          <Link href="/admin/conversation-flags" className="inline-block text-sm underline">
+            会話の不適切な内容の一覧で対応する
+          </Link>
+        </Card>
+      ) : null}
 
       <Card className="space-y-4">
         <p className="font-bold">会話ログ</p>

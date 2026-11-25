@@ -408,6 +408,12 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
       operator.getByRole("heading", { level: 1, name: "同じ端末・通信元" }),
     ).toBeVisible();
     await expect(operator.getByRole("heading", { name: /止めた紹介の特典/ })).toBeVisible();
+    // 会話の不適切な内容（設計判断 101）：開発の会話エンジン（mock）は何も挙げない
+    await operator.goto("/admin/conversation-flags");
+    await expect(
+      operator.getByRole("heading", { level: 1, name: "会話の不適切な内容" }),
+    ).toBeVisible();
+    await expect(operator.getByText("見つかった内容はありません。")).toBeVisible();
     await operator.goto("/admin/sessions");
     await expect(operator.getByText(/あおい × かなた|かなた × あおい/).first()).toBeVisible();
     // AI の費用の内訳（設計判断 98）：直近30日の費用・1会話あたり・利用中の人1人あたり

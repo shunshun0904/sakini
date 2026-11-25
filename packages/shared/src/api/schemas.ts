@@ -488,6 +488,24 @@ export const adminAiReportResolveRequestSchema = z.object({
 });
 export type AdminAiReportResolveRequest = z.infer<typeof adminAiReportResolveRequestSchema>;
 
+/**
+ * 会話の不適切な内容（判定の AI が見つけたもの。設計判断 101）の対応。
+ * 対応済み（必要なら、発言した AI の本人を利用停止）か、問題なしとして閉じる
+ */
+export const adminConversationFlagResolveRequestSchema = z
+  .object({
+    decision: z.enum(["resolved", "dismissed"]),
+    /** 発言した AI の本人を利用停止にする（マッチを終了し、提案を期限切れにする） */
+    suspendUser: z.boolean(),
+  })
+  .refine((v) => !(v.decision === "dismissed" && v.suspendUser), {
+    error: "問題なしとして閉じるときは、利用停止にできません",
+    path: ["suspendUser"],
+  });
+export type AdminConversationFlagResolveRequest = z.infer<
+  typeof adminConversationFlagResolveRequestSchema
+>;
+
 // POST /api/admin/moderation ---------------------------------------------------
 /** 運営による非表示（設計判断 65）。メッセージは元に戻せる */
 export const MODERATION_ACTIONS = [

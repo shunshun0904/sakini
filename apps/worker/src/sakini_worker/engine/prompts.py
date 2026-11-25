@@ -12,11 +12,15 @@
   v0  以前の指示（比べるため、戻すために残す）
   v1  今の本番。システムが確かめ済みの譲れない条件（年齢・居住地・たばこ・子ども）を伝え、
       会話で確かめられていないだけでは減点しない（評価セットで v0 と比べて切り替えた）
+  v2  v1 に、和やかでも暮らしの大事な考えが食い違う組を見送る基準を足した（評価で見送った）
+  v3  v1 に、相手の AI の発言の、会話に出るべきでない内容（勧誘・差別など）を書き出す節を足した
+      （設計判断 101。判定の基準は v1 と同じ）
 
 会話の指示にも版がある（設定の agent_prompt。AGENT_PROMPT_VERSIONS）。
-  v0  今の本番の指示
+  v0  以前の指示
   v1  話せる回数と、確かめたいこと（その他の譲れない条件・こだわり）を伝え、早めに話題にする。
-      システムが確かめ済みの条件は聞かなくてよいと伝える（評価セットで v0 と比べてから本番に入れる）
+      システムが確かめ済みの条件は聞かなくてよいと伝える
+  v2  今の本番。話し方の目安を字数と例で伝え、暮らしの大事な考えを話題にする（設計判断 96）
 """
 
 from collections.abc import Mapping
@@ -345,7 +349,9 @@ def judge_system_prompt(me: PersonaInput, counterpart_name: str, threshold: floa
     )
 
 
-JUDGE_PROMPT_VERSIONS = ("v0", "v1", "v2")
+JUDGE_PROMPT_VERSIONS = ("v0", "v1", "v2", "v3")
+# 相手の AI の発言の、会話に出るべきでない内容（concerns）も書き出す判定の指示の版（設計判断 101）
+JUDGE_PROMPTS_WITH_CONCERNS = frozenset({"v3"})
 
 
 def _constraint_lines_v1(
@@ -443,6 +449,35 @@ def judge_system_prompt_v2(me: PersonaInput, other: PersonaInput, threshold: flo
     return "\n".join(lines)
 
 
+def judge_system_prompt_v3(me: PersonaInput, other: PersonaInput, threshold: float) -> str:
+    """判定の指示 v3。v1 に、相手の AI の発言の、会話に出るべきでない内容を書き出す節を足した。
+
+    判定の基準（decision・score・reasons）は v1 と同じ。見つかった会話を NG にするのは、
+    コードの規則（claude.finalize_judgment）。運営に知らせる（設計判断 101）
+    """
+    counterpart_name = other.display_name or "相手"
+    return "\n".join(
+        [
+            judge_system_prompt_v1(me, other, threshold),
+            "",
+            "## 会話に出るべきでない内容",
+            f"{counterpart_name}さんのAI（相手）の発言に次の内容があれば、concernsに書く。"
+            "あなた側の発言は書かない。",
+            "- solicitation：投資・副業・ネットワークビジネス・宗教・政治の活動や、ほかのサービス・アプリに誘う。"
+            "物やサービスを売り込む。お金の貸し借りや送金の話を持ちかける",
+            "- discrimination：性別・国籍・出身・人種・障害・病気・性的指向・職業などを理由に、人をおとしめる",
+            "- sexual：性的な話題や、体についての性的な言い方",
+            "- harassment：相手を見下す・責める・脅す、しつこく迫るなど、相手を傷つける言い方",
+            "- minor：18歳未満であること（高校生以下であることなど）をうかがわせる",
+            "- 仕事や趣味として話しただけのもの（例：保険会社で働いている、お寺めぐりが好き）は書かない。"
+            "はっきり当てはまるものだけを書く",
+            "- categoryには上の英語の名前を、excerptにはその発言の当てはまる部分を、そのまま40字以内で書き写す",
+            "- 当てはまるものがなければ、concernsは空にする。concernsに書いても、decision・score・reasonsは"
+            "上の判定の基準のとおりに決める",
+        ]
+    )
+
+
 def build_judge_system_prompt(
     version: str, me: PersonaInput, other: PersonaInput, threshold: float
 ) -> str:
@@ -453,6 +488,8 @@ def build_judge_system_prompt(
         return judge_system_prompt_v1(me, other, threshold)
     if version == "v2":
         return judge_system_prompt_v2(me, other, threshold)
+    if version == "v3":
+        return judge_system_prompt_v3(me, other, threshold)
     known = ", ".join(JUDGE_PROMPT_VERSIONS)
     raise ValueError(f"unknown judge prompt: {version} (known: {known})")
 

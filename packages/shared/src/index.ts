@@ -9,6 +9,7 @@ export * from "./billing";
 export * from "./constants/labels";
 export * from "./constants/legal";
 export * from "./constants/prefectures";
+export * from "./conversation-flag";
 export * from "./email-change";
 export * from "./face-check";
 export * from "./interests";

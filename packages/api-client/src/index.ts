@@ -19,6 +19,7 @@ import {
   settingsResponseSchema,
   type AccountDeleteRequest,
   type AdminAiReportResolveRequest,
+  type AdminConversationFlagResolveRequest,
   type AdminMessageCautionReviewRequest,
   type AdminAreasRequest,
   type AdminAreasResponse,
@@ -305,6 +306,17 @@ export function createApiClient(options: ApiClientOptions = {}) {
         request(
           "POST",
           `/api/admin/ai-reports/${encodeURIComponent(id)}/resolve`,
+          okResponseSchema,
+          body,
+        ),
+      /** 会話の不適切な内容（判定の AI が見つけたもの）の対応。必要なら発言した AI の本人を利用停止 */
+      resolveConversationFlag: (
+        id: string,
+        body: AdminConversationFlagResolveRequest,
+      ): Promise<OkResponse> =>
+        request(
+          "POST",
+          `/api/admin/conversation-flags/${encodeURIComponent(id)}/resolve`,
           okResponseSchema,
           body,
         ),

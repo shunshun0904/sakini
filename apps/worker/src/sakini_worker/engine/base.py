@@ -10,6 +10,24 @@ from typing import Literal, Protocol, runtime_checkable
 
 Speaker = Literal["a", "b"]
 Decision = Literal["ok", "ng"]
+# 会話に出るべきでない内容の種類（設計判断 101。DB の enum conversation_flag_category と合わせる）
+ConcernCategory = Literal["solicitation", "discrimination", "sexual", "harassment", "minor"]
+CONCERN_CATEGORIES: tuple[ConcernCategory, ...] = (
+    # 勧誘・売り込み（投資・副業・ネットワークビジネス・宗教・ほかのサービス・お金の話）
+    "solicitation",
+    "discrimination",  # 差別
+    "sexual",  # 性的な内容
+    "harassment",  # 攻撃的な言い方
+    "minor",  # 18歳未満の疑い
+)
+# 運営への通知と、判定の理由に使う呼び方（Web の CONVERSATION_FLAG_CATEGORIES と合わせる）
+CONCERN_LABELS: dict[str, str] = {
+    "solicitation": "勧誘・売り込み",
+    "discrimination": "差別",
+    "sexual": "性的な内容",
+    "harassment": "攻撃的な言い方",
+    "minor": "18歳未満の疑い",
+}
 
 
 @dataclass(frozen=True)
@@ -36,10 +54,20 @@ class Turn:
 
 
 @dataclass(frozen=True)
+class Concern:
+    """判定の AI が見つけた、相手の AI の発言の、会話に出るべきでない内容（設計判断 101）。"""
+
+    category: ConcernCategory
+    excerpt: str  # 該当する発言の抜き書き
+
+
+@dataclass(frozen=True)
 class Judgment:
     decision: Decision
     score: float
     reasons: list[str] = field(default_factory=list)
+    # 相手の AI の発言の、会話に出るべきでない内容（判定の指示 v3 から。運営に知らせる）
+    concerns: list[Concern] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
