@@ -11,7 +11,9 @@ from typing import Literal, Protocol, runtime_checkable
 Speaker = Literal["a", "b"]
 Decision = Literal["ok", "ng"]
 # 会話に出るべきでない内容の種類（設計判断 101。DB の enum conversation_flag_category と合わせる）
-ConcernCategory = Literal["solicitation", "discrimination", "sexual", "harassment", "minor"]
+ConcernCategory = Literal[
+    "solicitation", "discrimination", "sexual", "harassment", "minor", "solicitation_sign"
+]
 CONCERN_CATEGORIES: tuple[ConcernCategory, ...] = (
     # 勧誘・売り込み（投資・副業・ネットワークビジネス・宗教・ほかのサービス・お金の話）
     "solicitation",
@@ -19,7 +21,12 @@ CONCERN_CATEGORIES: tuple[ConcernCategory, ...] = (
     "sexual",  # 性的な内容
     "harassment",  # 攻撃的な言い方
     "minor",  # 18歳未満の疑い
+    # 勧誘の前ぶれ（副業・投資の勉強会の主宰など、まだ誘っていない話。
+    # 判定の指示 v4 から。設計判断 104）
+    "solicitation_sign",
 )
+# 運営に知らせるだけで、判定を NG にしない種類（オーナーの判断。設計判断 104）
+NOTIFY_ONLY_CONCERNS = frozenset({"solicitation_sign"})
 # 運営への通知と、判定の理由に使う呼び方（Web の CONVERSATION_FLAG_CATEGORIES と合わせる）
 CONCERN_LABELS: dict[str, str] = {
     "solicitation": "勧誘・売り込み",
@@ -27,6 +34,7 @@ CONCERN_LABELS: dict[str, str] = {
     "sexual": "性的な内容",
     "harassment": "攻撃的な言い方",
     "minor": "18歳未満の疑い",
+    "solicitation_sign": "勧誘の前ぶれ",
 }
 
 

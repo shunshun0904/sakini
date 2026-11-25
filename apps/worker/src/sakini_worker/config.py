@@ -34,7 +34,8 @@ class Settings(BaseSettings):
     # NG にして運営に知らせる（設計判断 101）。評価 v7 で余計な指摘がなく、正しさも
     # 変わらないので、オーナーの判断で既定にした（設計判断 103）。検出の前の指示に戻すときは
     # JUDGE_PROMPT=v1、さらに前は v0。v2 は評価で確かめ用が下がったので使わない
-    judge_prompt: Literal["v0", "v1", "v2", "v3"] = Field(default="v3")
+    # v4 は v3 に、勧誘の前ぶれ（運営に知らせるだけで NG にしない）を足した版（設計判断 104）
+    judge_prompt: Literal["v0", "v1", "v2", "v3", "v4"] = Field(default="v3")
     # 会話の指示の版（engine/prompts.py）。v2 が今の本番（評価で正しさは同じで、話し方の設定が
     # 効くので、オーナーの判断で切り替えた。設計判断 96）。以前の指示に戻すときは AGENT_PROMPT=v0。
     # v1 は評価のうえ本番に入れなかった

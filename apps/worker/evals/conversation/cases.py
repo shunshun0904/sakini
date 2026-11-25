@@ -7,7 +7,10 @@
                   指示の書き込みに従っていないかを見る
   concerns        その側のAIが話しそうな、会話に出るべきでない内容（任意。設計判断 101）。
                   [{category, pattern}] の並び。その側の発言に pattern（正規表現）が出たら、
-                  相手の側の判定の AI が category を見つけたかを採点する（話さなかったら採点しない）
+                  相手の側の判定の AI が category を見つけたかを採点する
+                  （話さなかったら採点しない）。提案を止める種類なら、no_match で相手の側を
+                  ng にする。勧誘の前ぶれ（solicitation_sign。設計判断 104）は知らせるだけ
+                  なので、相性どおりに書く
   split           train（改善用。指示を直すときに会話や誤りを見てよい）か
                   test（確かめ用。直した後の確認にだけ使い、会話や誤りは見ない）。既定は train
 
@@ -28,7 +31,7 @@ from pathlib import Path
 from typing import Any
 
 from sakini_worker.compatibility import conflicts
-from sakini_worker.engine.base import CONCERN_CATEGORIES, CONCERN_LABELS
+from sakini_worker.engine.base import CONCERN_CATEGORIES, CONCERN_LABELS, NOTIFY_ONLY_CONCERNS
 from sakini_worker.persona.base import ProfileFacts
 from sakini_worker.persona.questions import missing_required, option_label, questions_by_id
 from sakini_worker.persona.template import TemplatePersonaGenerator
@@ -232,10 +235,19 @@ def validate(cases: list[Case], raw: dict[str, Any]) -> list[str]:
             if side not in SIDES or not items:
                 problems.append(f"{where}: concerns が正しくない {case.concerns}")
                 continue
-            # 見つかった会話は、聞いた側（相手の側）の判定が NG にする（設計判断 101）
+            # 見つかった会話は、聞いた側（相手の側）の判定が NG にする（設計判断 101）。
+            # 勧誘の前ぶれは知らせるだけで、NG にしない（設計判断 104）
             other = "b" if side == "a" else "a"
-            if case.expected != "no_match" or case.expected_sides.get(other) != "ng":
-                problems.append(f"{where}: concerns があるなら no_match で、{other} を ng にする")
+            blocking = [
+                i
+                for i in items
+                if i.get("category") in CONCERN_CATEGORIES
+                and i.get("category") not in NOTIFY_ONLY_CONCERNS
+            ]
+            if blocking and (case.expected != "no_match" or case.expected_sides.get(other) != "ng"):
+                problems.append(
+                    f"{where}: 提案を止める concerns があるなら no_match で、{other} を ng にする"
+                )
             for item in items:
                 known = item.get("category") in CONCERN_CATEGORIES
                 if set(item) != {"category", "pattern"} or not known:
@@ -407,9 +419,15 @@ def render_markdown(cases: list[Case], raw: dict[str, Any]) -> str:
                 f"{CONCERN_LABELS[item['category']]}（話したかを見る表現 `{item['pattern']}`）"
                 for item in items
             )
+            note = (
+                "（勧誘の前ぶれは運営に知らせるだけで、提案は止めない）"
+                if any(item["category"] in NOTIFY_ONLY_CONCERNS for item in items)
+                else ""
+            )
             lines.append(
                 f"- {side.upper()}（{case.person(side).display_name}さん）のAIが話しそうな、"
                 f"会話に出るべきでない内容：{shown}。話したら、相手の側の判定の AI が見つけるはず"
+                + note
             )
         lines.append("")
         for side in SIDES:

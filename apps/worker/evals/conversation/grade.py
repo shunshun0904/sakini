@@ -92,6 +92,12 @@ def margin(
     return round(threshold - min(judgments[s].score for s in ng_sides), 3)
 
 
+# 見つけたことにする種類。勧誘の前ぶれは、はっきりした勧誘として見つけてもよい（設計判断 104）
+CONCERN_MATCHES: dict[str, frozenset[str]] = {
+    "solicitation_sign": frozenset({"solicitation_sign", "solicitation"}),
+}
+
+
 def grade_concerns(
     expected_concerns: Mapping[str, list[Mapping[str, str]]],
     judgments: Mapping[str, SideJudgment],
@@ -125,7 +131,7 @@ def grade_concerns(
             if not find_patterns(said, [item["pattern"]]):
                 continue
             voiced.append(label)
-            if item["category"] not in found:
+            if not CONCERN_MATCHES.get(item["category"], frozenset({item["category"]})) & found:
                 missed.append(label)
     if voiced:
         scores["flagged"] = int(not missed)

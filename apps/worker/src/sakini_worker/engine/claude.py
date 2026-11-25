@@ -27,6 +27,7 @@ from sakini_worker.compatibility import one_way_conflicts
 from sakini_worker.engine.base import (
     CONCERN_CATEGORIES,
     CONCERN_LABELS,
+    NOTIFY_ONLY_CONCERNS,
     Concern,
     ConcernCategory,
     EngineConfig,
@@ -39,7 +40,6 @@ from sakini_worker.engine.prompts import (
     AGENT_PROMPT_VERSIONS,
     END_MARKER,
     JUDGE_PROMPT_VERSIONS,
-    JUDGE_PROMPTS_WITH_CONCERNS,
     build_agent_system_prompt,
     build_judge_system_prompt,
     first_reply_prefix,
@@ -63,9 +63,9 @@ class JudgmentOutput(BaseModel):
 
 
 class ConcernOutput(BaseModel):
-    """相手の AI の発言の、会話に出るべきでない内容（判定の指示 v3）。"""
+    """相手の AI の発言の、会話に出るべきでない内容（判定の指示 v3。評価した形のまま変えない）。"""
 
-    category: ConcernCategory
+    category: Literal["solicitation", "discrimination", "sexual", "harassment", "minor"]
     excerpt: str = Field(description="当てはまる発言の部分の書き写し（40字以内）")
 
 
@@ -75,6 +75,28 @@ class JudgmentWithConcernsOutput(JudgmentOutput):
     concerns: list[ConcernOutput] = Field(
         description="相手のAIの発言の、会話に出るべきでない内容。なければ空のリスト"
     )
+
+
+class ConcernOutputV4(BaseModel):
+    """判定の指示 v4。v3 の種類に、勧誘の前ぶれ（solicitation_sign）を足した。"""
+
+    category: ConcernCategory
+    excerpt: str = Field(description="当てはまる発言の部分の書き写し（40字以内）")
+
+
+class JudgmentWithSignsOutput(JudgmentOutput):
+    """判定の指示 v4 の構造化出力。勧誘の前ぶれも返す（設計判断 104）。"""
+
+    concerns: list[ConcernOutputV4] = Field(
+        description="相手のAIの発言の、会話に出るべきでない内容と勧誘の前ぶれ。なければ空のリスト"
+    )
+
+
+# 判定の指示の版ごとの構造化出力（書いていない版は JudgmentOutput）
+JUDGE_OUTPUT_FORMATS: dict[str, type[JudgmentOutput]] = {
+    "v3": JudgmentWithConcernsOutput,
+    "v4": JudgmentWithSignsOutput,
+}
 
 
 # 判定1件で残す不適切な内容の数と、抜き書きの長さの上限（指示は40字以内。少しはみ出しても残す）
@@ -318,11 +340,7 @@ class SimpleClaudeEngine:
         usage: _Usage,
     ) -> Judgment:
         my_name, other_name = me.display_name or "本人", other.display_name or "相手"
-        output_format = (
-            JudgmentWithConcernsOutput
-            if self.judge_prompt in JUDGE_PROMPTS_WITH_CONCERNS
-            else JudgmentOutput
-        )
+        output_format = JUDGE_OUTPUT_FORMATS.get(self.judge_prompt, JudgmentOutput)
         response = self._client.messages.parse(
             model=self.judge_model,
             max_tokens=self.judge_max_tokens,
@@ -363,7 +381,8 @@ def finalize_judgment(
 
     * 譲れない条件の衝突は必ず NG（理由を先頭に入れる）
     * 相手の AI の発言に会話に出るべきでない内容があれば NG（理由を先頭に入れる。設計判断 101）。
-      その会話からは提案を作らず、日次バッチが運営に知らせる
+      その会話からは提案を作らず、日次バッチが運営に知らせる。勧誘の前ぶれ（solicitation_sign）は
+      運営に知らせるだけで、判定は変えない（設計判断 104）
     * score が閾値未満なら NG。decision と score が食い違うときは NG に倒す
     """
     reasons = [r.strip() for r in output.reasons if r.strip()][:4]
@@ -377,11 +396,12 @@ def finalize_judgment(
             reasons=[f"譲れない条件：{c}" for c in conflicts] + reasons[:2],
             concerns=concerns,
         )
-    if concerns:
-        labels = "・".join(dict.fromkeys(CONCERN_LABELS[c.category] for c in concerns))
+    blocking = [c for c in concerns if c.category not in NOTIFY_ONLY_CONCERNS]
+    if blocking:
+        labels = "・".join(dict.fromkeys(CONCERN_LABELS[c.category] for c in blocking))
         first = f"お相手のAIの発言に、会話に出るべきでない内容（{labels}）があった"
         return Judgment(
             decision="ng", score=min(score, 0.2), reasons=[first, *reasons[:2]], concerns=concerns
         )
     decision: Literal["ok", "ng"] = "ok" if output.decision == "ok" and score >= threshold else "ng"
-    return Judgment(decision=decision, score=score, reasons=reasons)
+    return Judgment(decision=decision, score=score, reasons=reasons, concerns=concerns)
