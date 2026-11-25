@@ -658,6 +658,11 @@ def build_row(
         threshold=ctx.threshold,
     )
     usage = log.usage()
+    # 呼び出しの種類（人物像・会話の発言・判定）ごとの数。費用の内訳とキャッシュの効き方を見る
+    # （設計判断 98）
+    usage_by_kind: dict[str, Counter[str]] = {}
+    for call in calls:
+        usage_by_kind.setdefault(call.kind, Counter()).update(call.usage)
     served = Counter(c.served_model for c in calls if c.served_model)
     if ctx.paid and (not calls or usage["input_tokens"] <= 0 or not served):
         # Claude を呼んだのに記録が空なら、記録の仕組みが壊れている（0 のまま書かない）
@@ -673,6 +678,7 @@ def build_row(
         "stop_reason": calls[-1].stop_reason if calls else None,
         "model": served.most_common(1)[0][0] if served else ctx.engine,
         "usage": usage,
+        "usage_by_kind": {kind: dict(part) for kind, part in usage_by_kind.items()},
         "latency_s": run.latency_s,
         "session_latency_s": run.session_latency_s,
         "turns": len(messages),

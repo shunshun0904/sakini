@@ -578,6 +578,40 @@ def test_summary_and_digest_separate_the_splits(tmp_path: Path) -> None:
     assert "### match-01" in train_only and "match-09" not in train_only
 
 
+def test_summary_breaks_cost_down_by_kind_of_call(tmp_path: Path) -> None:
+    _mixed_runs(tmp_path)
+    path = tmp_path / "v3" / "results.jsonl"
+    rows = _rows(tmp_path / "v3")
+    for row in rows:
+        # Claude で動かしたときと同じ形（呼び出しの種類ごとの数。設計判断 98）
+        row["model"] = "claude-haiku-5-5"
+        row["usage_by_kind"] = {
+            "agent": {
+                "input_tokens": 100,
+                "output_tokens": 1000,
+                "cache_creation_input_tokens": 400,
+                "cache_read_input_tokens": 1500,
+            },
+            "judge": {"input_tokens": 4000, "output_tokens": 200},
+        }
+        row["usage"] = {
+            "input_tokens": 4100,
+            "output_tokens": 1200,
+            "cache_creation_input_tokens": 400,
+            "cache_read_input_tokens": 1500,
+        }
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), "utf-8")
+    summary = eval_summarize.summarize_variant(tmp_path, "v3")
+    agent = summary["cost_by_kind"]["agent"]
+    assert agent["cache_read_share"] == pytest.approx(1500 / 2000)
+    assert agent["cost_usd"] == pytest.approx(
+        len(rows) * eval_summarize.cost_usd("claude-haiku-5-5", rows[0]["usage_by_kind"]["agent"])
+    )
+    text = eval_summarize.format_summary(summary)
+    assert "費用の内訳：会話の発言 $" in text and "キャッシュから読んだ入力 75%" in text
+    assert "判定 $" in text
+
+
 def test_rows_without_a_split_are_placed_by_the_case_file(tmp_path: Path) -> None:
     _mixed_runs(tmp_path)
     path = tmp_path / "baseline" / "results.jsonl"

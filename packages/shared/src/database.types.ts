@@ -1319,6 +1319,18 @@ export type Database = {
           score_sum: number;
         }[];
       };
+      admin_llm_usage_by_kind: {
+        Args: { p_days?: number; p_now?: string };
+        Returns: {
+          cache_read_tokens: number;
+          cache_write_tokens: number;
+          input_tokens: number;
+          kind: string;
+          llm_calls: number;
+          output_tokens: number;
+          sessions: number;
+        }[];
+      };
       admin_metrics: {
         Args: { p_now?: string };
         Returns: {

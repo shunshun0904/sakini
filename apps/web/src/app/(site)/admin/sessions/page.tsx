@@ -3,7 +3,7 @@ import { todayInJapan } from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
 import { Card, PageTitle } from "@/components/ui/card";
 import { requireOperatorPage } from "@/lib/admin-page";
-import { estimateUsd, formatUsd } from "@/lib/llm-cost";
+import { cacheReadShare, estimateUsd, formatUsd, summarizeCost } from "@/lib/llm-cost";
 
 const SESSION_STATUS_LABELS = {
   queued: "待ち",
@@ -14,6 +14,21 @@ const SESSION_STATUS_LABELS = {
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
+/** 費用のまとめの期間（日）と、日ごとの集計を並べる日数 */
+const SUMMARY_DAYS = 30;
+const LIST_DAYS = 14;
+
+/** 呼び出しの種類（設計判断 98） */
+const KIND_LABELS: Record<string, string> = {
+  agent: "会話の発言",
+  judge: "判定",
+  unknown: "内訳なし（記録する前の会話）",
+};
+
+function percent(value: number | null): string {
+  return value === null ? "—" : `${Math.round(value * 100)}%`;
+}
+
 /** 日次バッチと LLM 費用（日ごとの集計）、選んだ日の会話の一覧 */
 export default async function SessionsPage(props: PageProps<"/admin/sessions">) {
   const { admin } = await requireOperatorPage();
@@ -21,20 +36,36 @@ export default async function SessionsPage(props: PageProps<"/admin/sessions">) 
   const requested = typeof params.date === "string" ? params.date : "";
   const date = DATE_PATTERN.test(requested) ? requested : todayInJapan();
 
-  const [summaryResult, sessionsResult, limitResult] = await Promise.all([
-    admin.rpc("batch_daily_summary", { p_days: 14 }),
-    admin
-      .from("agent_sessions")
-      .select(
-        "id, user_a, user_b, status, engine_name, engine_version, attempt, error, token_usage",
-      )
-      .eq("run_date", date)
-      .order("created_at")
-      .limit(300),
-    admin.from("service_settings").select("value").eq("key", "daily_token_limit").maybeSingle(),
-  ]);
+  const [summaryResult, sessionsResult, limitResult, kindsResult, countsResult] = await Promise.all(
+    [
+      admin.rpc("batch_daily_summary", { p_days: SUMMARY_DAYS }),
+      admin
+        .from("agent_sessions")
+        .select(
+          "id, user_a, user_b, status, engine_name, engine_version, attempt, error, token_usage",
+        )
+        .eq("run_date", date)
+        .order("created_at")
+        .limit(300),
+      admin.from("service_settings").select("value").eq("key", "daily_token_limit").maybeSingle(),
+      admin.rpc("admin_llm_usage_by_kind", { p_days: SUMMARY_DAYS }),
+      admin
+        .from("daily_counts")
+        .select("day, active_users")
+        .order("day", { ascending: false })
+        .limit(SUMMARY_DAYS + 1),
+    ],
+  );
   if (summaryResult.error) throw summaryResult.error;
   if (sessionsResult.error) throw sessionsResult.error;
+  if (kindsResult.error) throw kindsResult.error;
+  if (countsResult.error) throw countsResult.error;
+
+  const days = summaryResult.data ?? [];
+  const activeUsers = new Map((countsResult.data ?? []).map((d) => [d.day, d.active_users]));
+  const period = summarizeCost(days, activeUsers);
+  const kinds = (kindsResult.data ?? []).map((k) => ({ ...k, usd: estimateUsd(k) }));
+  const agentCache = kinds.find((k) => k.kind === "agent");
 
   const tokenLimit = typeof limitResult.data?.value === "number" ? limitResult.data.value : null;
   const sessions = sessionsResult.data ?? [];
@@ -52,11 +83,66 @@ export default async function SessionsPage(props: PageProps<"/admin/sessions">) 
         lead="日次バッチの会話の数と、トークン数から計算した費用の目安です（請求額の正は Anthropic の管理画面）。"
       />
 
-      {(summaryResult.data ?? []).length === 0 ? (
-        <Alert>直近14日の会話はありません。</Alert>
+      <section className="space-y-2" aria-label={`直近${SUMMARY_DAYS}日の費用`}>
+        <h2 className="text-lg font-bold">直近{SUMMARY_DAYS}日の費用</h2>
+        <Card className="space-y-3 py-4 text-sm">
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
+            <Stat label="費用の目安" value={formatUsd(period.usd)} />
+            <Stat
+              label="1会話あたり"
+              value={period.perSessionUsd === null ? "—" : formatUsd(period.perSessionUsd)}
+              note={`会話 ${period.sessions.toLocaleString("ja-JP")}件`}
+            />
+            <Stat
+              label="利用中の人1人あたり"
+              value={period.perUserUsd === null ? "—" : formatUsd(period.perUserUsd)}
+              note={`${SUMMARY_DAYS}日分`}
+            />
+            <Stat
+              label="会話の発言のキャッシュ"
+              value={percent(agentCache ? cacheReadShare(agentCache) : null)}
+              note="入力のうちキャッシュから読んだ割合（80%以上が目安）"
+            />
+          </dl>
+          {kinds.length > 0 ? (
+            <table className="w-full text-left">
+              <caption className="sr-only">呼び出しの種類ごとの費用</caption>
+              <thead className="text-xs text-muted">
+                <tr>
+                  <th className="py-1 pr-3 font-normal">種類</th>
+                  <th className="py-1 pr-3 font-normal">費用の目安</th>
+                  <th className="py-1 pr-3 font-normal">割合</th>
+                  <th className="py-1 font-normal">キャッシュ</th>
+                </tr>
+              </thead>
+              <tbody>
+                {kinds.map((k) => (
+                  <tr key={k.kind} className="border-t border-line">
+                    <th scope="row" className="py-1 pr-3 font-normal">
+                      {KIND_LABELS[k.kind] ?? k.kind}
+                    </th>
+                    <td className="py-1 pr-3">{formatUsd(k.usd)}</td>
+                    <td className="py-1 pr-3">
+                      {percent(period.usd > 0 ? k.usd / period.usd : null)}
+                    </td>
+                    <td className="py-1">{percent(cacheReadShare(k))}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+          <p className="text-xs text-muted">
+            日次バッチの会話の分です。あなたのAIを作る費用（登録と質問票の直し）は入りません。
+            1人あたりは、費用を利用中の人（年齢確認済み）の日ごとの数の平均で割った目安です。
+          </p>
+        </Card>
+      </section>
+
+      {days.length === 0 ? (
+        <Alert>直近{LIST_DAYS}日の会話はありません。</Alert>
       ) : (
         <ul className="space-y-2" aria-label="日ごとの集計">
-          {(summaryResult.data ?? []).map((row) => (
+          {days.slice(0, LIST_DAYS).map((row) => (
             <li key={row.run_date}>
               <Card className="space-y-3 py-4">
                 <div className="flex items-baseline justify-between gap-3">
@@ -77,6 +163,24 @@ export default async function SessionsPage(props: PageProps<"/admin/sessions">) 
                   <Stat label="待ち" value={row.queued + row.running} />
                   <Stat label="AIマッチング" value={row.proposal_pairs} />
                   <Stat label="本マッチング" value={row.matches} />
+                  <Stat
+                    label="1会話あたり"
+                    value={
+                      row.done + row.failed > 0
+                        ? formatUsd(estimateUsd(row) / (row.done + row.failed))
+                        : "—"
+                    }
+                  />
+                  <Stat
+                    label="1人あたり"
+                    value={
+                      activeUsers.get(row.run_date)
+                        ? formatUsd(estimateUsd(row) / (activeUsers.get(row.run_date) ?? 1))
+                        : "—"
+                    }
+                    note="利用中の人"
+                  />
+                  <Stat label="キャッシュ" value={percent(cacheReadShare(row))} />
                   <Stat
                     label="トークン"
                     value={row.total_tokens.toLocaleString("ja-JP")}
