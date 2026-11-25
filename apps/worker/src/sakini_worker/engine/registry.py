@@ -25,7 +25,17 @@ def _claude_client(settings: Settings | None):
     import anthropic
 
     api_key = settings.anthropic_api_key if settings and settings.anthropic_api_key else None
-    return anthropic.Anthropic(api_key=api_key) if api_key else anthropic.Anthropic()
+    # 待ち時間と自動のやり直しを決めておく（止まっているときに、1回で10分待たないように。
+    # 設計判断 86）
+    options = {
+        "timeout": settings.anthropic_timeout_seconds if settings else 60.0,
+        "max_retries": settings.anthropic_max_retries if settings else 2,
+    }
+    return (
+        anthropic.Anthropic(api_key=api_key, **options)
+        if api_key
+        else anthropic.Anthropic(**options)
+    )
 
 
 def _simple(settings: Settings | None) -> ConversationEngine:

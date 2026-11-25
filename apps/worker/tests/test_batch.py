@@ -2,6 +2,8 @@
 
 from datetime import datetime, timedelta
 
+import anthropic
+import httpx
 import pytest
 
 from sakini_worker.batch import JST, DailyMatchingBatch
@@ -27,16 +29,23 @@ class ScriptedEngine:
         tokens: int = 1000,
         fail: set[frozenset[str]] | None = None,
         unsafe: set[frozenset[str]] | None = None,
+        api_down: bool = False,
     ) -> None:
         self.decisions = decisions or {}
         self.tokens = tokens
         self.fail = fail or set()
         self.unsafe = unsafe or set()
+        self.api_down = api_down
         self.calls: list[tuple[PersonaInput, PersonaInput, EngineConfig]] = []
 
     def run(self, a: PersonaInput, b: PersonaInput, cfg: EngineConfig) -> SessionResult:
         self.calls.append((a, b, cfg))
         key = frozenset((a.user_id, b.user_id))
+        if self.api_down:
+            # Claude API に接続できない（LangGraph の中で起きても、元の例外が残る）
+            raise RuntimeError("graph failed") from anthropic.APIConnectionError(
+                request=httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+            )
         if key in self.fail:
             raise RuntimeError("LLM is unavailable")
         first = "よければ 090-1234-5678 に電話してください" if key in self.unsafe else "こんにちは"
@@ -371,3 +380,44 @@ def test_save_failure_puts_the_session_back_in_the_queue(repo: FakeBatchReposito
     assert report.retry_later == 1
     assert session["status"] == "queued"
     assert session["error"].startswith("save failed")
+
+
+def test_api_outage_defers_conversations_without_using_attempts(repo: FakeBatchRepository) -> None:
+    """Claude API が使えないときは、試した回数に数えずに翌日へ回し、
+    続けば残りを始めない（設計判断 86）。"""
+    for i in range(3):
+        repo.add_candidate(f"a{i}")
+        add_man(repo, f"b{i}")
+    engine = ScriptedEngine(api_down=True)
+    batch, _, notifier = make_batch(repo, engine, batch_concurrency=1, batch_api_failure_limit=2)
+
+    report = batch.run()
+
+    assert report.created_sessions == 9
+    # 2回続けて使えなかったので、残りの7件は始めない
+    assert (report.api_unavailable, report.deferred_for_api, report.deferred) == (2, 7, 0)
+    assert len(engine.calls) == 2
+    assert all(s["status"] == "queued" for s in repo.sessions)
+    assert all((s.get("attempt") or 0) == 0 for s in repo.sessions)  # 試した回数に数えない
+    alerts = [m for m in notifier.sent if "Claude API が使えず" in m[1]]
+    assert len(alerts) == 1
+    assert alerts[0][0] == "ops@example.com"
+    assert "使えずに翌日へ戻した会話：2件" in alerts[0][2]
+    assert "始めずに翌日へ回した会話：7件" in alerts[0][2]
+
+    # 翌日に API が戻れば、ふだんどおり会話する
+    engine.api_down = False
+    report = make_batch(repo, engine, batch_concurrency=1)[0].run()
+    assert report.completed == 9
+    assert report.api_unavailable == 0
+
+
+def test_ordinary_failures_still_use_attempts(repo: FakeBatchRepository) -> None:
+    """Claude API のせいでない失敗は、これまでどおり試した回数に数え、運営には知らせない。"""
+    repo.add_candidate("a")
+    add_man(repo, "b")
+    batch, _, notifier = make_batch(repo, ScriptedEngine(fail={pair("a", "b")}))
+    report = batch.run()
+    assert (report.retry_later, report.api_unavailable) == (1, 0)
+    assert repo.session_between("a", "b")["attempt"] == 1
+    assert not [m for m in notifier.sent if "Claude API が使えず" in m[1]]

@@ -281,12 +281,19 @@ class FakeBatchRepository(FakeRepository):
         return True
 
     def release_session(
-        self, session_id: str, status: str, error: str, token_usage: dict[str, Any] | None = None
+        self,
+        session_id: str,
+        status: str,
+        error: str,
+        token_usage: dict[str, Any] | None = None,
+        attempt: int | None = None,
     ) -> None:
         s = self._find(session_id)
         if s["status"] != "running":
             return
         s.update(status=status, error=error)
+        if attempt is not None:
+            s["attempt"] = attempt
         if token_usage:
             s["token_usage"] = token_usage
 
