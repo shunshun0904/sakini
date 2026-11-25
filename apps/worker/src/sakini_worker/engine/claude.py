@@ -188,7 +188,7 @@ class SimpleClaudeEngine:
         judge_model: str = DEFAULT_MODEL,
         max_tokens_per_turn: int = 400,
         judge_max_tokens: int = 4000,
-        judge_prompt: str = "v3",
+        judge_prompt: str = "v4",
         agent_prompt: str = "v2",
     ) -> None:
         if judge_prompt not in JUDGE_PROMPT_VERSIONS:
