@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { MEMBERSHIP_PRICE_LABEL, PATHS, TERMS_VERSION } from "@sakini/shared";
+import { MEMBERSHIP_PRICE_LABEL, PATHS, TERMS_VERSION, membershipTermItems } from "@sakini/shared";
 import { LegalPage } from "@/components/legal-page";
 
 export const metadata: Metadata = { title: "特定商取引法に基づく表記" };
 
-/** 特定商取引法に基づく表記（有料会員の販売条件）。事業者の情報は公開前に記入する */
+/**
+ * 特定商取引法に基づく表記（有料会員の販売条件）。事業者の情報は公開前に記入する。
+ * 支払い・提供の時期・解約・返金は、申し込みの最終確認画面と同じ文（membershipTermItems。設計判断 110）
+ */
 export default function CommercePage() {
+  const terms = new Map(membershipTermItems("stripe").map((item) => [item.label, item.body]));
   const rows: [string, React.ReactNode][] = [
     ["販売事業者", "（公開前に記入）"],
     ["運営統括責任者", "（公開前に記入）"],
@@ -33,19 +37,14 @@ export default function CommercePage() {
       </>,
     ],
     ["商品代金以外に必要な料金", "インターネットの接続料金・通信料金はお客様のご負担です。"],
-    ["支払方法", "クレジットカード（決済サービス Stripe を利用します）"],
+    ["支払方法", terms.get("支払方法")],
+    ["支払時期", terms.get("支払時期")],
+    ["提供時期", terms.get("使える時期")],
+    ["解約", terms.get("解約")],
+    ["申込みの取り消し・返金", terms.get("取り消し・返金")],
     [
-      "支払時期",
-      "お申し込みのときに初回分をお支払いいただき、以後は1か月ごとの更新日に自動でお支払いいただきます。",
-    ],
-    ["提供時期", "お支払いの手続きが終わりしだい、すぐにご利用いただけます。"],
-    [
-      "解約",
-      "マイページの「お支払い・解約の管理」から、いつでも解約できます。解約した後も、お支払い済みの期間の終わりまでご利用いただけます。",
-    ],
-    [
-      "返金",
-      "サービスの性質上、お支払い後の返金はお受けしていません（法令で認められる場合を除きます）。",
+      "アプリでのお申し込み",
+      "スマートフォンのアプリ（Android）では、Google Play の定期購入で申し込めます。お支払いは Google Play から、解約は Google Play の「定期購入」から行います。",
     ],
     ["動作環境", "スマートフォンまたはパソコンの最新のブラウザ"],
   ];

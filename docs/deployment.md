@@ -292,6 +292,10 @@ GitHub の Actions → **Deploy to AWS** → Run workflow（ブランチは main
 4. カスタマーポータルの設定で、支払い方法の変更と、期間の終わりでの解約を許可する
 5. 手元で試すときは、Stripe CLI で `stripe listen --forward-to localhost:3000/api/billing/webhook` を動かし、表示された署名シークレットを `.env.local` に入れる
 
+申し込みは、最終確認画面（`/membership/confirm`。特定商取引法 第12条の6。設計判断 110）で内容を見せてから、Stripe の支払いの画面へ移ります。
+支払いの画面の確定のボタンのそばにも、自動で更新することと解約の方法を出します（Checkout の `custom_text`。Stripe 側の設定は要りません）。
+最終確認画面と特定商取引法に基づく表記の文は、`@sakini/shared` の `membershipTermItems` にまとめてあり、弁護士の確認（Notion #19・#32）で直します。
+
 有料会員の状態は Webhook を受けたサーバーだけが `subscriptions` に書きます。画面の金額は `@sakini/shared` の `MEMBERSHIP_MONTHLY_YEN`（2,980円）から出します。料金を変えるときは、新しい Price を作って `STRIPE_PRICE_ID` を差し替え、同時にこの定数も変えます（既存の会員の価格は Stripe で別に移行します）。
 退会すると定期購読は直ちに解約されます。
 友だち紹介の「1か月無料」は、有料会員中の人には Stripe の顧客の残高（次の請求から差し引く値引き）として入り、まだ有料会員でない人には申し込み時の無料期間（30日×特典の数）になります。Stripe 側で追加の設定はいりません。

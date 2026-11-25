@@ -23,6 +23,7 @@ const PROTECTED_PREFIXES = [
   "/messages",
   "/feedback",
   "/settings",
+  "/membership",
   "/admin",
   "/operator",
 ];

@@ -11,6 +11,7 @@ import type { ChatData } from "@/lib/messages";
 import { colors, font, radius, space } from "@/theme";
 import { AfterMatchFeedback } from "./after-match-feedback";
 import { EndMatchAction } from "./end-match";
+import { MembershipConfirm } from "./membership-confirm";
 import { Avatar } from "./photo";
 import { SafetyActions, type ReportInput } from "./safety-actions";
 import { Button, Notice } from "./ui";
@@ -68,6 +69,8 @@ export function ChatView({
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  // 有料会員の申し込みは、最終確認（設計判断 110）で内容を見せてから Google Play の購入へ移る
+  const [confirmingMembership, setConfirmingMembership] = useState(false);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const { name } = data;
@@ -158,13 +161,24 @@ export function ChatView({
             </Text>
             {membership ? (
               <View style={styles.membership}>
-                <Button onPress={membership.onBuy} loading={membership.busy}>
-                  {`有料会員になる（月額 ${membership.price}）`}
-                </Button>
-                <Text style={styles.muted}>
-                  Google Play の定期購入です。毎月自動で更新され、Google Play
-                  ストアの「定期購入」からいつでも解約できます。
-                </Text>
+                {confirmingMembership ? (
+                  <MembershipConfirm
+                    price={membership.price}
+                    busy={membership.busy}
+                    onConfirm={membership.onBuy}
+                    onCancel={() => setConfirmingMembership(false)}
+                  />
+                ) : (
+                  <>
+                    <Button onPress={() => setConfirmingMembership(true)}>
+                      {`有料会員になる（月額 ${membership.price}）`}
+                    </Button>
+                    <Text style={styles.muted}>
+                      Google Play の定期購入です。毎月自動で更新され、Google Play
+                      ストアの「定期購入」からいつでも解約できます。
+                    </Text>
+                  </>
+                )}
                 {membership.message ? <Notice tone="warn">{membership.message}</Notice> : null}
               </View>
             ) : null}

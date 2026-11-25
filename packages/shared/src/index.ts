@@ -16,6 +16,7 @@ export * from "./face-check";
 export * from "./interests";
 export * from "./likeness-review";
 export * from "./log-safety";
+export * from "./membership-terms";
 export * from "./messages";
 export * from "./persona-style";
 export * from "./onboarding";
