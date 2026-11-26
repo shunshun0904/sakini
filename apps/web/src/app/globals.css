@@ -63,6 +63,8 @@
   --animate-sheet-up: sheet-up 420ms var(--ease-out-expo) both;
   --animate-from-left: from-left 760ms var(--ease-out-expo) both;
   --animate-from-right: from-right 760ms var(--ease-out-expo) both;
+  --animate-grow-x: grow-x 1.2s var(--ease-out-expo) 200ms both;
+  --animate-breathe: breathe 3.2s ease-in-out infinite;
 }
 
 /* ナイト・ネオン（端末がダークモードのとき） */
@@ -240,6 +242,43 @@
   }
   50% {
     transform: scale(1.18) rotate(18deg);
+  }
+}
+
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: brightness(1);
+  }
+  50% {
+    transform: scale(1.06);
+    filter: brightness(1.12);
+  }
+}
+
+@keyframes orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* 数字が 0 から数え上がる（.count-up。--num に目標の数を入れる） */
+@property --num {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@keyframes count-up {
+  from {
+    --num: 0;
   }
 }
 
@@ -484,6 +523,59 @@
     animation: pct-fill 1.2s var(--ease-out-expo) 200ms both;
   }
 
+  /* 0 から目標の数（--num）まで数え上がる数字。読み上げ用の数字は別に置く（sr-only） */
+  .count-up {
+    counter-reset: num var(--num);
+    animation: count-up 1.2s var(--ease-out-expo) 200ms both;
+  }
+  .count-up::after {
+    content: counter(num);
+  }
+
+  /* あなたのAIの光の玉。まわりを光の粒が回る（components/ai-orb.tsx） */
+  .ai-orb-core {
+    background:
+      radial-gradient(circle at 32% 28%, rgb(255 255 255 / 0.85), transparent 34%),
+      radial-gradient(
+        circle at 50% 50%,
+        var(--color-glow-1),
+        var(--color-brand-2) 62%,
+        var(--color-glow-3)
+      );
+    box-shadow:
+      0 0 24px -2px color-mix(in srgb, var(--color-glow-1) 70%, transparent),
+      0 0 60px -10px color-mix(in srgb, var(--color-glow-3) 60%, transparent);
+  }
+  .ai-orbit {
+    position: absolute;
+    inset: -9px;
+    border-radius: 9999px;
+    border: 1px dashed color-mix(in srgb, var(--color-glow-1) 45%, transparent);
+    animation: orbit 7s linear infinite;
+  }
+  .ai-orbit::before {
+    content: "";
+    position: absolute;
+    top: -4px;
+    left: 50%;
+    width: 8px;
+    height: 8px;
+    margin-left: -4px;
+    border-radius: 9999px;
+    background: var(--color-glow-2);
+    box-shadow: 0 0 10px 2px var(--color-glow-2);
+  }
+  .ai-orbit.reverse {
+    inset: -18px;
+    animation-duration: 11s;
+    animation-direction: reverse;
+    border-color: color-mix(in srgb, var(--color-glow-3) 35%, transparent);
+  }
+  .ai-orbit.reverse::before {
+    background: var(--color-glow-3);
+    box-shadow: 0 0 10px 2px var(--color-glow-3);
+  }
+
   /* 広がって消える光の輪（ハート・本マッチング） */
   .ring-wave {
     position: absolute;
@@ -546,7 +638,7 @@
     animation: shimmer 7s linear infinite;
   }
 
-  /* AI のものに付ける、回る光のふち（角の丸みは要素に合わせる） */
+  /* AI のものに付ける、回る光のふち（角の丸みは要素に合わせる。太さは --ring で変えられる） */
   .ai-ring {
     position: relative;
     isolation: isolate;
@@ -554,10 +646,10 @@
   .ai-ring::before {
     content: "";
     position: absolute;
-    inset: -1.5px;
+    inset: calc(var(--ring, 1.5px) * -1);
     z-index: -1;
     border-radius: inherit;
-    padding: 1.5px;
+    padding: var(--ring, 1.5px);
     background: conic-gradient(
       from var(--ai-angle),
       var(--color-glow-1),

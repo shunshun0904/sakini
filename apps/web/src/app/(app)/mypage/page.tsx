@@ -38,12 +38,15 @@ type Item = {
 function MenuList({ label, items }: { label: string; items: Item[] }) {
   return (
     <nav aria-label={label}>
-      <ul className="divide-y divide-line overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface">
+      <ul className="glass divide-y divide-line/70 overflow-hidden rounded-[var(--radius-card)]">
         {items.map((item) => {
           const Icon = item.icon;
           return (
             <li key={item.href + item.label}>
-              <Link href={item.href} className="flex items-center gap-3 px-4 py-3.5">
+              <Link
+                href={item.href}
+                className="flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-brand-soft/40"
+              >
                 {Icon ? (
                   <span className="flex size-9 items-center justify-center rounded-full bg-brand-soft text-brand dark:text-brand-strong">
                     <Icon width={18} height={18} />
@@ -117,7 +120,7 @@ export default async function MyPage(props: PageProps<"/mypage">) {
         </Alert>
       ) : null}
 
-      <section className="space-y-3 rounded-[var(--radius-card)] border border-line bg-surface p-5">
+      <section className="glass space-y-3 rounded-[var(--radius-card)] p-5">
         <h2 className="font-bold">メッセージのご利用</h2>
         {access?.reason === "female" ? (
           <p className="text-sm">女性は、本マッチング後のメッセージも無料でご利用いただけます。</p>

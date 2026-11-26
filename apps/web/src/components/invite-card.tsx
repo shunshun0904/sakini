@@ -56,10 +56,7 @@ export function InviteCard({
   const benefit = REFERRAL_BENEFITS[myKind];
   const phaseNote = referralPhaseNote(myKind, phase);
   return (
-    <section
-      aria-labelledby="invite"
-      className="space-y-4 rounded-[var(--radius-card)] border border-line bg-surface p-5"
-    >
+    <section aria-labelledby="invite" className="glass space-y-4 rounded-[var(--radius-card)] p-5">
       <div>
         <h2 id="invite" className="font-bold">
           友だちを招待
