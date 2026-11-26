@@ -1,5 +1,5 @@
-import { Text } from "react-native";
 import { Card, Notice, Screen, Title } from "./ui";
+import { Text } from "./text";
 
 /** 設定（apps/mobile/.env）が足りないとき。開発する人向けの画面 */
 export function ConfigError({ problems }: { problems: string[] }) {

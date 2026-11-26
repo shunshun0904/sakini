@@ -15,6 +15,15 @@ const WEBVIEW_IMPORT = {
   message: `WebView は src/components/captcha.tsx（CAPTCHA の確認の画面だけを開く）でだけ使う。${STORE_POLICY}`,
 };
 
+// 文字は src/components/text.tsx の Text を使う（色を決めない React Native の文字は黒になり、
+// ダークモードで読めなくなるため。設計判断 116）
+const NATIVE_TEXT_IMPORT = {
+  name: "react-native",
+  importNames: ["Text"],
+  message:
+    "文字は src/components/text.tsx の Text を使う（ダークモードでも読める色になる。設計判断 116）",
+};
+
 module.exports = defineConfig([
   expoConfig,
   {
@@ -26,16 +35,25 @@ module.exports = defineConfig([
   {
     files: ["src/**/*.{ts,tsx}"],
     rules: {
-      "no-restricted-imports": ["error", { paths: [WEB_BROWSER_IMPORT, WEBVIEW_IMPORT] }],
+      "no-restricted-imports": [
+        "error",
+        { paths: [WEB_BROWSER_IMPORT, WEBVIEW_IMPORT, NATIVE_TEXT_IMPORT] },
+      ],
     },
   },
   {
     files: ["src/lib/web.ts", "src/lib/web.test.ts"],
-    rules: { "no-restricted-imports": ["error", { paths: [WEBVIEW_IMPORT] }] },
+    rules: { "no-restricted-imports": ["error", { paths: [WEBVIEW_IMPORT, NATIVE_TEXT_IMPORT] }] },
   },
   {
     files: ["src/components/captcha.tsx", "src/components/captcha.test.tsx"],
-    rules: { "no-restricted-imports": ["error", { paths: [WEB_BROWSER_IMPORT] }] },
+    rules: {
+      "no-restricted-imports": ["error", { paths: [WEB_BROWSER_IMPORT, NATIVE_TEXT_IMPORT] }],
+    },
+  },
+  {
+    files: ["src/components/text.tsx"],
+    rules: { "no-restricted-imports": ["error", { paths: [WEB_BROWSER_IMPORT, WEBVIEW_IMPORT] }] },
   },
   {
     files: ["src/**/*.{ts,tsx}"],

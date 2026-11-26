@@ -1,9 +1,10 @@
 import type { AnswerValue, Question, RangeAnswer } from "@sakini/shared";
-import { StyleSheet, Text, View } from "react-native";
-import { colors, space } from "@/theme";
+import { View } from "react-native";
+import { makeStyles, space } from "@/theme";
 import { PrefecturePicker } from "./prefecture-picker";
 import { SelectField } from "./select-field";
 import { Checkbox, Field, RadioRow, TextField } from "./ui";
+import { Text } from "./text";
 
 type Props = {
   question: Question;
@@ -24,6 +25,7 @@ export function QuestionInput({
   homePrefecture,
   onChange,
 }: Props) {
+  const styles = useStyles();
   const help = question.help ? { help: question.help } : {};
   switch (question.type) {
     case "text": {
@@ -172,7 +174,7 @@ export function QuestionInput({
   }
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   stack: { gap: space.xs },
   counter: { color: colors.muted, fontSize: 12, textAlign: "right" },
   choices: { gap: space.sm },
@@ -181,4 +183,4 @@ const styles = StyleSheet.create({
   range: { flexDirection: "row", alignItems: "center", gap: space.sm },
   rangePart: { flex: 1 },
   tilde: { color: colors.muted },
-});
+}));

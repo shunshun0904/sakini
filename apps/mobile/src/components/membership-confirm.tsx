@@ -1,7 +1,8 @@
 import { MEMBERSHIP_CONFIRM_TEXT, membershipTermItems } from "@sakini/shared";
-import { StyleSheet, Text, View } from "react-native";
+import { View } from "react-native";
 import { Button } from "@/components/ui";
-import { colors, font, radius, space } from "@/theme";
+import { font, makeStyles, radius, space } from "@/theme";
+import { Text } from "./text";
 
 /**
  * 有料会員の申し込みの最終確認（特定商取引法 第12条の6。設計判断 110）。
@@ -20,6 +21,7 @@ export function MembershipConfirm({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
+  const styles = useStyles();
   const items = membershipTermItems("google_play", { price });
   return (
     <View style={styles.box} accessibilityLabel="お申し込みの内容">
@@ -44,7 +46,7 @@ export function MembershipConfirm({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   box: {
     alignSelf: "stretch",
     gap: space.sm,
@@ -60,4 +62,4 @@ const styles = StyleSheet.create({
   label: { color: colors.ink, fontSize: font.small, fontWeight: "700" },
   body: { color: colors.ink, fontSize: font.small, lineHeight: 20 },
   note: { color: colors.muted, fontSize: font.small },
-});
+}));

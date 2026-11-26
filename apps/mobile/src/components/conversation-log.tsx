@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import type { LogMessage } from "@/lib/proposals";
-import { colors, font, radius, space } from "@/theme";
+import { font, makeStyles, radius, space } from "@/theme";
+import { Text } from "./text";
 
 /**
  * AIどうしの会話ログ（Web の components/conversation-log.tsx と同じ）。自分の側の発言を右に出す。
@@ -18,6 +19,7 @@ export function ConversationLog({
   labels: { a: string; b: string };
   collapseAfter?: number;
 }) {
+  const styles = useStyles();
   const [open, setOpen] = useState(false);
   if (messages.length === 0) {
     return <Text style={styles.muted}>会話の記録はありません。</Text>;
@@ -54,7 +56,7 @@ export function ConversationLog({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   stack: { gap: space.md },
   muted: { color: colors.muted, fontSize: font.small },
   item: { maxWidth: "85%", gap: space.xs },
@@ -87,4 +89,4 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.6 },
   moreLabel: { color: colors.brandStrong, fontSize: font.small, fontWeight: "700" },
-});
+}));

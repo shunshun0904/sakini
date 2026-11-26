@@ -1,10 +1,11 @@
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { COMPATIBILITY_TEXT, PROPOSAL_VIEW_LABELS, type ProposalView } from "@sakini/shared";
 import { formatDateTime } from "@/lib/format";
 import type { ProposalItem, ProposalList } from "@/lib/proposals";
-import { colors, font, radius, space } from "@/theme";
+import { font, makeStyles, radius, space } from "@/theme";
 import { ProfilePhoto } from "./photo";
 import { Card, Muted, SectionTitle } from "./ui";
+import { Text } from "./text";
 
 const STRONG_PILL: ProposalView[] = ["awaiting_you", "matched"];
 
@@ -18,6 +19,7 @@ export function ProposalListView({
   data: ProposalList;
   onOpen: (item: ProposalItem) => void;
 }) {
+  const styles = useStyles();
   const empty = data.fresh.length === 0 && data.past.length === 0;
   return (
     <View style={styles.stack}>
@@ -61,6 +63,7 @@ function ageLabel(age: number | null): string {
 
 /** 新着のお相手（写真を大きく見せる。Web の components/proposal-card.tsx） */
 function FreshCard({ item, onPress }: { item: ProposalItem; onPress: () => void }) {
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
@@ -112,6 +115,7 @@ function FreshCard({ item, onPress }: { item: ProposalItem; onPress: () => void 
 
 /** これまでのお相手（小さいカード。状態のラベルを写真の上に出す） */
 function PastCard({ item, onPress }: { item: ProposalItem; onPress: () => void }) {
+  const styles = useStyles();
   const strong = STRONG_PILL.includes(item.view);
   return (
     <Pressable
@@ -134,7 +138,7 @@ function PastCard({ item, onPress }: { item: ProposalItem; onPress: () => void }
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   stack: { gap: space.xl },
   section: { gap: space.md },
   emptyText: { color: colors.muted, fontSize: font.small, lineHeight: 20, textAlign: "center" },
@@ -151,7 +155,7 @@ const styles = StyleSheet.create({
     left: space.md,
     top: space.md,
     borderRadius: radius.pill,
-    backgroundColor: "rgba(255,255,255,0.95)",
+    backgroundColor: colors.glass,
     paddingHorizontal: space.md,
     paddingVertical: space.xs,
   },
@@ -165,7 +169,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.md,
     paddingVertical: space.xs,
   },
-  compatibilityLabel: { color: colors.surface, fontSize: 12, fontWeight: "800" },
+  compatibilityLabel: { color: colors.white, fontSize: 12, fontWeight: "800" },
   caption: {
     position: "absolute",
     left: 0,
@@ -235,4 +239,4 @@ const styles = StyleSheet.create({
     paddingVertical: space.sm,
   },
   pastAge: { color: colors.muted, fontWeight: "400" },
-});
+}));

@@ -13,7 +13,7 @@ import {
   type SelfiePose,
 } from "@sakini/shared";
 import { useState } from "react";
-import { Image, StyleSheet, Text, View } from "react-native";
+import { Image, View } from "react-native";
 import {
   birthYears,
   dateParts,
@@ -25,11 +25,12 @@ import {
 import { formatDateTime } from "@/lib/format";
 import type { PickResult, PickedImage } from "@/lib/images";
 import type { AgeSubmission, LatestAgeVerification } from "@/lib/registration";
-import { colors, font, radius, space } from "@/theme";
+import { font, makeStyles, radius, space } from "@/theme";
 import { CameraDenied } from "./camera-denied";
 import { OnboardingSteps } from "./onboarding-steps";
 import { SelectField } from "./select-field";
 import { Button, Card, Field, Muted, Notice, RadioRow, Title } from "./ui";
+import { Text } from "./text";
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => ({
   value: String(i + 1),
@@ -46,6 +47,7 @@ function BirthDateField({
   today: string;
   onChange: (parts: DateParts) => void;
 }) {
+  const styles = useStyles();
   const years = birthYears(today).map((y) => ({ value: String(y), label: `${y}年` }));
   const days = Array.from({ length: daysInMonth(parts.year, parts.month) }, (_, i) => ({
     value: String(i + 1),
@@ -93,6 +95,7 @@ function BirthDateField({
 
 /** 撮った・選んだ画像の確認 */
 function Preview({ image, label }: { image: PickedImage; label: string }) {
+  const styles = useStyles();
   return (
     <Image
       source={{ uri: image.uri }}
@@ -134,6 +137,7 @@ export function AgeFormView({
   /** 申請する。うまくいけば null（画面は呼ぶ側が移す）、だめなら理由の文言 */
   onSubmit: (submission: AgeSubmission) => Promise<string | null>;
 }) {
+  const styles = useStyles();
   const [documentType, setDocumentType] = useState<DocumentType | null>(null);
   const [parts, setParts] = useState<DateParts>(() => dateParts(initialBirthDate));
   const [document, setDocument] = useState<PickedImage | null>(null);
@@ -278,6 +282,7 @@ export function AgeBlockedView({
   rejectReason: string | null;
   onOpenContact: () => void;
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.stack}>
       <OnboardingSteps current="age" />
@@ -306,6 +311,7 @@ export function AgeStatusView({
   /** 本人確認のやり直しを審査中（設計判断 83） */
   reverification?: boolean;
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.stack}>
       <OnboardingSteps current={approved ? "agent" : "age"} />
@@ -353,7 +359,7 @@ export function AgeStatusView({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   stack: { gap: space.lg },
   choices: { gap: space.sm },
   dateRow: { flexDirection: "row", gap: space.sm },
@@ -382,4 +388,4 @@ const styles = StyleSheet.create({
   statusKey: { width: 72, color: colors.muted, fontSize: font.body },
   statusValue: { flex: 1, color: colors.ink, fontSize: font.body },
   statusStrong: { fontWeight: "700" },
-});
+}));

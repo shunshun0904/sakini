@@ -1,13 +1,14 @@
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { ScrollView, View, useWindowDimensions } from "react-native";
 import { COMPATIBILITY_TEXT, truncateAiReportExcerpt, type AiReportRequest } from "@sakini/shared";
 import { formatDateTime } from "@/lib/format";
 import type { ProposalDetail } from "@/lib/proposals";
-import { colors, font, radius, space } from "@/theme";
+import { font, makeStyles, radius, space } from "@/theme";
 import { AiReportAction } from "./ai-report";
 import { ConversationLog } from "./conversation-log";
 import { ProfilePhoto } from "./photo";
 import { SafetyActions, type ReportInput } from "./safety-actions";
 import { Button, Card, Muted, Notice } from "./ui";
+import { Text } from "./text";
 
 /**
  * お相手のプロフィール（Web の /proposals/[id] と同じ）。写真・自己紹介・AIどうしの会話と、
@@ -28,6 +29,7 @@ export function ProposalDetailView({
   /** 本マッチングのやり取りを開く */
   onOpenChat: (matchId: string) => void;
 }) {
+  const styles = useStyles();
   const { name } = data;
   return (
     <View style={styles.stack}>
@@ -116,6 +118,7 @@ export function ProposalDetailView({
 
 /** 写真（2枚以上なら横に送って見る） */
 function Photos({ name, urls }: { name: string; urls: string[] }) {
+  const styles = useStyles();
   const { width } = useWindowDimensions();
   if (urls.length <= 1) {
     return (
@@ -158,6 +161,7 @@ function StatusNotice({
   data: ProposalDetail;
   onOpenChat: (matchId: string) => void;
 }) {
+  const styles = useStyles();
   const { name } = data;
   switch (data.view) {
     case "awaiting_partner":
@@ -196,7 +200,7 @@ function StatusNotice({
   }
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   stack: { gap: space.lg },
   photo: { borderRadius: radius.lg },
   photoRow: { gap: space.sm },
@@ -242,7 +246,7 @@ const styles = StyleSheet.create({
   cardTitle: { color: colors.ink, fontSize: font.body, fontWeight: "800" },
   cardTitleBrand: { color: colors.brandStrong, fontSize: font.body, fontWeight: "800" },
   reason: { flexDirection: "row", gap: space.sm },
-  check: { color: colors.brand, fontSize: font.body, fontWeight: "800" },
+  check: { color: colors.brandText, fontSize: font.body, fontWeight: "800" },
   body: { color: colors.ink, fontSize: font.small, lineHeight: 21 },
   flex: { flex: 1 },
-});
+}));
