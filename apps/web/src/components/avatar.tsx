@@ -39,6 +39,17 @@ export function Avatar({
   );
 }
 
+/**
+ * 新しい本マッチングのお相手の顔写真。まわりを光の輪が回る（ホームとメッセージの画面。設計判断 116）
+ */
+export function NewMatchAvatar({ name, url }: { name: string; url?: string | null }) {
+  return (
+    <span className="ai-ring block rounded-full [--ring:2.5px]">
+      <Avatar name={name} url={url} size={64} className="ring-2 ring-canvas" />
+    </span>
+  );
+}
+
 /** 写真がないときの大きな背景（お相手のカードとプロフィール） */
 export function PhotoPlaceholder({ name, className = "" }: { name: string; className?: string }) {
   return (

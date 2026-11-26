@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import { COMPLETENESS_LEAD, PATHS, type Completeness, type CompletenessItem } from "@sakini/shared";
 import { CheckIcon, ChevronRightIcon } from "@/components/icons";
 
@@ -16,7 +17,7 @@ function itemLabel(item: CompletenessItem): string {
   return item.remaining ? `${item.label}（${item.remaining}）` : item.label;
 }
 
-/** 充実度のメーター */
+/** 充実度のメーター。開いたときに左から満ちていく（設計判断 116） */
 function Meter({ percent }: { percent: number }) {
   return (
     <div
@@ -28,7 +29,7 @@ function Meter({ percent }: { percent: number }) {
       className="h-2.5 overflow-hidden rounded-full bg-brand-soft"
     >
       <div
-        className="h-full rounded-full bg-brand transition-[width]"
+        className="h-full origin-left animate-grow-x rounded-full bg-[linear-gradient(90deg,var(--color-brand),var(--color-glow-1))] shadow-[0_0_12px_color-mix(in_srgb,var(--color-glow-1)_60%,transparent)] transition-[width]"
         style={{ width: `${Math.max(percent, 4)}%` }}
       />
     </div>
@@ -43,9 +44,13 @@ function Header({ completeness }: { completeness: Completeness }) {
           プロフィールの充実度
         </h2>
         <p className="shrink-0">
-          <span className="text-2xl font-extrabold text-brand dark:text-brand-strong">
-            {completeness.percent}
-          </span>
+          {/* 見た目の数字は 0 から数え上がる。読み上げは、はじめから正しい数字 */}
+          <span className="sr-only">{completeness.percent}</span>
+          <span
+            aria-hidden="true"
+            className="count-up text-2xl font-extrabold text-brand tabular-nums dark:text-brand-strong"
+            style={{ "--num": completeness.percent } as CSSProperties}
+          />
           <span className="text-sm font-bold text-brand dark:text-brand-strong">%</span>
           <span className="ml-1.5 text-xs text-muted">
             {completeness.done}/{completeness.total}項目
@@ -64,7 +69,7 @@ export function ProfileCompletenessNudge({ completeness }: { completeness: Compl
   return (
     <section
       aria-labelledby="completeness"
-      className="space-y-3 rounded-[var(--radius-card)] border border-line bg-surface p-5"
+      className="glass space-y-3 rounded-[var(--radius-card)] p-5"
     >
       <Header completeness={completeness} />
       <p className="text-sm text-muted">{COMPLETENESS_LEAD}</p>
@@ -101,7 +106,7 @@ export function ProfileCompletenessCard({ completeness }: { completeness: Comple
   return (
     <section
       aria-labelledby="completeness"
-      className="scroll-mt-20 space-y-4 rounded-[var(--radius-card)] border border-line bg-surface p-5"
+      className="glass scroll-mt-20 space-y-4 rounded-[var(--radius-card)] p-5"
     >
       <Header completeness={completeness} />
       <p className="text-sm text-muted">
