@@ -81,7 +81,7 @@ E2E では、登録から運営による年齢確認の承認、ホームに入�
 手順は [docs/deployment.md](docs/deployment.md) にまとめています（Supabase・AWS（Terraform・SES・GitHub Actions からのデプロイ）・運営者の作成・公開前の確認）。
 本番の Supabase（東京）は作成済みで、最初の3つのマイグレーションを適用済みです。残りは、オーナーのパソコンから `pnpm exec supabase db push --remote` で適用します（手順と準備は `docs/deployment.md` の「2. Supabase」）。
 設計書の「公開前チェックリスト」（届出、規約、審査体制など）も合わせて進めます。
-出会い系サイト規制法の届出と、特定商取引法の表記の準備は [docs/filings.md](docs/filings.md) にまとめています。
+出会い系サイト規制法と電気通信事業法の届出、特定商取引法の表記の準備は [docs/filings.md](docs/filings.md) にまとめています。
 
 ## 開発の進み具合
 
