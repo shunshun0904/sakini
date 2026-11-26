@@ -3,7 +3,7 @@ import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, AppState } from "react-native";
 import { SettingsView } from "@/components/settings-view";
-import { BackLink, Button, Notice, Screen, Title } from "@/components/ui";
+import { Button, Notice, Screen, Title } from "@/components/ui";
 import { forgetPushToken } from "@/lib/push";
 import { useServices, useSession } from "@/lib/services";
 import { loadSettings, type SettingsData } from "@/lib/settings";
@@ -72,11 +72,6 @@ export default function SettingsScreen() {
     setResult(await fetchSettings());
   }
 
-  function back() {
-    if (router.canGoBack()) router.back();
-    else router.replace("/");
-  }
-
   async function signOut() {
     // この端末のプッシュ通知の宛先を先に消す（ログアウトの後は、本人として消せないため。設計判断 102）
     await forgetPushToken(api);
@@ -95,7 +90,6 @@ export default function SettingsScreen() {
 
   return (
     <Screen>
-      <BackLink label="ホーム" onPress={back} />
       <Title title="設定" />
       {result === null ? <ActivityIndicator color={colors.brand} /> : null}
       {result?.status === "error" ? (
