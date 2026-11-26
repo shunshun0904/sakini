@@ -64,7 +64,7 @@ CLI の版が違うときは `--help` で確かめてから実行してくださ
 | B9   | Turnstile を順に有効にする（サイトキー → デプロイ → アプリを作り直す → Supabase で有効にする）                        | 2. の CAPTCHA の 2.〜5.       |
 | B10  | 公開前の確認の8項目（本番の会話エンジンが Claude で動くことを含む。Notion #5・#35）                                   | 7.                            |
 | B11  | 手元の診断（`pnpm security:check`）をもう一度流し、本番の AWS と Supabase の設定を画面で確かめる（Notion #45）        | `docs/security-self-check.md` |
-| B11a | 事前登録を告知する前に、公開のページを検索に載せ、Google Search Console に登録する                                    | 3.9                           |
+| B11a | 事前登録を告知する前に、検索への掲載・Google Search Console・Google アナリティクスを始める                            | 3.9・3.10                     |
 | B12  | 電気通信事業の届出（#18）と、インターネット異性紹介事業の届出（#17。β版の公開の前日まで）を出す                       | `docs/filings.md`             |
 | B13  | 届出が済んだら、管理画面の「サービスの段階」で β版にする                                                              | 8.                            |
 
@@ -335,6 +335,7 @@ GitHub のリポジトリの Settings → Secrets and variables → Actions → 
 | `NEXT_PUBLIC_SENTRY_DSN`               | 画面の Sentry の DSN（使わないなら入れない）                |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`       | Turnstile のサイトキー（2. の CAPTCHA。使うまでは入れない） |
 | `NEXT_PUBLIC_SITE_INDEXING`            | `true` で公開のページを検索に載せる（3.9。告知の日から）    |
+| `NEXT_PUBLIC_GA_MEASUREMENT_ID`        | GA4 の測定 ID（3.10。告知の日から入れる）                   |
 
 `NEXT_PUBLIC_` の値は、画面のイメージを作るときに埋め込まれます。変えたらデプロイし直します。
 秘密でない画面の設定（`MAIL_FROM`・`MAIL_OPERATOR_TO`・`STRIPE_PRICE_ID`・`WORKER_URL`）は Terraform が ECS のタスクに入れます。
@@ -393,6 +394,29 @@ GitHub の Actions → **Deploy to AWS** → Run workflow（ブランチは main
   検索に出ることがあるため、載せない画面も止めません
 - 確認の TXT は、確かめたあとも消しません（消すと所有権の確認が外れます）
 - やめるときは、`NEXT_PUBLIC_SITE_INDEXING` を外してデプロイし直すと、どのページも noindex に戻ります
+
+### 3.10 Google アナリティクス（設計判断 121）
+
+Web の画面の使われ方を、Google アナリティクス（GA4）で測ります。測定 ID を入れるまでは読み込みません。
+事前登録を告知するときに、3.9 と一緒に始めます（段取りの B11a）。
+
+1. Google アナリティクスでプロパティとウェブのデータストリームを作り、測定 ID（`G-` で始まる。公開してよい値）を控える
+2. データストリームの拡張計測機能で、「ブラウザの履歴イベントに基づくページの変更」をオフにする（管理 → データの収集と修正 →
+   データストリーム → ウェブストリーム → 拡張計測機能の設定 → ページビューの詳細設定）。オンのままだと、画面を移るたびに、
+   お相手やメッセージの番号が入った URL が送られる（Sakini は、番号を消した URL を自分で送る）
+3. 同じウェブストリームで、メールアドレスを送る前に消す設定（Google のヘルプ「[GA4] Data redaction」）がオンかを確かめる
+4. Google シグナルのデータ収集は有効にしない。データの保持期間（通常のプロパティは2か月か14か月）を決める
+5. GitHub の変数 `NEXT_PUBLIC_GA_MEASUREMENT_ID` に測定 ID を入れて、デプロイし直す（3.7）。プライバシーポリシーの
+   「8. 外部送信に関する公表」に、Google アナリティクスの記載が出る
+6. 確かめる：
+   - GA のリアルタイムのレポートに自分の閲覧が出て、URL が `/proposals/[id]` のように番号を消した形になっている
+   - 管理画面（`/admin`）と、アプリから開く画面（`?view=app`）では、`www.googletagmanager.com` を読み込まない
+
+- 送るもの・送らないものは `apps/web/src/lib/analytics.ts` で決めています。利用者 ID・メールアドレスは送りません。
+  URL の番号と招待コードは決まった文字に置き換え、「?」より後ろは送りません
+- CSP には、GA に計測を送る先だけを足します。script-src に googletagmanager.com は足しません（`apps/web/src/lib/csp.ts`）
+- やめるときは、`NEXT_PUBLIC_GA_MEASUREMENT_ID` を外してデプロイし直します。プライバシーポリシーの記載も、
+  解析ツールへ送っていない形に戻ります
 
 ## 4. Stripe（有料会員の決済）
 

@@ -2,6 +2,7 @@
  * 環境変数。ブラウザに渡すのは NEXT_PUBLIC_ で始まるものだけ。
  * NEXT_PUBLIC_* はビルド時に埋め込まれるため、process.env.X の形で直接参照する。
  */
+import { measurementIdOf } from "./analytics";
 
 function required(name: string, value: string | undefined): string {
   if (!value) {
@@ -32,5 +33,12 @@ export const publicEnv = {
    */
   get turnstileSiteKey(): string {
     return (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "").trim();
+  },
+  /**
+   * Google アナリティクス（GA4）の測定 ID（公開してよい値。設計判断 121）。空なら読み込まず、CSP にも送り先を足さない。
+   * 画面に埋め込むので、G- で始まる英数字のほかは空として扱う
+   */
+  get gaMeasurementId(): string {
+    return measurementIdOf(process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID);
   },
 };
