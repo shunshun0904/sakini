@@ -122,6 +122,9 @@ export default function SettingsScreen() {
           }}
           onSignOut={() => void signOut()}
           onDelete={deleteAccount}
+          onRecordChoice={async (choice) => {
+            await api.recordWithdrawalChoice({ choice });
+          }}
           onChangeEmail={async (email) => {
             const { error } = await supabase.auth.updateUser({ email });
             if (error) throw new Error(emailChangeErrorText(error));

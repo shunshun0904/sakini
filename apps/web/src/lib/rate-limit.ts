@@ -32,6 +32,8 @@ export const RATE_LIMITS = {
   // 位置情報の更新（画面を開いたときに12時間ごと。手で更新する分も見て、1日30回まで。設計判断 118）
   location: { limit: 30, windowSeconds: 24 * 60 * 60 },
   accountDelete: { limit: 5, windowSeconds: 60 * 60 },
+  // 退会の手前の画面で選ばれたものを数える（設計判断 125。ふつうは1時間に数回まで）
+  withdrawalChoice: { limit: 10, windowSeconds: 60 * 60 },
   // アプリの起動ごとに送る端末の識別子（設計判断 100）
   deviceReport: { limit: 60, windowSeconds: 60 * 60 },
   // アプリのプッシュ通知の宛先の登録・削除（起動とログアウトのたび。設計判断 102）

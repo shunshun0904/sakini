@@ -71,6 +71,7 @@
 | `POST /api/matches/{id}/end`                             | 追加（本マッチングを終える。設計判断 81）                 |
 | `POST /api/contact`                                      | 済                                                        |
 | `POST /api/account/delete`                               | 済                                                        |
+| `POST /api/account/withdrawal-choice`                    | 追加（退会の手前で選ばれたもの。設計判断 125）            |
 | `POST /api/admin/age-verifications/{id}/review`          | 済                                                        |
 | `POST /api/admin/photos/{id}/review`                     | 済                                                        |
 | `PUT /api/admin/areas`                                   | 済                                                        |
@@ -98,7 +99,7 @@
 
 ## データモデル（設計書「データモデル」）
 
-設計書の15テーブルに、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）、運営の非表示（hidden_messages・moderation_actions）、運営への通知の記録（ops_alerts）、障害などのお知らせ（site_notices）、AI が作った内容の報告（ai_content_reports）、審査用アカウント（review_accounts）、注意のメッセージの確認（message_caution_reviews）、運営者の操作の記録（operator_audit_log）、日ごとの利用状況の数（daily_counts）、利用者の声（feedback）、端末と通信元の記録（account_signals）、会話の不適切な内容（conversation_flags）、プッシュ通知の宛先（push_tokens）、Google Play に渡す ID と購入（store_accounts・google_play_purchases）、位置情報（user_locations）、さがす（discover_lists・picks・photo_previews・discover_bonuses）を加えた40テーブルをマイグレーションで定義し、すべてで RLS を有効にしています（`supabase/migrations/`）。
+設計書の15テーブルに、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）、運営の非表示（hidden_messages・moderation_actions）、運営への通知の記録（ops_alerts）、障害などのお知らせ（site_notices）、AI が作った内容の報告（ai_content_reports）、審査用アカウント（review_accounts）、注意のメッセージの確認（message_caution_reviews）、運営者の操作の記録（operator_audit_log）、日ごとの利用状況の数（daily_counts）、利用者の声（feedback）、端末と通信元の記録（account_signals）、会話の不適切な内容（conversation_flags）、プッシュ通知の宛先（push_tokens）、Google Play に渡す ID と購入（store_accounts・google_play_purchases）、位置情報（user_locations）、さがす（discover_lists・picks・photo_previews・discover_bonuses）、退会の手前で選ばれたもの（withdrawal_choices）を加えた41テーブルをマイグレーションで定義し、すべてで RLS を有効にしています（`supabase/migrations/`）。
 設計書の「利用者からの参照（RLS）」は、行は RLS ポリシー、列は GRANT で実現しています。
 たとえば利用者は profiles の表示名などは変えられますが、plan、status、居住地、生年月日、同意・審査の記録は変えられません。
 
@@ -232,6 +233,7 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 | 122 | 本人が選んだお相手とも AI が話せる「さがす」：毎晩のバッチが、互いの条件に合う人を相性の高い順に1人100人まで選んでおき（距離の条件は使わない）、読むときに今の状態（利用中・ブロック・会話済みなど）で絞る。一覧に出すのは、小さくぼかした写真・ニックネーム・年齢・居住地・AI がまとめた紹介文の冒頭・趣味などだけ。選んだお相手とは、その夜のバッチで AI が話す（毎晩の枠の外。1日に選べる人数は plan_limits.daily_picks で、無料は1人）。選ばれた人には知らせない。さがすに出るかは設定で変えられ（既定はオン）、オフの人は自分も使えない  | 出会う前に AI が話す流れは変えずに、自分でも選びたい声に応えるため。距離で絞ると、一覧に出るかどうかから位置を割り出せるため。元の写真を送らず、AIマッチングまで顔が分からないようにするため                                                   |
 | 123 | さがすで選べる人数とログインボーナス：無料は1日3人（plan_limits.daily_picks）。その日（日本時間）に初めて Web かアプリのホーム・さがすを開くと、選べる人数が1人分たまり（plan_limits.daily_bonus_picks）、7人分まで（max_bonus_picks）。今日の人数を使い切ったあとに使う。残りは discover_bonuses に1人1行で持ち、付ける（claim_discover_bonus）・使う（create_pick）は本人の鍵をかけて数える。さがすを使えない人と事前登録のあいだは付けない                                                                                                 | オーナーの判断（2026-11-26。1日3人、ログインボーナスは7人分まで貯める）。貯められないと、さがすを使う人は必ず開いているので実質の人数が増えるだけになり、毎日開く理由にならないため                                                            |
 | 124 | 毎晩のAIの会話の上限：返事をしていないAIマッチング（期限内の返事待ち）が plan_limits.max_pending_proposals（5人）に達した人には、返事をするか期限が切れるまで会話を作らない（今夜の会話が全部AIマッチングになっても超えないよう、残りの分だけ作る。さがすで選ばれた人にも当て、選んだ本人は使える）。matching_inactive_days（7日）Web もアプリも開いていない人は、毎晩の会話を作らず、さがすの一覧にも出さない（profiles.last_active_at を touch_activity が1時間に1回まで記録）。1晩3人・12発言は変えない                                    | オーナーの判断（2026-11-26）。本人が見ないまま AIマッチングの人数が増え続けるのと、使っていない人の分の AI の費用を止めるため。返事を待つ相手を増やさないため                                                                                  |
+| 125 | 退会の手前の1画面：「退会の手続きへ」を押すと、「お相手探しをお休みする」「有料会員だけやめる」「退会する」を同じ大きさ・同じ扱いで並べ、「退会する」でいつもの確認へ進む（引き止めは1回だけ）。有料会員だけやめるは、Stripe ならお支払い・解約の管理へ、Google Play なら定期購入の画面へ。アプリで Web の有料会員には、Web で解約できると文で案内する（設計判断 70）。どちらも使えない人には選ぶ画面を出さない。選ばれたものは withdrawal_choices に利用者と結び付けずに数え、「利用者の声」に出す                                           | オーナーの判断（2026-11-26）。退会を見つけにくくせず、引き止めは1回だけにする（Apple 5.1.1(v)、解約のダークパターンを規制する方向）。退会をやめてもらえた数を見て、やめる理由を減らすため                                                      |
 
 ## 会話エンジン
 
@@ -293,7 +295,7 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
   - お相手：Web の `/proposals`・`/proposals/[id]` と同じ中身。一覧（新着と、これまでのお相手）と、プロフィール（写真・共通の趣味・会話からの理由・自己紹介・AIどうしの会話）。画面の下の「見送る／いいね」は、本人らしさの5段階を選んでから送る（`POST /api/proposals/{id}/respond`）。双方が「いいね」なら本マッチングの画面を出す（「メッセージを送る」でやり取りへ移れる）。通報（種類を選ぶ）・ブロック（`POST /api/reports`・`POST /api/blocks`）。自己紹介と AIどうしの会話は、AI の内容として報告できる（`POST /api/ai-reports`）。写真は RLS が見せてよいと決めた分だけ、署名付きURLで出す。見送りを相手に知らせない決まりは、共有の `proposalView` で Web とそろえる
   - メッセージ：Web の `/messages`・`/messages/[matchId]` と同じ中身。一覧（新しい本マッチングと、未読の数つきのやりとり）と、やり取り（日付の区切り、最初のメッセージの例、運営が非表示にしたものの表示）。送信は RLS 付きで messages に直接書き、お相手の送信と運営の非表示は Realtime で受け取り、開いている間に届いたものは既読にする（`mark_match_read`）。アプリでは、画面を離れている間は購読をやめて既読にせず、アプリが前面に戻ったら届いていた分を取り直す。メニューから本マッチングを終えられる（設計判断 81）。読む・送る権利がない人には鍵の画面だけを出す（Web の料金・申し込みへの案内は出さない。設計判断 71）。Android では、鍵の画面に Google Play の定期購入の申し込みを出す（設計判断 106）
   - さがす（設計判断 122）：Web の `/discover` と同じ中身と文言で、下のタブ（ホーム・さがす・お相手・メッセージ・設定）から開く。一覧（届いたぼかした写真を画面でさらにぼかす。ニックネーム・年齢・居住地・AI がまとめた紹介文の冒頭・趣味など）、年齢と居住地での絞り込み、もっと見る（`GET /api/discover`）、確かめてから選ぶ（`POST /api/picks`）、選んだお相手（`GET /api/picks`。AIマッチングしたらお相手の画面へ）。さがすに出ていない・お休み中は、設定への道を出す。タブを開くたびに、いまの絞り込みで読み直す。ホームとさがすを開いたときにログインボーナスを受け取り（`POST /api/discover/bonus`）、たまったら知らせる（設計判断 123）
-  - 設定：Web の設定と同じ項目と文言。メール通知・お相手探しのお休み・さがすに出るか（`PATCH /api/settings`）、メールアドレスの変更（設計判断 82。アプリに戻ったら読み直す）、規約などの表示、ログアウト、退会（`POST /api/account/delete`。終わると端末のログインの状態を消す）。プロフィールの変更（質問票と写真、写真の追加・削除、あなたのAI、お住まいの地域）は、登録の手続きと同じ画面で行う（質問票を直すと、あなたのAIに反映する `POST /api/agent/refresh`）
+  - 設定：Web の設定と同じ項目と文言。メール通知・お相手探しのお休み・さがすに出るか（`PATCH /api/settings`）、メールアドレスの変更（設計判断 82。アプリに戻ったら読み直す）、規約などの表示、ログアウト、退会（`POST /api/account/delete`。終わると端末のログインの状態を消す。その前に、お休み・有料会員だけやめる・退会するを選ぶ1画面を出す。設計判断 125）。プロフィールの変更（質問票と写真、写真の追加・削除、あなたのAI、お住まいの地域）は、登録の手続きと同じ画面で行う（質問票を直すと、あなたのAIに反映する `POST /api/agent/refresh`）
   - 支払いへ行き着く道をふさぐ（設計判断 70）：Web を開くのは `src/lib/web.ts` の `openWebPage` だけで、開けるのは規約・プライバシーポリシー・運営者情報・お問い合わせ・安全への取り組み・アカウントの削除（`?view=app` のアプリ用の表示）。アプリの API クライアントには Stripe（`billing`）を入れない（型でも止まる）。ESLint で、`expo-web-browser` を web.ts の外で読み込むことと、`Linking.openURL`・`PATHS.pricing`・`PATHS.commerce`・`PATHS.mypage` を止める
   - アップデートのお願い：運営が決めた最低バージョンより古いアプリでは、アップデートのお願いの画面だけを出す（設計判断 78）
   - 利用者向けAPI：`@sakini/api-client` に Supabase のアクセストークンを Bearer で渡す（Cookie は使わない）

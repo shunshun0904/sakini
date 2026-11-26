@@ -15,6 +15,7 @@ import { LOCATION_CELL_RANGE, MAX_DISTANCE_OPTIONS } from "../location";
 import { SERVICE_PHASES } from "../phase";
 import { normalizeReferralCode } from "../referral";
 import { REPORT_CATEGORY_VALUES, reportNeedsReason } from "../report";
+import { WITHDRAWAL_CHOICES } from "../withdrawal";
 
 /**
  * 利用者向けAPI（設計書「API一覧」の Next.js 側）のリクエストとレスポンス。
@@ -316,6 +317,13 @@ export const accountDeleteRequestSchema = z.object({
   comment: z.string().trim().max(500, { error: "500文字以内で入力してください" }).optional(),
 });
 export type AccountDeleteRequest = z.infer<typeof accountDeleteRequestSchema>;
+
+// POST /api/account/withdrawal-choice -------------------------------------------
+/** 退会の手前の画面で選ばれたもの（利用者と結び付けずに数える。設計判断 125） */
+export const withdrawalChoiceRequestSchema = z.object({
+  choice: z.enum(WITHDRAWAL_CHOICES, { error: "選んだものが正しくありません" }),
+});
+export type WithdrawalChoiceRequest = z.infer<typeof withdrawalChoiceRequestSchema>;
 
 // PATCH /api/settings ----------------------------------------------------------
 export const settingsUpdateRequestSchema = z

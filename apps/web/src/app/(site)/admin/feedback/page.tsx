@@ -1,5 +1,10 @@
 import { Card, PageTitle } from "@/components/ui/card";
-import { sinceDaysAgo, summarizeFeedback, type FeedbackItem } from "@/lib/admin-feedback";
+import {
+  sinceDaysAgo,
+  summarizeFeedback,
+  summarizeWithdrawalChoices,
+  type FeedbackItem,
+} from "@/lib/admin-feedback";
 import { requireOperatorPage } from "@/lib/admin-page";
 import { formatDateTime } from "@/lib/format";
 
@@ -8,7 +13,8 @@ const DAYS = 90;
 
 /**
  * 利用者の声（β版の声。設計判断 94）：直近90日の、退会の理由・本マッチングのあとの一言・ご意見（ホームと問い合わせ）。
- * 退会の理由は利用者と結び付けていない。ご意見と一言も、ここでは誰のものかを出さない（読むのは中身だけ）
+ * 退会の理由は利用者と結び付けていない。ご意見と一言も、ここでは誰のものかを出さない（読むのは中身だけ）。
+ * 退会の手前の画面で選ばれた数（設計判断 125。これも利用者と結び付けていない）も出す
  */
 export default async function AdminFeedbackPage() {
   const { admin } = await requireOperatorPage();
@@ -19,14 +25,21 @@ export default async function AdminFeedbackPage() {
     .order("created_at", { ascending: false })
     .limit(2000);
   if (error) throw error;
+  const { data: choiceRows, error: choiceError } = await admin
+    .from("withdrawal_choices")
+    .select("choice")
+    .gte("created_at", sinceDaysAgo(DAYS))
+    .limit(10000);
+  if (choiceError) throw choiceError;
   const summary = summarizeFeedback(data ?? []);
   const { withdrawal, afterMatch, opinions } = summary;
+  const choices = summarizeWithdrawalChoices(choiceRows ?? []);
 
   return (
     <div className="space-y-6">
       <PageTitle
         title="利用者の声"
-        lead={`直近${DAYS}日の、退会の理由・本マッチングのあとの一言・ご意見（ホームとお問い合わせ）です。退会の理由は、利用者と結び付けずに残しています。`}
+        lead={`直近${DAYS}日の、退会の理由・退会の手前で選ばれたもの・本マッチングのあとの一言・ご意見（ホームとお問い合わせ）です。退会の理由と退会の手前で選ばれたものは、利用者と結び付けずに残しています。`}
       />
 
       <section className="space-y-3" aria-labelledby="after-match">
@@ -74,6 +87,25 @@ export default async function AdminFeedbackPage() {
           ) : null}
         </Card>
         <ItemList items={withdrawal.comments} empty="ひとことは、まだありません。" />
+      </section>
+
+      <section className="space-y-3" aria-labelledby="withdrawal-choices">
+        <h2 id="withdrawal-choices" className="text-lg font-bold">
+          退会の手前で選ばれたもの
+        </h2>
+        <Card className="space-y-3 text-sm">
+          <p>
+            設定の「退会の手続きへ」を押したあとの画面で選ばれた数です（お休みも有料会員だけやめるも使えない人には、この画面を出していません）。
+          </p>
+          <ul className="space-y-1" aria-label="退会の手前で選ばれた数">
+            {choices.map((c) => (
+              <li key={c.choice} className="flex justify-between gap-3">
+                <span>{c.label}</span>
+                <span className="font-bold">{c.count}件</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
       </section>
 
       <section className="space-y-3" aria-labelledby="opinions">

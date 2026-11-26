@@ -4,7 +4,9 @@ import {
   EMAIL_CHANGE_TEXT,
   PATHS,
   PROFILE_STATUS_LABELS,
+  cancellableMembership,
   isInServiceFlow,
+  withdrawalOptions,
   type LocationStatus,
 } from "@sakini/shared";
 import { Card, PageTitle } from "@/components/ui/card";
@@ -20,6 +22,20 @@ export default async function SettingsPage() {
   const { user, state, supabase } = await requirePageAccess(PATHS.settings);
   const profile = state.profileRow;
   const canPause = profile.status === "active" || profile.status === "paused";
+
+  // 退会の手前の画面（設計判断 125）：有料会員だけやめるを出すか（続いていて、まだ解約していない有料会員だけ）
+  const { data: subscription, error: subscriptionError } = await supabase
+    .from("subscriptions")
+    .select("provider, status, cancel_at_period_end")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (subscriptionError) throw subscriptionError;
+  const membership = cancellableMembership(subscription);
+  const withdrawal = withdrawalOptions({
+    canPause,
+    paused: profile.status === "paused",
+    membership,
+  });
 
   // 位置情報の今の設定（本人に読める列だけ。場所そのもの（マス）は読めない。設計判断 118）
   let location: LocationStatus | null = null;
@@ -80,6 +96,8 @@ export default async function SettingsPage() {
       <section className="space-y-2">
         <h2 className="text-lg font-bold">通知とお相手探し</h2>
         <SettingsToggles
+          // 退会の手前の画面でお休みにしたときも、切り替えの表示を新しい状態から作り直す
+          key={profile.status}
           emailNotifications={profile.email_notifications}
           paused={profile.status === "paused"}
           canPause={canPause}
@@ -100,7 +118,7 @@ export default async function SettingsPage() {
 
       <section className="space-y-2">
         <h2 className="text-lg font-bold">退会</h2>
-        <DeleteAccount />
+        <DeleteAccount options={withdrawal} membership={membership} />
       </section>
     </div>
   );

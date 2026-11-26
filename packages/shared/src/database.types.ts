@@ -1715,6 +1715,25 @@ export type Database = {
           },
         ];
       };
+      withdrawal_choices: {
+        Row: {
+          choice: string;
+          created_at: string;
+          id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          choice: string;
+          created_at?: string;
+          id?: string;
+        };
+        Update: {
+          choice?: string;
+          created_at?: string;
+          id?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;

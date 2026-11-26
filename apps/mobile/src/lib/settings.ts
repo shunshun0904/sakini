@@ -1,7 +1,9 @@
 import {
+  cancellableMembership,
   isBlockedStatus,
   isInServiceFlow,
   type LocationStatus,
+  type MembershipProvider,
   type ProfileStatus,
 } from "@sakini/shared";
 import type { AppSupabase } from "./supabase";
@@ -27,6 +29,11 @@ export type SettingsData = {
   canOpenAgent: boolean;
   /** 位置情報の今の設定（設計判断 118。登録が済んだ人だけ。場所そのものは読めない） */
   location: LocationStatus | null;
+  /**
+   * 解約できる有料会員の申し込みの手段（退会の手前の画面の「有料会員だけやめる」。設計判断 125）。
+   * 有料会員でない人・解約の予約が済んでいる人は null
+   */
+  membership: MembershipProvider | null;
 };
 
 /**
@@ -62,6 +69,13 @@ export async function loadSettings(
       ? { enabled: true, maxDistanceKm: row.max_distance_km, updatedAt: row.updated_at }
       : { enabled: false, maxDistanceKm: null, updatedAt: null };
   }
+  // 有料会員の状態（本人の行だけ読める。Web の設定と同じ）
+  const { data: subscription, error: subscriptionError } = await supabase
+    .from("subscriptions")
+    .select("provider, status, cancel_at_period_end")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (subscriptionError) throw subscriptionError;
   return {
     email: auth.user?.email ?? null,
     pendingEmail: auth.user?.new_email ?? null,
@@ -74,5 +88,6 @@ export async function loadSettings(
     blocked: isBlockedStatus(data.status),
     canOpenAgent: data.questionnaire_completed_at !== null,
     location,
+    membership: cancellableMembership(subscription),
   };
 }

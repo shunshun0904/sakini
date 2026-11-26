@@ -33,4 +33,5 @@ export * from "./questionnaire/definition";
 export * from "./questionnaire/validate";
 export * from "./storage";
 export * from "./time";
+export * from "./withdrawal";
 export type { Database, Json } from "./database.types";

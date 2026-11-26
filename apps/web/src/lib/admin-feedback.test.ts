@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summarizeFeedback, type FeedbackRow } from "./admin-feedback";
+import { summarizeFeedback, summarizeWithdrawalChoices, type FeedbackRow } from "./admin-feedback";
 
 function row(overrides: Partial<FeedbackRow>): FeedbackRow {
   return {
@@ -86,5 +86,22 @@ describe("利用者の声の集計（設計判断 94）", () => {
     expect(summary.afterMatch.average).toBeNull();
     expect(summary.withdrawal.reasons).toEqual([]);
     expect(summary.opinions).toEqual([]);
+  });
+});
+
+describe("退会の手前の画面で選ばれた数（設計判断 125）", () => {
+  it("選択肢の順に数え、選ばれていないものも0件で出す", () => {
+    expect(
+      summarizeWithdrawalChoices([
+        { choice: "withdraw" },
+        { choice: "pause" },
+        { choice: "withdraw" },
+        { choice: "unknown" },
+      ]),
+    ).toEqual([
+      { choice: "pause", label: "お相手探しをお休みにした", count: 1 },
+      { choice: "end_membership", label: "有料会員だけやめる（解約の画面へ進んだ）", count: 0 },
+      { choice: "withdraw", label: "退会する（退会の確認へ進んだ）", count: 2 },
+    ]);
   });
 });

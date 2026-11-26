@@ -2,12 +2,16 @@ import { TERMS_VERSION } from "@sakini/shared";
 import { loadSettings } from "./settings";
 import type { AppSupabase } from "./supabase";
 
-/** Supabase の読み取りの代わり（Auth の利用者と、profiles の1行と、位置情報の設定の1行を返す） */
+/**
+ * Supabase の読み取りの代わり（Auth の利用者と、profiles の1行と、位置情報の設定の1行と、
+ * 有料会員（subscriptions）の1行を返す）
+ */
 function fakeSupabase(
   profile: unknown,
   error: unknown = null,
   user: { email?: string; new_email?: string } | null = { email: "a@example.com" },
   location: unknown = null,
+  subscription: unknown = null,
 ) {
   const chainOf = (data: unknown, rowError: unknown) => {
     const chain = {
@@ -20,7 +24,11 @@ function fakeSupabase(
   return {
     auth: { getUser: async () => ({ data: { user }, error: null }) },
     from: (table: string) =>
-      table === "user_locations" ? chainOf(location, null) : chainOf(profile, error),
+      table === "user_locations"
+        ? chainOf(location, null)
+        : table === "subscriptions"
+          ? chainOf(subscription, null)
+          : chainOf(profile, error),
   } as unknown as AppSupabase;
 }
 
@@ -51,7 +59,41 @@ describe("loadSettings", () => {
       blocked: false,
       canOpenAgent: true,
       location: { enabled: false, maxDistanceKm: null, updatedAt: null },
+      membership: null,
     });
+  });
+
+  it("解約できる有料会員なら、申し込みの手段を返す（退会の手前の画面。設計判断 125）", async () => {
+    const withSubscription = (subscription: unknown) =>
+      loadSettings(
+        fakeSupabase(activeProfile, null, { email: "a@example.com" }, null, subscription),
+        "u1",
+      );
+    expect(
+      await withSubscription({
+        provider: "google_play",
+        status: "active",
+        cancel_at_period_end: false,
+      }),
+    ).toMatchObject({ membership: "google_play" });
+    expect(
+      await withSubscription({
+        provider: "stripe",
+        status: "past_due",
+        cancel_at_period_end: false,
+      }),
+    ).toMatchObject({ membership: "stripe" });
+    // 解約の予約が済んでいる・終わった有料会員には出さない
+    expect(
+      await withSubscription({ provider: "stripe", status: "active", cancel_at_period_end: true }),
+    ).toMatchObject({ membership: null });
+    expect(
+      await withSubscription({
+        provider: "stripe",
+        status: "canceled",
+        cancel_at_period_end: false,
+      }),
+    ).toMatchObject({ membership: null });
   });
 
   it("位置情報を使っていれば、その設定を返す。登録の途中の人には欄を出さない（設計判断 118）", async () => {
