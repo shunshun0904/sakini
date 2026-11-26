@@ -7,13 +7,14 @@ import { BackLink, Button, Notice, Screen } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
 import { loadProposalDetail, type ProposalDetail } from "@/lib/proposals";
 import { useServices, useSession } from "@/lib/services";
-import { colors } from "@/theme";
+import { useColors } from "@/theme";
 
 type Result =
   { status: "ready"; data: ProposalDetail } | { status: "missing" } | { status: "error" };
 
 /** お相手のプロフィール（Web の /proposals/[id]）。いいね／見送る、通報・ブロック */
 export default function ProposalScreen() {
+  const colors = useColors();
   const router = useRouter();
   const params = useLocalSearchParams<{ id: string }>();
   const proposalId = typeof params.id === "string" ? params.id : "";

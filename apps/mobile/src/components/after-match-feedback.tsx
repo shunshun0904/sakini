@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { ApiError } from "@sakini/api-client";
 import { AFTER_MATCH_QUESTION, AFTER_MATCH_RATING_LABELS } from "@sakini/shared";
-import { colors, font, radius, space } from "@/theme";
+import { font, makeStyles, radius, space } from "@/theme";
 import { Button, Notice, RadioRow, TextField } from "./ui";
+import { Text } from "./text";
 
 const RATINGS = [5, 4, 3, 2, 1] as const;
 
@@ -21,6 +22,7 @@ export function AfterMatchFeedback({
   /** 答える（答えないときは rating が null） */
   onSend: (rating: number | null, body: string) => Promise<void>;
 }) {
+  const styles = useStyles();
   const [rating, setRating] = useState<number | null>(null);
   const [body, setBody] = useState("");
   const [done, setDone] = useState<"sent" | "skipped" | null>(null);
@@ -85,7 +87,7 @@ export function AfterMatchFeedback({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   card: {
     gap: space.md,
     padding: space.lg,
@@ -97,4 +99,4 @@ const styles = StyleSheet.create({
   kicker: { color: colors.brandStrong, fontSize: font.small, fontWeight: "700" },
   question: { color: colors.ink, fontSize: font.body, fontWeight: "700", lineHeight: 22 },
   options: { gap: space.sm },
-});
+}));

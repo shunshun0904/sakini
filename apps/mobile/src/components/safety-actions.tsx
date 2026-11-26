@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { View } from "react-native";
 import { ApiError } from "@sakini/api-client";
 import { REPORT_CATEGORIES, reportNeedsReason, type ReportCategory } from "@sakini/shared";
-import { colors, font, radius, space } from "@/theme";
+import { font, makeStyles, radius, space } from "@/theme";
 import { Button, Checkbox, Field, Notice, RadioRow, TextField, TextLink } from "./ui";
+import { Text } from "./text";
 
 type Mode = "idle" | "report" | "block";
 
@@ -31,6 +32,7 @@ export function SafetyActions({
   onReport: (input: ReportInput) => Promise<void>;
   onBlock: () => Promise<void>;
 }) {
+  const styles = useStyles();
   const [mode, setMode] = useState<Mode>("idle");
   const [category, setCategory] = useState<ReportCategory | null>(null);
   const [reason, setReason] = useState("");
@@ -157,7 +159,7 @@ export function SafetyActions({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   stack: { gap: space.md },
   links: { flexDirection: "row", gap: space.xl },
   box: {
@@ -169,4 +171,4 @@ const styles = StyleSheet.create({
   },
   choices: { gap: space.sm },
   body: { color: colors.ink, fontSize: font.body, lineHeight: 22 },
-});
+}));

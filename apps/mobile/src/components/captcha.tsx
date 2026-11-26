@@ -1,11 +1,11 @@
 import { parseCaptchaMessage } from "@sakini/shared";
 import { useCallback, useEffect, useRef, useState, type ReactElement } from "react";
-import { StyleSheet, View } from "react-native";
+import { View } from "react-native";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { Button, Muted, Notice } from "@/components/ui";
 import { CAPTCHA_ERROR_MESSAGE } from "@/lib/auth-messages";
 import { captchaPageUrl, isAllowedCaptchaNavigation } from "@/lib/captcha";
-import { colors } from "@/theme";
+import { makeStyles } from "@/theme";
 
 /** 確かめを待つ上限。過ぎたら、確かめられなかったとして伝える */
 export const CAPTCHA_TIMEOUT_MS = 30_000;
@@ -42,6 +42,7 @@ export function useCaptcha(
   view: ReactElement | null;
   status: CaptchaStatus;
 } {
+  const styles = useStyles();
   const [status, setStatus] = useState<CaptchaStatus>(
     enabled ? (options.lazy ? "idle" : "waiting") : "off",
   );
@@ -169,8 +170,8 @@ export function useCaptcha(
   return { request, view, status };
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   box: { gap: 8 },
   // Turnstile の部品（300×65）が入る高さ
   web: { height: 96, backgroundColor: colors.surface },
-});
+}));

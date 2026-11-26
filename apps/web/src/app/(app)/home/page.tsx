@@ -10,8 +10,9 @@ import {
   proposalView,
   shouldSuggestQuestionnaireReview,
 } from "@sakini/shared";
-import { Avatar } from "@/components/avatar";
-import { ChatIcon, ChevronRightIcon, SparkleIcon, UserIcon } from "@/components/icons";
+import { AiOrb } from "@/components/ai-orb";
+import { Avatar, NewMatchAvatar } from "@/components/avatar";
+import { ChatIcon, ChevronRightIcon, UserIcon } from "@/components/icons";
 import { ProfileCompletenessNudge } from "@/components/profile-completeness";
 import { ProposalCard } from "@/components/proposal-card";
 import { Alert } from "@/components/ui/alert";
@@ -123,12 +124,16 @@ export default async function HomePage() {
         <p className="text-sm text-muted">
           {greetingFor()}、{name}さん
         </p>
-        <h1 className="mt-0.5 text-2xl font-extrabold leading-snug">
-          {fresh.length > 0
-            ? "AIが先に話しておきました"
-            : prelaunch
-              ? "事前登録ありがとうございます"
-              : "今夜もAIがお相手と話します"}
+        <h1 className="mt-0.5 animate-rise text-2xl font-extrabold leading-snug">
+          <GlowAi
+            text={
+              fresh.length > 0
+                ? "AIが先に話しておきました"
+                : prelaunch
+                  ? "事前登録ありがとうございます"
+                  : "今夜もAIがお相手と話します"
+            }
+          />
         </h1>
       </header>
 
@@ -171,9 +176,14 @@ export default async function HomePage() {
             </p>
           </div>
           <ul className="space-y-5">
-            {fresh.map((p) => (
-              <li key={p.proposal_id}>
+            {fresh.map((p, i) => (
+              <li
+                key={p.proposal_id}
+                className="animate-rise"
+                style={{ animationDelay: `${120 + Math.min(i, 5) * 90}ms` }}
+              >
                 <ProposalCard
+                  proposalId={p.proposal_id}
                   href={`${PATHS.proposals}/${p.proposal_id}`}
                   name={p.counterpart_name ?? "お相手"}
                   age={p.counterpart_age}
@@ -191,11 +201,9 @@ export default async function HomePage() {
       ) : prelaunch ? (
         <PrelaunchCard emailNotifications={state.profileRow.email_notifications} />
       ) : paused ? null : (
-        <section className="rounded-[var(--radius-card)] bg-gradient-to-br from-brand-soft to-surface p-6 text-center">
-          <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-surface text-brand dark:text-brand-strong shadow-sm">
-            <SparkleIcon width={28} height={28} />
-          </span>
-          <p className="mt-3 font-bold">あなたのAIが、毎晩お相手と話してみます</p>
+        <section className="glass ai-ring animate-rise overflow-hidden rounded-[var(--radius-card)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--color-glow-1)_14%,transparent),color-mix(in_srgb,var(--color-glow-3)_10%,transparent))] px-6 pb-6 pt-9 text-center">
+          <AiOrb />
+          <p className="mt-7 font-bold">あなたのAIが、毎晩お相手と話してみます</p>
           <p className="mt-1 text-sm text-muted">
             AIマッチングしたら、こことメールでお知らせします。あなたは待っているだけで大丈夫です。
           </p>
@@ -208,18 +216,20 @@ export default async function HomePage() {
       {newMatches.length > 0 ? (
         <section className="space-y-3">
           <h2 className="text-lg font-bold">新しい本マッチング</h2>
-          <ul className="-mx-4 flex gap-4 overflow-x-auto px-4 pb-1">
-            {newMatches.map((m) => (
-              <li key={m.match_id} className="shrink-0">
+          <ul className="-mx-4 flex gap-4 overflow-x-auto px-4 pb-1 pt-1">
+            {newMatches.map((m, i) => (
+              <li
+                key={m.match_id}
+                className="shrink-0 animate-pop"
+                style={{ animationDelay: `${Math.min(i, 6) * 80}ms` }}
+              >
                 <Link
                   href={`${PATHS.messages}/${m.match_id}`}
                   className="flex w-20 flex-col items-center gap-1.5 text-center"
                 >
-                  <Avatar
+                  <NewMatchAvatar
                     name={m.counterpart_name ?? "?"}
                     url={photos.get(m.counterpart_id)}
-                    size={64}
-                    ring
                   />
                   <span className="w-full truncate text-xs font-bold">
                     {m.counterpart_name ?? "お相手"}
@@ -243,12 +253,12 @@ export default async function HomePage() {
               <ChevronRightIcon width={16} height={16} />
             </Link>
           </div>
-          <ul className="divide-y divide-line overflow-hidden rounded-[var(--radius-card)] border border-line bg-surface">
+          <ul className="glass divide-y divide-line/70 overflow-hidden rounded-[var(--radius-card)]">
             {talks.map((m) => (
               <li key={m.match_id}>
                 <Link
                   href={`${PATHS.messages}/${m.match_id}`}
-                  className="flex items-center gap-3 px-4 py-3"
+                  className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-brand-soft/40"
                 >
                   <Avatar name={m.counterpart_name ?? "?"} url={photos.get(m.counterpart_id)} />
                   <div className="min-w-0 flex-1">
@@ -264,7 +274,7 @@ export default async function HomePage() {
                       {formatChatListTime(m.last_message_at ?? m.created_at)}
                     </p>
                     {m.unread_count > 0 ? (
-                      <span className="inline-block min-w-5 rounded-full bg-brand px-1.5 text-center text-[11px] font-bold leading-5 text-white">
+                      <span className="inline-block min-w-5 animate-pop rounded-full bg-brand px-1.5 text-center text-[11px] font-bold leading-5 text-white">
                         {m.unread_count}
                       </span>
                     ) : null}
@@ -279,7 +289,7 @@ export default async function HomePage() {
       {/* β版の声（設計判断 94） */}
       <Link
         href={PATHS.feedback}
-        className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3"
+        className="glass flex items-center gap-3 rounded-2xl px-4 py-3 transition-transform hover:-translate-y-0.5"
       >
         <span className="min-w-0 flex-1 [word-break:auto-phrase]">
           <span className="block font-bold">ご意見を送る</span>
@@ -290,6 +300,21 @@ export default async function HomePage() {
         <ChevronRightIcon width={18} height={18} className="shrink-0 text-muted" />
       </Link>
     </div>
+  );
+}
+
+/** 見出しの「AI」だけを光のグラデーションの文字にする（読み上げは、ふつうの文と同じ） */
+function GlowAi({ text }: { text: string }) {
+  const parts = text.split("AI");
+  return (
+    <>
+      {parts.map((part, i) => (
+        <span key={i}>
+          {i > 0 ? <span className="text-aurora">AI</span> : null}
+          {part}
+        </span>
+      ))}
+    </>
   );
 }
 
@@ -312,13 +337,11 @@ function PrelaunchCard({ emailNotifications }: { emailNotifications: boolean }) 
   return (
     <section
       aria-labelledby="prelaunch"
-      className="space-y-4 rounded-[var(--radius-card)] bg-gradient-to-br from-brand-soft to-surface p-6"
+      className="glass ai-ring animate-rise space-y-4 overflow-hidden rounded-[var(--radius-card)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--color-glow-1)_14%,transparent),color-mix(in_srgb,var(--color-glow-3)_10%,transparent))] px-6 pb-6 pt-9"
     >
       <div className="text-center">
-        <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-surface text-brand dark:text-brand-strong shadow-sm">
-          <SparkleIcon width={28} height={28} />
-        </span>
-        <h2 id="prelaunch" className="mt-3 text-balance font-bold [word-break:auto-phrase]">
+        <AiOrb />
+        <h2 id="prelaunch" className="mt-7 text-balance font-bold [word-break:auto-phrase]">
           β版の公開から、あなたのAIがお相手と話し始めます
         </h2>
         <p className="mt-1 text-balance text-sm text-muted [word-break:auto-phrase]">
@@ -335,7 +358,7 @@ function PrelaunchCard({ emailNotifications }: { emailNotifications: boolean }) 
             <li key={link.label}>
               <Link
                 href={link.href}
-                className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3"
+                className="glass flex items-center gap-3 rounded-2xl px-4 py-3 transition-transform hover:-translate-y-0.5"
               >
                 <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand dark:text-brand-strong">
                   <Icon width={18} height={18} />

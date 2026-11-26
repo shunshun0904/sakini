@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, StyleSheet, View } from "react-native";
 import { ApiError } from "@sakini/api-client";
 import { LIKENESS_RATING_LABELS, type ProposalRespondResponse } from "@sakini/shared";
-import { colors, font, radius, space } from "@/theme";
+import { font, makeStyles, radius, space } from "@/theme";
 import { Avatar } from "./photo";
 import { Button, Notice } from "./ui";
+import { Text } from "./text";
 
 const RATINGS = [5, 4, 3, 2, 1] as const;
 export type Decision = "accepted" | "declined";
@@ -38,6 +39,7 @@ export function RespondActions({
   /** 本マッチングのやり取りを開く */
   onOpenChat: (matchId: string) => void;
 }) {
+  const styles = useStyles();
   const [decision, setDecision] = useState<Decision | null>(null);
   // 評価の画面の文言は、開いたときの答えのまま出す（閉じていく間に「見送る」の文言へ変わらないように）
   const [shown, setShown] = useState<Decision>("accepted");
@@ -196,7 +198,7 @@ export function RespondActions({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   bar: {
     borderTopColor: colors.line,
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -290,7 +292,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  heartLabel: { color: colors.brand, fontSize: 24, fontWeight: "800" },
+  heartLabel: { color: colors.heart, fontSize: 24, fontWeight: "800" },
   matchedTitle: { color: colors.white, fontSize: 28, fontWeight: "800", marginTop: space.lg },
   matchedBody: { color: colors.white, fontSize: font.body, lineHeight: 24, textAlign: "center" },
   closeButton: {
@@ -302,7 +304,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  closeLabel: { color: colors.brandStrong, fontSize: font.lead, fontWeight: "700" },
+  closeLabel: { color: colors.brand, fontSize: font.lead, fontWeight: "700" },
   laterButton: { alignSelf: "stretch", height: 48, alignItems: "center", justifyContent: "center" },
   laterLabel: { color: colors.white, fontSize: font.body, fontWeight: "700", opacity: 0.9 },
-});
+}));

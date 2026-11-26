@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { FlatList, Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, Modal, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { colors, font, radius, space } from "@/theme";
+import { font, makeStyles, radius, space } from "@/theme";
+import { Text } from "./text";
 
 export type SelectOption = { value: string; label: string };
 
@@ -25,6 +26,7 @@ export function SelectField({
   placeholder?: string;
   onChange: (value: string) => void;
 }) {
+  const styles = useStyles();
   const [open, setOpen] = useState(false);
   const selectedIndex = options.findIndex((o) => o.value === value);
   const selected = options[selectedIndex];
@@ -103,7 +105,7 @@ export function SelectField({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   field: {
     minHeight: 52,
     flexDirection: "row",
@@ -147,5 +149,5 @@ const styles = StyleSheet.create({
   optionOn: { backgroundColor: colors.brandSoft },
   optionLabel: { color: colors.ink, fontSize: 17 },
   optionLabelOn: { color: colors.brandStrong, fontWeight: "700" },
-  check: { color: colors.brand, fontSize: 17, fontWeight: "800" },
-});
+  check: { color: colors.brandText, fontSize: 17, fontWeight: "800" },
+}));

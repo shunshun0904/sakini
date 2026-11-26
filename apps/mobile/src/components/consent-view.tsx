@@ -6,10 +6,11 @@ import {
   type ConsentItemId,
 } from "@sakini/shared";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { colors, font, radius, space } from "@/theme";
+import { Pressable, View } from "react-native";
+import { font, makeStyles, radius, space } from "@/theme";
 import { OnboardingSteps } from "./onboarding-steps";
 import { Button, Checkbox, Notice, TextField, Title } from "./ui";
+import { Text } from "./text";
 
 /** 同意できなかったときの文言（招待コードの欄の誤りと、それ以外） */
 export type ConsentError = { inviteCode?: string; message?: string };
@@ -36,6 +37,7 @@ export function ConsentView({
   /** 同意を送る。うまくいけば null（画面は呼ぶ側が移す） */
   onSubmit: (inviteCode: string) => Promise<ConsentError | null>;
 }) {
+  const styles = useStyles();
   const [checked, setChecked] = useState<Record<ConsentItemId, boolean>>(emptyAgreements);
   const [inviteCode, setInviteCode] = useState(initialInviteCode);
   const [error, setError] = useState<ConsentError | null>(null);
@@ -107,7 +109,7 @@ export function ConsentView({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   stack: { gap: space.lg },
   item: {
     gap: space.sm,
@@ -125,4 +127,4 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     textDecorationLine: "underline",
   },
-});
+}));

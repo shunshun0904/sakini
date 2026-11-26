@@ -1,5 +1,6 @@
-import { StyleSheet, Text, View } from "react-native";
-import { colors, space } from "@/theme";
+import { View } from "react-native";
+import { makeStyles, space } from "@/theme";
+import { Text } from "./text";
 
 const STEPS = [
   { key: "consent", label: "同意" },
@@ -13,6 +14,7 @@ export type OnboardingStepKey = (typeof STEPS)[number]["key"];
 
 /** 登録の手続きの進み具合（Web の components/onboarding-steps.tsx と同じ5段階） */
 export function OnboardingSteps({ current }: { current: OnboardingStepKey }) {
+  const styles = useStyles();
   const currentIndex = STEPS.findIndex((s) => s.key === current);
   return (
     <View
@@ -35,11 +37,11 @@ export function OnboardingSteps({ current }: { current: OnboardingStepKey }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   row: { flexDirection: "row", gap: space.xs },
   step: { flex: 1, alignItems: "center", gap: space.xs },
   bar: { height: 6, alignSelf: "stretch", borderRadius: 3, backgroundColor: colors.line },
   barReached: { backgroundColor: colors.brand },
   label: { color: colors.muted, fontSize: 11 },
   labelCurrent: { color: colors.brandStrong, fontWeight: "700" },
-});
+}));

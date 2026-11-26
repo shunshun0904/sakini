@@ -1,9 +1,10 @@
 import { PATHS, QUESTIONNAIRE_REVIEW_TEXT, type AppWebPage } from "@sakini/shared";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import type { HomeData } from "@/lib/home";
 import type { RegistrationScreen } from "@/lib/onboarding";
-import { colors, font, space } from "@/theme";
+import { font, makeStyles, space } from "@/theme";
 import { Button, Card, Muted, Notice, Stat } from "./ui";
+import { Text } from "./text";
 
 type Props = {
   data: HomeData;
@@ -37,6 +38,7 @@ export function HomeView({
   onOpenFeedback,
   onSignOut,
 }: Props) {
+  const styles = useStyles();
   const { step, summary } = data;
   const prelaunch = data.phase === "prelaunch";
 
@@ -190,7 +192,7 @@ function headline(data: HomeData): string {
   }
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   stack: { gap: space.lg },
   header: { gap: space.xs },
   greeting: { color: colors.muted, fontSize: font.small },
@@ -198,4 +200,4 @@ const styles = StyleSheet.create({
   cardTitle: { color: colors.ink, fontSize: font.lead, fontWeight: "800" },
   body: { color: colors.ink, fontSize: font.body, lineHeight: 22 },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
-});
+}));

@@ -9,9 +9,10 @@ import {
   type PartnerAreaPreset,
 } from "@sakini/shared";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { colors, font, radius, space } from "@/theme";
+import { Pressable, View } from "react-native";
+import { font, makeStyles, radius, space } from "@/theme";
 import { Checkbox, Chip, Field } from "./ui";
+import { Text } from "./text";
 
 /**
  * お相手の居住地を選ぶ（Web の onboarding/profile/prefecture-picker.tsx と同じ）。
@@ -35,6 +36,7 @@ export function PrefecturePicker({
   homePrefecture: string | null | undefined;
   onChange: (codes: string[]) => void;
 }) {
+  const styles = useStyles();
   const inArea = new Set(serviceArea);
   const home = homePrefecture && inArea.has(homePrefecture) ? homePrefecture : null;
   const homeName = home ? prefectureName(home) : undefined;
@@ -164,7 +166,7 @@ export function PrefecturePicker({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   presets: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   summary: { color: colors.ink, fontSize: font.small, fontWeight: "700" },
   note: { color: colors.muted, fontSize: 12, lineHeight: 18 },
@@ -194,4 +196,4 @@ const styles = StyleSheet.create({
   },
   grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.md },
   cell: { width: "50%", paddingRight: space.sm },
-});
+}));

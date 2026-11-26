@@ -7,11 +7,12 @@ import {
   type Persona,
 } from "@sakini/shared";
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
-import { colors, font, radius, space } from "@/theme";
+import { View } from "react-native";
+import { font, makeStyles, radius, space } from "@/theme";
 import { AiReportAction } from "./ai-report";
 import { OnboardingSteps } from "./onboarding-steps";
 import { Button, Card, Chip, Muted, Notice, Title } from "./ui";
+import { Text } from "./text";
 
 export type GenerateResult =
   { ok: true; persona: Persona; next: string } | { ok: false; message: string };
@@ -26,6 +27,7 @@ function SamplePreview({
   preview: AgentPreviewResponse;
   onReportAi: (request: AiReportRequest) => Promise<void>;
 }) {
+  const styles = useStyles();
   return (
     <Card>
       <Muted>
@@ -95,6 +97,7 @@ export function AgentView({
   /** AI が作った内容（設定・サンプル会話）の報告 */
   onReportAi: (request: AiReportRequest) => Promise<void>;
 }) {
+  const styles = useStyles();
   const [persona, setPersona] = useState(initialPersona);
   const [preview, setPreview] = useState<AgentPreviewResponse | null>(null);
   const [nextPath, setNextPath] = useState<string | null>(null);
@@ -197,7 +200,7 @@ export function AgentView({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   stack: { gap: space.lg },
   section: { gap: space.md },
   sectionTitle: { color: colors.ink, fontSize: font.lead, fontWeight: "800" },
@@ -224,4 +227,4 @@ const styles = StyleSheet.create({
   judgment: { gap: 2, padding: space.md, borderRadius: radius.md, backgroundColor: colors.canvas },
   judgmentTitle: { color: colors.ink, fontSize: font.small, fontWeight: "700" },
   engine: { color: colors.muted, fontSize: 12 },
-});
+}));

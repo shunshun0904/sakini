@@ -2,6 +2,7 @@ import * as Notifications from "expo-notifications";
 import { Stack, useRouter, type Href } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
+import * as SystemUI from "expo-system-ui";
 import { useEffect, useRef } from "react";
 import { ConfigError } from "@/components/config-error";
 import { UpdateRequired } from "@/components/update-required";
@@ -11,7 +12,7 @@ import { readConfig } from "@/lib/env";
 import { notificationPath, showNotificationsInForeground } from "@/lib/push";
 import { initSentry, withErrorMonitoring } from "@/lib/sentry";
 import { AppProvider, createServices, useServices, useSession } from "@/lib/services";
-import { colors } from "@/theme";
+import { useColors } from "@/theme";
 
 // エラー監視（設計判断 93）は、ほかより先に始める（設定の読み込みのエラーも送れるように）
 initSentry();
@@ -38,7 +39,9 @@ function RootLayout() {
   }
   return (
     <AppProvider services={services}>
-      <StatusBar style="dark" />
+      {/* 上の時刻などの色は、端末の明暗に合わせる（設計判断 116） */}
+      <StatusBar style="auto" />
+      <RootBackground />
       <RootStack />
     </AppProvider>
   );
@@ -50,6 +53,7 @@ function RootLayout() {
  * アプリが運営の決めた最低バージョンより古いときは、どの画面も出さずにアップデートをお願いする。
  */
 function RootStack() {
+  const colors = useColors();
   const { supabase, api } = useServices();
   const update = useUpdateCheck(supabase);
   const { session, loading } = useSession();
@@ -110,6 +114,18 @@ function RootStack() {
       </Stack>
     </>
   );
+}
+
+/**
+ * 画面の切り替えのすき間に見える、いちばん後ろの色を、端末の明暗に合わせる
+ * （ダークモードで、切り替えのたびに白く光らないように）
+ */
+function RootBackground() {
+  const colors = useColors();
+  useEffect(() => {
+    void SystemUI.setBackgroundColorAsync(colors.canvas);
+  }, [colors.canvas]);
+  return null;
 }
 
 function HideSplash() {

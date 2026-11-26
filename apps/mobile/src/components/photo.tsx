@@ -1,5 +1,6 @@
-import { Image, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
-import { colors } from "@/theme";
+import { Image, View, type StyleProp, type ViewStyle } from "react-native";
+import { makeStyles, useColors } from "@/theme";
+import { Text } from "./text";
 
 function initial(name: string): string {
   return name.slice(0, 1) || "？";
@@ -20,6 +21,8 @@ export function Avatar({
   size?: number;
   ring?: boolean;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const shape = {
     width: size,
     height: size,
@@ -62,6 +65,7 @@ export function ProfilePhoto({
   aspectRatio?: number;
   style?: StyleProp<ViewStyle>;
 }) {
+  const styles = useStyles();
   if (url) {
     return (
       <View style={[styles.frame, { aspectRatio }, style]}>
@@ -88,7 +92,7 @@ export function ProfilePhoto({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   image: { backgroundColor: colors.line },
   placeholder: {
     backgroundColor: colors.brand,
@@ -99,4 +103,4 @@ const styles = StyleSheet.create({
   frame: { width: "100%", overflow: "hidden", backgroundColor: colors.line },
   fill: { width: "100%", height: "100%" },
   bigInitial: { color: colors.white, fontSize: 72, fontWeight: "800" },
-});
+}));

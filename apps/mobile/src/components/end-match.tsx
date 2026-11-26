@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { View } from "react-native";
 import { ApiError } from "@sakini/api-client";
 import { END_MATCH_TEXT } from "@sakini/shared";
-import { colors, font, radius, space } from "@/theme";
+import { font, makeStyles, radius, space } from "@/theme";
 import { Button, Notice, TextLink } from "./ui";
+import { Text } from "./text";
 
 /**
  * 本マッチングを終える（Web の components/end-match.tsx と同じ文言と流れ。設計判断 81）。確かめてから終える。
@@ -19,6 +20,7 @@ export function EndMatchAction({
   closed: boolean;
   onEnd: () => Promise<void>;
 }) {
+  const styles = useStyles();
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +63,7 @@ export function EndMatchAction({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   stack: { gap: space.md },
   box: {
     gap: space.md,
@@ -72,4 +74,4 @@ const styles = StyleSheet.create({
   },
   body: { color: colors.ink, fontSize: font.body, lineHeight: 22 },
   note: { color: colors.muted, fontSize: font.small, lineHeight: 18 },
-});
+}));

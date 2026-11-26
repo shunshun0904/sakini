@@ -1,9 +1,10 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { formatChatListTime } from "@/lib/format";
 import type { MatchItem, MatchList } from "@/lib/messages";
-import { colors, font, radius, space } from "@/theme";
+import { font, makeStyles, radius, space } from "@/theme";
 import { Avatar } from "./photo";
 import { Card, SectionTitle } from "./ui";
+import { Text } from "./text";
 
 /** 最後のメッセージの行。読む権利がないときは本文の代わりに案内を出す（Web と同じ文言） */
 function lastLine(m: MatchItem): string {
@@ -26,6 +27,7 @@ export function MessageListView({
   /** テストで「今日・昨日」を決めるため */
   now?: Date;
 }) {
+  const styles = useStyles();
   if (data.fresh.length === 0 && data.talks.length === 0) {
     return (
       <Card>
@@ -108,7 +110,7 @@ export function MessageListView({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   stack: { gap: space.xl },
   section: { gap: space.md },
   emptyText: { color: colors.muted, fontSize: font.small, lineHeight: 20, textAlign: "center" },
@@ -151,4 +153,4 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     overflow: "hidden",
   },
-});
+}));

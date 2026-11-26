@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChatView } from "@/components/chat-view";
 import { BackLink, Button, Notice } from "@/components/ui";
@@ -8,12 +8,14 @@ import { loadChat, type ChatData } from "@/lib/messages";
 import { useMembershipPurchase } from "@/lib/store-billing";
 import { useServices, useSession } from "@/lib/services";
 import { useChatRoom } from "@/lib/use-chat-room";
-import { colors, space } from "@/theme";
+import { makeStyles, space, useColors } from "@/theme";
 
 type Result = { status: "ready"; data: ChatData } | { status: "missing" } | { status: "error" };
 
 /** 本マッチング後のやり取り（Web の /messages/[matchId]）。本マッチングの当事者だけが開ける（RLS） */
 export default function ChatScreen() {
+  const colors = useColors();
+  const styles = useStyles();
   const router = useRouter();
   const params = useLocalSearchParams<{ matchId: string }>();
   const matchId = typeof params.matchId === "string" ? params.matchId : "";
@@ -151,8 +153,8 @@ function ChatRoom({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   safe: { flex: 1, backgroundColor: colors.surface },
   flex: { flex: 1 },
   status: { flex: 1, gap: space.lg, padding: space.xl, backgroundColor: colors.canvas },
-});
+}));

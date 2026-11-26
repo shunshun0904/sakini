@@ -1,5 +1,5 @@
 import { useRef, useState, type ComponentRef } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import {
   MESSAGE_MAX_LENGTH,
   firstMessageIdeas,
@@ -8,13 +8,14 @@ import {
 } from "@sakini/shared";
 import { chatDateKey, formatChatDate, formatTime } from "@/lib/format";
 import type { ChatData } from "@/lib/messages";
-import { colors, font, radius, space } from "@/theme";
+import { font, makeStyles, radius, space, useColors } from "@/theme";
 import { AfterMatchFeedback } from "./after-match-feedback";
 import { EndMatchAction } from "./end-match";
 import { MembershipConfirm } from "./membership-confirm";
 import { Avatar } from "./photo";
 import { SafetyActions, type ReportInput } from "./safety-actions";
 import { Button, Notice } from "./ui";
+import { Text } from "./text";
 
 type Props = {
   data: ChatData;
@@ -65,6 +66,8 @@ export function ChatView({
   onSendFeedback,
   membership = null,
 }: Props) {
+  const colors = useColors();
+  const styles = useStyles();
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -307,6 +310,7 @@ export function ChatView({
 
 /** 本マッチングのしるし（お相手の顔写真とハート） */
 function MatchedMark({ name, url }: { name: string; url: string | null }) {
+  const styles = useStyles();
   return (
     <View style={styles.mark}>
       <Avatar name={name} url={url} size={72} />
@@ -317,7 +321,7 @@ function MatchedMark({ name, url }: { name: string; url: string | null }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   root: { flex: 1, backgroundColor: colors.canvas },
   header: {
     flexDirection: "row",
@@ -340,7 +344,7 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.line,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  menuLink: { color: colors.brand, fontSize: font.body, fontWeight: "700" },
+  menuLink: { color: colors.brandText, fontSize: font.body, fontWeight: "700" },
   body: { flex: 1 },
   bodyContent: { padding: space.lg, gap: space.sm },
   intro: {
@@ -360,7 +364,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  heartLabel: { color: colors.brand, fontSize: 18, fontWeight: "800" },
+  heartLabel: { color: colors.heart, fontSize: 18, fontWeight: "800" },
   introTitle: { color: colors.ink, fontSize: 18, fontWeight: "800", textAlign: "center" },
   membership: {
     alignSelf: "stretch",
@@ -478,4 +482,4 @@ const styles = StyleSheet.create({
   },
   sendDimmed: { opacity: 0.4 },
   sendLabel: { color: colors.white, fontSize: font.body, fontWeight: "700" },
-});
+}));

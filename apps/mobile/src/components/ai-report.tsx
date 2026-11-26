@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { View } from "react-native";
 import { ApiError } from "@sakini/api-client";
 import {
   AI_REPORT_CATEGORIES,
@@ -7,7 +7,7 @@ import {
   type AiReportRequest,
   type AiReportTarget,
 } from "@sakini/shared";
-import { colors, radius, space } from "@/theme";
+import { makeStyles, radius, space } from "@/theme";
 import { Button, Field, Notice, RadioRow, TextField, TextLink } from "./ui";
 
 /**
@@ -22,6 +22,7 @@ export function AiReportAction({
   target: AiReportTarget;
   onSubmit: (request: AiReportRequest) => Promise<void>;
 }) {
+  const styles = useStyles();
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState<AiReportCategory | null>(null);
   const [detail, setDetail] = useState("");
@@ -90,7 +91,7 @@ export function AiReportAction({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   box: {
     gap: space.md,
     borderColor: colors.line,
@@ -99,4 +100,4 @@ const styles = StyleSheet.create({
     padding: space.lg,
   },
   choices: { gap: space.sm },
-});
+}));
