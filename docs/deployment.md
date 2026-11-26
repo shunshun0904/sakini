@@ -44,8 +44,8 @@ CLI の版が違うときは `--help` で確かめてから実行してくださ
 Free には自動のバックアップがなく、1週間使われないとプロジェクトが一時停止します。Pro では毎日のバックアップが7日分残ります
 （AWS への毎晩の写しと戻し方は「10. バックアップと復旧」）。
 
-本番のプロジェクト（東京）は作成済みで、最初の3つのマイグレーション（foundation、tables、rls）を適用済みです。
-残り（2026-11-25 時点で39本。functions から foreign_key_indexes まで）を、オーナーが Supabase CLI で適用します。
+本番のプロジェクト（東京）は作成済みで、2026-11-26 に、その時点の全42本（foundation から foreign_key_indexes まで）を適用しました。
+新しいマイグレーションが main に入ったら、オーナーが次の手順（Supabase CLI）で本番に当てます。
 実行する場所は、**オーナーのパソコン**か、**AWS のコンソールの CloudShell**（下の「CloudShell で実行するとき」）です。
 
 パソコンで実行するときに、はじめに用意するもの（1回だけ）：
@@ -67,7 +67,10 @@ pnpm exec supabase db push --remote
 - DB のパスワードは、ふつうは要りません。CLI 3.x は、パスワードを渡さないと、`login` した権限で一時的なログイン用のロールを作って本番の DB につなぎます。それができないと言われたときだけ、ダッシュボードのデータベースの設定（`https://supabase.com/dashboard/project/<プロジェクトの ref>/settings/database`）の「Reset database password」でパスワードを作り直し、`-p` で渡します（リポジトリやチャットには書かない）
 - Supabase CLI 3.x の `db push` は、何も付けないとローカルの DB が対象です。本番には `--remote` を付けます
 - DB に直接つなげる IP を絞ったあと（下の「DB・API キー・組織の守り」）は、`db push` の前に、作業するパソコン（CloudShell なら CloudShell）の IP を許可に足し、終わったら外します
-- 適用後、ダッシュボードの Advisors（Security・Performance）で指摘がないことを確かめます。CI でも、マイグレーションを全部当てた DB で同じ守りの検査を毎回動かしています（設計判断 108）
+- 適用後、ダッシュボードの Advisors（Security・Performance）で、次の想定どおりのもの以外に指摘がないことを確かめます。CI でも、マイグレーションを全部当てた DB で守りの検査を毎回動かしています（設計判断 108）
+  - WARN「Public Can Execute SECURITY DEFINER Function」（未ログインで呼べる5つ：`app_requirements`・`current_site_notice`・`get_service_area_prefectures`・`referral_code_is_valid`・`service_phase`）と「Signed-In Users Can Execute SECURITY DEFINER Function」（ログイン後に呼べる19）：画面やアプリから RPC として呼ぶ関数で、マイグレーションで明示的に許可している（ほかの関数は、foundation で既定の実行の権限を外している）。数が増えたら、意図して許可したものか確かめる
+  - INFO「RLS Enabled No Policy」（13のテーブル）：サーバー（service role）と DB の関数だけが使うテーブルで、ポリシーがないので利用者からは読めない
+  - INFO「Unused Index」：利用者がまだいないため。公開から数か月たっても使われない索引は見直す。INFO「No Primary Key」（`private.rate_limit_events`）：回数制限の記録で、外からは見えない
 - `plan_limits` と `service_settings` の初期値はマイグレーションで入ります（K=3、T=12、提案の期限72時間、提供エリアは全国、日次のトークン上限1000万、サービスの段階は事前登録など）
 
 **CloudShell で実行するとき**
