@@ -4,6 +4,7 @@ import { formatDateTime } from "@/lib/format";
 import type { ProposalItem, ProposalList } from "@/lib/proposals";
 import { font, makeStyles, radius, space } from "@/theme";
 import { ProfilePhoto } from "./photo";
+import { RiseIn } from "./motion";
 import { Card, Muted, SectionTitle } from "./ui";
 import { Text } from "./text";
 
@@ -37,8 +38,11 @@ export function ProposalListView({
       {data.fresh.length > 0 ? (
         <View style={styles.section}>
           <SectionTitle>新しいAIマッチング</SectionTitle>
-          {data.fresh.map((item) => (
-            <FreshCard key={item.id} item={item} onPress={() => onOpen(item)} />
+          {/* カードは順に浮かび上がる（設計判断 117） */}
+          {data.fresh.map((item, index) => (
+            <RiseIn key={item.id} delay={Math.min(index, 5) * 90}>
+              <FreshCard item={item} onPress={() => onOpen(item)} />
+            </RiseIn>
           ))}
         </View>
       ) : null}

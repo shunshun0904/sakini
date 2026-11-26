@@ -3,6 +3,7 @@ import { StyleSheet, View } from "react-native";
 import type { HomeData } from "@/lib/home";
 import type { RegistrationScreen } from "@/lib/onboarding";
 import { font, makeStyles, space } from "@/theme";
+import { AiOrb, RiseIn } from "./motion";
 import { Button, Card, Muted, Notice, Stat } from "./ui";
 import { Text } from "./text";
 
@@ -44,14 +45,14 @@ export function HomeView({
 
   return (
     <View style={styles.stack}>
-      <View style={styles.header}>
+      <RiseIn style={styles.header}>
         <Text style={styles.greeting}>
           {data.name ? `${data.greeting}、${data.name}さん` : data.greeting}
         </Text>
         <Text style={styles.headline} accessibilityRole="header">
           {headline(data)}
         </Text>
-      </View>
+      </RiseIn>
 
       {step.kind === "continue" ? (
         <Card>
@@ -106,6 +107,25 @@ export function HomeView({
         <Notice title="β版の公開から、あなたのAIがお相手と話し始めます">
           公開したら、お知らせします。
         </Notice>
+      ) : null}
+
+      {/* AIマッチングを待つ間は、あなたのAIの光の玉を出す（Web のホームと同じ。設計判断 117） */}
+      {step.kind === "home" &&
+      summary &&
+      !prelaunch &&
+      !data.paused &&
+      summary.awaitingYou === 0 ? (
+        <RiseIn delay={120}>
+          <Card>
+            <View style={styles.orbCard}>
+              <AiOrb />
+              <Text style={styles.cardTitle}>あなたのAIが、毎晩お相手と話してみます</Text>
+              <Muted>
+                AIマッチングしたら、お知らせします。あなたは待っているだけで大丈夫です。
+              </Muted>
+            </View>
+          </Card>
+        </RiseIn>
       ) : null}
 
       {step.kind === "home" && summary && !prelaunch ? (
@@ -200,4 +220,5 @@ const useStyles = makeStyles((colors) => ({
   cardTitle: { color: colors.ink, fontSize: font.lead, fontWeight: "800" },
   body: { color: colors.ink, fontSize: font.body, lineHeight: 22 },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
+  orbCard: { alignItems: "center", gap: space.sm, paddingVertical: space.sm },
 }));
