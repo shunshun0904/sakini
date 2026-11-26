@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { PATHS, QUESTIONNAIRE_REVIEW_TEXT } from "@sakini/shared";
+import { PATHS, PENDING_LIMIT_TEXT, QUESTIONNAIRE_REVIEW_TEXT } from "@sakini/shared";
 import type { HomeData } from "@/lib/home";
 import { HomeView } from "./home-view";
 
@@ -11,6 +11,7 @@ const base: HomeData = {
   paused: false,
   summary: { awaitingYou: 2, newMatches: 1, talks: 3, unread: 4 },
   suggestReview: false,
+  pendingLimit: 5,
 };
 
 // RNTL 14 では render と fireEvent が非同期（await する）
@@ -172,5 +173,16 @@ describe("HomeView", () => {
     await fireEvent.press(screen.getByText("ログアウト"));
     expect(onSignOut).toHaveBeenCalledTimes(1);
     expect(onOpenSettings).not.toHaveBeenCalled();
+  });
+
+  it("返事待ちが上限に達したら、毎晩のAIの会話を止めていることを案内する（設計判断 124）", async () => {
+    await renderHome({ ...base, summary: { ...base.summary!, awaitingYou: 5 } });
+    expect(screen.getByText(PENDING_LIMIT_TEXT.title)).toBeTruthy();
+    expect(screen.getByText(PENDING_LIMIT_TEXT.body(5))).toBeTruthy();
+  });
+
+  it("返事待ちが上限より少なければ、案内しない", async () => {
+    await renderHome(base);
+    expect(screen.queryByText(PENDING_LIMIT_TEXT.title)).toBeNull();
   });
 });

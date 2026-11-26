@@ -18,6 +18,7 @@ export * from "./interests";
 export * from "./likeness-review";
 export * from "./location";
 export * from "./log-safety";
+export * from "./matching-limits";
 export * from "./membership-terms";
 export * from "./messages";
 export * from "./persona-style";

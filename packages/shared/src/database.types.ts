@@ -1050,6 +1050,7 @@ export type Database = {
           daily_picks: number;
           daily_sessions: number;
           max_bonus_picks: number;
+          max_pending_proposals: number;
           max_turns: number;
           plan: string;
           proposal_ttl_hours: number;
@@ -1061,6 +1062,7 @@ export type Database = {
           daily_picks?: number;
           daily_sessions: number;
           max_bonus_picks?: number;
+          max_pending_proposals?: number;
           max_turns: number;
           plan: string;
           proposal_ttl_hours: number;
@@ -1071,6 +1073,7 @@ export type Database = {
           daily_picks?: number;
           daily_sessions?: number;
           max_bonus_picks?: number;
+          max_pending_proposals?: number;
           max_turns?: number;
           plan?: string;
           proposal_ttl_hours?: number;
@@ -1091,6 +1094,7 @@ export type Database = {
           display_name: string | null;
           email_notifications: boolean;
           gender: Database["public"]["Enums"]["gender"] | null;
+          last_active_at: string;
           plan: string;
           prefecture: string | null;
           push_notifications: boolean;
@@ -1115,6 +1119,7 @@ export type Database = {
           display_name?: string | null;
           email_notifications?: boolean;
           gender?: Database["public"]["Enums"]["gender"] | null;
+          last_active_at?: string;
           plan?: string;
           prefecture?: string | null;
           push_notifications?: boolean;
@@ -1138,6 +1143,7 @@ export type Database = {
           display_name?: string | null;
           email_notifications?: boolean;
           gender?: Database["public"]["Enums"]["gender"] | null;
+          last_active_at?: string;
           plan?: string;
           prefecture?: string | null;
           push_notifications?: boolean;
@@ -2013,6 +2019,7 @@ export type Database = {
           gender: Database["public"]["Enums"]["gender"];
           hard_constraints: Json;
           max_distance_km: number;
+          pending_proposals: number;
           persona_id: string;
           persona_text: string;
           plan: string;
@@ -2151,6 +2158,7 @@ export type Database = {
           path: string;
         }[];
       };
+      recently_active: { Args: { p_last_active_at: string }; Returns: boolean };
       record_account_signal: {
         Args: { p_hash: string; p_kind: string; p_user_id: string };
         Returns: undefined;
@@ -2244,6 +2252,7 @@ export type Database = {
       stop_location_sharing: { Args: { p_user_id: string }; Returns: undefined };
       suspend_user: { Args: { p_user_id: string }; Returns: undefined };
       tokens_used_on: { Args: { p_run_date: string }; Returns: number };
+      touch_activity: { Args: Record<PropertyKey, never>; Returns: undefined };
       unread_message_count: { Args: Record<PropertyKey, never>; Returns: number };
       unregister_push_token: { Args: { p_token: string; p_user_id: string }; Returns: undefined };
     };

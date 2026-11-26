@@ -40,6 +40,9 @@ class Candidate:
     # （km。なければ問わない）。会話の AI には渡さない（facts に入れない）
     location: Cell | None = None
     max_distance_km: int | None = None
+    # 返事をしていないAIマッチング（期限内の返事待ち）の数。
+    # 上限に達したら、毎晩の会話を作らない（設計判断 124）
+    pending_proposals: int = 0
 
     @classmethod
     def from_row(cls, row: Mapping[str, Any]) -> Candidate:
@@ -57,6 +60,7 @@ class Candidate:
             style=row.get("style") or {},
             location=_cell(row.get("cell_lat"), row.get("cell_lng")),
             max_distance_km=_int_or_none(row.get("max_distance_km")),
+            pending_proposals=int(row.get("pending_proposals") or 0),
         )
 
     def within_distance(self, other: Candidate) -> bool:

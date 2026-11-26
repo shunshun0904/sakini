@@ -1,4 +1,10 @@
-import { PATHS, QUESTIONNAIRE_REVIEW_TEXT, type AppWebPage } from "@sakini/shared";
+import {
+  PATHS,
+  PENDING_LIMIT_TEXT,
+  QUESTIONNAIRE_REVIEW_TEXT,
+  pendingLimitReached,
+  type AppWebPage,
+} from "@sakini/shared";
 import { StyleSheet, View } from "react-native";
 import type { HomeData } from "@/lib/home";
 import type { RegistrationScreen } from "@/lib/onboarding";
@@ -106,6 +112,18 @@ export function HomeView({
       {step.kind === "home" && prelaunch ? (
         <Notice title="β版の公開から、あなたのAIがお相手と話し始めます">
           公開したら、お知らせします。
+        </Notice>
+      ) : null}
+
+      {/* 返事待ちが上限に達して、毎晩のAIの会話を止めているとき（設計判断 124。Web のホームと同じ） */}
+      {step.kind === "home" &&
+      summary &&
+      !prelaunch &&
+      !data.paused &&
+      data.pendingLimit !== null &&
+      pendingLimitReached(summary.awaitingYou, data.pendingLimit) ? (
+        <Notice title={PENDING_LIMIT_TEXT.title}>
+          {PENDING_LIMIT_TEXT.body(data.pendingLimit)}
         </Notice>
       ) : null}
 

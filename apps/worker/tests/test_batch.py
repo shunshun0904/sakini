@@ -312,6 +312,25 @@ def test_daily_quota_counts_sessions_already_made_today(repo: FakeBatchRepositor
     assert sum(1 for s in repo.sessions if "b" in (s["user_a"], s["user_b"])) == 3
 
 
+def test_people_with_too_many_pending_matches_get_no_new_sessions(
+    repo: FakeBatchRepository,
+) -> None:
+    # 返事をしていないAIマッチングが上限（5人）の人には、毎晩の会話を作らない。
+    # 4人なら、今夜の会話が全部AIマッチングになっても5人を超えないよう、あと1人まで（設計判断 124）
+    repo.add_candidate("full", pending_proposals=5)
+    repo.add_candidate("almost", pending_proposals=4)
+    repo.add_candidate("free")
+    for i in range(6):
+        add_man(repo, f"m{i}")
+
+    batch_run(repo)
+
+    def sessions_of(user_id: str) -> int:
+        return sum(1 for s in repo.sessions if user_id in (s["user_a"], s["user_b"]))
+
+    assert (sessions_of("full"), sessions_of("almost"), sessions_of("free")) == (0, 1, 3)
+
+
 def test_stale_personas_are_refreshed_before_matching(repo: FakeBatchRepository) -> None:
     # 質問票を直したのに、あなたのAIが古いままの人（a）と、回答がそろっていない人（x）
     repo.add_user("a")
@@ -675,6 +694,35 @@ def test_each_target_gets_a_few_picked_sessions_per_night(repo: FakeBatchReposit
         "skipped",
         "queued",
     ]
+
+
+def test_picks_wait_while_the_target_has_too_many_pending_matches(
+    repo: FakeBatchRepository,
+) -> None:
+    # 選ばれた人の返事待ちが上限なら、今夜は話さずに翌晩へ回す（設計判断 124）
+    repo.add_candidate("w", pending_proposals=5)
+    add_man(repo, "m")
+    repo.add_pick("m", "w")
+
+    report = batch_run(repo)
+
+    assert (report.picked_sessions, report.skipped_picks) == (0, 0)
+    assert repo.pick("m", "w")["status"] == "queued"
+    assert repo.session_between("m", "w") is None
+
+
+def test_a_picker_with_many_pending_matches_can_still_pick(repo: FakeBatchRepository) -> None:
+    # 選んだ本人は、自分で選んだので返事待ちが上限でも話す。毎晩の会話は作らない（設計判断 124）
+    repo.add_candidate("w")
+    repo.add_candidate("x")
+    add_man(repo, "m", pending_proposals=5)
+    repo.add_pick("m", "w")
+
+    report = batch_run(repo)
+
+    assert report.picked_sessions == 1
+    assert repo.session_between("m", "w") is not None
+    assert repo.session_between("m", "x") is None
 
 
 def test_mutual_picks_share_one_session(repo: FakeBatchRepository) -> None:

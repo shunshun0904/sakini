@@ -99,9 +99,9 @@ values ('d1000000-0000-0000-0000-000000000001',
 -- -----------------------------------------------------------------------------
 select is_empty(
   $$ select p.user_id from public.profiles p
-     where public.discover_member(p.user_id)
+     where (public.discover_member(p.user_id) and public.recently_active(p.last_active_at))
            <> (p.user_id in (select c.user_id from public.list_matching_candidates() c)) $$,
-  'さがすに加われる人は、毎晩のAIマッチングの対象（list_matching_candidates）と同じ'
+  'さがすに加われる人のうち最近開いている人は、毎晩のAIマッチングの対象（list_matching_candidates）と同じ（設計判断 124）'
 );
 select is(public.discover_member('d9000000-0000-0000-0000-000000000009'), false,
           '18歳未満の疑いの通報を受けている人は、さがすに加われない');

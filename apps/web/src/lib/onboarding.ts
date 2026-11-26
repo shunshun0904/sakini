@@ -3,6 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   PATHS,
   canAccess,
+  isActivityStale,
+  redactError,
   resolveNextPath,
   type AppPath,
   type Database,
@@ -63,6 +65,13 @@ export async function requirePageAccess(path: AppPath, returnTo: string = path) 
   const state = await loadOnboardingState(supabase, data.user.id);
   if (!state) redirect(PATHS.login);
   if (!canAccess(path, state)) redirect(resolveNextPath(state));
+
+  // 開いたことを記録する（しばらく開いていない人には、毎晩のAIの会話を作らないため。設計判断 124）。
+  // 書き込みを減らすため、前の記録から1時間たっていなければ呼ばない。記録できなくてもページは出す
+  if (isActivityStale(state.profileRow.last_active_at)) {
+    const { error } = await supabase.rpc("touch_activity");
+    if (error) console.error("[activity] failed to record", redactError(error));
+  }
 
   return { supabase, user: data.user, state };
 }

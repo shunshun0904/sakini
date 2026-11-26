@@ -52,7 +52,12 @@ from sakini_worker.services import (
 logger = logging.getLogger("sakini_worker.batch")
 
 JST = ZoneInfo("Asia/Tokyo")
-DEFAULT_PLAN = {"daily_sessions": 3, "max_turns": 12, "proposal_ttl_hours": 72}
+DEFAULT_PLAN = {
+    "daily_sessions": 3,
+    "max_turns": 12,
+    "proposal_ttl_hours": 72,
+    "max_pending_proposals": 5,
+}
 # 友だち紹介の特典（女性）：期間中は毎晩のAIの会話が増える
 REFERRAL_AI_BONUS_SESSIONS = 1
 
@@ -188,17 +193,28 @@ class DailyMatchingBatch:
             load[row["user_a"]] += 1
             load[row["user_b"]] += 1
         bonus = self._ai_bonus_users(now)
-        quota = {
+        # 毎晩の枠の残り（1晩に話す人数から、今日すでに作った会話を引く）
+        daily_left = {
             c.user_id: int(plans[c.plan]["daily_sessions"])
             + (REFERRAL_AI_BONUS_SESSIONS if c.user_id in bonus else 0)
             - load[c.user_id]
             for c in candidates
         }
+        # 返事待ちの上限までの残り（設計判断 124）。返事をしていないAIマッチングが上限に
+        # 達した人には、返事をするか期限が切れるまで、会話を作らない
+        # （今夜の会話が全部AIマッチングになっても、上限を超えない）
+        room = {
+            c.user_id: int(plans[c.plan]["max_pending_proposals"]) - c.pending_proposals
+            for c in candidates
+        }
         excluded = {pair_key(x, y) for x, y in repo.list_excluded_pairs()}
 
-        # さがすで選ばれたお相手との会話（毎晩の枠とは別）。作った組は、毎晩の組み合わせから外す
-        excluded |= self._schedule_picks(by_id, excluded, run_date, now, report)
+        # さがすで選ばれたお相手との会話（毎晩の枠とは別）。作った組は、毎晩の組み合わせから外す。
+        # 選ばれた人の返事待ちの残りを使う（選んだ本人は、自分で選んだので、
+        # 残りがなくても話す）
+        excluded |= self._schedule_picks(by_id, excluded, run_date, now, report, room)
 
+        quota = {uid: max(0, min(left, room[uid])) for uid, left in daily_left.items()}
         pairs = select_pairs(candidates, excluded, quota, run_date)
         report.created_sessions = repo.create_agent_sessions(
             [
@@ -256,6 +272,7 @@ class DailyMatchingBatch:
         run_date: date,
         now: datetime,
         report: BatchReport,
+        room: dict[str, int],
     ) -> set[tuple[str, str]]:
         """さがすで選ばれたお相手との会話を作る。会話を作った組を返す。
 
@@ -264,8 +281,10 @@ class DailyMatchingBatch:
           * 選ばれた人が、さがすに出なくなった
           * ブロックし合っている・もう会話した
           * 譲れない条件などが合わなくなった（距離の条件は使わない。設計判断 118）
-        選ばれた人1人に1晩で作るのは batch_pick_target_limit 件まで。残りは翌晩に回し、
+        選ばれた人1人に1晩で作るのは batch_pick_target_limit 件まで。選ばれた人の返事待ちが上限に
+        達しているとき（room が0以下。設計判断 124）も作らない。どちらも翌晩に回し、
         batch_pick_wait_days 日を過ぎたら閉じる。お互いに選んでいたときは、1つの会話にまとめる。
+        作った会話の分だけ、2人の room を減らす（毎晩の組み合わせで上限を超えないように）。
         読み書きに失敗しても、毎晩のAIマッチングは続ける。
         """
         try:
@@ -291,10 +310,12 @@ class DailyMatchingBatch:
                 ):
                     skipped.append(pick["id"])
                     continue
-                if received[target.user_id] >= per_target:
+                if received[target.user_id] >= per_target or room.get(target.user_id, 0) <= 0:
                     waiting.append(pick)
                     continue
                 received[target.user_id] += 1
+                room[target.user_id] = room.get(target.user_id, 0) - 1
+                room[picker.user_id] = room.get(picker.user_id, 0) - 1
                 rows[key] = {
                     "pick_ids": [pick["id"]],
                     "user_a": picker.user_id,
