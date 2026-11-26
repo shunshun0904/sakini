@@ -143,6 +143,88 @@ revoke all on function public.location_distance_km(integer, integer, integer, in
   from public, anon, authenticated;
 revoke all on function public.stop_location_sharing(uuid) from public, anon, authenticated;
 grant execute on function public.stop_location_sharing(uuid) to service_role;
+
+-- -----------------------------------------------------------------------------
+-- 退会（前の版は 20261125200000_google_play_billing.sql）：位置情報も消す
+-- -----------------------------------------------------------------------------
+create or replace function public.purge_user_data(p_user_id uuid)
+returns table (bucket text, path text)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform 1 from public.profiles where user_id = p_user_id for update;
+  if not found then
+    raise exception 'profile not found' using errcode = 'P0002';
+  end if;
+
+  return query
+    select 'photos'::text, ph.storage_path from public.photos ph where ph.user_id = p_user_id
+    union all
+    select 'id-documents'::text, av.storage_path
+    from public.age_verifications av
+    where av.user_id = p_user_id and av.storage_path is not null
+    union all
+    select 'id-documents'::text, av.selfie_path
+    from public.age_verifications av
+    where av.user_id = p_user_id and av.selfie_path is not null;
+
+  delete from public.photos where user_id = p_user_id;
+  delete from public.questionnaire_answers where user_id = p_user_id;
+  delete from public.agent_personas where user_id = p_user_id;
+  delete from public.selfie_challenges where user_id = p_user_id;
+
+  -- 審査待ちは取り下げにする（審査記録は残す）
+  update public.age_verifications
+  set status = 'rejected', reviewed_at = now(), reject_reason = '退会により取り下げ'
+  where user_id = p_user_id and status = 'pending';
+
+  update public.age_verifications
+  set storage_path = null, selfie_path = null, image_deleted_at = coalesce(image_deleted_at, now())
+  where user_id = p_user_id and (storage_path is not null or selfie_path is not null);
+
+  update public.proposals
+  set status = 'expired'
+  where (user_id = p_user_id or counterpart_id = p_user_id) and status = 'pending';
+
+  update public.matches
+  set status = 'closed', closed_at = now()
+  where p_user_id in (user_a, user_b) and status = 'active';
+
+  update public.profiles
+  set display_name = null,
+      gender = null,
+      seeking_gender = null,
+      birth_date = null,
+      prefecture = null,
+      questionnaire_completed_at = null,
+      email_notifications = false,
+      status = 'deleted',
+      deleted_at = now()
+  where user_id = p_user_id;
+
+  -- 本人が送ったご意見と一言（本文に本人のことが書かれていることがあるため。退会の理由は、もともと結び付けない）
+  delete from public.feedback where user_id = p_user_id;
+
+  -- 端末と通信元の記録（設計判断 100）
+  delete from public.account_signals where user_id = p_user_id;
+
+  -- アプリのプッシュ通知の宛先（設計判断 102）
+  delete from public.push_tokens where user_id = p_user_id;
+
+  -- Google Play の購入の記録と、Google Play に渡した ID（設計判断 106）
+  delete from public.google_play_purchases where user_id = p_user_id;
+  delete from public.store_accounts where user_id = p_user_id;
+
+  -- 位置情報（設計判断 118）：場所と条件を消し、過去の提案に出していた距離の目安も消す。
+  -- 退会は profiles を消さない（匿名にして残す）ので、外部キーの on delete cascade では消えない
+  perform public.stop_location_sharing(p_user_id);
+end;
+$$;
+
+revoke all on function public.purge_user_data(uuid) from public, anon, authenticated;
+grant execute on function public.purge_user_data(uuid) to service_role;
 revoke all on function public.distance_band_of(double precision) from public, anon, authenticated;
 revoke all on function public.distance_band_between(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.purge_stale_locations() from public, anon, authenticated;

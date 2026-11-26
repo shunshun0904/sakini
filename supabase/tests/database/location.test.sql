@@ -184,6 +184,26 @@ select is(
 );
 rollback to savepoint before_stop;
 
+-- 退会しても、場所と条件を消し、過去の提案に出していた距離の目安も消す（退会は profiles を匿名にして残すので、
+-- 外部キーでは消えない）
+savepoint before_withdraw;
+select lives_ok(
+  $$select * from public.purge_user_data('b2222222-2222-2222-2222-222222222222')$$,
+  'B が退会する'
+);
+select is(
+  (select count(*)::int from public.user_locations where user_id = 'b2222222-2222-2222-2222-222222222222'),
+  0,
+  '退会した人の場所と条件は消える'
+);
+select is(
+  (select count(*)::int from public.proposals
+   where 'b2222222-2222-2222-2222-222222222222' in (user_id, counterpart_id) and distance_band is not null),
+  0,
+  '退会した人が関わる提案の距離の目安は、相手の分も消える'
+);
+rollback to savepoint before_withdraw;
+
 -- -----------------------------------------------------------------------------
 -- 利用者の権限：自分の設定だけ読める。マスは読めない。書けない。距離を問い合わせられない
 -- -----------------------------------------------------------------------------
