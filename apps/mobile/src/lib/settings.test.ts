@@ -2,20 +2,25 @@ import { TERMS_VERSION } from "@sakini/shared";
 import { loadSettings } from "./settings";
 import type { AppSupabase } from "./supabase";
 
-/** Supabase の読み取りの代わり（Auth の利用者と、profiles の1行を返す） */
+/** Supabase の読み取りの代わり（Auth の利用者と、profiles の1行と、位置情報の設定の1行を返す） */
 function fakeSupabase(
   profile: unknown,
   error: unknown = null,
   user: { email?: string; new_email?: string } | null = { email: "a@example.com" },
+  location: unknown = null,
 ) {
-  const chain = {
-    select: () => chain,
-    eq: () => chain,
-    maybeSingle: async () => ({ data: profile, error }),
+  const chainOf = (data: unknown, rowError: unknown) => {
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      maybeSingle: async () => ({ data, error: rowError }),
+    };
+    return chain;
   };
   return {
     auth: { getUser: async () => ({ data: { user }, error: null }) },
-    from: () => chain,
+    from: (table: string) =>
+      table === "user_locations" ? chainOf(location, null) : chainOf(profile, error),
   } as unknown as AppSupabase;
 }
 
@@ -43,7 +48,33 @@ describe("loadSettings", () => {
       inService: true,
       blocked: false,
       canOpenAgent: true,
+      location: { enabled: false, maxDistanceKm: null, updatedAt: null },
     });
+  });
+
+  it("位置情報を使っていれば、その設定を返す。登録の途中の人には欄を出さない（設計判断 118）", async () => {
+    const settings = await loadSettings(
+      fakeSupabase(
+        activeProfile,
+        null,
+        { email: "a@example.com" },
+        {
+          max_distance_km: 30,
+          updated_at: "2026-11-26T01:00:00Z",
+        },
+      ),
+      "u1",
+    );
+    expect(settings?.location).toEqual({
+      enabled: true,
+      maxDistanceKm: 30,
+      updatedAt: "2026-11-26T01:00:00Z",
+    });
+    const onboarding = await loadSettings(
+      fakeSupabase({ ...activeProfile, status: "onboarding" }),
+      "u1",
+    );
+    expect(onboarding?.location).toBeNull();
   });
 
   it("登録の途中なら、お休みは切り替えられない（API と同じ条件）", async () => {

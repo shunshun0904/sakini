@@ -129,6 +129,39 @@ export function maxDistanceLabel(km: number | null): string {
   return km === null ? "こだわらない" : `${km}km以内`;
 }
 
+/**
+ * 位置情報を使い始める前の説明（Web とアプリで同じ。設計判断 118）。何に使い、何を取り、誰に何が見え、
+ * いつ更新して消え、どうやめるか。platform で、開く場所と許可の取り消し方の言い方だけを変える
+ */
+export function locationConsentPoints(platform: "web" | "app"): { title: string; body: string }[] {
+  const bands = DISTANCE_BANDS.map((band) => DISTANCE_BAND_LABELS[band]).join("・");
+  const opened = platform === "web" ? "このサイトを開いたとき" : "このアプリを開いたとき";
+  const closed = platform === "app" ? "（アプリを閉じている間は取りません）" : "";
+  const settings = platform === "web" ? "ブラウザ" : "端末";
+  return [
+    {
+      title: "使い道",
+      body: `お相手の条件「○km以内」と、AIマッチングの提案に出る、お相手との距離の目安（${bands}）に使います。`,
+    },
+    {
+      title: "取るもの",
+      body: "この端末のおおよその場所です。送る前に約2km四方のマスに丸めるので、正確な場所は送りません。",
+    },
+    {
+      title: "お相手に見えるもの",
+      body: "距離の目安だけです（お互いが位置情報を使っているときだけ）。あなたの場所そのものは、お相手に見せません。",
+    },
+    {
+      title: "保存と更新",
+      body: `最新の1か所だけを保存します。${opened}、12時間に1回まで新しくします${closed}。最後の更新から${LOCATION_RETENTION_DAYS}日たつと消します。`,
+    },
+    {
+      title: "やめ方",
+      body: `この設定からいつでもやめられます。やめると、保存した場所と、これまでの提案に出していた距離の目安をすぐに消します。${settings}の設定で位置情報の許可を取り消すこともできます。`,
+    },
+  ];
+}
+
 /** 場所を更新する間隔（時間）。アプリや画面を開いたとき、これより古ければ更新する */
 export const LOCATION_REFRESH_HOURS = 12;
 

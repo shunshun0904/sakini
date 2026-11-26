@@ -6,6 +6,7 @@ import {
   distanceBandLabel,
   distanceKmBetweenCells,
   isLocationRefreshDue,
+  locationConsentPoints,
   locationConditionRequestSchema,
   locationUpdateRequestSchema,
   maxDistanceLabel,
@@ -70,6 +71,24 @@ describe("距離の目安と条件", () => {
     expect(areaWithDistance("東京都", null)).toBe("東京都");
     expect(areaWithDistance(undefined, "within_5km")).toBe("5km以内");
     expect(areaWithDistance(undefined, null)).toBeUndefined();
+  });
+
+  it("使い始める前の説明は、Web とアプリで同じ5項目（許可の取り消し方の言い方だけ違う）", () => {
+    const web = locationConsentPoints("web");
+    const app = locationConsentPoints("app");
+    expect(web.map((p) => p.title)).toEqual([
+      "使い道",
+      "取るもの",
+      "お相手に見えるもの",
+      "保存と更新",
+      "やめ方",
+    ]);
+    expect(app.map((p) => p.title)).toEqual(web.map((p) => p.title));
+    expect(web[1]?.body).toContain("正確な場所は送りません");
+    expect(web[4]?.body).toContain("ブラウザの設定");
+    expect(app[4]?.body).toContain("端末の設定");
+    expect(app[3]?.body).toContain("アプリを閉じている間は取りません");
+    expect(web[3]?.body).toContain("90日");
   });
 
   it("場所の更新は12時間ごと", () => {

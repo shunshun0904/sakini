@@ -54,6 +54,15 @@
 | L9   | 位置情報を、広告・分析などの外部の事業者に渡さない。ログ・エラー監視に残さない                                                 | 外部の SDK に渡さない。Sentry は本文を送らない設定（`observability.ts`）。そもそも座標を受け取らない（L2） |
 | L10  | 会話の AI（Claude）に、場所や距離を渡さない                                                                                    | 候補の `facts` に場所を入れない（`test_matching.py`）                                                      |
 
+### 端末ごとの作り
+
+- **Web**：設定で同意したあとに、ブラウザの位置情報を求める（高い精度は求めない）。Permissions-Policy で、位置情報を
+  このサイトの画面だけに許す（`geolocation=(self)`）。ブラウザの許可が取り消されていたら、設定にその旨を出す
+- **アプリ（Android）**：「おおよその位置」（`ACCESS_COARSE_LOCATION`）だけを求める。`expo-location` が足す正確な位置の権限は、
+  `app.json` の `android.blockedPermissions` で外している。アプリの中で説明を読んで同意したあとに、はじめて許可を求める
+  （Google Play の目立つ開示と同意）。データ セーフティの申告は `docs/deployment.md` の 7.
+- **iOS（保留中）**：許可の画面の文言と、既定をおおよその位置にする設定（`NSLocationDefaultAccuracyReduced`）を入れてある
+
 ## 4. 本番に出すとき
 
 - マイグレーション `20261126100000_location.sql` を本番に当ててから、その版をデプロイします（`docs/deployment.md` の 2.）。

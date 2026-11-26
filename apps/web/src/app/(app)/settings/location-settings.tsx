@@ -5,11 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError } from "@sakini/api-client";
 import {
-  DISTANCE_BAND_LABELS,
-  DISTANCE_BANDS,
   LOCATION_RETENTION_DAYS,
   MAX_DISTANCE_OPTIONS,
   PATHS,
+  locationConsentPoints,
   maxDistanceLabel,
   type LocationStatus,
 } from "@sakini/shared";
@@ -21,31 +20,8 @@ import { api } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { LocationFailureError, readApproximateCell } from "@/lib/geolocation";
 
-const BANDS_TEXT = DISTANCE_BANDS.map((band) => DISTANCE_BAND_LABELS[band]).join("・");
-
-/** 使い始める前の説明（何に使い、何を取り、誰に何が見え、いつ消え、どうやめるか） */
-const CONSENT_POINTS: { title: string; body: string }[] = [
-  {
-    title: "使い道",
-    body: `お相手の条件「○km以内」と、AIマッチングの提案に出る、お相手との距離の目安（${BANDS_TEXT}）に使います。`,
-  },
-  {
-    title: "取るもの",
-    body: "この端末のおおよその場所です。送る前に約2km四方のマスに丸めるので、正確な場所は送りません。",
-  },
-  {
-    title: "お相手に見えるもの",
-    body: "距離の目安だけです（お互いが位置情報を使っているときだけ）。あなたの場所そのものは、お相手に見せません。",
-  },
-  {
-    title: "保存と更新",
-    body: `最新の1か所だけを保存します。このサイトを開いたとき、12時間に1回まで新しくします。最後の更新から${LOCATION_RETENTION_DAYS}日たつと消します。`,
-  },
-  {
-    title: "やめ方",
-    body: "この設定からいつでもやめられます。やめると、保存した場所と、これまでの提案に出していた距離の目安をすぐに消します。ブラウザの設定で位置情報の許可を取り消すこともできます。",
-  },
-];
+/** 使い始める前の説明（アプリと同じ文言。@sakini/shared） */
+const CONSENT_POINTS = locationConsentPoints("web");
 
 function messageOf(e: unknown): string {
   if (e instanceof LocationFailureError || e instanceof ApiError) return e.message;
