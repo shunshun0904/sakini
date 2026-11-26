@@ -1,6 +1,11 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { ApiError } from "@sakini/api-client";
-import { EMAIL_CHANGE_TEXT, PATHS, type SettingsResponse } from "@sakini/shared";
+import {
+  EMAIL_CHANGE_TEXT,
+  PATHS,
+  WITHDRAWAL_CHOICE_TEXT,
+  type SettingsResponse,
+} from "@sakini/shared";
 import type { SettingsData } from "@/lib/settings";
 import { SettingsView } from "./settings-view";
 
@@ -16,6 +21,7 @@ const active: SettingsData = {
   blocked: false,
   canOpenAgent: true,
   location: null,
+  membership: null,
 };
 
 // RNTL 14 では render と fireEvent が非同期（await する）
@@ -39,10 +45,14 @@ async function renderSettings(
     ),
     onDelete = jest.fn(async () => undefined),
     onChangeEmail = jest.fn(async () => undefined),
+    onRecordChoice = jest.fn(async () => undefined),
+    onManageSubscription = null,
   }: {
     onUpdate?: jest.Mock;
     onDelete?: jest.Mock;
     onChangeEmail?: jest.Mock;
+    onRecordChoice?: jest.Mock;
+    onManageSubscription?: jest.Mock | null;
   } = {},
 ) {
   const onOpenPage = jest.fn();
@@ -56,10 +66,27 @@ async function renderSettings(
       onOpenProfile={onOpenProfile}
       onSignOut={onSignOut}
       onDelete={onDelete}
+      onRecordChoice={onRecordChoice}
       onChangeEmail={onChangeEmail}
+      onManageSubscription={onManageSubscription}
     />,
   );
-  return { onUpdate, onOpenPage, onOpenProfile, onSignOut, onDelete, onChangeEmail };
+  return {
+    onUpdate,
+    onOpenPage,
+    onOpenProfile,
+    onSignOut,
+    onDelete,
+    onChangeEmail,
+    onRecordChoice,
+  };
+}
+
+/** 退会の手前の画面で「退会する」を選び、確認へ進む */
+async function chooseWithdraw() {
+  await fireEvent.press(screen.getByText("退会の手続きへ"));
+  expect(screen.getByText(WITHDRAWAL_CHOICE_TEXT.title)).toBeTruthy();
+  await fireEvent.press(screen.getByRole("button", { name: "退会する" }));
 }
 
 describe("SettingsView", () => {
@@ -83,6 +110,7 @@ describe("SettingsView", () => {
         onOpenProfile={jest.fn()}
         onSignOut={jest.fn()}
         onDelete={jest.fn()}
+        onRecordChoice={jest.fn(async () => undefined)}
         onChangeEmail={jest.fn()}
         location={{
           start: jest.fn(),
@@ -108,6 +136,7 @@ describe("SettingsView", () => {
         onOpenProfile={jest.fn()}
         onSignOut={jest.fn()}
         onDelete={jest.fn(async () => undefined)}
+        onRecordChoice={jest.fn(async () => undefined)}
         onChangeEmail={jest.fn(async () => undefined)}
         onManageSubscription={onManageSubscription}
       />,
@@ -195,8 +224,10 @@ describe("SettingsView", () => {
   });
 
   it("退会は、元に戻せないことを確かめてからでないと押せない", async () => {
-    const { onDelete } = await renderSettings(active);
-    await fireEvent.press(screen.getByText("退会の手続きへ"));
+    const { onDelete, onRecordChoice } = await renderSettings(active);
+    await chooseWithdraw();
+    // 退会の手前の画面で選ばれたものを数える（設計判断 125）
+    expect(onRecordChoice).toHaveBeenCalledWith("withdraw");
     expect(
       screen.getByText("退会すると、次の情報を削除し、ログインできなくなります。"),
     ).toBeTruthy();
@@ -215,7 +246,7 @@ describe("SettingsView", () => {
 
   it("退会の理由と一言を選んで書くと、一緒に渡す（設計判断 94）", async () => {
     const { onDelete } = await renderSettings(active);
-    await fireEvent.press(screen.getByText("退会の手続きへ"));
+    await chooseWithdraw();
     await fireEvent.press(screen.getByRole("checkbox", { name: "料金が合わない" }));
     await fireEvent.press(screen.getByRole("checkbox", { name: "その他" }));
     await fireEvent.press(screen.getByRole("checkbox", { name: "その他" }));
@@ -237,12 +268,97 @@ describe("SettingsView", () => {
       );
     });
     await renderSettings(active, { onDelete });
-    await fireEvent.press(screen.getByText("退会の手続きへ"));
+    await chooseWithdraw();
     await fireEvent.press(
       screen.getByRole("checkbox", { name: "退会すると元に戻せないことを理解しました" }),
     );
     await fireEvent.press(screen.getByText("退会する"));
     expect(screen.getByText(/退会できませんでした/)).toBeTruthy();
+  });
+
+  it("退会の手前の画面：3つを同じ形で並べ、有料会員でない人には「有料会員だけやめる」を出さない（設計判断 125）", async () => {
+    await renderSettings(active);
+    await fireEvent.press(screen.getByText("退会の手続きへ"));
+    expect(screen.getByText(WITHDRAWAL_CHOICE_TEXT.title)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "お相手探しをお休みする" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "退会する" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "有料会員だけやめる" })).toBeNull();
+    // 「やめる」で閉じる
+    await fireEvent.press(screen.getByText(WITHDRAWAL_CHOICE_TEXT.cancel));
+    expect(screen.queryByText(WITHDRAWAL_CHOICE_TEXT.title)).toBeNull();
+  });
+
+  it("退会の手前の画面：お休みを選ぶとお休みにして数え、次はお休みを出さない", async () => {
+    const { onUpdate, onRecordChoice } = await renderSettings(active);
+    await fireEvent.press(screen.getByText("退会の手続きへ"));
+    await fireEvent.press(screen.getByRole("button", { name: "お相手探しをお休みする" }));
+    expect(onUpdate).toHaveBeenCalledWith({ agentPaused: true });
+    expect(onRecordChoice).toHaveBeenCalledWith("pause");
+    expect(screen.getByText(WITHDRAWAL_CHOICE_TEXT.paused)).toBeTruthy();
+    expect(screen.getByText("一時停止中")).toBeTruthy();
+    expect(screen.getByRole("switch", { name: "お相手探しをお休みする" }).props.value).toBe(true);
+
+    // お休み中で有料会員でもなければ、ほかに選べるものがないので、選ぶ画面を出さずに確認へ進む
+    await fireEvent.press(screen.getByText("退会の手続きへ"));
+    expect(screen.queryByText(WITHDRAWAL_CHOICE_TEXT.title)).toBeNull();
+    expect(
+      screen.getByText("退会すると、次の情報を削除し、ログインできなくなります。"),
+    ).toBeTruthy();
+  });
+
+  it("退会の手前の画面：お休みにできなければ理由を出し、数えない", async () => {
+    const onUpdate = jest.fn(async () => {
+      throw new ApiError("rate_limited", "回数が多すぎます。しばらくしてからお試しください。", 429);
+    });
+    const { onRecordChoice } = await renderSettings(active, { onUpdate });
+    await fireEvent.press(screen.getByText("退会の手続きへ"));
+    await fireEvent.press(screen.getByRole("button", { name: "お相手探しをお休みする" }));
+    expect(screen.getAllByText("回数が多すぎます。しばらくしてからお試しください。")).toHaveLength(
+      1,
+    );
+    expect(onRecordChoice).not.toHaveBeenCalled();
+    expect(screen.getByText(WITHDRAWAL_CHOICE_TEXT.title)).toBeTruthy();
+  });
+
+  it("退会の手前の画面：Web で申し込んだ有料会員には、Web で解約できることを文で案内する（開かない）", async () => {
+    const { onRecordChoice, onOpenPage } = await renderSettings({
+      ...active,
+      membership: "stripe",
+    });
+    await fireEvent.press(screen.getByText("退会の手続きへ"));
+    await fireEvent.press(screen.getByRole("button", { name: "有料会員だけやめる" }));
+    expect(onRecordChoice).toHaveBeenCalledWith("end_membership");
+    expect(screen.getByText(WITHDRAWAL_CHOICE_TEXT.membership.stripeInApp)).toBeTruthy();
+    // アプリから Web の支払いの画面は開かない（設計判断 70）
+    expect(onOpenPage).not.toHaveBeenCalled();
+  });
+
+  it("退会の手前の画面：Google Play で申し込んだ有料会員は、Google Play の定期購入の画面を開く", async () => {
+    const onManageSubscription = jest.fn();
+    const { onRecordChoice } = await renderSettings(
+      { ...active, membership: "google_play" },
+      { onManageSubscription },
+    );
+    await fireEvent.press(screen.getByText("退会の手続きへ"));
+    await fireEvent.press(screen.getByRole("button", { name: "有料会員だけやめる" }));
+    expect(onManageSubscription).toHaveBeenCalledTimes(1);
+    expect(onRecordChoice).toHaveBeenCalledWith("end_membership");
+    expect(screen.getByText(WITHDRAWAL_CHOICE_TEXT.membership.googlePlay)).toBeTruthy();
+  });
+
+  it("登録の途中で有料会員でもなければ、選ぶ画面を出さずに確認へ進む（手順を増やさない）", async () => {
+    const { onRecordChoice } = await renderSettings({
+      ...active,
+      status: "onboarding",
+      canPause: false,
+      inService: false,
+    });
+    await fireEvent.press(screen.getByText("退会の手続きへ"));
+    expect(screen.queryByText(WITHDRAWAL_CHOICE_TEXT.title)).toBeNull();
+    expect(
+      screen.getByText("退会すると、次の情報を削除し、ログインできなくなります。"),
+    ).toBeTruthy();
+    expect(onRecordChoice).not.toHaveBeenCalled();
   });
 
   it("利用できない人には、切り替えと退会を出さない", async () => {

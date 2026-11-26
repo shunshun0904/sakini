@@ -120,5 +120,10 @@ test("ご意見・問い合わせのご意見・本マッチングのあとの�
   await expect(operator.getByText(contactOpinion)).toBeVisible();
   await expect(operator.getByText(comment)).toBeVisible();
   await expect(operator.getByText("ひなた")).toHaveCount(0);
+  // 退会の手前の画面で選ばれた数も出す（設計判断 125。数え方は withdrawal-choices.spec.ts で確かめる）
+  await expect(operator.getByRole("heading", { name: "退会の手前で選ばれたもの" })).toBeVisible();
+  await expect(
+    operator.getByRole("list", { name: "退会の手前で選ばれた数" }).getByRole("listitem"),
+  ).toHaveCount(3);
   await operatorContext.close();
 });

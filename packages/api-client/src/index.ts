@@ -79,6 +79,7 @@ import {
   type ReportRequest,
   type SettingsResponse,
   type SettingsUpdateRequest,
+  type WithdrawalChoiceRequest,
 } from "@sakini/shared";
 
 /**
@@ -325,6 +326,10 @@ export function createApiClient(options: ApiClientOptions = {}) {
     /** 退会（理由は任意。利用者と結び付けずに残す） */
     deleteAccount: (body: AccountDeleteRequest): Promise<OkResponse> =>
       request("POST", "/api/account/delete", okResponseSchema, body),
+
+    /** 退会の手前の画面で選ばれたものを数える（利用者と結び付けない。設計判断 125） */
+    recordWithdrawalChoice: (body: WithdrawalChoiceRequest): Promise<OkResponse> =>
+      request("POST", "/api/account/withdrawal-choice", okResponseSchema, body),
 
     /** ご意見と、本マッチングのあとの一言（設計判断 94） */
     sendFeedback: (body: FeedbackRequest): Promise<OkResponse> =>

@@ -1,8 +1,10 @@
 import {
   AFTER_MATCH_RATING_LABELS,
   FEEDBACK_CATEGORIES,
+  WITHDRAWAL_CHOICES,
   WITHDRAWAL_REASONS,
   type Database,
+  type WithdrawalChoice,
 } from "@sakini/shared";
 
 /** 運営の画面「利用者の声」（設計判断 94）の集計。feedback の行から、入口ごとにまとめる */
@@ -109,4 +111,22 @@ export function summarizeFeedback(rows: readonly FeedbackRow[]): FeedbackSummary
         ),
       ),
   };
+}
+
+/** 退会の手前の画面で選ばれたもの（設計判断 125）。運営の画面での呼び方（「退会する」は確認へ進んだ数で、退会した数ではない） */
+export const WITHDRAWAL_CHOICE_ADMIN_LABELS: Record<WithdrawalChoice, string> = {
+  pause: "お相手探しをお休みにした",
+  end_membership: "有料会員だけやめる（解約の画面へ進んだ）",
+  withdraw: "退会する（退会の確認へ進んだ）",
+};
+
+/** 退会の手前の画面で選ばれた数（選択肢の順。選ばれていないものも0件で出す） */
+export function summarizeWithdrawalChoices(
+  rows: readonly { choice: string }[],
+): { choice: WithdrawalChoice; label: string; count: number }[] {
+  return WITHDRAWAL_CHOICES.map((choice) => ({
+    choice,
+    label: WITHDRAWAL_CHOICE_ADMIN_LABELS[choice],
+    count: rows.filter((r) => r.choice === choice).length,
+  }));
 }

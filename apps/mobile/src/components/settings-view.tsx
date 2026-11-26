@@ -1,20 +1,25 @@
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { ApiError } from "@sakini/api-client";
 import {
   DISCOVER_TEXT,
   EMAIL_CHANGE_TEXT,
   PATHS,
   PROFILE_STATUS_LABELS,
+  WITHDRAWAL_CHOICE_TEXT,
   WITHDRAWAL_REASONS,
+  needsWithdrawalChoice,
+  withdrawalOptions,
   type AppWebPage,
+  type MembershipProvider,
   type ProfileStatus,
   type SettingsResponse,
   type SettingsUpdateRequest,
+  type WithdrawalChoice,
   type WithdrawalReason,
 } from "@sakini/shared";
 import type { SettingsData } from "@/lib/settings";
-import { font, makeStyles, space } from "@/theme";
+import { font, makeStyles, radius, space } from "@/theme";
 import { EmailChange } from "./email-change";
 import {
   Button,
@@ -42,6 +47,11 @@ type Props = {
   onSignOut: () => void;
   /** 退会する（終わるとログアウトし、ログインの画面に移る）。理由と一言は任意（設計判断 94） */
   onDelete: (reasons: WithdrawalReason[], comment: string) => Promise<void>;
+  /**
+   * 退会の手前の画面で選ばれたものを数える（利用者と結び付けない。設計判断 125）。
+   * 数えられなくても、選んだ操作は止めない
+   */
+  onRecordChoice: (choice: WithdrawalChoice) => Promise<void>;
   /** メールアドレスの変更の確認のメールを送る（設計判断 82）。送れなかったら理由の文言の例外を投げる */
   onChangeEmail: (email: string) => Promise<void>;
   /**
@@ -84,6 +94,7 @@ export function SettingsView({
   onOpenProfile,
   onSignOut,
   onDelete,
+  onRecordChoice,
   onChangeEmail,
   onManageSubscription = null,
   location = null,
@@ -96,6 +107,18 @@ export function SettingsView({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const paused = status === "paused";
+  // 退会の手前の画面に並べる選択肢（設計判断 125。Web の設定と同じ条件）
+  const withdrawal = withdrawalOptions({
+    canPause: data.canPause,
+    paused,
+    membership: data.membership,
+  });
+
+  /** 退会の手前の画面で「お相手探しをお休みする」を選んだとき（失敗したら理由の文言の例外を投げる） */
+  async function pauseFromWithdrawal() {
+    const result = await onUpdate({ agentPaused: true });
+    setStatus((current) => toStatus(result.status, current));
+  }
 
   async function update(body: SettingsUpdateRequest) {
     // 押した直後に表示を切り替え、保存に失敗したら元に戻す
@@ -254,26 +277,124 @@ export function SettingsView({
       {data.blocked ? null : (
         <View style={styles.section}>
           <SectionTitle>退会</SectionTitle>
-          <DeleteAccount onDelete={onDelete} />
+          <DeleteAccount
+            options={withdrawal}
+            membership={data.membership}
+            onPause={pauseFromWithdrawal}
+            onRecordChoice={onRecordChoice}
+            onManageSubscription={onManageSubscription}
+            onDelete={onDelete}
+          />
         </View>
       )}
     </View>
   );
 }
 
-/** 退会（Web の delete-account.tsx と同じ説明と確かめ方） */
+type DeleteStep = "closed" | "choose" | "confirm";
+
+/** 退会の手前の画面の選択肢。3つは同じ大きさ・同じ見た目で並べる（どれかを目立たせない。設計判断 125） */
+function ChoiceOption({
+  choice,
+  disabled,
+  onPress,
+}: {
+  choice: WithdrawalChoice;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const styles = useStyles();
+  const text = WITHDRAWAL_CHOICE_TEXT.options[choice];
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={text.label}
+      accessibilityHint={text.description}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [styles.option, (pressed || disabled) && styles.optionDimmed]}
+    >
+      <Text style={styles.strong}>{text.label}</Text>
+      <Muted>{text.description}</Muted>
+    </Pressable>
+  );
+}
+
+/**
+ * 退会（Web の delete-account.tsx と同じ流れ・説明・確かめ方）。「退会の手続きへ」を押すと、まず
+ * 「お相手探しをお休みする」「有料会員だけやめる」「退会する」を選ぶ1画面を出し、「退会する」を選ぶと確認へ進む
+ * （設計判断 125）。お休みも有料会員だけやめるも使えない人には、選ぶ画面を出さずに確認へ進む。
+ * 有料会員だけやめる：Google Play で申し込んだ人は Google Play の定期購入の画面へ。Web（Stripe）で申し込んだ人には、
+ * アプリから Web の支払いの画面を開かず（設計判断 70）、Web のマイページで解約できることを文で案内する
+ */
 function DeleteAccount({
+  options,
+  membership,
+  onPause,
+  onRecordChoice,
+  onManageSubscription,
   onDelete,
 }: {
+  options: WithdrawalChoice[];
+  membership: MembershipProvider | null;
+  onPause: () => Promise<void>;
+  onRecordChoice: (choice: WithdrawalChoice) => Promise<void>;
+  onManageSubscription: (() => void) | null;
   onDelete: (reasons: WithdrawalReason[], comment: string) => Promise<void>;
 }) {
   const styles = useStyles();
-  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState<DeleteStep>("closed");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [membershipNote, setMembershipNote] = useState<string | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const [choiceError, setChoiceError] = useState<string | null>(null);
   const [acknowledged, setAcknowledged] = useState(false);
   const [reasons, setReasons] = useState<WithdrawalReason[]>([]);
   const [comment, setComment] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  function record(choice: WithdrawalChoice) {
+    onRecordChoice(choice).catch(() => undefined);
+  }
+
+  function start() {
+    setNotice(null);
+    setMembershipNote(null);
+    setChoiceError(null);
+    setStep(needsWithdrawalChoice(options) ? "choose" : "confirm");
+  }
+
+  async function pause() {
+    setChoosing(true);
+    setChoiceError(null);
+    try {
+      await onPause();
+      record("pause");
+      setNotice(WITHDRAWAL_CHOICE_TEXT.paused);
+      setStep("closed");
+    } catch (e) {
+      setChoiceError(messageOf(e, "お休みにできませんでした。"));
+    } finally {
+      setChoosing(false);
+    }
+  }
+
+  function endMembership() {
+    record("end_membership");
+    if (membership === "google_play") {
+      setMembershipNote(WITHDRAWAL_CHOICE_TEXT.membership.googlePlay);
+      onManageSubscription?.();
+      return;
+    }
+    setMembershipNote(WITHDRAWAL_CHOICE_TEXT.membership.stripeInApp);
+  }
+
+  function chooseWithdraw() {
+    record("withdraw");
+    setStep("confirm");
+  }
 
   async function submit() {
     if (!acknowledged) return;
@@ -287,11 +408,41 @@ function DeleteAccount({
     }
   }
 
-  if (!open) {
+  if (step === "closed") {
     return (
-      <Button variant="text" onPress={() => setOpen(true)}>
-        退会の手続きへ
-      </Button>
+      <View style={styles.section}>
+        {notice ? <Notice tone="ok">{notice}</Notice> : null}
+        <Button variant="text" onPress={start}>
+          退会の手続きへ
+        </Button>
+      </View>
+    );
+  }
+
+  if (step === "choose") {
+    const actions: Record<WithdrawalChoice, () => void> = {
+      pause: () => void pause(),
+      end_membership: endMembership,
+      withdraw: chooseWithdraw,
+    };
+    return (
+      <Card>
+        <Text style={styles.heading}>{WITHDRAWAL_CHOICE_TEXT.title}</Text>
+        <Muted>{WITHDRAWAL_CHOICE_TEXT.lead}</Muted>
+        {options.map((choice) => (
+          <ChoiceOption
+            key={choice}
+            choice={choice}
+            disabled={choosing}
+            onPress={actions[choice]}
+          />
+        ))}
+        {membershipNote ? <Notice tone="info">{membershipNote}</Notice> : null}
+        {choiceError ? <Notice tone="danger">{choiceError}</Notice> : null}
+        <Button variant="text" disabled={choosing} onPress={() => setStep("closed")}>
+          {WITHDRAWAL_CHOICE_TEXT.cancel}
+        </Button>
+      </Card>
     );
   }
 
@@ -313,10 +464,7 @@ function DeleteAccount({
         年齢確認の審査記録（書類の種類・審査日時）は、法令への対応のため残ります。書類の画像は残りません。
       </Muted>
       <Text style={styles.strong}>よければ、退会の理由を教えてください（任意）</Text>
-      <Muted>
-        あなたと結び付けずに残し、Sakini
-        をよくするのに使います。お休みしたいだけなら、「お相手探しをお休みする」も使えます。
-      </Muted>
+      <Muted>あなたと結び付けずに残し、Sakini をよくするのに使います。</Muted>
       {WITHDRAWAL_REASONS.map((r) => (
         <Checkbox
           key={r.value}
@@ -353,7 +501,7 @@ function DeleteAccount({
         variant="text"
         disabled={pending}
         onPress={() => {
-          setOpen(false);
+          setStep("closed");
           setAcknowledged(false);
           setError(null);
         }}
@@ -372,4 +520,16 @@ const useStyles = makeStyles((colors) => ({
   strong: { color: colors.ink, fontSize: font.body, fontWeight: "700", lineHeight: 22 },
   body: { color: colors.ink, fontSize: font.body, lineHeight: 22 },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
+  heading: { color: colors.ink, fontSize: font.lead, fontWeight: "800" },
+  option: {
+    minHeight: 88,
+    justifyContent: "center",
+    gap: space.xs,
+    padding: space.lg,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+  },
+  optionDimmed: { opacity: 0.6 },
 }));
