@@ -11,6 +11,19 @@ import {
  * β版の声（設計判断 94）：ホームから送るご意見、問い合わせの「ご意見・ご要望」、本マッチングのあとの一言を、
  * 運営の「利用者の声」で読める。退会の理由は onboarding.spec.ts の退会で確かめる
  */
+
+/** このテストで作った利用者。後の日次バッチ（matching.spec.ts）の候補に混ざらないよう、終わったら一時停止にする */
+const createdIds: string[] = [];
+
+test.afterEach(async () => {
+  if (createdIds.length === 0) return;
+  await adminClient()
+    .from("profiles")
+    .update({ status: "paused" })
+    .in("user_id", createdIds.splice(0))
+    .eq("status", "active");
+});
+
 test("ご意見・問い合わせのご意見・本マッチングのあとの一言を送ると、運営の「利用者の声」で読める", async ({
   page,
   browser,
@@ -25,12 +38,14 @@ test("ご意見・問い合わせのご意見・本マッチングのあとの�
   });
   if (error) throw error;
   const me = created.user.id;
+  createdIds.push(me);
   await completeMember(me, "ひなた", "female");
   const { data: other, error: otherError } = await admin.auth.admin.createUser({
     email: uniqueEmail("e2e-feedback-partner"),
     email_confirm: true,
   });
   if (otherError) throw otherError;
+  createdIds.push(other.user.id);
   await completeMember(other.user.id, "はると", "male");
 
   // 本マッチングを用意する（AIマッチングと双方の「いいね」は matching.spec.ts で確かめている）

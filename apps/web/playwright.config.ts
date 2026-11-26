@@ -19,6 +19,8 @@ export default defineConfig({
     locale: "ja-JP",
     timezoneId: "Asia/Tokyo",
     trace: "off",
+    // 失敗したときだけ画面を残す（CI では test-results を artifact に残す）
+    screenshot: "only-on-failure",
     ...devices["Pixel 7"],
   },
   webServer: [
