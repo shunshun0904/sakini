@@ -26,7 +26,7 @@ export function MatchCelebration({
       role="dialog"
       aria-modal="true"
       aria-labelledby="matched-title"
-      className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-gradient-to-b from-brand to-brand-strong px-6 text-center text-white"
+      className="fixed inset-0 z-40 flex flex-col items-center justify-center bg-gradient-to-b from-brand to-brand-2 px-6 text-center text-white"
     >
       <div className="flex items-center">
         <Avatar name={myName} url={myPhotoUrl} size={104} className="ring-4 ring-white" />
@@ -51,7 +51,7 @@ export function MatchCelebration({
       <div className="mt-10 w-full max-w-sm space-y-3">
         <Link
           href={`${PATHS.messages}/${matchId}`}
-          className="flex h-14 w-full items-center justify-center rounded-full bg-white font-bold text-brand-strong"
+          className="flex h-14 w-full items-center justify-center rounded-full bg-white font-bold text-brand"
         >
           メッセージを送る
         </Link>

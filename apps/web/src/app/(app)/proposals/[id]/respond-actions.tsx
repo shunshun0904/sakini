@@ -115,7 +115,7 @@ export function RespondActions({
 
       {decision ? (
         <div
-          className="fixed inset-0 z-30 flex items-end bg-ink/40"
+          className="fixed inset-0 z-30 flex items-end bg-scrim/40"
           onClick={() => setDecision(null)}
         >
           <div

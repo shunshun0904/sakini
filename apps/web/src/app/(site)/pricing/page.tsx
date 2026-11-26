@@ -169,7 +169,7 @@ function PricePill({ price }: { price: Price }) {
   return (
     <span
       className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
-        price.free ? "bg-brand text-white" : "bg-ink/80 text-white"
+        price.free ? "bg-brand text-white" : "bg-ink/80 text-canvas"
       }`}
     >
       {price.label}
@@ -181,7 +181,12 @@ function Cell({ value }: { value: PlanCell }) {
   if (value === true) {
     return (
       <>
-        <CheckIcon width={20} height={20} className="mx-auto text-brand" strokeWidth={2.4} />
+        <CheckIcon
+          width={20}
+          height={20}
+          className="mx-auto text-brand dark:text-brand-strong"
+          strokeWidth={2.4}
+        />
         <span className="sr-only">使える</span>
       </>
     );
@@ -302,11 +307,13 @@ export default async function PricingPage() {
                     className="absolute left-[21px] top-12 h-[calc(100%-2.25rem)] w-0.5 bg-brand-soft"
                   />
                 ) : null}
-                <span className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
+                <span className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand dark:text-brand-strong">
                   <Icon width={22} height={22} />
                 </span>
                 <div className="flex-1 space-y-2 rounded-[var(--radius-card)] border border-line bg-surface p-4">
-                  <p className="text-xs font-bold tracking-wider text-brand">{stage.step}</p>
+                  <p className="text-xs font-bold tracking-wider text-brand dark:text-brand-strong">
+                    {stage.step}
+                  </p>
                   <h3 className="text-lg font-extrabold leading-tight">{stage.name}</h3>
                   <div className="flex flex-wrap gap-1.5">
                     {stage.prices.map((price) => (
@@ -464,7 +471,7 @@ export default async function PricingPage() {
               <details className="group px-4 py-3">
                 <summary className="flex cursor-pointer list-none items-start justify-between gap-3 font-bold [&::-webkit-details-marker]:hidden">
                   <span>
-                    <span className="mr-1 text-brand">Q.</span>
+                    <span className="mr-1 text-brand dark:text-brand-strong">Q.</span>
                     {item.q}
                   </span>
                   <span
@@ -475,7 +482,7 @@ export default async function PricingPage() {
                   </span>
                 </summary>
                 <p className="mt-2 text-sm">
-                  <span className="mr-1 font-bold text-brand">A.</span>
+                  <span className="mr-1 font-bold text-brand dark:text-brand-strong">A.</span>
                   {item.a}
                 </p>
               </details>

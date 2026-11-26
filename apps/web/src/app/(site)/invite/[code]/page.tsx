@@ -46,7 +46,9 @@ export default async function InvitePage(props: PageProps<"/invite/[code]">) {
   return (
     <div className="space-y-8">
       <section className="-mx-4 -mt-6 bg-gradient-to-b from-brand-soft via-canvas to-canvas px-4 pb-2 pt-10 text-center">
-        <p className="text-sm font-bold tracking-widest text-brand">友だちからの招待</p>
+        <p className="text-sm font-bold tracking-widest text-brand dark:text-brand-strong">
+          友だちからの招待
+        </p>
         <h1 className="mt-3 text-[1.75rem] font-extrabold leading-snug">
           Sakiniに
           <br />
@@ -63,7 +65,7 @@ export default async function InvitePage(props: PageProps<"/invite/[code]">) {
         </h2>
         <Card className="space-y-4 text-sm">
           <div className="flex items-start gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand dark:text-brand-strong">
               <SparkleIcon width={18} height={18} />
             </span>
             <p>
@@ -75,7 +77,7 @@ export default async function InvitePage(props: PageProps<"/invite/[code]">) {
             </p>
           </div>
           <div className="flex items-start gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
+            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand dark:text-brand-strong">
               <ChatIcon width={18} height={18} />
             </span>
             <p>

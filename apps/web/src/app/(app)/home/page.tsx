@@ -192,7 +192,7 @@ export default async function HomePage() {
         <PrelaunchCard emailNotifications={state.profileRow.email_notifications} />
       ) : paused ? null : (
         <section className="rounded-[var(--radius-card)] bg-gradient-to-br from-brand-soft to-surface p-6 text-center">
-          <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-surface text-brand shadow-sm">
+          <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-surface text-brand dark:text-brand-strong shadow-sm">
             <SparkleIcon width={28} height={28} />
           </span>
           <p className="mt-3 font-bold">あなたのAIが、毎晩お相手と話してみます</p>
@@ -235,7 +235,10 @@ export default async function HomePage() {
         <section className="space-y-3">
           <div className="flex items-baseline justify-between">
             <h2 className="text-lg font-bold">メッセージ</h2>
-            <Link href={PATHS.messages} className="flex items-center text-sm font-bold text-brand">
+            <Link
+              href={PATHS.messages}
+              className="flex items-center text-sm font-bold text-brand dark:text-brand-strong"
+            >
               すべて見る
               <ChevronRightIcon width={16} height={16} />
             </Link>
@@ -312,7 +315,7 @@ function PrelaunchCard({ emailNotifications }: { emailNotifications: boolean }) 
       className="space-y-4 rounded-[var(--radius-card)] bg-gradient-to-br from-brand-soft to-surface p-6"
     >
       <div className="text-center">
-        <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-surface text-brand shadow-sm">
+        <span className="mx-auto flex size-14 items-center justify-center rounded-full bg-surface text-brand dark:text-brand-strong shadow-sm">
           <SparkleIcon width={28} height={28} />
         </span>
         <h2 id="prelaunch" className="mt-3 text-balance font-bold [word-break:auto-phrase]">
@@ -334,7 +337,7 @@ function PrelaunchCard({ emailNotifications }: { emailNotifications: boolean }) 
                 href={link.href}
                 className="flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3"
               >
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
+                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand dark:text-brand-strong">
                   <Icon width={18} height={18} />
                 </span>
                 <span className="min-w-0 flex-1 [word-break:auto-phrase]">

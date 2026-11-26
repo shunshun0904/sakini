@@ -53,7 +53,7 @@ export function ProposalCard({
             {COMPATIBILITY_TEXT.label(compatibility)}
           </span>
         ) : null}
-        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-ink/75 to-transparent px-4 pb-3 pt-12 text-white">
+        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-scrim/75 to-transparent px-4 pb-3 pt-12 text-white">
           <p className="text-2xl font-extrabold leading-tight">
             {name}
             {age !== null ? <span className="ml-2 text-lg font-bold">{age}歳</span> : null}

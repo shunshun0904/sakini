@@ -338,7 +338,7 @@ export function ShareCardDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end bg-ink/50" onClick={onClose}>
+    <div className="fixed inset-0 z-40 flex items-end bg-scrim/50" onClick={onClose}>
       <div
         ref={dialogRef}
         tabIndex={-1}

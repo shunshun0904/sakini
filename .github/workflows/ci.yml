@@ -174,7 +174,7 @@ jobs:
         run: pnpm db:test
       # 本番の Advisors と同じ検査を、マイグレーションを全部当てた DB で動かす（設計判断 108）。
       # RLS のない公開の表、security definer の見え方、検索パスの固定されていない関数などの指摘（WARN 以上）で止める。
-      # security definer の関数を呼べる人（本番の 0028・0029）はこの検査に出ないため、pgTAP の一覧で見張る（設計判断 116）
+      # security definer の関数を呼べる人（本番の 0028・0029）はこの検査に出ないため、pgTAP の一覧で見張る（設計判断 117）
       - name: DB の自動診断（Supabase の Advisors・守り）
         run: pnpm exec supabase db advisors --type security --level warn --fail-on warn
       - name: DB の型（packages/shared/src/database.types.ts）がマイグレーションと一致するか

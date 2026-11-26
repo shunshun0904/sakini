@@ -13,10 +13,15 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
+// 端末の明暗の設定に合わせて、ブラウザの上部の色も変える（色は globals.css の canvas と同じ。設計判断 116）
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#ffffff",
+  colorScheme: "light dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f4f8f8" },
+    { media: "(prefers-color-scheme: dark)", color: "#071012" },
+  ],
 };
 
 /** 共通の土台。上部・下部の表示は、案内の画面（(site)）とアプリの画面（(app)）で分ける */
@@ -26,7 +31,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   await connection();
   return (
     <html lang="ja">
-      <body className="min-h-dvh antialiased">{children}</body>
+      <body className="min-h-dvh antialiased">
+        {/* 背景のオーロラ（ゆっくり流れる光。飾りなので読み上げない） */}
+        <div className="aurora-backdrop" aria-hidden="true" />
+        {children}
+      </body>
     </html>
   );
 }

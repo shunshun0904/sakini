@@ -28,7 +28,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   await requireOperatorPage();
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl bg-ink px-4 py-3 text-sm text-white">
+      <div className="rounded-2xl bg-ink px-4 py-3 text-sm text-canvas">
         運営者向けの管理画面です
       </div>
       <nav className="flex flex-wrap gap-2 text-sm">
