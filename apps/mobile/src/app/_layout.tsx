@@ -93,11 +93,9 @@ function RootStack() {
         screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.canvas } }}
       >
         <Stack.Protected guard={signedIn}>
-          <Stack.Screen name="index" />
-          <Stack.Screen name="settings" />
-          <Stack.Screen name="proposals" />
+          {/* ホーム・お相手・メッセージ・設定は下のタブ（app/(tabs)/_layout.tsx） */}
+          <Stack.Screen name="(tabs)" />
           <Stack.Screen name="proposals/[id]" />
-          <Stack.Screen name="messages" />
           <Stack.Screen name="messages/[matchId]" />
           <Stack.Screen name="feedback" />
           <Stack.Screen name="onboarding/consent" />

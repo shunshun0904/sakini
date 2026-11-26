@@ -1,25 +1,25 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { ActivityIndicator } from "react-native";
-import { MessageListView } from "@/components/message-list-view";
-import { BackLink, Button, Notice, Screen, Title } from "@/components/ui";
-import { loadMatchList, type MatchList } from "@/lib/messages";
+import { ProposalListView } from "@/components/proposal-list-view";
+import { Button, Notice, Screen, Title } from "@/components/ui";
+import { loadProposalList, type ProposalList } from "@/lib/proposals";
 import { useServices } from "@/lib/services";
 import type { AppSupabase } from "@/lib/supabase";
 import { useColors } from "@/theme";
 
-type Result = { status: "ready"; data: MatchList } | { status: "error" };
+type Result = { status: "ready"; data: ProposalList } | { status: "error" };
 
 async function fetchList(supabase: AppSupabase): Promise<Result> {
   try {
-    return { status: "ready", data: await loadMatchList(supabase) };
+    return { status: "ready", data: await loadProposalList(supabase) };
   } catch {
     return { status: "error" };
   }
 }
 
-/** メッセージ一覧（Web の /messages）。やり取りから戻ると読み直す（未読の数が変わるため） */
-export default function MessagesScreen() {
+/** お相手：AIマッチングしたお相手の一覧（Web の /proposals）。返事をして戻ると読み直す */
+export default function ProposalsScreen() {
   const colors = useColors();
   const router = useRouter();
   const { supabase } = useServices();
@@ -44,15 +44,12 @@ export default function MessagesScreen() {
     setRefreshing(false);
   }
 
-  function back() {
-    if (router.canGoBack()) router.back();
-    else router.replace("/");
-  }
-
   return (
     <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
-      <BackLink label="ホーム" onPress={back} />
-      <Title title="メッセージ" />
+      <Title
+        title="お相手"
+        lead="AIマッチングしたお相手です。お互いに「いいね」すると本マッチングです。"
+      />
       {result === null ? <ActivityIndicator color={colors.brand} /> : null}
       {result?.status === "error" ? (
         <>
@@ -65,10 +62,13 @@ export default function MessagesScreen() {
         </>
       ) : null}
       {result?.status === "ready" ? (
-        <MessageListView
+        <ProposalListView
           data={result.data}
-          onOpen={(matchId) =>
-            router.push({ pathname: "/messages/[matchId]", params: { matchId } })
+          onOpen={(item) =>
+            // 本マッチングしたお相手は、やり取りを開く（Web と同じ）
+            (item.view === "matched" || item.view === "ended") && item.matchId
+              ? router.push({ pathname: "/messages/[matchId]", params: { matchId: item.matchId } })
+              : router.push({ pathname: "/proposals/[id]", params: { id: item.id } })
           }
         />
       ) : null}

@@ -19,6 +19,7 @@ import {
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { InsideTabs } from "./tab-bar";
 import { Text } from "./text";
 import { brandGradient, font, makeStyles, radius, space, useColors, type Palette } from "@/theme";
 
@@ -43,12 +44,14 @@ export function Screen({
 }) {
   const colors = useColors();
   const styles = useStyles();
+  // タブの中では、下の安全な領域はタブが受け持つ
+  const inTabs = useContext(InsideTabs);
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrollToTop = useCallback(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, []);
   return (
-    <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+    <SafeAreaView style={styles.safe} edges={inTabs ? ["top"] : ["top", "bottom"]}>
       {/* 画面の上のほうに、ティールの光がにじむ（Web のオーロラに合わせる。設計判断 116） */}
       <LinearGradient
         pointerEvents="none"

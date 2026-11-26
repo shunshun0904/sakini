@@ -5,6 +5,7 @@ import { HomeView } from "@/components/home-view";
 import { Brand, Button, Notice, Screen } from "@/components/ui";
 import { loadHome, type HomeData } from "@/lib/home";
 import { forgetPushToken, registerForPush } from "@/lib/push";
+import { setTabState } from "@/lib/tab-state";
 import { useServices, useSession } from "@/lib/services";
 import type { AppSupabase } from "@/lib/supabase";
 import { openWebPage } from "@/lib/web";
@@ -34,6 +35,12 @@ export default function HomeScreen() {
 
   // 登録の手続きが済んだら、プッシュ通知の宛先を登録する（はじめてのときは許可を聞く。設計判断 102）
   const registered = result?.status === "ready" && result.data.step.kind === "home";
+  // 下のタブは、登録の手続きが済んだ人にだけ出す。メッセージのタブに未読の数を出す（設計判断 117）
+  const unread = result?.status === "ready" ? (result.data.summary?.unread ?? 0) : 0;
+  useEffect(() => {
+    if (result?.status !== "ready") return;
+    setTabState({ visible: registered, unread });
+  }, [result?.status, registered, unread]);
   useEffect(() => {
     if (!registered || pushAsked.current) return;
     pushAsked.current = true;
