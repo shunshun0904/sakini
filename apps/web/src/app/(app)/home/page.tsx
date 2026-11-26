@@ -6,11 +6,13 @@ import {
   QUESTIONNAIRE_REVIEW_TEXT,
   compatibilityPercent,
   greetingFor,
+  areaWithDistance,
   prefectureName,
   proposalView,
   shouldSuggestQuestionnaireReview,
 } from "@sakini/shared";
 import { AiOrb } from "@/components/ai-orb";
+import { LocationAutoRefresh } from "@/components/location-auto-refresh";
 import { Avatar, NewMatchAvatar } from "@/components/avatar";
 import { ChatIcon, ChevronRightIcon, UserIcon } from "@/components/icons";
 import { ProfileCompletenessNudge } from "@/components/profile-completeness";
@@ -38,6 +40,7 @@ export default async function HomePage() {
     likenessResult,
     serviceArea,
     phase,
+    locationResult,
   ] = await Promise.all([
     supabase.rpc("list_my_proposals"),
     supabase.rpc("list_my_matches"),
@@ -51,6 +54,8 @@ export default async function HomePage() {
     supabase.rpc("my_recent_likeness_ratings", { p_limit: LIKENESS_REVIEW.recent }),
     getServiceArea(),
     getServicePhase(),
+    // 位置情報を使っているか（最後に更新した日時だけ読める。設計判断 118）
+    supabase.from("user_locations").select("updated_at").eq("user_id", user.id).maybeSingle(),
   ]);
   if (proposalsResult.error) throw proposalsResult.error;
   if (matchesResult.error) throw matchesResult.error;
@@ -120,6 +125,9 @@ export default async function HomePage() {
 
   return (
     <div className="space-y-8">
+      {locationResult.data ? (
+        <LocationAutoRefresh updatedAt={locationResult.data.updated_at} />
+      ) : null}
       <header>
         <p className="text-sm text-muted">
           {greetingFor()}、{name}さん
@@ -187,7 +195,7 @@ export default async function HomePage() {
                   href={`${PATHS.proposals}/${p.proposal_id}`}
                   name={p.counterpart_name ?? "お相手"}
                   age={p.counterpart_age}
-                  area={prefectureName(p.counterpart_prefecture)}
+                  area={areaWithDistance(prefectureName(p.counterpart_prefecture), p.distance_band)}
                   photoUrl={photos.get(p.counterpart_id)}
                   interests={interestLabels(p.counterpart_interests)}
                   highlight={toReasons(p.my_reasons)[0]}

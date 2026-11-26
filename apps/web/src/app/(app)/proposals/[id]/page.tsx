@@ -7,6 +7,7 @@ import {
   COMPATIBILITY_TEXT,
   PATHS,
   compatibilityPercent,
+  areaWithDistance,
   prefectureName,
   proposalView,
   truncateAiReportExcerpt,
@@ -41,7 +42,7 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
   const [proposalResult, counterpartResult] = await Promise.all([
     supabase
       .from("proposals")
-      .select("id, session_id, counterpart_id, status, expires_at, compatibility")
+      .select("id, session_id, counterpart_id, status, expires_at, compatibility, distance_band")
       .eq("id", id)
       .maybeSingle(),
     supabase.rpc("get_proposal_counterpart", { p_proposal_id: id }),
@@ -176,8 +177,11 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
             <span className="ml-2 text-lg font-bold">{counterpart.age}歳</span>
           ) : null}
         </h1>
-        {prefectureName(counterpart.prefecture) ? (
-          <p className="text-sm text-muted">{prefectureName(counterpart.prefecture)}</p>
+        {/* 住まいと、2人とも位置情報を使っていれば距離の目安（設計判断 118） */}
+        {areaWithDistance(prefectureName(counterpart.prefecture), proposal.distance_band, true) ? (
+          <p className="text-sm text-muted">
+            {areaWithDistance(prefectureName(counterpart.prefecture), proposal.distance_band, true)}
+          </p>
         ) : null}
         {interests.length > 0 ? (
           <ul className="flex flex-wrap gap-1.5 pt-1" aria-label="趣味">

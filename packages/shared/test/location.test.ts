@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DISTANCE_BAND_LABELS,
+  areaWithDistance,
   distanceBandFor,
   distanceBandLabel,
   distanceKmBetweenCells,
@@ -61,6 +62,14 @@ describe("距離の目安と条件", () => {
     expect(distanceBandLabel("within_1km")).toBeNull();
     expect(maxDistanceLabel(30)).toBe("30km以内");
     expect(maxDistanceLabel(null)).toBe("こだわらない");
+  });
+
+  it("お相手の住まいに、距離の目安を添える", () => {
+    expect(areaWithDistance("東京都", "within_10km")).toBe("東京都・10km以内");
+    expect(areaWithDistance("東京都", "over_50km", true)).toBe("東京都・あなたから50kmより遠い");
+    expect(areaWithDistance("東京都", null)).toBe("東京都");
+    expect(areaWithDistance(undefined, "within_5km")).toBe("5km以内");
+    expect(areaWithDistance(undefined, null)).toBeUndefined();
   });
 
   it("場所の更新は12時間ごと", () => {

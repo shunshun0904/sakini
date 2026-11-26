@@ -105,6 +105,22 @@ export function distanceBandLabel(band: string | null | undefined): string | nul
   return band && band in DISTANCE_BAND_LABELS ? DISTANCE_BAND_LABELS[band as DistanceBand] : null;
 }
 
+/**
+ * お相手の住まい（都道府県）に、距離の目安を添える（例：「東京都・10km以内」）。目安がなければ都道府県だけ。
+ * fromYou なら「あなたから10km以内」と書く（お相手の詳細の画面）
+ */
+export function areaWithDistance(
+  area: string | null | undefined,
+  band: string | null | undefined,
+  fromYou = false,
+): string | undefined {
+  const distance = distanceBandLabel(band);
+  const parts = [area, distance && fromYou ? `あなたから${distance}` : distance].filter(
+    (part): part is string => Boolean(part),
+  );
+  return parts.length > 0 ? parts.join("・") : undefined;
+}
+
 /** お相手の条件「○km以内」に選べる距離（km）。選ばなければ、こだわらない */
 export const MAX_DISTANCE_OPTIONS = [10, 30, 50, 100] as const;
 export type MaxDistanceKm = (typeof MAX_DISTANCE_OPTIONS)[number];

@@ -125,8 +125,24 @@ $$;
 comment on function public.purge_stale_locations() is
   '最後に更新してから90日たった位置情報を消す（日次バッチ）';
 
+-- 位置情報を使うのをやめる（API の DELETE が呼ぶ）：場所と条件を消し、過去の提案に出していた距離の目安も消す
+-- （目安は本人の場所から出した値なので、やめたあとは残さない。1つの関数にして、まとめて消す）
+create function public.stop_location_sharing(p_user_id uuid)
+returns void
+language sql
+set search_path = ''
+as $$
+  delete from public.user_locations where user_id = p_user_id;
+  update public.proposals set distance_band = null
+  where (user_id = p_user_id or counterpart_id = p_user_id) and distance_band is not null;
+$$;
+comment on function public.stop_location_sharing(uuid) is
+  '位置情報をやめる：場所と条件を消し、過去の提案の距離の目安も消す（API だけが呼ぶ）';
+
 revoke all on function public.location_distance_km(integer, integer, integer, integer)
   from public, anon, authenticated;
+revoke all on function public.stop_location_sharing(uuid) from public, anon, authenticated;
+grant execute on function public.stop_location_sharing(uuid) to service_role;
 revoke all on function public.distance_band_of(double precision) from public, anon, authenticated;
 revoke all on function public.distance_band_between(uuid, uuid) from public, anon, authenticated;
 revoke all on function public.purge_stale_locations() from public, anon, authenticated;

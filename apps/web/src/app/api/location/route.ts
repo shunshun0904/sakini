@@ -16,7 +16,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
  *   PUT    場所を更新する。端末の中で丸めたマスの番号だけを受け取る（正確な座標は受け取らない）。
  *          はじめて使うときは、説明を読んだうえでの同意（agreed: true）が要る
  *   PATCH  距離の条件を変える（使っているときだけ）
- *   DELETE やめる（場所と条件を、すぐ行ごと消す）
+ *   DELETE やめる（場所と条件を、すぐ行ごと消す。過去の提案に出していた距離の目安も消す）
  * 利用者は user_locations に直接書けない（RLS と列の権限）。書き込みは、本人の確認のあとにこの API だけが行う。
  */
 
@@ -117,8 +117,9 @@ export const DELETE = withErrorHandling(async (request: Request) => {
   const { user } = await requireRequestAuth(request);
   await enforceRateLimit("settings", user.id);
 
+  // 場所と条件を消し、過去の提案に出していた距離の目安も消す（1つの DB 関数でまとめて）
   const admin = createSupabaseAdminClient();
-  const { error } = await admin.from("user_locations").delete().eq("user_id", user.id);
+  const { error } = await admin.rpc("stop_location_sharing", { p_user_id: user.id });
   if (error) throw error;
 
   return jsonResponse<LocationStatus>({ enabled: false, maxDistanceKm: null, updatedAt: null });

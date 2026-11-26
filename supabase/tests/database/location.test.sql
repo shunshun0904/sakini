@@ -162,6 +162,29 @@ select results_eq(
 );
 
 -- -----------------------------------------------------------------------------
+-- やめると、場所と条件を消し、過去の提案に出していた距離の目安も消す（C の提案には影響しない）
+-- -----------------------------------------------------------------------------
+savepoint before_stop;
+select public.stop_location_sharing('b2222222-2222-2222-2222-222222222222');
+select is(
+  (select count(*)::int from public.user_locations where user_id = 'b2222222-2222-2222-2222-222222222222'),
+  0,
+  'やめた人の場所と条件は消える'
+);
+select is(
+  (select count(*)::int from public.proposals
+   where 'b2222222-2222-2222-2222-222222222222' in (user_id, counterpart_id) and distance_band is not null),
+  0,
+  'やめた人が関わる提案の距離の目安は、両者の分とも消える'
+);
+select is(
+  (select count(*)::int from public.user_locations where user_id = 'a1111111-1111-1111-1111-111111111111'),
+  1,
+  'ほかの人の場所は消さない'
+);
+rollback to savepoint before_stop;
+
+-- -----------------------------------------------------------------------------
 -- 利用者の権限：自分の設定だけ読める。マスは読めない。書けない。距離を問い合わせられない
 -- -----------------------------------------------------------------------------
 set local role authenticated;
@@ -203,6 +226,11 @@ select throws_ok(
   $$ select public.location_distance_km(1784, 5590, 1773, 5584) $$,
   '42501', null,
   '距離の計算の関数も、利用者は呼べない'
+);
+select throws_ok(
+  $$ select public.stop_location_sharing('a1111111-1111-1111-1111-111111111111') $$,
+  '42501', null,
+  'やめる関数は API（service role）だけが呼ぶ（利用者がほかの人の分を消せない）'
 );
 select throws_ok(
   $$ select public.purge_stale_locations() $$,

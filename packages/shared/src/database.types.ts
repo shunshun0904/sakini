@@ -2000,6 +2000,7 @@ export type Database = {
       };
       service_phase: { Args: Record<PropertyKey, never>; Returns: string };
       set_service_phase: { Args: { p_operator: string; p_phase: string }; Returns: string };
+      stop_location_sharing: { Args: { p_user_id: string }; Returns: undefined };
       suspend_user: { Args: { p_user_id: string }; Returns: undefined };
       tokens_used_on: { Args: { p_run_date: string }; Returns: number };
       unread_message_count: { Args: Record<PropertyKey, never>; Returns: number };

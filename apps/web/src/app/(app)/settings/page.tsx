@@ -1,18 +1,39 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { EMAIL_CHANGE_TEXT, PATHS, PROFILE_STATUS_LABELS, isInServiceFlow } from "@sakini/shared";
+import {
+  EMAIL_CHANGE_TEXT,
+  PATHS,
+  PROFILE_STATUS_LABELS,
+  isInServiceFlow,
+  type LocationStatus,
+} from "@sakini/shared";
 import { Card, PageTitle } from "@/components/ui/card";
 import { requirePageAccess } from "@/lib/onboarding";
 import { DeleteAccount } from "./delete-account";
 import { EmailChange } from "./email-change";
+import { LocationSettings } from "./location-settings";
 import { SettingsToggles } from "./settings-toggles";
 
 export const metadata: Metadata = { title: "設定" };
 
 export default async function SettingsPage() {
-  const { user, state } = await requirePageAccess(PATHS.settings);
+  const { user, state, supabase } = await requirePageAccess(PATHS.settings);
   const profile = state.profileRow;
   const canPause = profile.status === "active" || profile.status === "paused";
+
+  // 位置情報の今の設定（本人に読める列だけ。場所そのもの（マス）は読めない。設計判断 118）
+  let location: LocationStatus | null = null;
+  if (canPause) {
+    const { data, error } = await supabase
+      .from("user_locations")
+      .select("max_distance_km, updated_at")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (error) throw error;
+    location = data
+      ? { enabled: true, maxDistanceKm: data.max_distance_km, updatedAt: data.updated_at }
+      : { enabled: false, maxDistanceKm: null, updatedAt: null };
+  }
 
   return (
     <div className="space-y-6">
@@ -46,6 +67,13 @@ export default async function SettingsPage() {
               お住まいの地域
             </Link>
           </Card>
+        </section>
+      ) : null}
+
+      {location ? (
+        <section className="space-y-2">
+          <h2 className="text-lg font-bold">位置情報（おおよその場所）</h2>
+          <LocationSettings initial={location} />
         </section>
       ) : null}
 

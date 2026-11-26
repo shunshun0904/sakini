@@ -4,6 +4,7 @@ import {
   PATHS,
   PROPOSAL_VIEW_LABELS,
   compatibilityPercent,
+  areaWithDistance,
   prefectureName,
   proposalView,
   type ProposalView,
@@ -85,7 +86,7 @@ export default async function ProposalsPage() {
                   href={`${PATHS.proposals}/${p.proposal_id}`}
                   name={p.counterpart_name ?? "お相手"}
                   age={p.counterpart_age}
-                  area={prefectureName(p.counterpart_prefecture)}
+                  area={areaWithDistance(prefectureName(p.counterpart_prefecture), p.distance_band)}
                   photoUrl={photos.get(p.counterpart_id)}
                   interests={interestLabels(p.counterpart_interests)}
                   highlight={toReasons(p.my_reasons)[0]}
