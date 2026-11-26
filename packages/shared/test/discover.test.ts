@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  discoverBonusResponseSchema,
   discoverQuerySchema,
   discoverResponseSchema,
   pickRequestSchema,
@@ -65,7 +66,14 @@ describe("さがす（設計判断 122）", () => {
       marriageIntent: null,
       picked: false,
     };
-    const response = { state: "ready", nextPage: null, dailyPicks: 1, picksLeft: 1 };
+    const response = {
+      state: "ready",
+      nextPage: null,
+      dailyPicks: 3,
+      picksLeft: 3,
+      bonusPicks: 0,
+      maxBonusPicks: 7,
+    };
     expect(
       discoverResponseSchema.safeParse({
         ...response,
@@ -103,6 +111,13 @@ describe("さがす（設計判断 122）", () => {
       expect(age).toBeGreaterThanOrEqual(DISCOVER_AGE_RANGE.min);
       expect(age).toBeLessThanOrEqual(DISCOVER_AGE_RANGE.max);
     }
+  });
+
+  it("ログインボーナス：たまったか・残り・上限を返す（設計判断 123）", () => {
+    expect(
+      discoverBonusResponseSchema.parse({ granted: true, bonusPicks: 1, maxBonusPicks: 7 }),
+    ).toEqual({ granted: true, bonusPicks: 1, maxBonusPicks: 7 });
+    expect(discoverBonusResponseSchema.safeParse({ granted: true }).success).toBe(false);
   });
 
   it("もっと見る：続きを足すとき、すでに出ている人は2回出さない", () => {

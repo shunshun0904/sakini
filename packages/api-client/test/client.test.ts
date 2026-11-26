@@ -46,7 +46,15 @@ describe("createApiClient", () => {
 
   it("さがすの一覧：指定した条件だけを問い合わせに付ける（設計判断 122）", async () => {
     const fetchMock = vi.fn(async () =>
-      jsonResponse(200, { state: "ready", items: [], nextPage: null, dailyPicks: 1, picksLeft: 1 }),
+      jsonResponse(200, {
+        state: "ready",
+        items: [],
+        nextPage: null,
+        dailyPicks: 3,
+        picksLeft: 3,
+        bonusPicks: 0,
+        maxBonusPicks: 7,
+      }),
     );
     const client = createApiClient({ fetch: fetchMock as unknown as typeof fetch });
 
@@ -55,6 +63,22 @@ describe("createApiClient", () => {
 
     const urls = fetchMock.mock.calls.map((call) => (call as unknown as [string])[0]);
     expect(urls).toEqual(["/api/discover", "/api/discover?minAge=25&prefecture=13&page=1"]);
+  });
+
+  it("ログインボーナス：POST で受け取り、たまったか・残り・上限を返す（設計判断 123）", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(200, { granted: true, bonusPicks: 2, maxBonusPicks: 7 }),
+    );
+    const client = createApiClient({ fetch: fetchMock as unknown as typeof fetch });
+
+    await expect(client.discover.claimBonus()).resolves.toEqual({
+      granted: true,
+      bonusPicks: 2,
+      maxBonusPicks: 7,
+    });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/discover/bonus");
+    expect(init.method).toBe("POST");
   });
 
   it("API のエラー形式を ApiError にする", async () => {

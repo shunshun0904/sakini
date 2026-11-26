@@ -14,15 +14,20 @@ export function mergeDiscoverPage(
   return append ? { ...next, items: appendDiscoverItems(current.items, next.items) } : next;
 }
 
-/** お相手を選んだあと：その人に選んだ印を付け、今日あと何人選べるかを写す */
+/**
+ * お相手を選んだあと：その人に選んだ印を付け、今日あと何人選べるかと、ログインボーナスの残り
+ * （今日の人数を使い切ったあとに使う。設計判断 123）を写す
+ */
 export function markPicked(
   data: DiscoverResponse,
   userId: string,
   picksLeft: number,
+  bonusPicks: number,
 ): DiscoverResponse {
   return {
     ...data,
     picksLeft,
+    bonusPicks,
     items: data.items.map((item) => (item.userId === userId ? { ...item, picked: true } : item)),
   };
 }

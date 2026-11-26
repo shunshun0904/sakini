@@ -469,6 +469,36 @@ export type Database = {
         };
         Relationships: [];
       };
+      discover_bonuses: {
+        Row: {
+          balance: number;
+          granted_on: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          balance?: number;
+          granted_on: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          balance?: number;
+          granted_on?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "discover_bonuses_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
       discover_lists: {
         Row: {
           candidate_ids: string[];
@@ -1016,8 +1046,10 @@ export type Database = {
       };
       plan_limits: {
         Row: {
+          daily_bonus_picks: number;
           daily_picks: number;
           daily_sessions: number;
+          max_bonus_picks: number;
           max_turns: number;
           plan: string;
           proposal_ttl_hours: number;
@@ -1025,16 +1057,20 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          daily_bonus_picks?: number;
           daily_picks?: number;
           daily_sessions: number;
+          max_bonus_picks?: number;
           max_turns: number;
           plan: string;
           proposal_ttl_hours: number;
           updated_at?: string;
         };
         Update: {
+          daily_bonus_picks?: number;
           daily_picks?: number;
           daily_sessions?: number;
+          max_bonus_picks?: number;
           max_turns?: number;
           plan?: string;
           proposal_ttl_hours?: number;
@@ -1787,6 +1823,14 @@ export type Database = {
       };
       block_user: { Args: { p_blocked_id: string }; Returns: undefined };
       can_message: { Args: Record<PropertyKey, never>; Returns: boolean };
+      claim_discover_bonus: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          bonus_picks: number;
+          granted: boolean;
+          max_bonus_picks: number;
+        }[];
+      };
       claim_message_notifications: {
         Args: { p_delay?: string; p_include_push?: boolean; p_limit?: number };
         Returns: {
@@ -1866,6 +1910,7 @@ export type Database = {
       create_pick: {
         Args: { p_target_id: string };
         Returns: {
+          bonus_picks: number;
           pick_id: string;
           picks_left: number;
         }[];
@@ -1888,9 +1933,11 @@ export type Database = {
       discover_status: {
         Args: Record<PropertyKey, never>;
         Returns: {
+          bonus_picks: number;
           daily_picks: number;
           eligible: boolean;
           listed: boolean;
+          max_bonus_picks: number;
           picks_today: number;
           prepared: boolean;
           status: Database["public"]["Enums"]["profile_status"];

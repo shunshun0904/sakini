@@ -17,6 +17,7 @@ import {
 } from "@sakini/shared";
 import { PhotoPlaceholder } from "@/components/avatar";
 import { SparkleIcon } from "@/components/icons";
+import { LoginBonus } from "@/components/login-bonus";
 import { Alert } from "@/components/ui/alert";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { api } from "@/lib/api-client";
@@ -56,7 +57,7 @@ function DiscoverCard({
 }: {
   item: DiscoverItem;
   canPick: boolean;
-  onPicked: (picksLeft: number) => void;
+  onPicked: (picksLeft: number, bonusPicks: number) => void;
 }) {
   const name = item.displayName ?? "お相手";
   const [confirming, setConfirming] = useState(false);
@@ -69,7 +70,7 @@ function DiscoverCard({
     try {
       const result = await api.discover.pick({ targetId: item.userId });
       setConfirming(false);
-      onPicked(result.picksLeft);
+      onPicked(result.picksLeft, result.bonusPicks);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -312,10 +313,11 @@ export function DiscoverView({
     }
   }
 
-  async function picked(userId: string, picksLeft: number) {
+  async function picked(userId: string, picksLeft: number, bonusPicks: number) {
     setData((current) => ({
       ...current,
       picksLeft,
+      bonusPicks,
       items: current.items.map((item) =>
         item.userId === userId ? { ...item, picked: true } : item,
       ),
@@ -327,10 +329,25 @@ export function DiscoverView({
     }
   }
 
+  // その日に初めて開くと、ログインボーナスがたまる（設計判断 123）。たまった数を、この画面の数にも写す。
+  // どちらの出し分けでも同じ位置に置く（出し分けが変わっても、知らせを消さない）
+  const bonus = (
+    <LoginBonus
+      onClaimed={(result) =>
+        setData((current) => ({
+          ...current,
+          bonusPicks: result.bonusPicks,
+          maxBonusPicks: result.maxBonusPicks,
+        }))
+      }
+    />
+  );
+
   if (data.state !== "ready") {
     const linkToSettings = data.state === "not_listed" || data.state === "paused";
     return (
       <div className="space-y-6">
+        {bonus}
         <div className="glass space-y-4 rounded-[var(--radius-card)] p-6 text-center">
           <p className="text-sm">{DISCOVER_TEXT.states[data.state]}</p>
           {linkToSettings ? (
@@ -344,15 +361,26 @@ export function DiscoverView({
     );
   }
 
-  const canPick = data.picksLeft > 0;
+  // 今日の人数を使い切ったら、ログインボーナスで選べる（設計判断 123）
+  const canPick = data.picksLeft + data.bonusPicks > 0;
   return (
     <div className="space-y-6">
+      {bonus}
       <div className="space-y-1" aria-live="polite">
         <p className="font-bold">
-          {canPick
+          {data.picksLeft > 0
             ? DISCOVER_TEXT.picksLeft(data.picksLeft, data.dailyPicks)
-            : DISCOVER_TEXT.noPicksLeft}
+            : data.bonusPicks > 0
+              ? DISCOVER_TEXT.bonusOnly(data.bonusPicks)
+              : DISCOVER_TEXT.noPicksLeft}
         </p>
+        {data.maxBonusPicks > 0 ? (
+          <p className="text-xs text-muted">
+            {data.bonusPicks > 0
+              ? DISCOVER_TEXT.bonusLeft(data.bonusPicks, data.maxBonusPicks)
+              : DISCOVER_TEXT.bonusNote(data.maxBonusPicks)}
+          </p>
+        ) : null}
         <p className="text-xs text-muted">{DISCOVER_TEXT.photoNote}</p>
       </div>
 
@@ -378,7 +406,7 @@ export function DiscoverView({
               <DiscoverCard
                 item={item}
                 canPick={canPick}
-                onPicked={(left) => picked(item.userId, left)}
+                onPicked={(left, bonus) => picked(item.userId, left, bonus)}
               />
             </li>
           ))}

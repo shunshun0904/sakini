@@ -13,6 +13,7 @@ import {
 } from "@sakini/shared";
 import { AiOrb } from "@/components/ai-orb";
 import { LocationAutoRefresh } from "@/components/location-auto-refresh";
+import { LoginBonus } from "@/components/login-bonus";
 import { Avatar, NewMatchAvatar } from "@/components/avatar";
 import { ChatIcon, ChevronRightIcon, UserIcon } from "@/components/icons";
 import { ProfileCompletenessNudge } from "@/components/profile-completeness";
@@ -144,6 +145,9 @@ export default async function HomePage() {
           />
         </h1>
       </header>
+
+      {/* その日に初めて開くと、さがすで選べる人数が1人分たまる（設計判断 123。付いたときだけ出す） */}
+      {!paused && !prelaunch ? <LoginBonus linkToDiscover /> : null}
 
       {paused ? (
         <Alert tone="warn" title="お相手探しはお休み中です">

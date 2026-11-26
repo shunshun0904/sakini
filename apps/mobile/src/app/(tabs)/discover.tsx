@@ -1,6 +1,7 @@
 import { ApiError } from "@sakini/api-client";
 import {
   DISCOVER_TEXT,
+  type DiscoverBonusResponse,
   type DiscoverItem,
   type DiscoverQuery,
   type DiscoverResponse,
@@ -16,13 +17,22 @@ import { markPicked, mergeDiscoverPage } from "@/lib/discover";
 import { useServices } from "@/lib/services";
 import { useColors } from "@/theme";
 
-type Loaded = { status: "ready"; data: DiscoverResponse; picks: PickItem[] };
+type Loaded = {
+  status: "ready";
+  data: DiscoverResponse;
+  picks: PickItem[];
+  /** 開いたときにログインボーナスがたまったら、その結果（設計判断 123） */
+  bonus: DiscoverBonusResponse | null;
+};
 type Result = Loaded | { status: "error" };
 
 async function fetchDiscover(api: AppApi, query: DiscoverQuery): Promise<Result> {
   try {
+    // その日に初めて開いたときは、ログインボーナスがたまる。たまった数が一覧に出るよう、先に受け取る
+    // （受け取れなくても一覧は出す）
+    const bonus = await api.discover.claimBonus().catch(() => null);
     const [data, picks] = await Promise.all([api.discover.list(query), api.discover.picks()]);
-    return { status: "ready", data, picks: picks.items };
+    return { status: "ready", data, picks: picks.items, bonus: bonus?.granted ? bonus : null };
   } catch {
     return { status: "error" };
   }
@@ -92,10 +102,10 @@ export default function DiscoverScreen() {
   }
 
   async function pick(item: DiscoverItem) {
-    const { picksLeft } = await api.discover.pick({ targetId: item.userId });
+    const { picksLeft, bonusPicks } = await api.discover.pick({ targetId: item.userId });
     setResult((current) =>
       current?.status === "ready"
-        ? { ...current, data: markPicked(current.data, item.userId, picksLeft) }
+        ? { ...current, data: markPicked(current.data, item.userId, picksLeft, bonusPicks) }
         : current,
     );
     // 選んだお相手の一覧を読み直す（読めなければ、次に開いたときに読み直す）
@@ -130,6 +140,7 @@ export default function DiscoverScreen() {
           query={query}
           loading={loading}
           error={error}
+          bonusGranted={result.bonus}
           onApply={(next) => void load({ ...next, page: 0 }, false)}
           onMore={() => void load({ ...query, page: result.data.nextPage ?? 0 }, true)}
           onPick={pick}

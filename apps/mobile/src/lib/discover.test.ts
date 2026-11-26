@@ -20,8 +20,10 @@ const page0: DiscoverResponse = {
   state: "ready",
   items: [item("a"), item("b")],
   nextPage: 1,
-  dailyPicks: 1,
-  picksLeft: 1,
+  dailyPicks: 3,
+  picksLeft: 3,
+  bonusPicks: 1,
+  maxBonusPicks: 7,
 };
 
 describe("さがすの画面の状態", () => {
@@ -43,9 +45,10 @@ describe("さがすの画面の状態", () => {
     expect(mergeDiscoverPage(page0, filtered, false)).toEqual(filtered);
   });
 
-  it("選んだあと：その人だけに選んだ印を付け、今日あと何人選べるかを写す", () => {
-    const next = markPicked(page0, "b", 0);
+  it("選んだあと：その人だけに選んだ印を付け、今日あと何人選べるかとボーナスの残りを写す", () => {
+    const next = markPicked(page0, "b", 0, 0);
     expect(next.picksLeft).toBe(0);
+    expect(next.bonusPicks).toBe(0);
     expect(next.items.map((i) => [i.userId, i.picked])).toEqual([
       ["a", false],
       ["b", true],

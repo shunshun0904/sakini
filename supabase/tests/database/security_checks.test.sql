@@ -29,7 +29,7 @@ select results_eq(
     where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
     order by 1$$,
   $$values ('age_verification_retry'), ('app_requirements'), ('block_user'), ('can_message'),
-           ('claim_referral'), ('create_pick'), ('current_site_notice'), ('discover_status'),
+           ('claim_discover_bonus'), ('claim_referral'), ('create_pick'), ('current_site_notice'), ('discover_status'),
            ('end_match'), ('get_match_detail'), ('get_proposal_counterpart'),
            ('get_service_area_prefectures'), ('issue_selfie_pose'), ('list_my_matches'),
            ('list_my_picks'), ('list_my_proposals'), ('mark_match_read'), ('messaging_access'),

@@ -453,11 +453,24 @@ export const discoverResponseSchema = z.object({
   items: z.array(discoverItemSchema),
   /** 次のページ（なければ null） */
   nextPage: z.number().nullable(),
-  /** 1日に選べる人数と、今日あと何人選べるか（日本時間の0時に戻る） */
+  /** 1日に選べる人数と、今日あと何人選べるか（日本時間の0時に戻る。ログインボーナスを除く） */
   dailyPicks: z.number(),
   picksLeft: z.number(),
+  /** ログインボーナスの残りと上限（今日の人数を使い切ったあとに使う。設計判断 123） */
+  bonusPicks: z.number(),
+  maxBonusPicks: z.number(),
 });
 export type DiscoverResponse = z.infer<typeof discoverResponseSchema>;
+
+// POST /api/discover/bonus ------------------------------------------------------
+/** ログインボーナス：その日に初めて開いたときに、さがすで選べる人数が1人分たまる（設計判断 123） */
+export const discoverBonusResponseSchema = z.object({
+  /** 今回たまったか（同じ日の2回目・上限・さがすを使えないときは false） */
+  granted: z.boolean(),
+  bonusPicks: z.number(),
+  maxBonusPicks: z.number(),
+});
+export type DiscoverBonusResponse = z.infer<typeof discoverBonusResponseSchema>;
 
 export const pickRequestSchema = z.object({
   targetId: z.uuid({ error: "お相手が正しくありません" }),
@@ -466,7 +479,9 @@ export type PickRequest = z.infer<typeof pickRequestSchema>;
 
 export const pickResponseSchema = z.object({
   pickId: z.string(),
+  /** 今日の残り（ログインボーナスを除く）と、ログインボーナスの残り */
   picksLeft: z.number(),
+  bonusPicks: z.number(),
 });
 export type PickResponse = z.infer<typeof pickResponseSchema>;
 

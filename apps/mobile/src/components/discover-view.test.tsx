@@ -43,6 +43,8 @@ const ready: DiscoverResponse = {
   nextPage: null,
   dailyPicks: 1,
   picksLeft: 1,
+  bonusPicks: 0,
+  maxBonusPicks: 7,
 };
 
 const queued: PickItem = {
@@ -151,6 +153,41 @@ describe("DiscoverView", () => {
 
     await fireEvent.press(first.getByRole("button", { name: DISCOVER_TEXT.confirmSubmit }));
     expect(await first.findByText(/選べませんでした/)).toBeTruthy();
+  });
+
+  it("ログインボーナス：たまっていなければ、たまり方を案内する", async () => {
+    await renderDiscover();
+    expect(screen.getByText(DISCOVER_TEXT.bonusNote(7))).toBeTruthy();
+  });
+
+  it("ログインボーナス：今日の人数を使い切っても、ボーナスが残っていれば選べる（設計判断 123）", async () => {
+    await renderDiscover({ data: { ...ready, picksLeft: 0, bonusPicks: 2 } });
+    expect(screen.getByText(DISCOVER_TEXT.bonusOnly(2))).toBeTruthy();
+    expect(screen.getByText(DISCOVER_TEXT.bonusLeft(2, 7))).toBeTruthy();
+    expect(
+      card("u-mio").getByRole("button", { name: DISCOVER_TEXT.pick }).props.accessibilityState,
+    ).toMatchObject({ disabled: false });
+  });
+
+  it("ログインボーナス：開いたときにたまったら知らせる", async () => {
+    await render(
+      <DiscoverView
+        data={ready}
+        picks={[]}
+        query={{}}
+        loading={false}
+        error={null}
+        bonusGranted={{ granted: true, bonusPicks: 3, maxBonusPicks: 7 }}
+        onApply={jest.fn()}
+        onMore={jest.fn()}
+        onPick={jest.fn()}
+        onOpenSettings={jest.fn()}
+        onOpenProposal={jest.fn()}
+      />,
+    );
+    expect(screen.getByText(DISCOVER_TEXT.bonusGranted(3, 7))).toBeTruthy();
+    // さがすの画面では、さがすへ進むボタンは出さない
+    expect(screen.queryByRole("button", { name: DISCOVER_TEXT.openDiscover })).toBeNull();
   });
 
   it("選んだ人には「AIが話す予定です」と出し、今日選べる人数に達したら選べない", async () => {

@@ -39,12 +39,17 @@ export async function loadDiscover(
   const status = statusRows?.[0];
   const dailyPicks = status?.daily_picks ?? 0;
   const picksLeft = Math.max(0, dailyPicks - (status?.picks_today ?? 0));
+  // ログインボーナスの残りと上限（今日の人数を使い切ったあとに使う。設計判断 123）
+  const bonusPicks = status?.bonus_picks ?? 0;
+  const maxBonusPicks = status?.max_bonus_picks ?? 0;
   const empty = (state: DiscoverState): DiscoverResponse => ({
     state,
     items: [],
     nextPage: null,
     dailyPicks,
     picksLeft,
+    bonusPicks,
+    maxBonusPicks,
   });
 
   if ((await getServicePhase()) === "prelaunch") return empty("not_started");
@@ -98,6 +103,8 @@ export async function loadDiscover(
     nextPage: (rows?.length ?? 0) > DISCOVER_PAGE_SIZE ? page + 1 : null,
     dailyPicks,
     picksLeft,
+    bonusPicks,
+    maxBonusPicks,
   };
 }
 
