@@ -11,6 +11,7 @@ import {
   agentRefreshResponseSchema,
   areaResponseSchema,
   consentResponseSchema,
+  discoverBonusResponseSchema,
   discoverResponseSchema,
   googlePlayAccountResponseSchema,
   googlePlayPurchaseResponseSchema,
@@ -57,6 +58,7 @@ import {
   type ConsentResponse,
   type ContactRequest,
   type DeviceReportRequest,
+  type DiscoverBonusResponse,
   type DiscoverQuery,
   type DiscoverResponse,
   type PushTokenDeleteRequest,
@@ -238,6 +240,12 @@ export function createApiClient(options: ApiClientOptions = {}) {
         const search = params.toString();
         return request("GET", `/api/discover${search ? `?${search}` : ""}`, discoverResponseSchema);
       },
+      /**
+       * ログインボーナスを受け取る（設計判断 123）。ホームとさがすを開いたときに呼ぶ。その日に初めて呼んだときだけ、
+       * さがすで選べる人数が1人分たまる（上限まで。さがすを使えない人には付かない）
+       */
+      claimBonus: (): Promise<DiscoverBonusResponse> =>
+        request("POST", "/api/discover/bonus", discoverBonusResponseSchema),
       /** お相手を選ぶ（今夜の日次バッチで AI が話す。1日に選べる人数まで。選ばれた人には知らせない） */
       pick: (body: PickRequest): Promise<PickResponse> =>
         request("POST", "/api/picks", pickResponseSchema, body),

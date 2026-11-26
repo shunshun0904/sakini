@@ -12,6 +12,10 @@ delete from public.blocks;
 delete from public.reports;
 delete from public.picks;
 delete from public.discover_lists;
+delete from public.discover_bonuses;
+-- 1日に選べる人数を使い切ったときを確かめやすいよう、このテストの中では1日1人にする
+-- （無料の3人とログインボーナスは discover_bonus.test.sql。設計判断 123）
+update public.plan_limits set daily_picks = 1 where plan = 'free';
 
 -- 利用者：A（女性、東京、男性を希望）と、男性の B〜F・H・I、女性の G
 --   B：見える（神奈川）／C：さがすに出ていない／D：お休み中／E：A をブロックした／F：A と会話済み／
@@ -149,7 +153,7 @@ select results_eq(
   $$ select status::text, eligible, listed, prepared, daily_picks, picks_today
      from public.discover_status() $$,
   $$ values ('active', true, true, true, 1, 0) $$,
-  '本人の状態：さがすに加われ、出ていて、一覧ができている。無料は1日1人'
+  '本人の状態：さがすに加われ、出ていて、一覧ができている。このテストでは1日1人'
 );
 
 -- 利用者は表を直接読み書きできない
@@ -194,7 +198,7 @@ select throws_ok(
 select is(
   (select picks_left from public.create_pick('d2000000-0000-0000-0000-000000000002')),
   0,
-  '一覧の人を選べる（無料は1日1人なので、残りは0人）'
+  '一覧の人を選べる（このテストでは1日1人なので、残りは0人）'
 );
 select throws_ok(
   $$ select * from public.create_pick('d2000000-0000-0000-0000-000000000002') $$,

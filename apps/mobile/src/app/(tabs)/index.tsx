@@ -1,7 +1,9 @@
+import type { DiscoverBonusResponse } from "@sakini/shared";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator } from "react-native";
 import { HomeView } from "@/components/home-view";
+import { LoginBonusNotice } from "@/components/login-bonus";
 import { Brand, Button, Notice, Screen } from "@/components/ui";
 import { loadHome, type HomeData } from "@/lib/home";
 import { refreshLocationIfDue } from "@/lib/location";
@@ -33,6 +35,8 @@ export default function HomeScreen() {
   const [result, setResult] = useState<Result | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const pushAsked = useRef(false);
+  // その日に初めて開くと、さがすで選べる人数が1人分たまる（設計判断 123。たまったときだけ知らせる）
+  const [bonus, setBonus] = useState<DiscoverBonusResponse | null>(null);
 
   // 登録の手続きが済んだら、プッシュ通知の宛先を登録する（はじめてのときは許可を聞く。設計判断 102）
   const registered = result?.status === "ready" && result.data.step.kind === "home";
@@ -63,6 +67,21 @@ export default function HomeScreen() {
     }, [supabase, userId]),
   );
 
+  // 登録の手続きが済んだ人がホームを開いたら、ログインボーナスを受け取る（付くかは DB が決める）
+  useFocusEffect(
+    useCallback(() => {
+      if (!registered) return;
+      api.discover
+        .claimBonus()
+        .then((next) => {
+          if (next.granted) setBonus(next);
+        })
+        .catch(() => {
+          // 受け取れなかったときは、次に開いたときにまた試す
+        });
+    }, [registered, api]),
+  );
+
   async function refresh() {
     if (!userId) return;
     setRefreshing(true);
@@ -78,6 +97,15 @@ export default function HomeScreen() {
   return (
     <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
       <Brand />
+      {bonus ? (
+        <LoginBonusNotice
+          result={bonus}
+          onOpenDiscover={() => {
+            setBonus(null);
+            router.push("/discover");
+          }}
+        />
+      ) : null}
       {result === null ? <ActivityIndicator color={colors.brand} /> : null}
       {result?.status === "error" ? (
         <>

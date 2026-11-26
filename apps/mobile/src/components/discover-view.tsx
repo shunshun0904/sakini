@@ -6,12 +6,14 @@ import {
   DISCOVER_TEXT,
   PREFECTURES,
   isPrefectureCode,
+  type DiscoverBonusResponse,
   type DiscoverItem,
   type DiscoverQuery,
   type DiscoverResponse,
   type PickItem,
 } from "@sakini/shared";
 import { font, makeStyles, radius, space } from "@/theme";
+import { LoginBonusNotice } from "./login-bonus";
 import { RiseIn } from "./motion";
 import { SelectField, type SelectOption } from "./select-field";
 import { Button, Card, Field, Muted, Notice, SectionTitle } from "./ui";
@@ -26,6 +28,8 @@ type Props = {
   loading: boolean;
   /** 絞り込み・もっと見るで読み込めなかったときの文言 */
   error: string | null;
+  /** 開いたときにログインボーナスがたまったら、その結果（設計判断 123） */
+  bonusGranted?: DiscoverBonusResponse | null;
   onApply: (query: DiscoverQuery) => void;
   onMore: () => void;
   /** お相手を選ぶ。選べなかったら投げる（ApiError なら、その文言を出す） */
@@ -76,6 +80,7 @@ export function DiscoverView({
   query,
   loading,
   error,
+  bonusGranted = null,
   onApply,
   onMore,
   onPick,
@@ -83,11 +88,13 @@ export function DiscoverView({
   onOpenProposal,
 }: Props) {
   const styles = useStyles();
+  const bonus = bonusGranted ? <LoginBonusNotice result={bonusGranted} /> : null;
 
   if (data.state !== "ready") {
     const toSettings = data.state === "not_listed" || data.state === "paused";
     return (
       <View style={styles.stack}>
+        {bonus}
         <Card>
           <View style={styles.stateBox}>
             <Text style={styles.centerText}>{DISCOVER_TEXT.states[data.state]}</Text>
@@ -103,15 +110,26 @@ export function DiscoverView({
     );
   }
 
-  const canPick = data.picksLeft > 0;
+  // 今日の人数を使い切ったら、ログインボーナスで選べる（設計判断 123）
+  const canPick = data.picksLeft + data.bonusPicks > 0;
   return (
     <View style={styles.stack}>
+      {bonus}
       <View style={styles.summary} accessibilityLiveRegion="polite">
         <Text style={styles.summaryTitle}>
-          {canPick
+          {data.picksLeft > 0
             ? DISCOVER_TEXT.picksLeft(data.picksLeft, data.dailyPicks)
-            : DISCOVER_TEXT.noPicksLeft}
+            : data.bonusPicks > 0
+              ? DISCOVER_TEXT.bonusOnly(data.bonusPicks)
+              : DISCOVER_TEXT.noPicksLeft}
         </Text>
+        {data.maxBonusPicks > 0 ? (
+          <Muted>
+            {data.bonusPicks > 0
+              ? DISCOVER_TEXT.bonusLeft(data.bonusPicks, data.maxBonusPicks)
+              : DISCOVER_TEXT.bonusNote(data.maxBonusPicks)}
+          </Muted>
+        ) : null}
         <Muted>{DISCOVER_TEXT.photoNote}</Muted>
       </View>
 

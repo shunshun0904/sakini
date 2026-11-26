@@ -8,7 +8,8 @@ import { getServicePhase } from "@/lib/service-phase";
 /**
  * /api/picks：さがすで選んだお相手（設計判断 122）。
  *   POST 一覧の人を選ぶ。次の日次バッチで、あなたのAIがそのお相手のAIと話す（毎晩のAIマッチングとは別）。
- *        1日に選べる人数（無料は1人。日本時間の0時に戻る）は DB 関数 create_pick が数える。
+ *        1日に選べる人数（無料は3人。日本時間の0時に戻る）と、使い切ったあとのログインボーナス
+ *        （設計判断 123）は、DB 関数 create_pick が数える。
  *        選ばれた人には知らせない（AIマッチングしても、選ばれたとは伝えない）
  *   GET  自分が選んだお相手（新しい順に50件）と、AI が話したか・AIマッチングしたか
  * どちらも本人（auth.uid()）の分だけを扱う DB 関数を、本人のクライアントで呼ぶ。
@@ -48,7 +49,11 @@ export const POST = withErrorHandling(async (request: Request) => {
   }
   const created = data?.[0];
   if (!created) throw new HttpError("internal_error");
-  return jsonResponse<PickResponse>({ pickId: created.pick_id, picksLeft: created.picks_left });
+  return jsonResponse<PickResponse>({
+    pickId: created.pick_id,
+    picksLeft: created.picks_left,
+    bonusPicks: created.bonus_picks,
+  });
 });
 
 export const GET = withErrorHandling(async (request: Request) => {
