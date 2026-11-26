@@ -102,6 +102,22 @@ export function notificationPath(data: unknown): string | null {
   return typeof url === "string" && NOTIFICATION_PATH.test(url) ? url : null;
 }
 
+type LastResponseHook = () => Notifications.NotificationResponse | null | undefined;
+
+const noLastResponse: LastResponseHook = () => null;
+
+/**
+ * 開いた通知を読むフック（通知を開いたら、その画面へ移るため）。開発用の Web では通知の部品を使えず、
+ * 呼ぶと画面ごと落ちるので、いつも null を返すものにする。どちらにするかは起動のときに決まり、変わらない
+ */
+export function lastNotificationResponseHook(platform: string = Platform.OS): LastResponseHook {
+  return platform === "android" || platform === "ios"
+    ? Notifications.useLastNotificationResponse
+    : noLastResponse;
+}
+
+export const useLastNotificationResponse = lastNotificationResponseHook();
+
 /** アプリを開いている間に届いた通知も、画面の上に出す（開発用の Web では何もしない） */
 export function showNotificationsInForeground(platform: string = Platform.OS): void {
   if (platform !== "android" && platform !== "ios") return;

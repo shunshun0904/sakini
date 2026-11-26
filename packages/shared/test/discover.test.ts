@@ -5,7 +5,14 @@ import {
   pickRequestSchema,
   settingsUpdateRequestSchema,
 } from "../src/api/schemas";
-import { isPhotoPreview, marriageIntentLabel, priorityLabels } from "../src/discover";
+import {
+  DISCOVER_AGE_CHOICES,
+  DISCOVER_AGE_RANGE,
+  appendDiscoverItems,
+  isPhotoPreview,
+  marriageIntentLabel,
+  priorityLabels,
+} from "../src/discover";
 
 describe("さがす（設計判断 122）", () => {
   it("一覧の問い合わせ：年齢・居住地・ページは任意で、空は指定なしにする", () => {
@@ -86,5 +93,24 @@ describe("さがす（設計判断 122）", () => {
       discoverable: false,
     });
     expect(settingsUpdateRequestSchema.safeParse({}).success).toBe(false);
+  });
+
+  it("年齢の選択肢は18〜70歳で、問い合わせで受け付ける範囲に収まる", () => {
+    expect(DISCOVER_AGE_CHOICES[0]).toBe(18);
+    expect(DISCOVER_AGE_CHOICES.at(-1)).toBe(70);
+    expect(DISCOVER_AGE_CHOICES).toHaveLength(53);
+    for (const age of DISCOVER_AGE_CHOICES) {
+      expect(age).toBeGreaterThanOrEqual(DISCOVER_AGE_RANGE.min);
+      expect(age).toBeLessThanOrEqual(DISCOVER_AGE_RANGE.max);
+    }
+  });
+
+  it("もっと見る：続きを足すとき、すでに出ている人は2回出さない", () => {
+    const a = { userId: "a", n: 1 };
+    const b = { userId: "b", n: 2 };
+    const c = { userId: "c", n: 3 };
+    expect(appendDiscoverItems([a, b], [b, c])).toEqual([a, b, c]);
+    expect(appendDiscoverItems([], [a])).toEqual([a]);
+    expect(appendDiscoverItems([a], [])).toEqual([a]);
   });
 });

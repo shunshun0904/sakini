@@ -1,6 +1,8 @@
+import * as Notifications from "expo-notifications";
 import {
   easProjectId,
   forgetPushToken,
+  lastNotificationResponseHook,
   notificationPath,
   registerForPush,
   type PushDeps,
@@ -13,6 +15,7 @@ jest.mock("expo-notifications", () => ({
   requestPermissionsAsync: jest.fn(),
   getExpoPushTokenAsync: jest.fn(),
   setNotificationHandler: jest.fn(),
+  useLastNotificationResponse: jest.fn(),
 }));
 
 const TOKEN = "ExponentPushToken[abcdefghijklmnop]";
@@ -130,5 +133,13 @@ describe("easProjectId", () => {
     expect(easProjectId({ eas: { projectId: " abc " } })).toBe("abc");
     expect(easProjectId({ eas: {} })).toBeNull();
     expect(easProjectId(undefined)).toBeNull();
+  });
+});
+
+describe("開いた通知を読むフック", () => {
+  it("アプリでは expo-notifications のフック、開発用の Web ではいつも null（呼ぶと落ちるため）", () => {
+    expect(lastNotificationResponseHook("android")).toBe(Notifications.useLastNotificationResponse);
+    expect(lastNotificationResponseHook("ios")).toBe(Notifications.useLastNotificationResponse);
+    expect(lastNotificationResponseHook("web")()).toBeNull();
   });
 });

@@ -15,6 +15,8 @@ export type SettingsData = {
   emailNotifications: boolean;
   /** アプリのプッシュ通知（設計判断 102。アプリの設定だけで切り替える） */
   pushNotifications: boolean;
+  /** さがすに出るか（設計判断 122。オフにすると、自分もさがすを使えない） */
+  discoverable: boolean;
   /** お相手探しのお休みを切り替えられるか（利用中・お休み中だけ。API と同じ条件） */
   canPause: boolean;
   /** 登録の手続きが済み、プロフィールを変えられる段階か（Web の設定の「プロフィール」と同じ条件） */
@@ -40,7 +42,7 @@ export async function loadSettings(
   const { data, error } = await supabase
     .from("profiles")
     .select(
-      "status, email_notifications, push_notifications, consented_at, terms_version, prefecture, age_verified_at, questionnaire_completed_at",
+      "status, email_notifications, push_notifications, discoverable, consented_at, terms_version, prefecture, age_verified_at, questionnaire_completed_at",
     )
     .eq("user_id", userId)
     .maybeSingle();
@@ -66,6 +68,7 @@ export async function loadSettings(
     status: data.status,
     emailNotifications: data.email_notifications,
     pushNotifications: data.push_notifications,
+    discoverable: data.discoverable,
     canPause,
     inService: isInServiceFlow(data),
     blocked: isBlockedStatus(data.status),

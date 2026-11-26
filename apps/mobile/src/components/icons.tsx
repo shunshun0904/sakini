@@ -36,6 +36,16 @@ export function HomeIcon(props: IconProps) {
   );
 }
 
+/** さがす（設計判断 122）の虫めがね */
+export function SearchIcon(props: IconProps) {
+  return (
+    <Icon {...props} filled={false}>
+      <Circle cx="11" cy="11" r="6.5" />
+      <Path d="m16 16 4.5 4.5" />
+    </Icon>
+  );
+}
+
 export function HeartIcon(props: IconProps) {
   return (
     <Icon {...props}>

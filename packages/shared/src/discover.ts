@@ -17,6 +17,24 @@ export const DISCOVER_MAX_PAGE = 24;
 /** 年齢で絞るときに選べる範囲 */
 export const DISCOVER_AGE_RANGE = { min: 18, max: 99 } as const;
 
+/** 画面で年齢を選ぶときの選択肢（18〜70歳。それより上は「指定なし」で探す。Web とアプリで共通） */
+export const DISCOVER_AGE_CHOICES: readonly number[] = Array.from(
+  { length: 70 - DISCOVER_AGE_RANGE.min + 1 },
+  (_, i) => DISCOVER_AGE_RANGE.min + i,
+);
+
+/**
+ * 「もっと見る」で読んだ続きを、いまの一覧に足す。読むあいだに一覧が動いて（お休みから戻った人がいて、
+ * 順番がずれるなど）同じ人がまた来ても、2回は出さない
+ */
+export function appendDiscoverItems<T extends { userId: string }>(
+  current: readonly T[],
+  next: readonly T[],
+): T[] {
+  const seen = new Set(current.map((item) => item.userId));
+  return [...current, ...next.filter((item) => !seen.has(item.userId))];
+}
+
 /**
  * 画面の出し分け（GET /api/discover の state）
  * - ready：一覧を出せる
@@ -86,7 +104,7 @@ export const DISCOVER_TEXT = {
   more: "もっと見る",
   empty: "条件に合う人がいません。絞り込みを変えてみてください。",
   filter: "絞り込む",
-  anyAge: "こだわらない",
+  anyAge: "指定なし",
   anyPrefecture: "どこでも",
   states: {
     preparing: "一覧はまだありません。毎晩、あなたに合いそうな人を選んで、ここに並べます。",
