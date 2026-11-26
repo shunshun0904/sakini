@@ -61,7 +61,7 @@ export default async function ProposalsPage() {
       />
 
       {proposals.length === 0 ? (
-        <p className="rounded-[var(--radius-card)] bg-surface p-6 text-center text-sm text-muted">
+        <p className="glass rounded-[var(--radius-card)] p-6 text-center text-sm text-muted">
           まだAIマッチングしたお相手はいません。
           {phase === "prelaunch"
             ? "β版の公開から、あなたのAIがお相手と話し始めます。"
@@ -73,9 +73,15 @@ export default async function ProposalsPage() {
         <section className="space-y-3">
           <h2 className="text-lg font-bold">新しいAIマッチング</h2>
           <ul className="space-y-5">
-            {fresh.map((p) => (
-              <li key={p.proposal_id}>
+            {fresh.map((p, i) => (
+              // カードは順に浮かび上がる
+              <li
+                key={p.proposal_id}
+                className="animate-rise"
+                style={{ animationDelay: `${Math.min(i, 5) * 90}ms` }}
+              >
                 <ProposalCard
+                  proposalId={p.proposal_id}
                   href={`${PATHS.proposals}/${p.proposal_id}`}
                   name={p.counterpart_name ?? "お相手"}
                   age={p.counterpart_age}
@@ -96,23 +102,31 @@ export default async function ProposalsPage() {
         <section className="space-y-3">
           <h2 className="text-lg font-bold">これまでのお相手</h2>
           <ul className="grid grid-cols-2 gap-3">
-            {past.map((p) => {
+            {past.map((p, i) => {
               const name = p.counterpart_name ?? "お相手";
               const photo = photos.get(p.counterpart_id);
               return (
-                <li key={p.proposal_id}>
+                <li
+                  key={p.proposal_id}
+                  className="animate-rise"
+                  style={{ animationDelay: `${Math.min(i, 8) * 60}ms` }}
+                >
                   <Link
                     href={
                       (p.view === "matched" || p.view === "ended") && p.match_id
                         ? `${PATHS.messages}/${p.match_id}`
                         : `${PATHS.proposals}/${p.proposal_id}`
                     }
-                    className="block overflow-hidden rounded-2xl border border-line bg-surface"
+                    className="glass group block overflow-hidden rounded-2xl transition-transform duration-300 hover:-translate-y-0.5 active:scale-[0.98]"
                   >
-                    <div className="relative aspect-square">
+                    <div className="relative aspect-square overflow-hidden">
                       {photo ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={photo} alt="" className="h-full w-full object-cover" />
+                        <img
+                          src={photo}
+                          alt=""
+                          className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
+                        />
                       ) : (
                         <PhotoPlaceholder name={name} className="h-full w-full text-5xl" />
                       )}

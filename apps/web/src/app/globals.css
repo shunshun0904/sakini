@@ -28,7 +28,7 @@
   --color-aurora-ink-1: #0a5f5b;
   --color-aurora-ink-2: #0b6fa0;
   --color-aurora-ink-3: #6d4fd1;
-  /* いいね・お祝い */
+  /* いいね・お祝い（明暗どちらでも同じ。白い丸の上でも、暗い面の上でも見える濃さ） */
   --color-heart: #e8355f;
 
   --color-ok: #1f7a55;
@@ -58,6 +58,11 @@
   --animate-typing: typing-dot 1.2s ease-in-out infinite;
   --animate-signal: signal 1.8s ease-in-out infinite;
   --animate-twinkle: twinkle 3.6s ease-in-out infinite;
+  --animate-heartbeat: heartbeat 2.4s ease-in-out infinite;
+  --animate-sparkle: sparkle 2.8s ease-in-out infinite;
+  --animate-sheet-up: sheet-up 420ms var(--ease-out-expo) both;
+  --animate-from-left: from-left 760ms var(--ease-out-expo) both;
+  --animate-from-right: from-right 760ms var(--ease-out-expo) both;
 }
 
 /* ナイト・ネオン（端末がダークモードのとき） */
@@ -81,7 +86,6 @@
     --color-aurora-ink-1: #5ee6d6;
     --color-aurora-ink-2: #7dd3fc;
     --color-aurora-ink-3: #c4b5fd;
-    --color-heart: #ff6b8b;
 
     --color-ok: #4ccb8f;
     --color-ok-soft: #0f2a1f;
@@ -209,6 +213,119 @@
   }
   to {
     transform: scaleY(1);
+  }
+}
+
+@keyframes heartbeat {
+  0%,
+  45%,
+  100% {
+    transform: scale(1);
+  }
+  10% {
+    transform: scale(1.22);
+  }
+  20% {
+    transform: scale(0.96);
+  }
+  30% {
+    transform: scale(1.12);
+  }
+}
+
+@keyframes sparkle {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  50% {
+    transform: scale(1.18) rotate(18deg);
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+@keyframes from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-72px) rotate(-8deg) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes from-right {
+  from {
+    opacity: 0;
+    transform: translateX(72px) rotate(8deg) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ring-wave {
+  from {
+    transform: scale(1);
+    opacity: 0.75;
+  }
+  to {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+@keyframes burst {
+  from {
+    transform: translate(-50%, -50%) scale(0.3);
+    opacity: 1;
+  }
+  to {
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1);
+    opacity: 0;
+  }
+}
+
+@keyframes confetti-fall {
+  0% {
+    transform: translate3d(0, -12vh, 0) rotate(var(--r));
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(var(--drift), 112vh, 0) rotate(calc(var(--r) + 540deg));
+    opacity: 1;
+  }
+}
+
+/* 写真がカードからプロフィールへ広がる途中だけ、少しぼかす（拡大のにじみを目立たせない） */
+@keyframes via-blur {
+  30% {
+    filter: blur(3px);
+  }
+}
+
+@property --pct {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@keyframes pct-fill {
+  from {
+    --pct: 0;
   }
 }
 
@@ -351,6 +468,50 @@
     animation: flow-y 6s linear infinite;
   }
 
+  /* 相性の目安の小さな輪。--pct（0〜100）まで、開いたときに満ちていく */
+  .pct-ring {
+    border-radius: 9999px;
+    background: conic-gradient(
+      currentColor calc(var(--pct) * 1%),
+      color-mix(in srgb, currentColor 32%, transparent) 0
+    );
+    -webkit-mask: radial-gradient(
+      farthest-side,
+      transparent calc(100% - 3px),
+      #000 calc(100% - 3px)
+    );
+    mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
+    animation: pct-fill 1.2s var(--ease-out-expo) 200ms both;
+  }
+
+  /* 広がって消える光の輪（ハート・本マッチング） */
+  .ring-wave {
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    border: 2px solid currentColor;
+    animation: ring-wave 1.8s var(--ease-out-expo) infinite;
+    pointer-events: none;
+  }
+
+  /* いいねで飛び散る粒（--dx・--dy の方向へ） */
+  .burst-dot {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    animation: burst 720ms var(--ease-out-expo) forwards;
+    pointer-events: none;
+  }
+
+  /* 本マッチングの紙吹雪（--r：最初の向き、--drift：横へ流れる量） */
+  .confetti {
+    position: absolute;
+    top: 0;
+    border-radius: 2px;
+    animation: confetti-fall linear infinite;
+    will-change: transform;
+  }
+
   /* すりガラスの面（カード・ヘッダー・タブ） */
   .glass {
     background: color-mix(in srgb, var(--color-surface) 80%, transparent);
@@ -468,6 +629,14 @@
 }
 ::view-transition-new(.page-enter) {
   animation: 380ms var(--ease-out-expo) 60ms both rise;
+}
+/* お相手の写真は、カードからプロフィールの大きな写真へ、そのまま広がる（components/proposal-card.tsx） */
+::view-transition-group(.morph) {
+  animation-duration: 480ms;
+  animation-timing-function: var(--ease-out-expo);
+}
+::view-transition-image-pair(.morph) {
+  animation-name: via-blur;
 }
 /* 上のヘッダーと下のタブは動かさない（中身だけが入れ替わる） */
 ::view-transition-group(site-header),

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { ViewTransition } from "react";
 import { z } from "zod";
 import {
   COMPATIBILITY_TEXT,
@@ -12,8 +13,10 @@ import {
 } from "@sakini/shared";
 import { AiReport } from "@/components/ai-report";
 import { PhotoPlaceholder } from "@/components/avatar";
+import { CompatibilityBadge } from "@/components/compatibility-badge";
 import { ConversationLog } from "@/components/conversation-log";
-import { CheckIcon, ChevronLeftIcon, SparkleIcon } from "@/components/icons";
+import { CheckIcon, ChevronLeftIcon, HeartIcon, SparkleIcon } from "@/components/icons";
+import { proposalPhotoName } from "@/components/proposal-card";
 import { SafetyActions } from "@/components/safety-actions";
 import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
@@ -118,35 +121,51 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
           className="-mx-4 flex snap-x snap-mandatory gap-2 overflow-x-auto px-4"
           aria-label={`${name}さんの写真`}
         >
-          {photoUrls.map((url, i) => (
-            <li key={url} className="w-[88%] shrink-0 snap-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
+          {photoUrls.map((url, i) => {
+            const photo = (
+              // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={url}
                 alt={`${name}さんの写真 ${i + 1}`}
                 className="aspect-[4/5] w-full rounded-[var(--radius-card)] bg-line object-cover"
               />
-            </li>
-          ))}
+            );
+            return (
+              <li key={url} className="w-[88%] shrink-0 snap-center">
+                {/* 1枚目は、カードの写真がそのまま広がってくる（components/proposal-card.tsx） */}
+                {i === 0 ? (
+                  <ViewTransition
+                    name={proposalPhotoName(proposal.id)}
+                    share="morph"
+                    default="none"
+                  >
+                    {photo}
+                  </ViewTransition>
+                ) : (
+                  photo
+                )}
+              </li>
+            );
+          })}
         </ul>
       ) : (
-        <PhotoPlaceholder
-          name={name}
-          className="aspect-[4/3] w-full rounded-[var(--radius-card)]"
-        />
+        <ViewTransition name={proposalPhotoName(proposal.id)} share="morph" default="none">
+          <PhotoPlaceholder
+            name={name}
+            className="aspect-[4/3] w-full rounded-[var(--radius-card)]"
+          />
+        </ViewTransition>
       )}
 
       <section className="space-y-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full bg-brand-soft px-3 py-1 text-xs font-bold text-brand-strong">
+          <span className="glass ai-ring inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold text-brand-strong">
             <SparkleIcon width={13} height={13} />
             AIマッチング
           </span>
           {compatibility !== null ? (
             <>
-              <span className="rounded-full bg-brand px-3 py-1 text-xs font-extrabold text-white">
-                {COMPATIBILITY_TEXT.label(compatibility)}
-              </span>
+              <CompatibilityBadge percent={compatibility} />
               <span className="text-xs text-muted">{COMPATIBILITY_TEXT.note}</span>
             </>
           ) : null}
@@ -168,7 +187,9 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
                 <li
                   key={i.value}
                   className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${
-                    i.common ? "bg-brand text-white" : "bg-brand-soft text-brand-strong"
+                    i.common
+                      ? "bg-[linear-gradient(110deg,var(--color-brand),var(--color-brand-2))] text-white"
+                      : "bg-brand-soft text-brand-strong"
                   }`}
                 >
                   {i.common ? <CheckIcon width={12} height={12} /> : null}
@@ -181,11 +202,22 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
       </section>
 
       {view === "awaiting_partner" ? (
-        <Alert tone="ok" title="いいねしました！">
-          {name}
-          さんの返事を待っています。お互いに「いいね」したら本マッチング。メールとアプリでお知らせします（期限：
-          {formatDateTime(proposal.expires_at)}）。
-        </Alert>
+        <div role="status" className="glass flex animate-pop gap-3 rounded-2xl px-4 py-3 text-sm">
+          <span
+            aria-hidden="true"
+            className="flex size-10 shrink-0 animate-heartbeat items-center justify-center rounded-full bg-heart text-white shadow-[0_6px_20px_-6px_var(--color-heart)]"
+          >
+            <HeartIcon filled width={20} height={20} />
+          </span>
+          <div>
+            <p className="font-bold">いいねしました！</p>
+            <p className="mt-1">
+              {name}
+              さんの返事を待っています。お互いに「いいね」したら本マッチング。メールとアプリでお知らせします（期限：
+              {formatDateTime(proposal.expires_at)}）。
+            </p>
+          </div>
+        </div>
       ) : null}
       {view === "matched" && matchId ? (
         <div className="space-y-3">
@@ -205,19 +237,24 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
       {view === "expired" ? <Alert title="回答の期限が過ぎました" /> : null}
 
       {reasons.length > 0 ? (
-        <Card className="space-y-3">
+        <Card className="ai-ring space-y-3 bg-[linear-gradient(135deg,color-mix(in_srgb,var(--color-glow-1)_12%,transparent),color-mix(in_srgb,var(--color-glow-3)_10%,transparent))]">
           <h2 className="flex items-center gap-1.5 font-bold text-brand-strong">
-            <SparkleIcon width={18} height={18} />
+            <SparkleIcon width={18} height={18} className="animate-sparkle" />
             AIどうしの会話から
           </h2>
-          <ul className="space-y-2 text-sm">
-            {reasons.map((r) => (
-              <li key={r} className="flex gap-2">
-                <CheckIcon
-                  width={18}
-                  height={18}
-                  className="mt-0.5 shrink-0 text-brand dark:text-brand-strong"
-                />
+          <ul className="space-y-2.5 text-sm">
+            {reasons.map((r, i) => (
+              <li
+                key={r}
+                className="flex animate-rise gap-2.5"
+                style={{ animationDelay: `${150 + i * 120}ms` }}
+              >
+                <span
+                  aria-hidden="true"
+                  className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,var(--color-brand),var(--color-brand-2))] text-white"
+                >
+                  <CheckIcon width={12} height={12} strokeWidth={2.8} />
+                </span>
                 {r}
               </li>
             ))}
@@ -247,6 +284,7 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
           mySide={counterpart.my_side}
           labels={labels}
           collapseAfter={4}
+          animated
         />
         <AiReport target={{ source: "conversation", sessionId: proposal.session_id }} />
       </Card>

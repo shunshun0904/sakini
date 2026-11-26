@@ -174,6 +174,7 @@ export default async function HomePage() {
             {fresh.map((p) => (
               <li key={p.proposal_id}>
                 <ProposalCard
+                  proposalId={p.proposal_id}
                   href={`${PATHS.proposals}/${p.proposal_id}`}
                   name={p.counterpart_name ?? "お相手"}
                   age={p.counterpart_age}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { LIKENESS_RATING_LABELS } from "@sakini/shared";
 import { ApiError } from "@sakini/api-client";
 import { HeartIcon } from "@/components/icons";
@@ -10,9 +10,25 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ChoiceFieldset, ChoiceOption } from "@/components/ui/field";
 import { api } from "@/lib/api-client";
+import { useReducedMotion } from "@/lib/use-reduced-motion";
 
 const RATINGS = [5, 4, 3, 2, 1] as const;
 type Decision = "accepted" | "declined";
+
+/** いいねを押したときに飛び散る粒（8方向） */
+const BURST = Array.from({ length: 8 }, (_, i) => {
+  const angle = (i / 8) * Math.PI * 2;
+  return {
+    dx: `${Math.round(Math.cos(angle) * 64)}px`,
+    dy: `${Math.round(Math.sin(angle) * 40)}px`,
+    heart: i % 2 === 0,
+  };
+});
+
+/** いいねを押してから、評価を聞く画面を出すまで（ハートが飛び散るのを見せる） */
+const BURST_MS = 260;
+/** いいねを送ったあと、画面が切り替わるまでハートを見せる時間 */
+const LIKED_MS = 1100;
 
 /**
  * 画面下の「見送る／いいね」と、送る前の本人らしさの評価（あなたのAIの改善に使う指標）。
@@ -39,6 +55,10 @@ export function RespondActions({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [matchId, setMatchId] = useState<string | null>(null);
+  // いいねを押した回数（押すたびに粒を飛ばし直す）と、送ったあとのハート
+  const [bursts, setBursts] = useState(0);
+  const [liked, setLiked] = useState(false);
+  const reduced = useReducedMotion();
   const sheetRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -63,8 +83,15 @@ export function RespondActions({
         return;
       }
       setDecision(null);
-      if (result.matchId) setMatchId(result.matchId);
-      else router.refresh();
+      if (result.matchId) {
+        setMatchId(result.matchId);
+      } else if (decision === "accepted" && !reduced) {
+        // ハートが弾んでから、返事を待つ画面に切り替える
+        setLiked(true);
+        window.setTimeout(() => router.refresh(), LIKED_MS);
+      } else {
+        router.refresh();
+      }
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "送れませんでした。もう一度お試しください。");
     } finally {
@@ -90,32 +117,69 @@ export function RespondActions({
 
   return (
     <>
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur">
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line/60 bg-surface/75 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl backdrop-saturate-150">
         <div className="mx-auto max-w-md px-4 pb-2 pt-3">
           <div className="flex gap-3">
             <button
               type="button"
               onClick={() => setDecision("declined")}
-              className="h-14 flex-1 rounded-full border border-line bg-surface font-bold text-ink"
+              className="glass h-14 flex-1 rounded-full font-bold text-ink transition-transform active:scale-[0.97]"
             >
               見送る
             </button>
-            <button
-              type="button"
-              onClick={() => setDecision("accepted")}
-              className="flex h-14 flex-[1.6] items-center justify-center gap-2 rounded-full bg-brand font-bold text-white shadow-[0_6px_16px_rgba(14,124,118,0.35)]"
-            >
-              <HeartIcon filled width={20} height={20} />
-              いいね
-            </button>
+            <div className="relative flex-[1.6]">
+              <button
+                type="button"
+                onClick={() => {
+                  setBursts((n) => n + 1);
+                  if (reduced) setDecision("accepted");
+                  else window.setTimeout(() => setDecision("accepted"), BURST_MS);
+                }}
+                className="sheen flex h-14 w-full items-center justify-center gap-2 rounded-full bg-[linear-gradient(110deg,var(--color-brand),var(--color-brand-2))] font-bold text-white shadow-[0_10px_30px_-10px_color-mix(in_srgb,var(--color-glow-1)_85%,transparent)] transition-transform active:scale-[0.97]"
+              >
+                <HeartIcon filled width={20} height={20} className="animate-heartbeat" />
+                いいね
+              </button>
+              {/* 押すたびに、ハートと光の粒がボタンのまわりへ飛び散る（ボタンの外まで飛ぶので、ボタンの外に置く） */}
+              {bursts > 0 ? (
+                <span
+                  key={bursts}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0"
+                >
+                  {BURST.map((b, i) => (
+                    <span
+                      key={i}
+                      className={`burst-dot ${b.heart ? "text-heart" : "size-1.5 rounded-full bg-glow-1"}`}
+                      style={{ "--dx": b.dx, "--dy": b.dy } as CSSProperties}
+                    >
+                      {b.heart ? <HeartIcon filled width={14} height={14} /> : null}
+                    </span>
+                  ))}
+                </span>
+              ) : null}
+            </div>
           </div>
           <p className="mt-1.5 text-center text-[11px] text-muted">回答期限：{expiresLabel}</p>
         </div>
       </div>
 
+      {liked ? (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-40 grid animate-fade place-items-center bg-scrim/20"
+        >
+          <span className="relative flex size-24 animate-pop items-center justify-center rounded-full bg-heart text-white shadow-[0_16px_50px_-10px_var(--color-heart)]">
+            <span className="ring-wave text-heart" />
+            <span className="ring-wave text-heart" style={{ animationDelay: "0.5s" }} />
+            <HeartIcon filled width={44} height={44} className="animate-heartbeat" />
+          </span>
+        </div>
+      ) : null}
+
       {decision ? (
         <div
-          className="fixed inset-0 z-30 flex items-end bg-scrim/40"
+          className="fixed inset-0 z-30 flex animate-fade items-end bg-scrim/40"
           onClick={() => setDecision(null)}
         >
           <div
@@ -125,7 +189,7 @@ export function RespondActions({
             aria-modal="true"
             aria-labelledby="rating-title"
             onClick={(e) => e.stopPropagation()}
-            className="mx-auto w-full max-w-md space-y-4 rounded-t-[28px] bg-surface px-5 pb-[calc(env(safe-area-inset-bottom)+20px)] pt-5 outline-none"
+            className="mx-auto w-full max-w-md animate-sheet-up space-y-4 rounded-t-[28px] border-t border-line/60 bg-surface px-5 pb-[calc(env(safe-area-inset-bottom)+20px)] pt-5 shadow-[0_-18px_50px_-24px_color-mix(in_srgb,var(--color-glow-1)_60%,transparent)] outline-none"
           >
             <div className="mx-auto h-1 w-10 rounded-full bg-line" aria-hidden="true" />
             <h2 id="rating-title" className="text-lg font-bold">

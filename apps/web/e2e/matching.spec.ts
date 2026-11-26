@@ -34,10 +34,16 @@ type Member = { id: string; email: string; name: string };
  * SCREENSHOTS_DIR を付けて実行したときだけ、主要画面のスクリーンショットを撮る。
  * 画面全体を撮るときは、固定表示の上部と下部のバーが途中に写り込まないよう、撮る間だけ固定を外す。
  */
-async function snap(page: Page, name: string, { full = true }: { full?: boolean } = {}) {
+async function snap(
+  page: Page,
+  name: string,
+  { full = true, settle = 0 }: { full?: boolean; settle?: number } = {},
+) {
   const dir = process.env.SCREENSHOTS_DIR;
   if (!dir) return;
   mkdirSync(dir, { recursive: true });
+  // 動きのある画面は、動き終わるのを待ってから撮る（ミリ秒）
+  if (settle > 0) await page.waitForTimeout(settle);
   const style = full
     ? await page.addStyleTag({
         content: "header.sticky, .sticky, .fixed.bottom-0 { position: static !important; }",
@@ -217,17 +223,23 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await expect(
       page.getByRole("list", { name: "AIどうしの会話の続き" }).getByRole("listitem").first(),
     ).toBeVisible();
-    // いいね → 本人らしさを選ぶまで送れない
+    // いいね → 本人らしさを選ぶまで送れない。ここは動きありで流す（いいねの粒と、送ったあとのハート。設計判断 116）
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.getByRole("button", { name: "いいね", exact: true }).click();
     const sheet = page.getByRole("dialog", { name: "いいねを送る前に" });
     await expect(sheet.getByRole("button", { name: "いいねを送る" })).toBeDisabled();
     await choose(page, /あなたらしかったですか/, "4：わりと自分らしい");
-    await snap(page, "m3-03-like", { full: false });
+    await snap(page, "m3-03-like", { full: false, settle: 600 });
     await sheet.getByRole("button", { name: "いいねを送る" }).click();
     await expect(page.getByText("いいねしました！")).toBeVisible();
+    await page.emulateMedia({ reducedMotion: "reduce" });
 
-    // 3. かなた：別の端末で「いいね」→ 本マッチング成立。先にいいねしたあおいにメールが届く
-    const bContext = await browser.newContext({ ...devices["Pixel 7"] });
+    // 3. かなた：別の端末で「いいね」→ 本マッチング成立（お祝いの画面は動きありで流す）。
+    // 先にいいねしたあおいにメールが届く
+    const bContext = await browser.newContext({
+      ...devices["Pixel 7"],
+      reducedMotion: "no-preference",
+    });
     const bPage = await bContext.newPage();
     await loginWithEmail(bPage, b.email);
     await bPage.goto("/proposals");
@@ -236,7 +248,7 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await choose(bPage, /あなたらしかったですか/, "5：とても自分らしい");
     await bPage.getByRole("button", { name: "いいねを送る" }).click();
     await expect(bPage.getByRole("heading", { name: "本マッチングしました！" })).toBeVisible();
-    await snap(bPage, "m3-04-matched", { full: false });
+    await snap(bPage, "m3-04-matched", { full: false, settle: 2200 });
     await waitForMail(a.email, "本マッチングしました");
 
     // 4. かなた（男性・無料会員）：本マッチング後のメッセージは有料会員から。申し込みは決済の準備中
