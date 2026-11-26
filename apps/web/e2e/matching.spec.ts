@@ -147,6 +147,15 @@ async function pauseLeftoverMembers(keep: string[]): Promise<void> {
   }
 }
 
+/**
+ * これまでのメッセージの一覧。送ったことは、ページ全体ではなくこの一覧で確かめる。React は入力欄（textarea）の文字を
+ * その中身にも写すので、ページ全体で同じ文を探すと、書き込みが済む前に入力欄に一致して先へ進んでしまい、お相手の画面の
+ * 読み直しが書き込みより先になる（未読の数が出ず、ときどき落ちていた原因）
+ */
+function chatHistory(page: Page) {
+  return page.getByRole("list", { name: "これまでのメッセージ" });
+}
+
 /** days 日前の日時（ISO 形式） */
 function daysAgo(days: number): string {
   return new Date(Date.now() - days * 86_400_000).toISOString();
@@ -297,7 +306,7 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await expect(page.getByLabel("メッセージを入力")).toHaveValue(/はじめまして、あおいです！/);
     await page.getByLabel("メッセージを入力").fill("はじめまして、あおいです。");
     await page.getByRole("button", { name: "送信" }).click();
-    await expect(page.getByText("はじめまして、あおいです。")).toBeVisible();
+    await expect(chatHistory(page).getByText("はじめまして、あおいです。")).toBeVisible();
 
     // 6. かなた：届いたことと件数は分かるが、読むには有料会員が必要
     await bPage.reload();
@@ -326,7 +335,7 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await expect(bPage.getByText("はじめまして、あおいです。")).toBeVisible();
     await bPage.getByLabel("メッセージを入力").fill("はじめまして、かなたです。");
     await bPage.getByRole("button", { name: "送信" }).click();
-    await expect(bPage.getByText("はじめまして、かなたです。")).toBeVisible();
+    await expect(chatHistory(bPage).getByText("はじめまして、かなたです。")).toBeVisible();
 
     // 8. あおい：画面下のタブとメッセージ一覧に未読が出る。開くと読め、未読は消える
     await page.reload();
@@ -702,7 +711,7 @@ test.describe("本マッチングを終える（設計判断 81）", () => {
       // ひなた：メッセージを送ってから、メニューで本マッチングを終える（確かめてから）
       await loginWithEmail(page, a.email);
       await page.goto(`/messages/${match.id}`);
-      const history = page.getByRole("list", { name: "これまでのメッセージ" });
+      const history = chatHistory(page);
       await page.getByLabel("メッセージを入力").fill("週末は美術館に行きました");
       await page.getByRole("button", { name: "送信" }).click();
       await expect(history.getByText("週末は美術館に行きました")).toBeVisible();
