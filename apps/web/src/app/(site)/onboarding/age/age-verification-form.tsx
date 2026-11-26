@@ -157,7 +157,7 @@ export function AgeVerificationForm({
       <Field
         id="document"
         label="書類の画像"
-        help="生年月日と書類の種類が読み取れるように撮影してください。画像は審査が終わりしだい削除します。"
+        help="生年月日、書類の名前、発行したところ（公安委員会など）が読み取れるように、表面の全体を撮影してください。画像は審査が終わりしだい削除します。"
         required
       >
         <Card className="space-y-2 p-4">
