@@ -21,6 +21,21 @@ select results_eq(
   'ログインしていない人が呼べる関数は、公開してよいものだけ（アプリの最低バージョン、お知らせ、提供エリア、段階、招待コードの確かめなど）'
 );
 
+-- 本番の Advisors は、security definer の関数を呼べる人を警告する（ログインしていない人は 0028、ログインした人は 0029）。
+-- 手元の Advisors には出ないため、ここで一覧にして見張る（ログインしていない人の分は上のテスト。設計判断 119）。
+-- 一覧に足すときは、公開してよい値か、本人（auth.uid()）・マッチや提案の当事者の分だけを返す・変えることを確かめてから足す
+select results_eq(
+  $$select p.proname::text collate "default" from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
+    order by 1$$,
+  $$values ('age_verification_retry'), ('app_requirements'), ('block_user'), ('can_message'),
+           ('claim_referral'), ('current_site_notice'), ('end_match'), ('get_match_detail'),
+           ('get_proposal_counterpart'), ('get_service_area_prefectures'), ('issue_selfie_pose'),
+           ('list_my_matches'), ('list_my_proposals'), ('mark_match_read'), ('messaging_access'),
+           ('my_referral_code'), ('referral_code_is_valid'), ('service_phase'), ('unread_message_count')$$,
+  'ログインした人が呼べる security definer の関数は、この一覧だけ（公開してよい値か、本人・当事者の分だけを返す・変える）'
+);
+
 select is(
   (select count(*)::int from information_schema.role_table_grants
    where grantee = 'anon' and table_schema = 'public'),
