@@ -161,6 +161,9 @@ class FakeBatchRepository(FakeRepository):
         self.push_off: set[str] = set()
         self.deleted_push_tokens: list[str] = []
         self.expired = 0
+        # 最後の更新から90日たった位置情報（消した件数と、呼ばれた回数。設計判断 118）
+        self.purged_locations = 0
+        self.location_purges = 0
         self.fail_complete: set[str] = set()
         self.ai_bonus: set[str] = set()
         self.stale_personas: list[str] = []
@@ -209,6 +212,10 @@ class FakeBatchRepository(FakeRepository):
 
     def expire_proposals(self) -> int:
         return self.expired
+
+    def purge_stale_locations(self) -> int:
+        self.location_purges += 1
+        return self.purged_locations
 
     def list_matching_candidates(self) -> list[dict[str, Any]]:
         return [dict(row) for row in self.candidates]

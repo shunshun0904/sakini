@@ -514,6 +514,124 @@ async function probe() {
     myProposals.error ? myProposals.error.message : `${(myProposals.data ?? []).length}件`,
   );
 
+  // ---------------------------------------------------------------- 位置情報（設計判断 118。A の権限で、B の場所を探る）
+  must(
+    await admin.from("user_locations").insert([
+      { user_id: A.id, cell_lat: 1784, cell_lng: 5590, max_distance_km: 30 },
+      { user_id: B.id, cell_lat: 1773, cell_lng: 5584 },
+      { user_id: D.id, cell_lat: 1765, cell_lng: 5582 },
+    ]),
+    "locations",
+  );
+  must(
+    await admin.from("proposals").update({ distance_band: "within_30km" }).eq("id", pB),
+    "distance band",
+  );
+  const locationRows = await A.client
+    .from("user_locations")
+    .select("user_id, max_distance_km, consented_at, updated_at");
+  record(
+    "位置情報",
+    "A に見えるのは自分の設定の行だけ",
+    !locationRows.error &&
+      (locationRows.data ?? []).length === 1 &&
+      locationRows.data[0].user_id === A.id,
+    locationRows.error ? locationRows.error.message : `${(locationRows.data ?? []).length}行`,
+  );
+  for (const column of ["cell_lat", "cell_lng"]) {
+    const r = await A.client.from("user_locations").select(column).eq("user_id", A.id);
+    record(
+      "位置情報",
+      `場所の列（${column}）は本人にも読めない`,
+      Boolean(r.error),
+      r.error
+        ? `拒否（${r.error.code ?? ""} ${r.error.message}）`
+        : `読めた ${JSON.stringify(r.data)}`,
+    );
+  }
+  const locationCount = async (id) =>
+    (
+      await admin
+        .from("user_locations")
+        .select("user_id", { count: "exact", head: true })
+        .eq("user_id", id)
+    ).count;
+  await expectDenied("B の場所を書き換える", () =>
+    A.client.from("user_locations").update({ cell_lat: 1000 }).eq("user_id", B.id).select(),
+  );
+  await expectDenied("自分の場所を DB に直接書き換える（丸めずに書けない）", () =>
+    A.client.from("user_locations").update({ cell_lat: 1000 }).eq("user_id", A.id).select(),
+  );
+  await expectDenied("C の場所の行を DB に直接作る", () =>
+    A.client
+      .from("user_locations")
+      .insert({ user_id: C.id, cell_lat: 1784, cell_lng: 5590 })
+      .select(),
+  );
+  await expectDenied("B の場所を消す", () =>
+    A.client.from("user_locations").delete().eq("user_id", B.id).select(),
+  );
+  await expectDenied("B の提案の距離の目安を書き換える", () =>
+    A.client.from("proposals").update({ distance_band: "within_5km" }).eq("id", pB).select(),
+  );
+  await rpcDenied("distance_band_between で B との距離を問い合わせる", "distance_band_between", {
+    p_a: A.id,
+    p_b: B.id,
+  });
+  await rpcDenied("location_distance_km で距離を計算させる", "location_distance_km", {
+    a_lat: 1784,
+    a_lng: 5590,
+    b_lat: 1773,
+    b_lng: 5584,
+  });
+  await rpcDenied(
+    "stop_location_sharing で B の位置情報を消す",
+    "stop_location_sharing",
+    { p_user_id: B.id },
+    async () => ((await locationCount(B.id)) === 1 ? "" : "B の場所が消えた"),
+  );
+  await rpcDenied("purge_stale_locations を呼ぶ", "purge_stale_locations", {});
+  const exact = await api(
+    "PUT",
+    "/api/location",
+    { cell: { lat: 1784, lng: 5590 }, latitude: 35.681236, longitude: 139.767125 },
+    A.token,
+  );
+  record(
+    "位置情報",
+    "API は正確な緯度・経度の付いた送信を受け付けない",
+    exact.status === 400,
+    `${exact.status}`,
+  );
+  const current = await api("GET", "/api/location", undefined, A.token);
+  let keys = [];
+  try {
+    keys = Object.keys(JSON.parse(current.text));
+  } catch {
+    keys = ["（JSON ではない）"];
+  }
+  record(
+    "位置情報",
+    "API の今の設定に、場所（マス）が入っていない",
+    current.status === 200 &&
+      keys.every((k) => ["enabled", "maxDistanceKm", "updatedAt"].includes(k)),
+    `${current.status} ${keys.join(",")}`,
+  );
+  const stopped = await api("DELETE", "/api/location", undefined, A.token);
+  const bBand = must(
+    await admin.from("proposals").select("distance_band").eq("id", pB).single(),
+    "B band",
+  );
+  record(
+    "位置情報",
+    "A がやめても、消えるのは A の場所だけ（B の場所と、B と C の提案の目安は残る）",
+    stopped.status === 200 &&
+      (await locationCount(A.id)) === 0 &&
+      (await locationCount(B.id)) === 1 &&
+      bBand.distance_band === "within_30km",
+    `${stopped.status}`,
+  );
+
   // ---------------------------------------------------------------- ファイル（A の権限）
   for (const [check, bucket, file, shouldWork] of [
     ["B の書類の画像を取り出す", "id-documents", `${B.id}/doc.jpg`, false],

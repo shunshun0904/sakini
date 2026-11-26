@@ -26,6 +26,7 @@ import {
   SwitchRow,
   TextField,
 } from "./ui";
+import { LocationSection, type LocationActions } from "./location-section";
 import { Text } from "./text";
 
 export type ProfileTarget = "questionnaire" | "photos" | "agent" | "area";
@@ -47,6 +48,8 @@ type Props = {
    * 持っているときだけ渡す
    */
   onManageSubscription?: (() => void) | null;
+  /** 位置情報の操作（設計判断 118。画面が API と端末の位置情報をつなぐ）。渡さなければ欄を出さない */
+  location?: LocationActions | null;
 };
 
 const PAGES: { page: AppWebPage; label: string }[] = [
@@ -82,6 +85,7 @@ export function SettingsView({
   onDelete,
   onChangeEmail,
   onManageSubscription = null,
+  location = null,
 }: Props) {
   const styles = useStyles();
   const [notify, setNotify] = useState(data.emailNotifications);
@@ -141,6 +145,13 @@ export function SettingsView({
           />
         </View>
       )}
+
+      {data.location && location && !data.blocked ? (
+        <View style={styles.section}>
+          <SectionTitle>位置情報（おおよその場所）</SectionTitle>
+          <LocationSection initial={data.location} actions={location} />
+        </View>
+      ) : null}
 
       {data.blocked ? null : (
         <View style={styles.section}>

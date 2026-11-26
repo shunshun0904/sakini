@@ -14,6 +14,7 @@ const active: SettingsData = {
   inService: true,
   blocked: false,
   canOpenAgent: true,
+  location: null,
 };
 
 // RNTL 14 では render と fireEvent が非同期（await する）
@@ -66,6 +67,32 @@ describe("SettingsView", () => {
     // ストアの決まりで、アプリからは Stripe の購入・お支払いの管理へ導かない（設計判断 70）
     expect(screen.queryByText(/有料会員/)).toBeNull();
     expect(screen.queryByText(/料金/)).toBeNull();
+  });
+
+  it("位置情報の欄は、登録が済んで操作を渡されたときだけ出す（設計判断 118）", async () => {
+    await renderSettings(active);
+    expect(screen.queryByText("位置情報（おおよその場所）")).toBeNull();
+    await render(
+      <SettingsView
+        data={{ ...active, location: { enabled: false, maxDistanceKm: null, updatedAt: null } }}
+        onUpdate={jest.fn()}
+        onOpenPage={jest.fn()}
+        onOpenProfile={jest.fn()}
+        onSignOut={jest.fn()}
+        onDelete={jest.fn()}
+        onChangeEmail={jest.fn()}
+        location={{
+          start: jest.fn(),
+          refresh: jest.fn(),
+          choose: jest.fn(),
+          stop: jest.fn(),
+          isDenied: jest.fn(async () => false),
+          openSettings: jest.fn(),
+        }}
+      />,
+    );
+    expect(screen.getByText("位置情報（おおよその場所）")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "位置情報を使う" })).toBeTruthy();
   });
 
   it("Google Play で定期購入を持っていれば、管理の画面への入口だけを出す（設計判断 106）", async () => {

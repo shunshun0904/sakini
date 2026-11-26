@@ -1012,6 +1012,7 @@ export type Database = {
           compatibility: number | null;
           counterpart_id: string;
           created_at: string;
+          distance_band: Database["public"]["Enums"]["distance_band"] | null;
           expires_at: string;
           id: string;
           likeness_rating: number | null;
@@ -1025,6 +1026,7 @@ export type Database = {
           compatibility?: number | null;
           counterpart_id: string;
           created_at?: string;
+          distance_band?: Database["public"]["Enums"]["distance_band"] | null;
           expires_at: string;
           id?: string;
           likeness_rating?: number | null;
@@ -1037,6 +1039,7 @@ export type Database = {
           compatibility?: number | null;
           counterpart_id?: string;
           created_at?: string;
+          distance_band?: Database["public"]["Enums"]["distance_band"] | null;
           expires_at?: string;
           id?: string;
           likeness_rating?: number | null;
@@ -1518,6 +1521,42 @@ export type Database = {
           },
         ];
       };
+      user_locations: {
+        Row: {
+          cell_lat: number;
+          cell_lng: number;
+          consented_at: string;
+          max_distance_km: number | null;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          cell_lat: number;
+          cell_lng: number;
+          consented_at?: string;
+          max_distance_km?: number | null;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          cell_lat?: number;
+          cell_lng?: number;
+          consented_at?: string;
+          max_distance_km?: number | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "user_locations_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -1722,6 +1761,14 @@ export type Database = {
         Args: { p_body: string };
         Returns: Database["public"]["Enums"]["message_caution"];
       };
+      distance_band_between: {
+        Args: { p_a: string; p_b: string };
+        Returns: Database["public"]["Enums"]["distance_band"];
+      };
+      distance_band_of: {
+        Args: { p_km: number };
+        Returns: Database["public"]["Enums"]["distance_band"];
+      };
       end_match: { Args: { p_match_id: string }; Returns: undefined };
       expire_proposals: { Args: Record<PropertyKey, never>; Returns: number };
       get_match_detail: {
@@ -1770,9 +1817,12 @@ export type Database = {
         Args: Record<PropertyKey, never>;
         Returns: {
           birth_date: string;
+          cell_lat: number;
+          cell_lng: number;
           display_name: string;
           gender: Database["public"]["Enums"]["gender"];
           hard_constraints: Json;
+          max_distance_km: number;
           persona_id: string;
           persona_text: string;
           plan: string;
@@ -1805,6 +1855,7 @@ export type Database = {
           counterpart_name: string;
           counterpart_prefecture: string;
           created_at: string;
+          distance_band: Database["public"]["Enums"]["distance_band"];
           expires_at: string;
           match_id: string;
           match_status: Database["public"]["Enums"]["match_status"];
@@ -1825,6 +1876,10 @@ export type Database = {
         Returns: {
           user_id: string;
         }[];
+      };
+      location_distance_km: {
+        Args: { a_lat: number; a_lng: number; b_lat: number; b_lng: number };
+        Returns: number;
       };
       mark_match_read: { Args: { p_match_id: string }; Returns: undefined };
       messaging_access: {
@@ -1872,6 +1927,7 @@ export type Database = {
         Returns: string;
       };
       prune_account_signals: { Args: { p_days?: number }; Returns: number };
+      purge_stale_locations: { Args: Record<PropertyKey, never>; Returns: number };
       purge_user_data: {
         Args: { p_user_id: string };
         Returns: {
@@ -1944,6 +2000,7 @@ export type Database = {
       };
       service_phase: { Args: Record<PropertyKey, never>; Returns: string };
       set_service_phase: { Args: { p_operator: string; p_phase: string }; Returns: string };
+      stop_location_sharing: { Args: { p_user_id: string }; Returns: undefined };
       suspend_user: { Args: { p_user_id: string }; Returns: undefined };
       tokens_used_on: { Args: { p_run_date: string }; Returns: number };
       unread_message_count: { Args: Record<PropertyKey, never>; Returns: number };
@@ -1955,6 +2012,7 @@ export type Database = {
       ai_report_source: "conversation" | "profile" | "preview" | "persona";
       conversation_flag_category:
         "solicitation" | "discrimination" | "sexual" | "harassment" | "minor" | "solicitation_sign";
+      distance_band: "within_5km" | "within_10km" | "within_30km" | "within_50km" | "over_50km";
       document_type: "drivers_license" | "my_number_card" | "passport" | "residence_card";
       feedback_source: "home" | "after_match" | "withdrawal" | "contact";
       gender: "female" | "male" | "other";
@@ -2096,6 +2154,7 @@ export const Constants = {
         "minor",
         "solicitation_sign",
       ],
+      distance_band: ["within_5km", "within_10km", "within_30km", "within_50km", "over_50km"],
       document_type: ["drivers_license", "my_number_card", "passport", "residence_card"],
       feedback_source: ["home", "after_match", "withdrawal", "contact"],
       gender: ["female", "male", "other"],

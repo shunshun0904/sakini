@@ -22,7 +22,7 @@ select results_eq(
 );
 
 -- 本番の Advisors は、security definer の関数を呼べる人を警告する（ログインしていない人は 0028、ログインした人は 0029）。
--- 手元の Advisors には出ないため、ここで一覧にして見張る（ログインしていない人の分は上のテスト。設計判断 118）。
+-- 手元の Advisors には出ないため、ここで一覧にして見張る（ログインしていない人の分は上のテスト。設計判断 119）。
 -- 一覧に足すときは、公開してよい値か、本人（auth.uid()）・マッチや提案の当事者の分だけを返す・変えることを確かめてから足す
 select results_eq(
   $$select p.proname::text collate "default" from pg_proc p join pg_namespace n on n.oid = p.pronamespace

@@ -14,6 +14,7 @@ import {
   googlePlayAccountResponseSchema,
   googlePlayPurchaseResponseSchema,
   isApiErrorBody,
+  locationStatusSchema,
   okResponseSchema,
   proposalRespondResponseSchema,
   questionnaireSaveResponseSchema,
@@ -56,6 +57,9 @@ import {
   type PushTokenDeleteRequest,
   type PushTokenRequest,
   type FeedbackRequest,
+  type LocationConditionRequest,
+  type LocationStatus,
+  type LocationUpdateRequest,
   type OkResponse,
   type ProposalRespondRequest,
   type ProposalRespondResponse,
@@ -196,6 +200,22 @@ export function createApiClient(options: ApiClientOptions = {}) {
     /** 通知設定とお相手探しのお休み */
     updateSettings: (body: SettingsUpdateRequest): Promise<SettingsResponse> =>
       request("PATCH", "/api/settings", settingsResponseSchema, body),
+
+    /** 位置情報の今の設定（使っているか・距離の条件・最後に更新した日時。場所は返らない。設計判断 118） */
+    getLocation: (): Promise<LocationStatus> =>
+      request("GET", "/api/location", locationStatusSchema),
+
+    /** 場所を更新する（端末の中で丸めたマスの番号だけを送る。はじめては agreed: true が要る） */
+    updateLocation: (body: LocationUpdateRequest): Promise<LocationStatus> =>
+      request("PUT", "/api/location", locationStatusSchema, body),
+
+    /** お相手の距離の条件を変える（null はこだわらない） */
+    setLocationCondition: (body: LocationConditionRequest): Promise<LocationStatus> =>
+      request("PATCH", "/api/location", locationStatusSchema, body),
+
+    /** 位置情報を使うのをやめる（場所と条件をすぐ消す） */
+    stopLocation: (): Promise<LocationStatus> =>
+      request("DELETE", "/api/location", locationStatusSchema),
 
     /** AIマッチングしたお相手への回答（いいね／見送る と、本人らしさの5段階評価） */
     respondToProposal: (

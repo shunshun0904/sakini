@@ -18,6 +18,13 @@ iOS と Android のアプリです。Expo SDK 58 と Expo Router（`src/app`）�
 - アルバムからは端末の写真選択（Android の写真選択の画面）で選ぶので、写真の権限（`READ_MEDIA_IMAGES`）は使わない。カメラの権限は撮るときに初めて求める。マイクの権限は使わないので外している（`app.json` の `expo-image-picker` の設定）
 - 送る前に、端末で長い辺を縮めて JPEG に書き出す（`src/lib/images.ts`。位置情報などのメタデータは書き出さない）。React Native では Blob での送信がうまく動かないため、Base64 を ArrayBuffer に直して Storage へ送る
 
+## 位置情報（設計判断 118）
+
+- 設定の「位置情報（おおよその場所）」で、説明を読んで同意したときだけ、端末に位置情報の許可を求める（`src/components/location-section.tsx`）
+- 求めるのは「おおよその位置」（`ACCESS_COARSE_LOCATION`）だけ。正確な位置・バックグラウンドの権限は `app.json` の `android.blockedPermissions` で外している
+- 取った場所は、その場で約2km四方のマスの番号に丸めて送る（`src/lib/location.ts`。正確な緯度・経度は送らない）。アプリを開いたとき、許可が出ていて12時間より古ければ更新する
+- iOS（保留中）は、許可の画面の文言（`NSLocationWhenInUseUsageDescription`）と、既定をおおよその位置にする設定（`NSLocationDefaultAccuracyReduced`）を入れてある
+
 ## 支払いへ行き着く Web を開かない（設計判断 70）
 
 ストアの決まりで、アプリからストアの課金以外の支払い（Web の Stripe）へ導けません。リンク先のページから支払いに行き着くのも不可です。そのため次のようにしています。
