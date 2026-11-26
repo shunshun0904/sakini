@@ -36,7 +36,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   // CSP の nonce はリクエストごとに変わるため、どの画面もリクエストのたびに描く（設計判断 67）。
   // 前もって作った画面には nonce が付かず、スクリプトが止められてしまう
   await connection();
-  // Google アナリティクス（設計判断 121）：測定 ID があるときだけ。アプリから開く画面（?view=app）には置かない
+  // Google アナリティクス（設計判断 121）：測定 ID があるときだけ。アプリの中で開く Web の画面（?view=app）には置かない
   const gaId = publicEnv.gaMeasurementId;
   const analytics =
     gaId && !(await isAppView())
