@@ -142,3 +142,70 @@ test("さがすの API：一覧・お相手を選ぶ・選んだお相手・さ�
   await page.request.patch("/api/settings", { data: { agentPaused: true } });
   expect((await (await page.request.get("/api/discover")).json()).state).toBe("paused");
 });
+
+test("さがすの画面：一覧から選ぶと、AI が話す予定と出て、選んだお相手に並ぶ", async ({ page }) => {
+  const email = uniqueEmail("discover-ui");
+  await loginWithEmail(page, email);
+  const me = await findUserId(email);
+  createdIds.push(me);
+  await completeMember(me, "そうた", "male");
+  const hina = await member("discover-hina", "ひな", "female");
+
+  // 一覧の候補がまだない（下のタブから開ける）
+  await page.goto("/home");
+  await page
+    .getByRole("navigation", { name: "メイン" })
+    .getByRole("link", { name: "さがす" })
+    .click();
+  await expect(page).toHaveURL(/\/discover$/);
+  await expect(page.getByText("一覧はまだありません。")).toBeVisible();
+
+  const { error } = await adminClient()
+    .from("discover_lists")
+    .insert({
+      user_id: me,
+      candidate_ids: [hina],
+      computed_on: new Date().toISOString().slice(0, 10),
+    });
+  if (error) throw error;
+  await page.reload();
+
+  const card = page.getByRole("article", { name: "ひな" });
+  await expect(card).toBeVisible();
+  await expect(card.getByText("東京都")).toBeVisible();
+  await expect(card.getByText("ひなさんの代わりに話すAIです。")).toBeVisible();
+  // 写真は、ぼかした写し（data URL）だけ
+  await expect(card.locator("img")).toHaveAttribute("src", /^data:image\/jpeg;base64,/);
+  await expect(page.getByText("今日あと1人選べます")).toBeVisible();
+
+  // 選ぶ：確かめてから選ぶ。選ぶと、AI が話す予定と出て、今日はもう選べない
+  await card.getByRole("button", { name: "この人と話してもらう" }).click();
+  await expect(
+    card.getByText("ひなさんと、毎晩のAIの会話で、あなたのAIが話します。"),
+  ).toBeVisible();
+  await card.getByRole("button", { name: "選ぶ", exact: true }).click();
+  await expect(card.getByText("AIが話す予定です")).toBeVisible();
+  await expect(page.getByText("今日選べる人数に達しました。")).toBeVisible();
+  const picks = page.getByRole("region", { name: "選んだお相手" });
+  await expect(picks.getByText("ひな")).toBeVisible();
+  await expect(picks.getByText("AIが話す予定です")).toBeVisible();
+
+  // 設定で「さがすに出る」をオフにすると、さがすを使えない
+  await page.goto("/settings");
+  const toggle = page.getByRole("switch", { name: /さがすに出る/ });
+  await expect(toggle).toBeChecked();
+  // 保存が終わってから画面を移る（押した直後は表示だけが先に変わる）
+  await Promise.all([
+    page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/settings") &&
+        response.request().method() === "PATCH" &&
+        response.ok(),
+    ),
+    toggle.uncheck(),
+  ]);
+  await expect(toggle).not.toBeChecked();
+  await page.goto("/discover");
+  await expect(page.getByText("「さがすに出る」がオフになっています。")).toBeVisible();
+  await expect(page.getByRole("link", { name: "設定を開く" })).toBeVisible();
+});

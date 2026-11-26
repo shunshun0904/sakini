@@ -19,6 +19,7 @@ const PROTECTED_PREFIXES = [
   "/onboarding",
   "/waitlist",
   "/home",
+  "/discover",
   "/proposals",
   "/messages",
   "/feedback",

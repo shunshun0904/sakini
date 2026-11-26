@@ -17,6 +17,7 @@ describe("アプリから開く Web の画面（設計判断 70）", () => {
       PATHS.pricing,
       PATHS.commerce,
       PATHS.home,
+      PATHS.discover,
       PATHS.mypage,
       PATHS.messages,
       PATHS.settings,

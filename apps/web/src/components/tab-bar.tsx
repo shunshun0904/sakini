@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ComponentType, SVGProps } from "react";
 import { PATHS } from "@sakini/shared";
-import { ChatIcon, HeartIcon, HomeIcon, UserIcon } from "@/components/icons";
+import { ChatIcon, HeartIcon, HomeIcon, SearchIcon, UserIcon } from "@/components/icons";
 import { useUnreadCount } from "@/components/unread";
 
 type Tab = {
@@ -16,6 +16,13 @@ type Tab = {
 
 const TABS: Tab[] = [
   { href: PATHS.home, label: "ホーム", icon: HomeIcon, active: (p) => p === PATHS.home },
+  // さがす（設計判断 122）：一覧から選んだお相手とも、その夜にあなたのAIが話す
+  {
+    href: PATHS.discover,
+    label: "さがす",
+    icon: SearchIcon,
+    active: (p) => p.startsWith(PATHS.discover),
+  },
   {
     href: PATHS.proposals,
     label: "お相手",
@@ -42,7 +49,7 @@ function hidden(path: string): boolean {
 }
 
 /**
- * 画面下のタブ（ホーム・お相手・メッセージ・マイページ）。
+ * 画面下のタブ（ホーム・さがす・お相手・メッセージ・マイページ）。
  * 選んでいるタブの後ろに光の札があり、タブを切り替えると札がすべって移る（設計判断 116）
  */
 export function TabBar() {
@@ -58,11 +65,11 @@ export function TabBar() {
       style={{ viewTransitionName: "tab-bar" }}
       className="fixed inset-x-0 bottom-0 z-20 border-t border-line/60 bg-surface/75 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl backdrop-saturate-150"
     >
-      <ul className="relative mx-auto grid max-w-md grid-cols-4">
+      <ul className="relative mx-auto grid max-w-md grid-cols-5">
         {/* 選んでいるタブの光の札（どのタブでもない画面では消す） */}
         <span
           aria-hidden="true"
-          className={`pointer-events-none absolute inset-y-1.5 left-0 w-1/4 px-3 transition-[translate,opacity] duration-500 ease-[var(--ease-spring)] ${
+          className={`pointer-events-none absolute inset-y-1.5 left-0 w-1/5 px-2 transition-[translate,opacity] duration-500 ease-[var(--ease-spring)] ${
             activeIndex < 0 ? "opacity-0" : "opacity-100"
           }`}
           style={{ translate: `${Math.max(activeIndex, 0) * 100}% 0` }}

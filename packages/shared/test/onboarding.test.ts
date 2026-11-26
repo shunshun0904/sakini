@@ -112,6 +112,25 @@ describe("canAccess", () => {
     ).toBe(true);
   });
 
+  it("さがす（設計判断 122）は、ホームと同じく年齢確認まで済んだ人だけ", () => {
+    const s = state(
+      {
+        ...consented,
+        prefecture: "13",
+        questionnaire_completed_at: "2026-11-23T00:00:00Z",
+        status: "active",
+      },
+      { latestAgeVerificationStatus: "pending", hasActivePersona: true },
+    );
+    expect(canAccess(PATHS.discover, s)).toBe(false);
+    expect(
+      canAccess(PATHS.discover, {
+        ...s,
+        profile: { ...s.profile, age_verified_at: "2026-11-24T00:00:00Z" },
+      }),
+    ).toBe(true);
+  });
+
   it("待機リストの人は年齢確認と質問票に入れない", () => {
     const s = state({ ...consented, prefecture: "27", status: "waitlisted" });
     expect(canAccess(PATHS.age, s)).toBe(false);
@@ -139,6 +158,7 @@ describe("本人確認のやり直し（設計判断 83）", () => {
     expect(canAccess(PATHS.home, requested)).toBe(false);
     expect(canAccess(PATHS.messages, requested)).toBe(false);
     expect(canAccess(PATHS.proposals, requested)).toBe(false);
+    expect(canAccess(PATHS.discover, requested)).toBe(false);
     expect(canAccess(PATHS.age, requested)).toBe(true);
     expect(canAccess(PATHS.settings, requested)).toBe(true);
   });
