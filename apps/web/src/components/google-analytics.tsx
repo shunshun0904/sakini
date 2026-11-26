@@ -6,7 +6,8 @@ import { analyticsPageLocation, analyticsReferrer, isAnalyticsExcluded } from "@
 
 /**
  * Google アナリティクス（GA4。設計判断 121）。測定 ID があるときだけ、ルートの layout が置く
- * （アプリから開く ?view=app の画面には置かない）。管理画面と運営者の二要素認証では、読み込みも送信もしない。
+ * （スマートフォンのアプリの中で開く Web の画面（?view=app）には置かない。アプリ本体の画面は Web ではないので測らない）。
+ * 管理画面と運営者の二要素認証では、読み込みも送信もしない。
  * 自動の page_view は止め、画面が変わるたびに、番号・招待コード・問い合わせを消した URL で page_view を送る。
  * GA の画面の「ブラウザの履歴イベントに基づくページの変更」はオフにする（オンだと、消す前の URL が送られる。
  * docs/deployment.md の 3.10）
