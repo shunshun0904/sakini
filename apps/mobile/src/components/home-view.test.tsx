@@ -1,5 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { PATHS, PENDING_LIMIT_TEXT, QUESTIONNAIRE_REVIEW_TEXT } from "@sakini/shared";
+import {
+  CONVERSATION_COUNT_TEXT,
+  PATHS,
+  PENDING_LIMIT_TEXT,
+  QUESTIONNAIRE_REVIEW_TEXT,
+} from "@sakini/shared";
 import type { HomeData } from "@/lib/home";
 import { HomeView } from "./home-view";
 
@@ -12,6 +17,7 @@ const base: HomeData = {
   summary: { awaitingYou: 2, newMatches: 1, talks: 3, unread: 4 },
   suggestReview: false,
   pendingLimit: 5,
+  conversations: 12,
 };
 
 // RNTL 14 では render と fireEvent が非同期（await する）
@@ -81,6 +87,9 @@ describe("HomeView", () => {
     expect(screen.getByText("AIが先に話しておきました")).toBeTruthy();
     expect(screen.getByText("2人")).toBeTruthy();
     expect(screen.getByText("未読 4件")).toBeTruthy();
+    // これまでにあなたのAIが話したお相手の人数（設計判断 126）
+    expect(screen.getByText(CONVERSATION_COUNT_TEXT.label)).toBeTruthy();
+    expect(screen.getByText("12人")).toBeTruthy();
     await fireEvent.press(screen.getByText("お相手を見る"));
     expect(onOpenProposals).toHaveBeenCalledTimes(1);
     await fireEvent.press(screen.getByText("メッセージを見る"));
@@ -89,6 +98,12 @@ describe("HomeView", () => {
     // ログイン後の Web は開かない（有料会員の申し込みへ進めてしまうため。設計判断 70）
     expect(screen.queryByText("Web で見る")).toBeNull();
     expect(onOpenPage).not.toHaveBeenCalled();
+  });
+
+  it("AIが話した人数を読めなかったときは、その行だけ出さない", async () => {
+    await renderHome({ ...base, conversations: null });
+    expect(screen.queryByText(CONVERSATION_COUNT_TEXT.label)).toBeNull();
+    expect(screen.getByText("未読 4件")).toBeTruthy();
   });
 
   it("アプリにある登録の手続きは、「続ける」でその画面を開く", async () => {
