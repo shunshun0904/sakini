@@ -13,13 +13,14 @@ import {
   ScrollView,
   StyleSheet,
   Switch,
-  Text,
   TextInput,
   View,
   type TextInputProps,
 } from "react-native";
+import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { colors, font, radius, space } from "@/theme";
+import { Text } from "./text";
+import { brandGradient, font, makeStyles, radius, space, useColors, type Palette } from "@/theme";
 
 const ScrollToTopContext = createContext<() => void>(() => {});
 
@@ -40,12 +41,20 @@ export function Screen({
   onRefresh?: () => void;
   footer?: ReactNode;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const scrollToTop = useCallback(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, []);
   return (
     <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+      {/* 画面の上のほうに、ティールの光がにじむ（Web のオーロラに合わせる。設計判断 116） */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={[colors.auroraTop, colors.canvas]}
+        style={styles.aurora}
+      />
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={styles.scroll}
@@ -69,6 +78,7 @@ export function Screen({
 }
 
 export function Brand() {
+  const styles = useStyles();
   return (
     <Text style={styles.brand} accessibilityRole="header">
       Sakini
@@ -77,6 +87,7 @@ export function Brand() {
 }
 
 export function Title({ title, lead }: { title: string; lead?: string }) {
+  const styles = useStyles();
   return (
     <View style={styles.titleBox}>
       <Text style={styles.title} accessibilityRole="header">
@@ -88,10 +99,12 @@ export function Title({ title, lead }: { title: string; lead?: string }) {
 }
 
 export function Card({ children }: { children: ReactNode }) {
+  const styles = useStyles();
   return <View style={styles.card}>{children}</View>;
 }
 
 export function Muted({ children }: { children: ReactNode }) {
+  const styles = useStyles();
   return <Text style={styles.muted}>{children}</Text>;
 }
 
@@ -111,8 +124,12 @@ export function Button({
   disabled = false,
   variant = "primary",
 }: ButtonProps) {
+  const colors = useColors();
+  const styles = useStyles();
   const inactive = disabled || loading;
   const filled = variant === "primary" || variant === "danger";
+  // 塗りの上の文字：主はティールの上の白、取り消せない操作は赤の上の文字の色（ダークでは濃い色）
+  const onFill = variant === "danger" ? colors.onDanger : colors.white;
   return (
     <Pressable
       accessibilityRole="button"
@@ -128,13 +145,23 @@ export function Button({
         (pressed || inactive) && styles.buttonDimmed,
       ]}
     >
+      {variant === "primary" ? (
+        // 主のボタンは、ティールから水色へのグラデーション
+        <LinearGradient
+          pointerEvents="none"
+          colors={brandGradient(colors)}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
       {loading ? (
-        <ActivityIndicator color={filled ? colors.white : colors.brand} />
+        <ActivityIndicator color={filled ? onFill : colors.brandText} />
       ) : (
         <Text
           style={[
             styles.buttonLabel,
-            filled ? styles.buttonLabelPrimary : styles.buttonLabelSecondary,
+            filled ? { color: onFill } : styles.buttonLabelSecondary,
             variant === "text" && styles.buttonLabelText,
           ]}
         >
@@ -151,6 +178,8 @@ export function TextField({
   error,
   ...input
 }: { label: string; help?: string; error?: string | null } & TextInputProps) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
@@ -189,6 +218,7 @@ export function Field({
   error?: string | null;
   children: ReactNode;
 }) {
+  const styles = useStyles();
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
@@ -205,12 +235,19 @@ export function Field({
 
 type Tone = "info" | "ok" | "warn" | "danger";
 
-const TONES: Record<Tone, { background: string; text: string }> = {
-  info: { background: colors.brandSoft, text: colors.brandStrong },
-  ok: { background: colors.okSoft, text: colors.ok },
-  warn: { background: colors.warnSoft, text: colors.warn },
-  danger: { background: colors.dangerSoft, text: colors.danger },
-};
+/** お知らせの種類ごとの色（明暗に合わせる） */
+function tonePalette(colors: Palette, tone: Tone): { background: string; text: string } {
+  switch (tone) {
+    case "info":
+      return { background: colors.brandSoft, text: colors.brandStrong };
+    case "ok":
+      return { background: colors.okSoft, text: colors.ok };
+    case "warn":
+      return { background: colors.warnSoft, text: colors.warn };
+    case "danger":
+      return { background: colors.dangerSoft, text: colors.danger };
+  }
+}
 
 export function Notice({
   tone = "info",
@@ -221,7 +258,9 @@ export function Notice({
   title?: string;
   children?: ReactNode;
 }) {
-  const palette = TONES[tone];
+  const colors = useColors();
+  const styles = useStyles();
+  const palette = tonePalette(colors, tone);
   return (
     <View
       accessibilityRole={tone === "danger" ? "alert" : undefined}
@@ -239,6 +278,7 @@ export function Notice({
 
 /** 見出し（設定の区切りなど） */
 export function SectionTitle({ children }: { children: string }) {
+  const styles = useStyles();
   return (
     <Text style={styles.sectionTitle} accessibilityRole="header">
       {children}
@@ -248,6 +288,7 @@ export function SectionTitle({ children }: { children: string }) {
 
 /** 前の画面へ戻るリンク（画面の上部） */
 export function BackLink({ label, onPress }: { label: string; onPress: () => void }) {
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="button"
@@ -275,6 +316,8 @@ export function SwitchRow({
   disabled?: boolean;
   onValueChange: (value: boolean) => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   return (
     <View style={[styles.row, disabled && styles.rowDisabled]}>
       <View style={styles.rowText}>
@@ -296,6 +339,7 @@ export function SwitchRow({
 
 /** 小さな文字のボタン（通報・報告を開くなど、目立たせたくない操作） */
 export function TextLink({ label, onPress }: { label: string; onPress: () => void }) {
+  const styles = useStyles();
   return (
     <Pressable accessibilityRole="button" onPress={onPress} hitSlop={space.sm}>
       <Text style={styles.textLink}>{label}</Text>
@@ -305,6 +349,7 @@ export function TextLink({ label, onPress }: { label: string; onPress: () => voi
 
 /** 押すと別の画面やブラウザを開く行。カードの中に並べる */
 export function LinkRow({ label, onPress }: { label: string; onPress: () => void }) {
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="link"
@@ -337,6 +382,8 @@ export function Checkbox({
   tone?: "danger" | "brand";
   disabled?: boolean;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const brand = tone === "brand";
   return (
     <Pressable
@@ -354,7 +401,9 @@ export function Checkbox({
           checked && (brand ? styles.checkBoxBrandOn : styles.checkBoxOn),
         ]}
       >
-        {checked ? <Text style={styles.checkMark}>✓</Text> : null}
+        {checked ? (
+          <Text style={[styles.checkMark, !brand && { color: colors.onDanger }]}>✓</Text>
+        ) : null}
       </View>
       <View style={styles.rowText}>
         <Text style={[styles.body, description ? styles.rowLabel : null]}>{label}</Text>
@@ -374,6 +423,7 @@ export function RadioRow({
   selected: boolean;
   onPress: () => void;
 }) {
+  const styles = useStyles();
   return (
     <Pressable
       accessibilityRole="radio"
@@ -406,6 +456,7 @@ export function Chip({
   selected?: boolean;
   onPress?: () => void;
 }) {
+  const styles = useStyles();
   if (!onPress) {
     return (
       <View style={styles.tag}>
@@ -432,6 +483,7 @@ export function Chip({
 
 /** 数を大きく見せる行（ホームの件数） */
 export function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
+  const styles = useStyles();
   return (
     <View style={styles.stat}>
       <View style={styles.statText}>
@@ -443,20 +495,26 @@ export function Stat({ label, value, note }: { label: string; value: string; not
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   safe: { flex: 1, backgroundColor: colors.canvas },
+  aurora: { position: "absolute", top: 0, left: 0, right: 0, height: 360 },
   scroll: { padding: space.xl, gap: space.lg, paddingBottom: space.xxl * 2 },
-  brand: { color: colors.brand, fontSize: 22, fontWeight: "800", letterSpacing: 0.5 },
+  brand: { color: colors.brandText, fontSize: 22, fontWeight: "800", letterSpacing: 0.5 },
   titleBox: { gap: space.sm },
   title: { color: colors.ink, fontSize: font.title, fontWeight: "800", lineHeight: 32 },
   lead: { color: colors.muted, fontSize: font.body, lineHeight: 22 },
+  // すりガラスの代わりに、半透明の面と、ティールの光のにじむ影
   card: {
-    backgroundColor: colors.surface,
-    borderColor: colors.line,
+    backgroundColor: colors.glass,
+    borderColor: colors.glassLine,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.lg,
+    borderRadius: radius.card,
     padding: space.lg,
     gap: space.md,
+    shadowColor: colors.glow1,
+    shadowOpacity: 0.16,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 10 },
   },
   muted: { color: colors.muted, fontSize: font.small, lineHeight: 20 },
   button: {
@@ -465,10 +523,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: space.xl,
+    overflow: "hidden",
   },
   buttonPrimary: { backgroundColor: colors.brand },
   buttonSecondary: {
-    backgroundColor: colors.surface,
+    backgroundColor: colors.glass,
     borderColor: colors.brand,
     borderWidth: 1.5,
   },
@@ -513,7 +572,7 @@ const styles = StyleSheet.create({
   },
   statText: { flex: 1, gap: 2 },
   statLabel: { color: colors.ink, fontSize: font.body, fontWeight: "700" },
-  statValue: { color: colors.brand, fontSize: 26, fontWeight: "800" },
+  statValue: { color: colors.brandText, fontSize: 26, fontWeight: "800" },
   body: { color: colors.ink, fontSize: font.body, lineHeight: 22 },
   sectionTitle: { color: colors.ink, fontSize: font.lead, fontWeight: "800" },
   backLink: { alignSelf: "flex-start", paddingVertical: space.xs },
@@ -589,4 +648,4 @@ const styles = StyleSheet.create({
   },
   radioDotOn: { borderColor: colors.brand },
   radioDotInner: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.brand },
-});
+}));

@@ -2,7 +2,7 @@ import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
 import { ActivityIndicator } from "react-native";
 import type { ScreenResult } from "@/lib/use-registration";
-import { colors } from "@/theme";
+import { useColors } from "@/theme";
 import { BackLink, Button, Notice, Screen } from "./ui";
 
 /**
@@ -18,6 +18,7 @@ export function RegistrationFrame<T>({
   onReload: () => void;
   children: (data: T) => ReactNode;
 }) {
+  const colors = useColors();
   const router = useRouter();
 
   function back() {

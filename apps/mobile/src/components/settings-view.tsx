@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { ApiError } from "@sakini/api-client";
 import {
   EMAIL_CHANGE_TEXT,
@@ -13,7 +13,7 @@ import {
   type WithdrawalReason,
 } from "@sakini/shared";
 import type { SettingsData } from "@/lib/settings";
-import { colors, font, space } from "@/theme";
+import { font, makeStyles, space } from "@/theme";
 import { EmailChange } from "./email-change";
 import {
   Button,
@@ -26,6 +26,7 @@ import {
   SwitchRow,
   TextField,
 } from "./ui";
+import { Text } from "./text";
 
 export type ProfileTarget = "questionnaire" | "photos" | "agent" | "area";
 
@@ -82,6 +83,7 @@ export function SettingsView({
   onChangeEmail,
   onManageSubscription = null,
 }: Props) {
+  const styles = useStyles();
   const [notify, setNotify] = useState(data.emailNotifications);
   const [push, setPush] = useState(data.pushNotifications);
   const [status, setStatus] = useState(data.status);
@@ -241,6 +243,7 @@ function DeleteAccount({
 }: {
   onDelete: (reasons: WithdrawalReason[], comment: string) => Promise<void>;
 }) {
+  const styles = useStyles();
   const [open, setOpen] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
   const [reasons, setReasons] = useState<WithdrawalReason[]>([]);
@@ -337,7 +340,7 @@ function DeleteAccount({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   stack: { gap: space.xl },
   section: { gap: space.md },
   item: { gap: 2 },
@@ -345,4 +348,4 @@ const styles = StyleSheet.create({
   strong: { color: colors.ink, fontSize: font.body, fontWeight: "700", lineHeight: 22 },
   body: { color: colors.ink, fontSize: font.body, lineHeight: 22 },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
-});
+}));

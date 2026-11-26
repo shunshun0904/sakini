@@ -9,14 +9,15 @@ import {
   type Answers,
 } from "@sakini/shared";
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { View } from "react-native";
 import type { PickResult } from "@/lib/images";
 import type { OwnPhoto, PhotoResult } from "@/lib/profile";
-import { colors, font, space } from "@/theme";
+import { font, makeStyles, space } from "@/theme";
 import { OnboardingSteps } from "./onboarding-steps";
 import { PhotoManager } from "./photo-manager";
 import { QuestionInput } from "./question-input";
 import { Button, Card, Muted, Notice, Title, useScrollToTop } from "./ui";
+import { Text } from "./text";
 
 const PHOTO_STEP = QUESTIONNAIRE.length;
 const TOTAL_STEPS = QUESTIONNAIRE.length + 1;
@@ -68,6 +69,7 @@ export function QuestionnaireView({
   /** 写真の段を終えたとき（next は最後に保存したときの「次の画面」） */
   onFinish: (next: string) => Promise<void>;
 }) {
+  const styles = useStyles();
   const scrollToTop = useScrollToTop();
   const [stepIndex, setStepIndex] = useState(() => startStepIndex(start));
   const [usablePhotos, setUsablePhotos] = useState(
@@ -254,7 +256,7 @@ export function QuestionnaireView({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   stack: { gap: space.lg },
   progress: { color: colors.brandStrong, fontSize: font.small, fontWeight: "700" },
   header: { gap: space.xs },
@@ -263,4 +265,4 @@ const styles = StyleSheet.create({
   questions: { gap: space.xl },
   photoCount: { color: colors.ink, fontSize: font.small, fontWeight: "700", textAlign: "center" },
   photoCountNote: { color: colors.muted, fontWeight: "400" },
-});
+}));

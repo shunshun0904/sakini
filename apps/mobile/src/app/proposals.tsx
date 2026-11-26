@@ -6,7 +6,7 @@ import { BackLink, Button, Notice, Screen, Title } from "@/components/ui";
 import { loadProposalList, type ProposalList } from "@/lib/proposals";
 import { useServices } from "@/lib/services";
 import type { AppSupabase } from "@/lib/supabase";
-import { colors } from "@/theme";
+import { useColors } from "@/theme";
 
 type Result = { status: "ready"; data: ProposalList } | { status: "error" };
 
@@ -20,6 +20,7 @@ async function fetchList(supabase: AppSupabase): Promise<Result> {
 
 /** お相手：AIマッチングしたお相手の一覧（Web の /proposals）。返事をして戻ると読み直す */
 export default function ProposalsScreen() {
+  const colors = useColors();
   const router = useRouter();
   const { supabase } = useServices();
   const [result, setResult] = useState<Result | null>(null);

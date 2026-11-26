@@ -1,17 +1,24 @@
 import { MAX_PHOTOS, REVIEW_STATUS_LABELS, type ReviewStatus } from "@sakini/shared";
 import { useState } from "react";
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, View } from "react-native";
 import type { PickResult } from "@/lib/images";
 import type { OwnPhoto, PhotoResult } from "@/lib/profile";
-import { colors, radius, space } from "@/theme";
+import { makeStyles, radius, space, useColors, type Palette } from "@/theme";
 import { CameraDenied } from "./camera-denied";
 import { Button, Muted, Notice } from "./ui";
+import { Text } from "./text";
 
-const STATUS_TONE: Record<ReviewStatus, { background: string; text: string }> = {
-  pending: { background: colors.warnSoft, text: colors.warn },
-  approved: { background: colors.okSoft, text: colors.ok },
-  rejected: { background: colors.dangerSoft, text: colors.danger },
-};
+/** 確認の状態ごとの色（明暗に合わせる） */
+function statusTone(colors: Palette, status: ReviewStatus): { background: string; text: string } {
+  switch (status) {
+    case "pending":
+      return { background: colors.warnSoft, text: colors.warn };
+    case "approved":
+      return { background: colors.okSoft, text: colors.ok };
+    case "rejected":
+      return { background: colors.dangerSoft, text: colors.danger };
+  }
+}
 
 /**
  * 自分の写真の一覧・追加・削除（Web の onboarding/profile/photo-manager.tsx と同じ）。
@@ -34,6 +41,8 @@ export function PhotoManager({
   /** 写真を足したり消したりしたときに、新しい一覧を受け取る（枚数の表示に使う） */
   onChange?: (photos: OwnPhoto[]) => void;
 }) {
+  const colors = useColors();
+  const styles = useStyles();
   const [photos, setPhotos] = useState(initialPhotos);
   const [error, setError] = useState<string | null>(null);
   const [denied, setDenied] = useState<{ canAskAgain: boolean } | null>(null);
@@ -73,7 +82,7 @@ export function PhotoManager({
       {photos.length > 0 ? (
         <View style={styles.grid}>
           {photos.map((photo, index) => {
-            const tone = STATUS_TONE[photo.reviewStatus];
+            const tone = statusTone(colors, photo.reviewStatus);
             return (
               <View key={photo.id} style={styles.cell}>
                 <View style={styles.frame}>
@@ -128,7 +137,7 @@ export function PhotoManager({
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = makeStyles((colors) => ({
   stack: { gap: space.md },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: space.md },
   cell: { width: "30%", gap: space.xs },
@@ -147,4 +156,4 @@ const styles = StyleSheet.create({
     fontSize: 12,
   },
   remove: { color: colors.muted, fontSize: 12, textDecorationLine: "underline" },
-});
+}));

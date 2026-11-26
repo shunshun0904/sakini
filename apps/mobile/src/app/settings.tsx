@@ -9,7 +9,7 @@ import { useServices, useSession } from "@/lib/services";
 import { loadSettings, type SettingsData } from "@/lib/settings";
 import { useSubscriptionManagement } from "@/lib/store-billing";
 import { openWebPage } from "@/lib/web";
-import { colors } from "@/theme";
+import { useColors } from "@/theme";
 
 type Result = { status: "ready"; data: SettingsData } | { status: "missing" } | { status: "error" };
 
@@ -22,6 +22,7 @@ const PROFILE_SCREENS = {
 
 /** 設定：メール通知・お相手探しのお休み・プロフィールの変更・規約など・ログアウト・退会（Web の /settings と同じ） */
 export default function SettingsScreen() {
+  const colors = useColors();
   const router = useRouter();
   const { supabase, api, config } = useServices();
   // Google Play の定期購入の管理（設計判断 106。この端末の Google アカウントで持っているときだけ）

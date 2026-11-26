@@ -1,7 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, View } from "react-native";
 import { CAPTCHA_ERROR_MESSAGE } from "@/lib/auth-messages";
 import { CAPTCHA_TIMEOUT_MS, CaptchaError, useCaptcha } from "./captcha";
+import { Text } from "./text";
 
 type WebViewProps = {
   source: { uri: string };

@@ -8,7 +8,7 @@ import { forgetPushToken, registerForPush } from "@/lib/push";
 import { useServices, useSession } from "@/lib/services";
 import type { AppSupabase } from "@/lib/supabase";
 import { openWebPage } from "@/lib/web";
-import { colors } from "@/theme";
+import { useColors } from "@/theme";
 
 type Result = { status: "ready"; data: HomeData } | { status: "missing" } | { status: "error" };
 
@@ -23,6 +23,7 @@ async function fetchHome(supabase: AppSupabase, userId: string): Promise<Result>
 
 /** ホーム：いまの状態と次にやること。下に引っぱると読み込み直す。設定や登録の手続きから戻ったときも読み直す */
 export default function HomeScreen() {
+  const colors = useColors();
   const router = useRouter();
   const { supabase, config, api } = useServices();
   const { session } = useSession();
