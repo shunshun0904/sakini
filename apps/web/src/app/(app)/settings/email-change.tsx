@@ -57,7 +57,12 @@ export function EmailChange({
       {sentTo ? <Alert tone="ok">{EMAIL_CHANGE_TEXT.sent(sentTo)}</Alert> : null}
       {!sentTo && waiting ? <Alert tone="info">{EMAIL_CHANGE_TEXT.pending(waiting)}</Alert> : null}
       {open ? (
-        <form onSubmit={submit} className="space-y-3 rounded-2xl border border-line p-4" noValidate>
+        <form
+          method="post"
+          onSubmit={submit}
+          className="space-y-3 rounded-2xl border border-line p-4"
+          noValidate
+        >
           <Field id="new-email" label={EMAIL_CHANGE_TEXT.label} help={EMAIL_CHANGE_TEXT.help}>
             <TextInput
               id="new-email"

@@ -13,6 +13,9 @@ next-env.d.ts
 # turbo
 .turbo/
 
+# 手元の脆弱性診断の結果（scripts/security/run.sh。利用者の ID などが入るのでコミットしない）
+/reports/
+
 # env files (サンプルは .env.example としてコミットする)
 .env
 .env.*

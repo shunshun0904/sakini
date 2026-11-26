@@ -107,7 +107,7 @@ export function LoginForm({
           {sentTo} に届いたメールのボタンを押すと、ログインできます。
         </Alert>
         <Card>
-          <form onSubmit={verifyCode} className="space-y-4">
+          <form method="post" onSubmit={verifyCode} className="space-y-4">
             <Field
               id="code"
               label="確認コードでログインする"
@@ -149,7 +149,7 @@ export function LoginForm({
   return (
     <div className="space-y-6">
       <Card>
-        <form onSubmit={sendLink} className="space-y-4">
+        <form method="post" onSubmit={sendLink} className="space-y-4">
           <Field id="email" label="メールアドレス">
             <TextInput
               id="email"

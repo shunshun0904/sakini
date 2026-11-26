@@ -1,0 +1,10 @@
+# 秘密の値の検査（gitleaks。scripts/security/run.sh の secrets）の設定。
+# 決まりは gitleaks の既定を使い、取り違えとわかったものだけを除く（docs/security-self-check.md）
+[extend]
+useDefault = true
+
+[[allowlists]]
+# テストの仮の鍵（anthropic_api_key="test-key"）の後ろの引数（judge_prompt= など）を、鍵の値と取り違える
+description = "test-key の後ろの引数"
+regexTarget = "match"
+regexes = ['''^test-key", ''']

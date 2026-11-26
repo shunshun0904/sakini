@@ -94,7 +94,7 @@ export function MfaForm() {
   }
 
   return (
-    <form onSubmit={verify} className="space-y-6">
+    <form method="post" onSubmit={verify} className="space-y-6">
       {mode.kind === "enroll" ? (
         <Card className="space-y-4">
           <p className="text-sm">

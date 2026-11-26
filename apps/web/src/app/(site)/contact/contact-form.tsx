@@ -48,7 +48,7 @@ export function ContactForm({ defaultEmail }: { defaultEmail: string }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-5">
+    <form method="post" onSubmit={submit} className="space-y-5">
       <Field id="category" label="お問い合わせの種類" error={errors.category} required>
         <Select
           id="category"

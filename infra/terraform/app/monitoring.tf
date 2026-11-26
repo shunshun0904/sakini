@@ -65,6 +65,10 @@ resource "aws_s3_bucket_lifecycle_configuration" "cloudtrail" {
     noncurrent_version_expiration {
       noncurrent_days = 30
     }
+    # 書き込みが途中で止まったものの断片を残さない（設計判断 115）
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 1
+    }
   }
 }
 
