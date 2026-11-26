@@ -67,7 +67,7 @@ pnpm exec supabase db push --remote
 - DB のパスワードは、ふつうは要りません。CLI 3.x は、パスワードを渡さないと、`login` した権限で一時的なログイン用のロールを作って本番の DB につなぎます。それができないと言われたときだけ、ダッシュボードのデータベースの設定（`https://supabase.com/dashboard/project/<プロジェクトの ref>/settings/database`）の「Reset database password」でパスワードを作り直し、`-p` で渡します（リポジトリやチャットには書かない）
 - Supabase CLI 3.x の `db push` は、何も付けないとローカルの DB が対象です。本番には `--remote` を付けます
 - DB に直接つなげる IP を絞ったあと（下の「DB・API キー・組織の守り」）は、`db push` の前に、作業するパソコン（CloudShell なら CloudShell）の IP を許可に足し、終わったら外します
-- 適用後、ダッシュボードの Advisors（Security・Performance）で、意図した警告のほかに指摘がないことを確かめます。「Public Can Execute SECURITY DEFINER Function」と「Signed-In Users Can Execute SECURITY DEFINER Function」は、画面とアプリが呼ぶ関数で、呼べる人をわざと決めています（2026-11-26 時点で、ログインしていない人が呼べるもの5件、ログインした人が呼べるもの19件。一覧は `supabase/tests/database/security_checks.test.sql`。設計判断 113）。この一覧にない関数が出たら、意図したものかを確かめます。CI でも、マイグレーションを全部当てた DB で同じ守りの検査と、この一覧のテストを毎回動かしています（設計判断 108）
+- 適用後、ダッシュボードの Advisors（Security・Performance）で指摘がないことを確かめます。CI でも、マイグレーションを全部当てた DB で同じ守りの検査を毎回動かしています（設計判断 108）
 - `plan_limits` と `service_settings` の初期値はマイグレーションで入ります（K=3、T=12、提案の期限72時間、提供エリアは全国、日次のトークン上限1000万、サービスの段階は事前登録など）
 
 **CloudShell で実行するとき**
