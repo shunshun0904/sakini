@@ -4,7 +4,7 @@ import { Animated, Pressable, View } from "react-native";
 import { useReducedMotion } from "@/lib/reduced-motion";
 import { useTabState } from "@/lib/tab-state";
 import { makeStyles, useColors } from "@/theme";
-import { ChatIcon, HeartIcon, HomeIcon, UserIcon } from "./icons";
+import { ChatIcon, HeartIcon, HomeIcon, SearchIcon, UserIcon } from "./icons";
 import { Text } from "./text";
 
 /** タブの中の画面か（画面の外枠は、下の安全な領域をタブに任せる） */
@@ -15,6 +15,7 @@ type IconComponent = ComponentType<{ color: string; size?: number; filled?: bool
 /** タブ（ルートの名前 → 名前とアイコン）。Web の下のタブと同じ並び（マイページの代わりに設定） */
 export const TAB_ITEMS: Record<string, { label: string; icon: IconComponent }> = {
   index: { label: "ホーム", icon: HomeIcon },
+  discover: { label: "さがす", icon: SearchIcon },
   proposals: { label: "お相手", icon: HeartIcon },
   messages: { label: "メッセージ", icon: ChatIcon },
   settings: { label: "設定", icon: UserIcon },

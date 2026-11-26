@@ -2,6 +2,7 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { ApiError } from "@sakini/api-client";
 import {
+  DISCOVER_TEXT,
   EMAIL_CHANGE_TEXT,
   PATHS,
   PROFILE_STATUS_LABELS,
@@ -90,6 +91,7 @@ export function SettingsView({
   const styles = useStyles();
   const [notify, setNotify] = useState(data.emailNotifications);
   const [push, setPush] = useState(data.pushNotifications);
+  const [listed, setListed] = useState(data.discoverable);
   const [status, setStatus] = useState(data.status);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -97,9 +99,10 @@ export function SettingsView({
 
   async function update(body: SettingsUpdateRequest) {
     // 押した直後に表示を切り替え、保存に失敗したら元に戻す
-    const previous = { notify, push, status };
+    const previous = { notify, push, listed, status };
     if (body.emailNotifications !== undefined) setNotify(body.emailNotifications);
     if (body.pushNotifications !== undefined) setPush(body.pushNotifications);
+    if (body.discoverable !== undefined) setListed(body.discoverable);
     if (body.agentPaused !== undefined) setStatus(body.agentPaused ? "paused" : "active");
     setBusy(true);
     setError(null);
@@ -107,10 +110,12 @@ export function SettingsView({
       const result = await onUpdate(body);
       setNotify(result.emailNotifications);
       setPush(result.pushNotifications);
+      setListed(result.discoverable);
       setStatus((current) => toStatus(result.status, current));
     } catch (e) {
       setNotify(previous.notify);
       setPush(previous.push);
+      setListed(previous.listed);
       setStatus(previous.status);
       setError(messageOf(e, "保存できませんでした。"));
     } finally {
@@ -179,6 +184,14 @@ export function SettingsView({
               value={paused}
               disabled={busy || !data.canPause}
               onValueChange={(value) => void update({ agentPaused: value })}
+            />
+            <View style={styles.divider} />
+            <SwitchRow
+              label={DISCOVER_TEXT.settingLabel}
+              description={DISCOVER_TEXT.settingDescription}
+              value={listed}
+              disabled={busy || !data.canPause}
+              onValueChange={(value) => void update({ discoverable: value })}
             />
           </Card>
           {error ? <Notice tone="danger">{error}</Notice> : null}

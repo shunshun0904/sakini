@@ -6,7 +6,7 @@ import { TabBar } from "./tab-bar";
 function props(index = 0) {
   const emit = jest.fn(() => ({ defaultPrevented: false }));
   const navigateToTab = jest.fn();
-  const routes = ["index", "proposals", "messages", "settings"].map((name) => ({
+  const routes = ["index", "discover", "proposals", "messages", "settings"].map((name) => ({
     key: `${name}-key`,
     name,
   }));
@@ -29,13 +29,14 @@ describe("下のタブ（設計判断 117）", () => {
     expect(screen.queryByRole("tab")).toBeNull();
   });
 
-  it("4つのタブを出し、選んでいるタブに印を付ける。押すと、そのタブへ移る", async () => {
+  it("5つのタブを出し、選んでいるタブに印を付ける。押すと、そのタブへ移る", async () => {
     setTabState({ visible: true });
     const { value, emit, navigateToTab } = props(0);
     await render(<TabBar {...value} />);
 
-    expect(screen.getAllByRole("tab")).toHaveLength(4);
+    expect(screen.getAllByRole("tab")).toHaveLength(5);
     expect(screen.getByRole("tab", { name: "ホーム" })).toBeSelected();
+    expect(screen.getByRole("tab", { name: "さがす" })).not.toBeSelected();
     expect(screen.getByRole("tab", { name: "お相手" })).not.toBeSelected();
 
     await fireEvent.press(screen.getByRole("tab", { name: "お相手" }));

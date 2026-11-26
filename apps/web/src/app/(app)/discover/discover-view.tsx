@@ -4,10 +4,11 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "@sakini/api-client";
 import {
-  DISCOVER_AGE_RANGE,
+  DISCOVER_AGE_CHOICES,
   DISCOVER_TEXT,
   PATHS,
   PREFECTURES,
+  appendDiscoverItems,
   isPrefectureCode,
   type DiscoverItem,
   type DiscoverQuery,
@@ -19,12 +20,6 @@ import { SparkleIcon } from "@/components/icons";
 import { Alert } from "@/components/ui/alert";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { api } from "@/lib/api-client";
-
-/** 年齢で絞るときの選択肢（18〜70歳。それより上は「こだわらない」で探す） */
-const AGES = Array.from(
-  { length: 70 - DISCOVER_AGE_RANGE.min + 1 },
-  (_, i) => DISCOVER_AGE_RANGE.min + i,
-);
 
 function errorMessage(error: unknown): string {
   return error instanceof ApiError
@@ -193,7 +188,7 @@ function Filters({
           <span>年齢（下）</span>
           <select className={select} value={minAge} onChange={(e) => setMinAge(e.target.value)}>
             <option value="">{DISCOVER_TEXT.anyAge}</option>
-            {AGES.map((age) => (
+            {DISCOVER_AGE_CHOICES.map((age) => (
               <option key={age} value={age}>
                 {age}歳から
               </option>
@@ -204,7 +199,7 @@ function Filters({
           <span>年齢（上）</span>
           <select className={select} value={maxAge} onChange={(e) => setMaxAge(e.target.value)}>
             <option value="">{DISCOVER_TEXT.anyAge}</option>
-            {AGES.map((age) => (
+            {DISCOVER_AGE_CHOICES.map((age) => (
               <option key={age} value={age}>
                 {age}歳まで
               </option>
@@ -307,7 +302,7 @@ export function DiscoverView({
     try {
       const result = await api.discover.list(next);
       setData((current) =>
-        append ? { ...result, items: [...current.items, ...result.items] } : result,
+        append ? { ...result, items: appendDiscoverItems(current.items, result.items) } : result,
       );
       setQuery(next);
     } catch (e) {

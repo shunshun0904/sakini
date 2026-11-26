@@ -10,6 +10,7 @@ const active: SettingsData = {
   status: "active",
   emailNotifications: true,
   pushNotifications: true,
+  discoverable: true,
   canPause: true,
   inService: true,
   blocked: false,
@@ -31,8 +32,7 @@ async function renderSettings(
         ({
           emailNotifications: body.emailNotifications ?? data.emailNotifications,
           pushNotifications: body.pushNotifications ?? data.pushNotifications,
-          // さがすに出るか（設計判断 122）。アプリの設定の画面に足すまでは、既定のオン
-          discoverable: body.discoverable ?? true,
+          discoverable: body.discoverable ?? data.discoverable,
           status:
             body.agentPaused === undefined ? data.status : body.agentPaused ? "paused" : "active",
         }) satisfies SettingsResponse,

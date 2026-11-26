@@ -1,4 +1,3 @@
-import * as Notifications from "expo-notifications";
 import { Stack, useRouter, type Href } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
@@ -9,7 +8,11 @@ import { UpdateRequired } from "@/components/update-required";
 import { useUpdateCheck } from "@/lib/app-version";
 import { deviceReport } from "@/lib/device-report";
 import { readConfig } from "@/lib/env";
-import { notificationPath, showNotificationsInForeground } from "@/lib/push";
+import {
+  notificationPath,
+  showNotificationsInForeground,
+  useLastNotificationResponse,
+} from "@/lib/push";
 import { initSentry, withErrorMonitoring } from "@/lib/sentry";
 import { AppProvider, createServices, useServices, useSession } from "@/lib/services";
 import { useColors } from "@/theme";
@@ -66,7 +69,7 @@ function RootStack() {
   }, [signedIn, api]);
   // プッシュ通知を開いたら、その画面（お相手・メッセージ）へ移る。決まった形の行き先だけ（設計判断 102）
   const router = useRouter();
-  const lastResponse = Notifications.useLastNotificationResponse();
+  const lastResponse = useLastNotificationResponse();
   const handled = useRef<string | null>(null);
   useEffect(() => {
     if (!signedIn || !lastResponse) return;
