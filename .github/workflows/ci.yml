@@ -204,3 +204,12 @@ jobs:
       - run: pnpm --filter @sakini/web exec playwright install --with-deps chromium
       - run: pnpm --filter @sakini/web build
       - run: pnpm --filter @sakini/web e2e
+      # 失敗したときだけ、画面のスクリーンショットとページの中身（error-context.md）を残す。原因が毎回は出ない失敗を調べるため
+      - name: 失敗したときの記録を残す
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-test-results
+          path: apps/web/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
