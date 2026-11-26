@@ -6,8 +6,17 @@ import {
   formatYen,
   isNationwide,
 } from "@sakini/shared";
+import type { ReactNode } from "react";
 import { FreePeriodNotice } from "@/components/free-period-notice";
-import { ChatIcon, CheckIcon, HeartIcon, SparkleIcon, UserIcon } from "@/components/icons";
+import {
+  ChatIcon,
+  CheckIcon,
+  HeartIcon,
+  SendIcon,
+  SparkleIcon,
+  UserIcon,
+} from "@/components/icons";
+import { AiChatDemo } from "@/components/landing/ai-chat-demo";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { getServiceArea } from "@/lib/service-area";
@@ -41,110 +50,191 @@ const STEPS = [
  */
 const FEATURES = [
   {
+    icon: HeartIcon,
     title: ["ミスマッチを減らすための、", "二段階マッチング"],
     body: "まずAIどうしが話して相性を確かめ（AIマッチング）、お互いに「いいね」したら本人どうしがつながります（本マッチング）。",
   },
   {
+    icon: SparkleIcon,
     title: ["合いそうな人とだけ、", "やり取りを始められる"],
     body: "お互いのAIが「相性がよさそう」と判断したお相手だけを紹介します。",
   },
   {
+    icon: ChatIcon,
     title: ["会話を読んでから、", "「いいね」を決められる"],
     body: "AIどうしの会話と、あなたのAIが「合いそう」と思った理由を読んでから決められます。",
   },
   {
+    icon: SendIcon,
     title: ["最初のメッセージに", "悩まない"],
     body: "AIどうしの会話が、本人どうしの話のきっかけになります。",
   },
 ];
+
+/** 最初の画面の下に並べる、仕組みの短い言葉（下の「安心して使えるように」と同じ内容） */
+const HIGHLIGHTS = ["毎晩、AIどうしが会話", "全員、年齢を確認", "AIの会話に連絡先は出ない"];
+
+/** 最初の画面に漂う光の粒（飾り） */
+const SPARKS = [
+  { at: "left-[7%] top-28 size-1.5", delay: "0s" },
+  { at: "right-[9%] top-20 size-2", delay: "1.1s" },
+  { at: "left-[14%] top-[22rem] size-1", delay: "2.2s" },
+  { at: "right-[15%] top-[26rem] size-1.5", delay: "0.6s" },
+  { at: "left-[45%] top-8 size-1", delay: "1.7s" },
+];
+
+/** グラデーションの角丸の印（アイコンを入れる） */
+const BADGE =
+  "flex shrink-0 items-center justify-center bg-[linear-gradient(135deg,var(--color-brand),var(--color-brand-2))] text-white shadow-[0_8px_22px_-10px_color-mix(in_srgb,var(--color-glow-1)_85%,transparent)]";
+
+function SectionTitle({ id, children, lead }: { id: string; children: ReactNode; lead?: string }) {
+  return (
+    <div className="reveal">
+      <h2 id={id} className="flex items-center gap-2.5 text-xl font-bold">
+        <span
+          aria-hidden="true"
+          className="h-5 w-1.5 shrink-0 rounded-full bg-[linear-gradient(to_bottom,var(--color-glow-1),var(--color-glow-3))]"
+        />
+        {children}
+      </h2>
+      {lead ? <p className="mt-1 text-sm text-muted">{lead}</p> : null}
+    </div>
+  );
+}
 
 export default async function TopPage() {
   const [area, phase] = await Promise.all([getServiceArea(), getServicePhase()]);
   const signUpLabel = phase === "prelaunch" ? "無料で事前登録する" : "無料で登録する";
 
   return (
-    <div className="space-y-10">
-      <section className="-mx-4 -mt-6 bg-gradient-to-b from-brand-soft via-canvas to-canvas px-4 pb-4 pt-10 text-center">
-        <p className="text-sm font-bold tracking-widest text-brand">次世代マッチングアプリ</p>
-        <h1 className="mt-3 text-[2rem] font-extrabold leading-snug">
+    <div className="space-y-14">
+      <section className="relative isolate -mx-4 -mt-6 overflow-hidden px-4 pb-2 pt-10 text-center">
+        <div
+          aria-hidden="true"
+          className="hero-glow pointer-events-none absolute inset-x-0 -top-10 -z-10 h-[34rem]"
+        />
+        {SPARKS.map((spark) => (
+          <span
+            key={spark.at}
+            aria-hidden="true"
+            className={`pointer-events-none absolute -z-10 animate-twinkle rounded-full bg-glow-1 shadow-[0_0_12px_2px_var(--color-glow-1)] ${spark.at}`}
+            style={{ animationDelay: spark.delay }}
+          />
+        ))}
+
+        <p className="glass ai-ring mx-auto inline-flex w-fit animate-rise items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold tracking-widest text-brand-strong">
+          <SparkleIcon width={14} height={14} />
+          次世代マッチングアプリ
+        </p>
+        <h1
+          className="mt-4 animate-rise text-[clamp(1.75rem,7.8vw,2.125rem)] font-extrabold leading-snug"
+          style={{ animationDelay: "80ms" }}
+        >
           出会う前に、
           <br />
-          AIどうしが話しておく。
+          {/* 狭い画面でも、言葉の途中では折り返さない */}
+          <span className="inline-block">
+            <span className="text-aurora">AIどうし</span>が
+          </span>
+          <span className="inline-block">話しておく。</span>
         </h1>
-        <p className="mt-4 text-balance text-muted [word-break:auto-phrase]">
+        <p
+          className="mt-4 animate-rise text-balance text-muted [word-break:auto-phrase]"
+          style={{ animationDelay: "160ms" }}
+        >
           お互いのAIが「相性がよさそう」と判断した人とだけ、やり取りが始まります。
         </p>
 
-        <div className="mx-auto mt-8 max-w-xs space-y-2 text-left" aria-hidden="true">
-          <p className="w-fit max-w-[85%] rounded-[20px] rounded-bl-md bg-surface px-4 py-2 text-sm shadow-sm">
-            休日はカフェ巡りが好きなんです☕
-          </p>
-          <p className="ml-auto w-fit max-w-[85%] rounded-[20px] rounded-br-md bg-brand px-4 py-2 text-sm text-white shadow-sm">
-            わかります！おすすめのお店、教えてほしいです
-          </p>
-          <p className="pt-1 text-center text-xs font-bold text-brand-strong">
-            ＼ あなたのAIとお相手のAIの会話 ／
-          </p>
+        <div className="animate-rise" style={{ animationDelay: "240ms" }}>
+          <AiChatDemo />
         </div>
 
-        <div className="mt-8 space-y-3">
-          <ButtonLink href={PATHS.login}>{signUpLabel}</ButtonLink>
+        <div className="mt-8 animate-rise space-y-3" style={{ animationDelay: "320ms" }}>
+          <ButtonLink href={PATHS.login} className="animate-glow">
+            {signUpLabel}
+          </ButtonLink>
           <p className="text-sm text-muted">
             {phase === "prelaunch"
               ? "いま登録すると、β版の公開の日から、あなたのAIがお相手と話し始めます。"
               : "登録したら、あとはAIマッチングを待つだけです。"}
           </p>
         </div>
-      </section>
 
-      <section aria-labelledby="features" className="space-y-4">
-        <h2 id="features" className="text-xl font-bold">
-          次世代のマッチングで、できること
-        </h2>
-        <ul className="space-y-3">
-          {FEATURES.map((feature) => (
-            <li key={feature.title.join("")} className="flex gap-3">
-              <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-brand text-white">
-                <CheckIcon width={16} height={16} strokeWidth={2.4} />
-              </span>
-              <div>
-                <h3 className="font-bold">
-                  {feature.title.map((part) => (
-                    <span key={part} className="inline-block">
-                      {part}
-                    </span>
-                  ))}
-                </h3>
-                <p className="mt-0.5 text-sm text-muted">{feature.body}</p>
-              </div>
+        <ul className="mt-6 flex flex-wrap justify-center gap-2 text-xs font-bold text-ink">
+          {HIGHLIGHTS.map((text, i) => (
+            <li
+              key={text}
+              className="glass inline-flex animate-rise items-center gap-1 rounded-full px-3 py-1"
+              style={{ animationDelay: `${400 + i * 80}ms` }}
+            >
+              <CheckIcon
+                width={14}
+                height={14}
+                strokeWidth={2.4}
+                className="text-brand dark:text-brand-strong"
+              />
+              {text}
             </li>
           ))}
         </ul>
       </section>
 
+      <section aria-labelledby="features" className="space-y-4">
+        <SectionTitle id="features">次世代のマッチングで、できること</SectionTitle>
+        <ul className="space-y-3">
+          {FEATURES.map((feature) => {
+            const Icon = feature.icon;
+            return (
+              <li key={feature.title.join("")} className="reveal">
+                <Card className="sheen flex gap-4 transition-transform duration-300 hover:-translate-y-0.5">
+                  <span className={`${BADGE} size-11 rounded-2xl`}>
+                    <Icon width={20} height={20} />
+                  </span>
+                  <div>
+                    <h3 className="font-bold leading-snug">
+                      {feature.title.map((part) => (
+                        <span key={part} className="inline-block">
+                          {part}
+                        </span>
+                      ))}
+                    </h3>
+                    <p className="mt-1 text-sm text-muted">{feature.body}</p>
+                  </div>
+                </Card>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
       <section aria-labelledby="how" className="space-y-4">
-        <div>
-          <h2 id="how" className="text-xl font-bold">
-            二段階のマッチング
-          </h2>
-          <p className="mt-1 text-sm text-muted">
-            AIが先に話す「AIマッチング」と、本人どうしがつながる「本マッチング」。
-          </p>
-        </div>
-        <ol className="space-y-3">
+        <SectionTitle
+          id="how"
+          lead="AIが先に話す「AIマッチング」と、本人どうしがつながる「本マッチング」。"
+        >
+          二段階のマッチング
+        </SectionTitle>
+        <ol className="relative space-y-4">
+          <span
+            aria-hidden="true"
+            className="flow-line absolute bottom-10 left-[1.375rem] top-10 w-0.5 -translate-x-1/2 rounded-full opacity-70"
+          />
           {STEPS.map((step) => {
             const Icon = step.icon;
             return (
-              <li key={step.title}>
-                <Card className="flex gap-4">
-                  <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
-                    <Icon width={22} height={22} />
-                  </span>
-                  <div>
-                    <p className="text-xs font-bold tracking-wider text-brand">{step.label}</p>
-                    <h3 className="font-bold">{step.title}</h3>
-                    <p className="mt-1 text-sm text-muted">{step.body}</p>
-                  </div>
+              <li
+                key={step.title}
+                className="reveal relative grid grid-cols-[2.75rem_1fr] items-start gap-3"
+              >
+                <span className={`${BADGE} relative mt-5 size-11 rounded-full ring-4 ring-canvas`}>
+                  <Icon width={20} height={20} />
+                </span>
+                <Card>
+                  <p className="text-xs font-bold tracking-wider text-brand dark:text-brand-strong">
+                    {step.label}
+                  </p>
+                  <h3 className="font-bold">{step.title}</h3>
+                  <p className="mt-1 text-sm text-muted">{step.body}</p>
                 </Card>
               </li>
             );
@@ -153,66 +243,72 @@ export default async function TopPage() {
       </section>
 
       <section aria-labelledby="price" className="space-y-3">
-        <h2 id="price" className="text-xl font-bold">
-          料金
-        </h2>
-        <FreePeriodNotice phase={phase} />
-        <Card className="space-y-3 text-sm">
-          <div className="flex items-start gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
-              <HeartIcon width={18} height={18} />
-            </span>
-            <p>
-              <span className="block font-bold">AIマッチング・本マッチング</span>
-              どなたも無料です。
-            </p>
-          </div>
-          <div className="flex items-start gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
-              <ChatIcon width={18} height={18} />
-            </span>
-            <p>
-              <span className="block font-bold">本マッチング後のメッセージ</span>
-              {phase === "live" ? null : "正式公開の後は、"}
-              女性は無料。男性・その他の方は、有料会員（月額 {formatYen(MEMBERSHIP_MONTHLY_YEN)}
-              ・税込）でご利用いただけます。
-            </p>
-          </div>
-        </Card>
-        <ButtonLink href={PATHS.pricing} variant="secondary">
-          料金プランを見る
-        </ButtonLink>
+        <SectionTitle id="price">料金</SectionTitle>
+        <div className="reveal space-y-3">
+          <FreePeriodNotice phase={phase} />
+          <Card className="space-y-3 text-sm">
+            <div className="flex items-start gap-3">
+              <span className={`${BADGE} size-9 rounded-full`}>
+                <HeartIcon width={18} height={18} />
+              </span>
+              <p>
+                <span className="block font-bold">AIマッチング・本マッチング</span>
+                どなたも無料です。
+              </p>
+            </div>
+            <div className="flex items-start gap-3">
+              <span className={`${BADGE} size-9 rounded-full`}>
+                <ChatIcon width={18} height={18} />
+              </span>
+              <p>
+                <span className="block font-bold">本マッチング後のメッセージ</span>
+                {phase === "live" ? null : "正式公開の後は、"}
+                女性は無料。男性・その他の方は、有料会員（月額 {formatYen(MEMBERSHIP_MONTHLY_YEN)}
+                ・税込）でご利用いただけます。
+              </p>
+            </div>
+          </Card>
+          <ButtonLink href={PATHS.pricing} variant="secondary">
+            料金プランを見る
+          </ButtonLink>
+        </div>
       </section>
 
       <section aria-labelledby="safe" className="space-y-3">
-        <h2 id="safe" className="text-xl font-bold">
-          安心して使えるように
-        </h2>
-        <Card className="space-y-2 text-sm">
-          <p>
-            ・全員、本人確認書類で年齢を確認しています（{MINIMUM_AGE}
-            歳未満の方はご利用いただけません）
-          </p>
-          <p>・AIの会話に、電話番号やSNSなどの連絡先が入ることはありません</p>
-          <p>・困ったときは、通報・ブロックがすぐにできます</p>
+        <SectionTitle id="safe">安心して使えるように</SectionTitle>
+        <Card className="reveal text-sm">
+          <ul className="space-y-2.5">
+            {[
+              `全員、本人確認書類で年齢を確認しています（${MINIMUM_AGE}歳未満の方はご利用いただけません）`,
+              "AIの会話に、電話番号やSNSなどの連絡先が入ることはありません",
+              "困ったときは、通報・ブロックがすぐにできます",
+            ].map((text) => (
+              <li key={text} className="flex gap-2.5">
+                <span className={`${BADGE} mt-0.5 size-5 rounded-full`}>
+                  <CheckIcon width={12} height={12} strokeWidth={2.8} />
+                </span>
+                <span>{text}</span>
+              </li>
+            ))}
+          </ul>
         </Card>
       </section>
 
       <section aria-labelledby="area" className="space-y-3">
-        <h2 id="area" className="text-xl font-bold">
-          提供エリア
-        </h2>
-        <Card>
-          <p className="font-bold">{formatServiceArea(area)}</p>
-          <p className="mt-1 text-sm text-muted">
-            {isNationwide(area)
-              ? "全国どこにお住まいでもご利用いただけます。"
-              : "エリア外にお住まいの方は、待機リストで受け付けています。提供を始めたらメールでお知らせします。"}
-          </p>
-        </Card>
-        <ButtonLink href={PATHS.login} variant="secondary">
-          登録・ログイン
-        </ButtonLink>
+        <SectionTitle id="area">提供エリア</SectionTitle>
+        <div className="reveal space-y-3">
+          <Card>
+            <p className="font-bold">{formatServiceArea(area)}</p>
+            <p className="mt-1 text-sm text-muted">
+              {isNationwide(area)
+                ? "全国どこにお住まいでもご利用いただけます。"
+                : "エリア外にお住まいの方は、待機リストで受け付けています。提供を始めたらメールでお知らせします。"}
+            </p>
+          </Card>
+          <ButtonLink href={PATHS.login} variant="secondary">
+            登録・ログイン
+          </ButtonLink>
+        </div>
       </section>
     </div>
   );

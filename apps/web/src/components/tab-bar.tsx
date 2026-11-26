@@ -50,7 +50,9 @@ export function TabBar() {
   return (
     <nav
       aria-label="メイン"
-      className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
+      // すりガラス。画面を切り替えても動かさない（globals.css の tab-bar）
+      style={{ viewTransitionName: "tab-bar" }}
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-line/60 bg-surface/75 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl backdrop-saturate-150"
     >
       <ul className="mx-auto grid max-w-md grid-cols-4">
         {TABS.map((tab) => {
@@ -64,7 +66,7 @@ export function TabBar() {
                 aria-current={active ? "page" : undefined}
                 aria-label={badge > 0 ? `${tab.label}（未読${badge}件）` : undefined}
                 className={`relative flex h-16 flex-col items-center justify-center gap-0.5 text-[11px] ${
-                  active ? "font-bold text-brand" : "text-muted"
+                  active ? "font-bold text-brand dark:text-brand-strong" : "text-muted"
                 }`}
               >
                 <Icon filled={active && tab.href === PATHS.proposals} />
@@ -72,7 +74,7 @@ export function TabBar() {
                 {badge > 0 ? (
                   <span
                     aria-hidden="true"
-                    className="absolute left-1/2 top-2 ml-2 min-w-5 rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-5 text-white ring-2 ring-surface"
+                    className="absolute left-1/2 top-2 ml-2 min-w-5 animate-pop rounded-full bg-brand px-1 text-center text-[10px] font-bold leading-5 text-white ring-2 ring-surface"
                   >
                     {badge > 99 ? "99+" : badge}
                   </span>

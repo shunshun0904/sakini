@@ -7,25 +7,32 @@ export function Logo() {
   return (
     <span className="flex items-center gap-2">
       <BrandMark size={28} />
-      <span className="text-xl font-extrabold tracking-[0.02em] text-brand">Sakini</span>
+      <span className="text-xl font-extrabold tracking-[0.02em] text-brand dark:text-brand-strong">
+        Sakini
+      </span>
     </span>
   );
 }
 
+// 上部はすりガラス。画面を切り替えても動かさない（名前を付けて、globals.css で切り替えの動きを止める）
+const HEADER_CLASS =
+  "sticky top-0 z-10 border-b border-line/60 bg-surface/70 backdrop-blur-xl backdrop-saturate-150";
+const HEADER_STYLE = { viewTransitionName: "site-header" } as const;
+
 /** 案内・手続きの画面の上部（ログイン前と、登録の手続き中） */
 export function SiteHeader({ signedIn }: { signedIn: boolean }) {
   return (
-    <header className="sticky top-0 z-10 border-b border-line/70 bg-surface/90 backdrop-blur">
+    <header className={HEADER_CLASS} style={HEADER_STYLE}>
       <div className="mx-auto flex h-14 max-w-md items-center justify-between px-4">
         <Link href={signedIn ? PATHS.onboarding : PATHS.top}>
           <Logo />
         </Link>
         {signedIn ? (
-          <Link href={PATHS.home} className="text-sm font-bold text-brand">
+          <Link href={PATHS.home} className="text-sm font-bold text-brand dark:text-brand-strong">
             ホームへ
           </Link>
         ) : (
-          <Link href={PATHS.login} className="text-sm font-bold text-brand">
+          <Link href={PATHS.login} className="text-sm font-bold text-brand dark:text-brand-strong">
             ログイン
           </Link>
         )}
@@ -37,7 +44,7 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
 /** アプリの画面の上部（ロゴだけ。移動は下部のタブで行う） */
 export function AppHeader() {
   return (
-    <header className="sticky top-0 z-10 border-b border-line/70 bg-surface/90 backdrop-blur">
+    <header className={HEADER_CLASS} style={HEADER_STYLE}>
       <div className="mx-auto flex h-14 max-w-md items-center px-4">
         <Link href={PATHS.home}>
           <Logo />

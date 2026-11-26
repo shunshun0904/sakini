@@ -45,7 +45,7 @@ function MenuList({ label, items }: { label: string; items: Item[] }) {
             <li key={item.href + item.label}>
               <Link href={item.href} className="flex items-center gap-3 px-4 py-3.5">
                 {Icon ? (
-                  <span className="flex size-9 items-center justify-center rounded-full bg-brand-soft text-brand">
+                  <span className="flex size-9 items-center justify-center rounded-full bg-brand-soft text-brand dark:text-brand-strong">
                     <Icon width={18} height={18} />
                   </span>
                 ) : null}

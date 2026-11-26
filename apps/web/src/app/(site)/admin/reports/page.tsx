@@ -62,7 +62,7 @@ export default async function ReportsPage() {
                   </div>
                   <p className="mt-1 flex flex-wrap items-center gap-2 text-sm">
                     {urgent(r) ? (
-                      <span className="rounded-full bg-danger px-2 py-0.5 text-xs font-bold text-white">
+                      <span className="rounded-full bg-danger px-2 py-0.5 text-xs font-bold text-on-danger">
                         至急
                       </span>
                     ) : null}

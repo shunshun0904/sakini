@@ -213,7 +213,11 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
           <ul className="space-y-2 text-sm">
             {reasons.map((r) => (
               <li key={r} className="flex gap-2">
-                <CheckIcon width={18} height={18} className="mt-0.5 shrink-0 text-brand" />
+                <CheckIcon
+                  width={18}
+                  height={18}
+                  className="mt-0.5 shrink-0 text-brand dark:text-brand-strong"
+                />
                 {r}
               </li>
             ))}
