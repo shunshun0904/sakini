@@ -1,0 +1,33 @@
+# checkov（Terraform の検査）の指摘のうち、理由があって受け入れるもの（scripts/security/run.sh の iac。設計判断 115）。
+# 書き方：<検査の番号> <リソース>  # 理由。リソースを * にすると、その検査はどのリソースでも受け入れる。
+# 新しい指摘が出たら、直すか、理由を書いてここに足す。もう出ない行は、流したときに知らせるので消す
+
+# --- 取り違え（checkov が設定を読み切れない、または当てはまらない）
+CKV2_AWS_5 aws_security_group.batch  # 日次バッチなどのタスクに、EventBridge Scheduler の起動の設定（scheduler.tf）で付けている
+CKV2_AWS_5 aws_security_group.backup[0]  # バックアップのタスクに、EventBridge Scheduler の起動の設定（scheduler.tf）で付けている
+CKV_AWS_192 aws_wafv2_web_acl.web  # 既知の悪い入力のルール（AWSManagedRulesKnownBadInputsRuleSet。Log4j を含む）を dynamic で付けている（waf.tf）
+CKV2_AWS_76 aws_lb.web  # 同じ理由（ロードバランサーに付けた WAF に、既知の悪い入力のルールがある）
+CKV_AWS_51 *  # タグは上書きできない（IMMUTABLE_WITH_EXCLUSION。デプロイに使う var.image_tag だけを除く）。checkov は IMMUTABLE しか見ない
+CKV2_AWS_3 aws_guardduty_detector.main[0]  # GuardDuty は有効。この検査は AWS Organizations の設定を見るが、組織を使わない一つのアカウント
+
+# --- 決めて受け入れるもの
+CKV_AWS_260 aws_vpc_security_group_ingress_rule.alb_http  # http:// で来た人を https:// へ転送するため、80番を開ける（転送だけ）
+CKV_AWS_65 aws_ecs_cluster.main  # Container Insights は費用を抑えるため使わない（設計判断 61）
+CKV_AWS_338 *  # ログは log_retention_days（90日）で消す。個人情報を必要より長く残さない
+CKV_AWS_158 *  # CloudWatch Logs は既定で暗号化される。自前の鍵（KMS）は費用と管理が増える
+CKV_AWS_149 *  # Secrets Manager は AWS が管理する鍵で暗号化される
+CKV2_AWS_57 *  # 外部のサービスの鍵（Anthropic・Stripe など）は、その会社の画面で作り直して入れ替える（自動の入れ替えは使わない）
+CKV_AWS_136 *  # ECR のイメージは既定の暗号化（AES256）を使う
+CKV_AWS_145 *  # S3 は S3 が管理する鍵（SSE-S3）で暗号化する（ロードバランサーの記録は SSE-S3 にだけ対応）
+CKV_AWS_35 aws_cloudtrail.main[0]  # 証跡は S3 が管理する鍵（SSE-S3）で暗号化する
+CKV_AWS_297 *  # EventBridge Scheduler の設定は既定の鍵で暗号化される。設定に秘密は入れていない
+CKV_AWS_26 aws_sns_topic.alerts[0]  # 運営への通知の文面だけで、個人情報は入れない
+CKV2_AWS_64 aws_kms_key.backup[0]  # 既定の鍵のポリシー（このアカウントの IAM で、使える人を決める）を使う
+CKV2_AWS_10 aws_cloudtrail.main[0]  # 証跡は S3 に1年残す（CloudWatch Logs には送らない）
+CKV_AWS_252 aws_cloudtrail.main[0]  # 証跡の書き込みごとの通知は要らない
+CKV_AWS_144 *  # 別の地域への複製はしない（一つの地域で動かす）
+CKV_AWS_18 *  # S3 のアクセスの記録は取らない（どのバケットも外からは見えない。管理の操作は CloudTrail に残る）
+CKV2_AWS_62 *  # S3 のイベントの通知は使わない
+CKV_AWS_21 aws_s3_bucket.alb_logs[0]  # アクセスの記録は日数で消すので、古い版は残さない
+CKV2_AWS_61 aws_s3_bucket.state  # Terraform の状態は、古い版も戻すときに使うので消さない
+CKV_AWS_394 aws_availability_zones.available  # ゾーンの並びの先頭の2つを使う。選ぶゾーンが変わるときは、plan にサブネットの作り直しが出るので気づける

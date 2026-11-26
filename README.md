@@ -61,6 +61,7 @@ pnpm --filter @sakini/mobile start # アプリ（Expo Go で QR コードを読�
 | `pnpm lint` / `pnpm typecheck`  | ESLint・Ruff / TypeScript                                                                 |
 | `pnpm db:test`                  | pgTAP で RLS と関数をテスト（`pnpm db:test:psql` は Docker イメージを使わず psql で実行） |
 | `pnpm --filter @sakini/web e2e` | Playwright の E2E（ローカルの Supabase とビルド済みの Web が必要）                        |
+| `pnpm security:check`           | 手元の脆弱性診断（秘密の値・Terraform・アプリ・権限・ZAP。`docs/security-self-check.md`） |
 
 E2E では、登録から運営による年齢確認の承認、ホームに入るまで（M1 の関門）と、日次バッチから AIマッチング・本マッチング・メッセージ（有料会員の制限を含む）・通報・利用停止まで（M3）を、スマホ幅のブラウザで通しで確かめます。
 `SCREENSHOTS_DIR=./screenshots` を付けて実行すると、主要画面のスクリーンショットも撮ります。

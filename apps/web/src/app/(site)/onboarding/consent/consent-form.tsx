@@ -60,7 +60,7 @@ export function ConsentForm({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4">
+    <form method="post" onSubmit={submit} className="space-y-4">
       <ul className="space-y-3">
         {CONSENT_ITEMS.map((item) => (
           <li key={item.id}>

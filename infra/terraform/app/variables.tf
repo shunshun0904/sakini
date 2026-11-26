@@ -24,6 +24,12 @@ variable "deletion_protection" {
   default     = true
 }
 
+variable "alb_access_logs" {
+  description = "ロードバランサーのアクセスの記録を S3 に残す（log_retention_days の日数で消す。設計判断 115）"
+  type        = bool
+  default     = true
+}
+
 variable "log_retention_days" {
   description = "CloudWatch Logs にログを残す日数"
   type        = number

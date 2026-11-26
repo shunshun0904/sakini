@@ -31,7 +31,7 @@ export function AreaForm({ initial }: { initial: string | null }) {
   }
 
   return (
-    <form onSubmit={submit} className="space-y-6">
+    <form method="post" onSubmit={submit} className="space-y-6">
       <Field id="prefecture" label="都道府県" required>
         <Select
           id="prefecture"

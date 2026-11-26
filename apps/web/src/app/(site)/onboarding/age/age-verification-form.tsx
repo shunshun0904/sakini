@@ -119,7 +119,7 @@ export function AgeVerificationForm({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-6">
+    <form method="post" onSubmit={submit} className="space-y-6">
       <ChoiceFieldset legend="書類の種類" required>
         <div className="space-y-2">
           {DOCUMENT_TYPES.map((doc) => (
