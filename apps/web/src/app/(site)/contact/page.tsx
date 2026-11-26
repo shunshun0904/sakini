@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
+import { PATHS } from "@sakini/shared";
 import { PageTitle } from "@/components/ui/card";
+import { publicPageMetadata } from "@/lib/indexing";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { ContactForm } from "./contact-form";
 
-export const metadata: Metadata = { title: "お問い合わせ" };
+export const metadata: Metadata = publicPageMetadata(PATHS.contact, { title: "お問い合わせ" });
 
 export default async function ContactPage() {
   const supabase = await createSupabaseServerClient();

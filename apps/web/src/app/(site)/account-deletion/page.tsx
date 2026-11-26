@@ -3,8 +3,11 @@ import { PATHS, appViewPath, type AppWebPage } from "@sakini/shared";
 import Link from "next/link";
 import { LegalPage } from "@/components/legal-page";
 import { isAppView } from "@/lib/app-view";
+import { publicPageMetadata } from "@/lib/indexing";
 
-export const metadata: Metadata = { title: "アカウントの削除（退会）" };
+export const metadata: Metadata = publicPageMetadata(PATHS.accountDeletion, {
+  title: "アカウントの削除（退会）",
+});
 
 /**
  * アカウントの削除（退会）の方法と、消すデータ・残すデータ。

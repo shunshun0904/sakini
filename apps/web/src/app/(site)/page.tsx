@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import {
   MEMBERSHIP_MONTHLY_YEN,
   MINIMUM_AGE,
@@ -19,8 +20,11 @@ import {
 import { AiChatDemo } from "@/components/landing/ai-chat-demo";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { publicPageMetadata } from "@/lib/indexing";
 import { getServiceArea } from "@/lib/service-area";
 import { getServicePhase } from "@/lib/service-phase";
+
+export const metadata: Metadata = publicPageMetadata(PATHS.top);
 
 const STEPS = [
   {

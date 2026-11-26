@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import { MINIMUM_AGE, TERMS_VERSION } from "@sakini/shared";
+import { MINIMUM_AGE, PATHS, TERMS_VERSION } from "@sakini/shared";
 import { LegalPage } from "@/components/legal-page";
+import { publicPageMetadata } from "@/lib/indexing";
 
-export const metadata: Metadata = { title: "利用規約" };
+export const metadata: Metadata = publicPageMetadata(PATHS.terms, { title: "利用規約" });
 
 /**
  * 利用規約（下書き）。第8条から第14条と、第2条から第4条への追記は、弁護士の確認（Notion #19）に回す追記案（2026-11-24）。

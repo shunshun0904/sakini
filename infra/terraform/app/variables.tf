@@ -380,6 +380,17 @@ variable "dmarc_record" {
   default     = "v=DMARC1; p=none;"
 }
 
+variable "google_site_verification" {
+  description = "Google Search Console の「ドメイン」のプロパティの所有権を確かめる TXT の値（google-site-verification=…。空なら作らない。設計判断 120）"
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.google_site_verification == "" || can(regex("^google-site-verification=\\S+$", var.google_site_verification))
+    error_message = "Search Console の確認の画面に出る、google-site-verification= で始まる値をそのまま入れてください。"
+  }
+}
+
 variable "ses_tls_policy" {
   description = "受け取る側のメールサーバーとの TLS（OPTIONAL か REQUIRE。REQUIRE は TLS に対応しない宛先に届かなくなる）"
   type        = string
