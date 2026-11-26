@@ -362,6 +362,20 @@ def test_no_ai_matching_during_prelaunch(repo: FakeBatchRepository) -> None:
     assert repo.sessions == []
 
 
+@pytest.mark.parametrize("phase", ["prelaunch", "beta", "live"])
+def test_stale_locations_are_purged_every_night_in_any_phase(
+    repo: FakeBatchRepository, phase: str
+) -> None:
+    # 最後の更新から90日たった位置情報は、事前登録のあいだも毎晩消す（設計判断 118）
+    repo.settings["service_phase"] = phase
+    repo.purged_locations = 2
+
+    report = batch_run(repo)
+
+    assert repo.location_purges == 1
+    assert report.purged_locations == 2
+
+
 def test_ai_matching_runs_during_beta(repo: FakeBatchRepository) -> None:
     add_man(repo, "b")
     repo.add_candidate("a")

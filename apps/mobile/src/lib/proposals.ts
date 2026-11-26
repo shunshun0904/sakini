@@ -2,6 +2,7 @@ import { z } from "zod";
 import {
   compatibilityPercent,
   interestLabels,
+  areaWithDistance,
   prefectureName,
   proposalView,
   toReasons,
@@ -46,7 +47,8 @@ function toItem(row: ProposalRow, photos: Map<string, string>, now: Date): Propo
     id: row.proposal_id,
     name: row.counterpart_name ?? "お相手",
     age: row.counterpart_age ?? null,
-    area: prefectureName(row.counterpart_prefecture) ?? null,
+    // 住まいと、2人とも位置情報を使っていれば距離の目安（設計判断 118）
+    area: areaWithDistance(prefectureName(row.counterpart_prefecture), row.distance_band) ?? null,
     interests: interestLabels(row.counterpart_interests),
     highlight: toReasons(row.my_reasons)[0] ?? null,
     compatibility: compatibilityPercent(row.compatibility),
@@ -130,7 +132,7 @@ export async function loadProposalDetail(
   const [proposalResult, counterpartResult, profileResult] = await Promise.all([
     supabase
       .from("proposals")
-      .select("id, session_id, counterpart_id, status, expires_at, compatibility")
+      .select("id, session_id, counterpart_id, status, expires_at, compatibility, distance_band")
       .eq("id", proposalId)
       .maybeSingle(),
     supabase.rpc("get_proposal_counterpart", { p_proposal_id: proposalId }),
@@ -186,7 +188,9 @@ export async function loadProposalDetail(
     counterpartId: proposal.counterpart_id,
     name,
     age: counterpart.age ?? null,
-    area: prefectureName(counterpart.prefecture) ?? null,
+    area:
+      areaWithDistance(prefectureName(counterpart.prefecture), proposal.distance_band, true) ??
+      null,
     interests,
     personaText: counterpart.persona_text ?? null,
     reasons: toReasons(judgmentResult.data?.reasons),

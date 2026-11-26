@@ -91,6 +91,8 @@ class Repository(Protocol):
 
     def expire_proposals(self) -> int: ...
 
+    def purge_stale_locations(self) -> int: ...
+
     def list_matching_candidates(self) -> list[dict[str, Any]]: ...
 
     def list_excluded_pairs(self) -> list[tuple[str, str]]: ...
@@ -339,6 +341,10 @@ class SupabaseRepository:
 
     def expire_proposals(self) -> int:
         return int(self._rpc("expire_proposals", {}) or 0)
+
+    def purge_stale_locations(self) -> int:
+        """最後の更新から90日たった位置情報を消す（設計判断 118）。消した件数を返す。"""
+        return int(self._rpc("purge_stale_locations", {}) or 0)
 
     def list_matching_candidates(self) -> list[dict[str, Any]]:
         return self._rpc_all("list_matching_candidates", {}, "user_id.asc")

@@ -4,6 +4,7 @@ import { ActivityIndicator } from "react-native";
 import { HomeView } from "@/components/home-view";
 import { Brand, Button, Notice, Screen } from "@/components/ui";
 import { loadHome, type HomeData } from "@/lib/home";
+import { refreshLocationIfDue } from "@/lib/location";
 import { forgetPushToken, registerForPush } from "@/lib/push";
 import { setTabState } from "@/lib/tab-state";
 import { useServices, useSession } from "@/lib/services";
@@ -45,6 +46,8 @@ export default function HomeScreen() {
     if (!registered || pushAsked.current) return;
     pushAsked.current = true;
     void registerForPush(api);
+    // 位置情報を使っていれば、12時間より古い場所を新しくする（許可が出ているときだけ。設計判断 118）
+    void refreshLocationIfDue(api);
   }, [registered, api]);
 
   useFocusEffect(

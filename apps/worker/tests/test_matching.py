@@ -51,6 +51,37 @@ def test_hard_constraints_must_not_conflict_either_way() -> None:
     assert ids(pairs) == {("a", "ok")}
 
 
+def test_people_using_location_are_paired_only_within_each_others_distance() -> None:
+    # 東京駅のマスで「30km以内」の a（設計判断 118）
+    a = woman("a", cell_lat=1784, cell_lng=5590, max_distance_km=30)
+    near = man("near", cell_lat=1773, cell_lng=5584)  # 横浜駅のマス（約28km）
+    far = man("far", prefecture="14", cell_lat=1765, cell_lng=5582)  # 鎌倉駅のマス（約46km）
+    unknown = man("unknown")  # 位置情報を使っていない人は、距離では外さない（居住地の条件で選ぶ）
+    # 相手の条件（10km以内）にも入る必要がある
+    picky = man("picky", cell_lat=1773, cell_lng=5584, max_distance_km=10)
+    everyone = [a, near, far, unknown, picky]
+    pairs = select_pairs(everyone, set(), quota(*everyone), TODAY)
+    assert ids(pairs) == {("a", "near"), ("a", "unknown")}
+
+
+def test_distance_does_not_matter_without_a_condition() -> None:
+    a = woman("a", cell_lat=1784, cell_lng=5590)
+    # 場所が遠くても、どちらにも条件がなければ外さない
+    osaka = man("osaka", cell_lat=1735, cell_lng=5419)
+    pairs = select_pairs([a, osaka], set(), quota(a, osaka), TODAY)
+    assert ids(pairs) == {("a", "osaka")}
+
+
+def test_location_fields_are_read_only_when_they_are_whole_numbers() -> None:
+    assert woman("a", cell_lat=1784, cell_lng=5590, max_distance_km=50).location == (1784, 5590)
+    assert woman("b", cell_lat=1784, cell_lng=None).location is None
+    assert woman("c", cell_lat=True, cell_lng=5590).location is None
+    assert woman("d", max_distance_km="30").max_distance_km is None
+    # 会話の AI に渡す事実（facts）には、場所を入れない
+    facts = woman("e", cell_lat=1784, cell_lng=5590, max_distance_km=30).facts(TODAY)
+    assert not {"cell_lat", "cell_lng", "location", "max_distance_km"} & set(facts)
+
+
 def test_blocked_and_past_pairs_are_excluded() -> None:
     a, b, c = woman("a"), man("b"), man("c")
     pairs = select_pairs([a, b, c], {pair_key("b", "a")}, quota(a, b, c), TODAY)
@@ -132,6 +163,8 @@ def _select_by_checking_every_pair(
                 continue
             if not is_compatible(facts[a.user_id], facts[b.user_id]):
                 continue
+            if not a.within_distance(b):
+                continue
             scored.append((_score_as_before(a, b), a, b))
     scored.sort(key=lambda p: (-p[0], p[1].user_id, p[2].user_id))
     quota = {c.user_id: max(0, int(remaining_quota.get(c.user_id, 0))) for c in pool}
@@ -159,9 +192,18 @@ def _random_candidate(rnd: random.Random, n: int) -> Candidate:
     if rnd.random() < 0.7:
         hard["prefectures"] = rnd.sample(["13", "14", "11", "27", "01"], rnd.randint(0, 3))
     interests = ["travel", "gourmet", "movies", "music", "sports", "reading"]
+    location: dict[str, Any] = {}
+    if rnd.random() < 0.6:
+        # 位置情報を使う人：東京駅のまわり（おおよそ 0〜100km）のマスと、距離の条件（設計判断 118）
+        location = {
+            "cell_lat": 1784 + rnd.randint(-25, 25),
+            "cell_lng": 5590 + rnd.randint(-25, 25),
+            "max_distance_km": rnd.choice([10, 30, 50, 100, None]),
+        }
     return Candidate.from_row(
         {
             **candidate_row(f"u{n:03d}"),
+            **location,
             "gender": rnd.choice(genders),
             "seeking_gender": rnd.choice(genders),
             "birth_date": f"{rnd.randint(1970, 2006)}-0{rnd.randint(1, 9)}-15",

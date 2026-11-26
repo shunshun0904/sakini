@@ -1,4 +1,9 @@
-import { isBlockedStatus, isInServiceFlow, type ProfileStatus } from "@sakini/shared";
+import {
+  isBlockedStatus,
+  isInServiceFlow,
+  type LocationStatus,
+  type ProfileStatus,
+} from "@sakini/shared";
 import type { AppSupabase } from "./supabase";
 
 export type SettingsData = {
@@ -18,6 +23,8 @@ export type SettingsData = {
   blocked: boolean;
   /** あなたのAIの画面を開けるか（質問票を答え終えている。Web の設定と同じ条件） */
   canOpenAgent: boolean;
+  /** 位置情報の今の設定（設計判断 118。登録が済んだ人だけ。場所そのものは読めない） */
+  location: LocationStatus | null;
 };
 
 /**
@@ -39,15 +46,30 @@ export async function loadSettings(
     .maybeSingle();
   if (error) throw error;
   if (!data) return null;
+  const canPause = data.status === "active" || data.status === "paused";
+  // 本人に読める列（距離の条件・最後に更新した日時）だけを読む（Web の設定と同じ）
+  let location: LocationStatus | null = null;
+  if (canPause) {
+    const { data: row, error: locationError } = await supabase
+      .from("user_locations")
+      .select("max_distance_km, updated_at")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (locationError) throw locationError;
+    location = row
+      ? { enabled: true, maxDistanceKm: row.max_distance_km, updatedAt: row.updated_at }
+      : { enabled: false, maxDistanceKm: null, updatedAt: null };
+  }
   return {
     email: auth.user?.email ?? null,
     pendingEmail: auth.user?.new_email ?? null,
     status: data.status,
     emailNotifications: data.email_notifications,
     pushNotifications: data.push_notifications,
-    canPause: data.status === "active" || data.status === "paused",
+    canPause,
     inService: isInServiceFlow(data),
     blocked: isBlockedStatus(data.status),
     canOpenAgent: data.questionnaire_completed_at !== null,
+    location,
   };
 }

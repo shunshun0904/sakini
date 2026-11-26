@@ -1,10 +1,11 @@
 import { emailChangeErrorText, type WithdrawalReason } from "@sakini/shared";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, AppState } from "react-native";
+import { ActivityIndicator, AppState, Linking } from "react-native";
 import { SettingsView } from "@/components/settings-view";
 import { Button, Notice, Screen, Title } from "@/components/ui";
 import { forgetPushToken } from "@/lib/push";
+import { locationPermission, readApproximateCell } from "@/lib/location";
 import { useServices, useSession } from "@/lib/services";
 import { loadSettings, type SettingsData } from "@/lib/settings";
 import { useSubscriptionManagement } from "@/lib/store-billing";
@@ -126,6 +127,17 @@ export default function SettingsScreen() {
             if (error) throw new Error(emailChangeErrorText(error));
           }}
           onManageSubscription={manageSubscription ? () => void manageSubscription() : null}
+          location={{
+            // 説明に同意したあとに、はじめて端末の許可を求める（設計判断 118）
+            start: async () =>
+              api.updateLocation({ cell: await readApproximateCell({ ask: true }), agreed: true }),
+            refresh: async () =>
+              api.updateLocation({ cell: await readApproximateCell({ ask: true }) }),
+            choose: (maxDistanceKm) => api.setLocationCondition({ maxDistanceKm }),
+            stop: () => api.stopLocation(),
+            isDenied: async () => (await locationPermission()) === "denied",
+            openSettings: () => void Linking.openSettings(),
+          }}
         />
       ) : null}
     </Screen>

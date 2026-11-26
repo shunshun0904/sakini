@@ -1,7 +1,7 @@
 """候補ペアの選定（設計書「候補選定のルール」）。
 
   1. 性別と希望する相手の性別が双方向で一致する
-  2. 年齢と地域が互いの希望範囲に入る
+  2. 年齢と地域が互いの希望範囲に入る（位置情報を使う2人は「○km以内」の条件にも入る。設計判断 118）
   3. 譲れない条件（喫煙、子どもの希望など）が衝突しない
   4. ブロック関係にある組と、過去に会話した組を除く
   5. 残った組を質問票の一致度で並べ、1人あたりK件まで選ぶ
@@ -17,6 +17,7 @@ from datetime import date
 from typing import Any
 
 from sakini_worker.compatibility import is_compatible
+from sakini_worker.location import Cell, within_max_distance
 from sakini_worker.services import age_on
 
 
@@ -33,6 +34,10 @@ class Candidate:
     persona_text: str
     hard_constraints: Mapping[str, Any]
     style: Mapping[str, Any]
+    # 位置情報（使っている人だけ）：約2km四方のマスの番号と、お相手の距離の条件
+    # （km。なければ問わない）。会話の AI には渡さない（facts に入れない）
+    location: Cell | None = None
+    max_distance_km: int | None = None
 
     @classmethod
     def from_row(cls, row: Mapping[str, Any]) -> Candidate:
@@ -48,6 +53,14 @@ class Candidate:
             persona_text=row.get("persona_text") or "",
             hard_constraints=row.get("hard_constraints") or {},
             style=row.get("style") or {},
+            location=_cell(row.get("cell_lat"), row.get("cell_lng")),
+            max_distance_km=_int_or_none(row.get("max_distance_km")),
+        )
+
+    def within_distance(self, other: Candidate) -> bool:
+        """互いの距離の条件に入るか（どちらかの場所が分からなければ、距離では外さない）。"""
+        return within_max_distance(
+            self.location, self.max_distance_km, other.location, other.max_distance_km
         )
 
     def facts(self, today: date) -> dict[str, Any]:
@@ -62,6 +75,15 @@ class Candidate:
             }
         )
         return facts
+
+
+def _int_or_none(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _cell(lat: Any, lng: Any) -> Cell | None:
+    lat_i, lng_i = _int_or_none(lat), _int_or_none(lng)
+    return (lat_i, lng_i) if lat_i is not None and lng_i is not None else None
 
 
 def pair_key(a: str, b: str) -> tuple[str, str]:
@@ -129,7 +151,8 @@ def select_pairs(
       * 性別と希望する相手の性別が合わない組は、まとめて飛ばす（one_way_conflicts と同じ規則）
       * 希望する居住地がある人は、そこに住む相手とだけ組み合わせる（同じ規則）
       * 一致度と組は1つの整数にまとめて持つ（組ごとのオブジェクトを作らず、メモリを抑える）
-    最後は is_compatible で確かめるので、選ばれる組は、すべての組を調べたときと同じになる。
+    最後は is_compatible と距離の条件で確かめるので、選ばれる組は、
+    すべての組を調べたときと同じになる。
     """
     pool = sorted(candidates, key=lambda c: c.user_id)
     left = [max(0, int(remaining_quota.get(c.user_id, 0))) for c in pool]
@@ -180,6 +203,8 @@ def select_pairs(
                         if (people[x].user_id, people[y].user_id) in excluded:
                             continue
                         if not is_compatible(facts[x], facts[y]):
+                            continue
+                        if not people[x].within_distance(people[y]):
                             continue
                         rank = 10000 - round(_score(features[x], features[y]) * 10000)
                         scored.append((rank * n + x) * n + y)

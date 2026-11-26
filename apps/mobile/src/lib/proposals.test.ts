@@ -114,6 +114,26 @@ describe("loadProposalList", () => {
     ]);
   });
 
+  it("2人とも位置情報を使っていれば、住まいに距離の目安を添える（設計判断 118）", async () => {
+    const supabase = fakeSupabase(
+      { photos: [] },
+      {
+        service_phase: "beta",
+        list_my_proposals: [
+          listRow({ distance_band: "within_10km" }),
+          listRow({ proposal_id: "p-far", counterpart_id: "u4", distance_band: "over_50km" }),
+          listRow({ proposal_id: "p-none", counterpart_id: "u5", distance_band: null }),
+        ],
+      },
+    );
+    const list = await loadProposalList(supabase, NOW);
+    expect(list.fresh.map((item) => item.area)).toEqual([
+      "東京都・10km以内",
+      "東京都・50kmより遠い",
+      "東京都",
+    ]);
+  });
+
   it("段階が読めなければ正式公開として扱い、お相手がいなければ空", async () => {
     const supabase = fakeSupabase({}, { list_my_proposals: [] });
     const list = await loadProposalList(supabase, NOW);

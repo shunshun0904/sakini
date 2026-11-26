@@ -15,6 +15,7 @@ export * from "./email-change";
 export * from "./face-check";
 export * from "./interests";
 export * from "./likeness-review";
+export * from "./location";
 export * from "./log-safety";
 export * from "./membership-terms";
 export * from "./messages";

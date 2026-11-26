@@ -4,6 +4,7 @@ import { isAdult } from "../age";
 import { DOCUMENT_TYPE_VALUES } from "../constants/labels";
 import { TERMS_VERSION } from "../constants/legal";
 import { PREFECTURE_CODES, type PrefectureCode } from "../constants/prefectures";
+import { LOCATION_CELL_RANGE, MAX_DISTANCE_OPTIONS } from "../location";
 import { SERVICE_PHASES } from "../phase";
 import { normalizeReferralCode } from "../referral";
 import { REPORT_CATEGORY_VALUES, reportNeedsReason } from "../report";
@@ -332,6 +333,52 @@ export const settingsResponseSchema = z.object({
   status: z.string(),
 });
 export type SettingsResponse = z.infer<typeof settingsResponseSchema>;
+
+// GET・PUT・PATCH・DELETE /api/location（位置情報。設計判断 118、docs/location.md） -------------------
+/**
+ * 端末の中で丸めたマスの番号だけを受け取る。ほかの項目（正確な緯度・経度など）が付いていたら受け付けない
+ * （うっかり送られても保存しないよう、ここで止める）
+ */
+export const locationCellSchema = z.strictObject({
+  lat: z
+    .number()
+    .int()
+    .min(LOCATION_CELL_RANGE.lat.min, { error: "日本の中でだけ使えます" })
+    .max(LOCATION_CELL_RANGE.lat.max, { error: "日本の中でだけ使えます" }),
+  lng: z
+    .number()
+    .int()
+    .min(LOCATION_CELL_RANGE.lng.min, { error: "日本の中でだけ使えます" })
+    .max(LOCATION_CELL_RANGE.lng.max, { error: "日本の中でだけ使えます" }),
+});
+
+export const locationUpdateRequestSchema = z.strictObject({
+  cell: locationCellSchema,
+  /** はじめて使うときの同意（説明を読んで「位置情報を使う」を押した）。更新のときは要らない */
+  agreed: z.literal(true).optional(),
+});
+export type LocationUpdateRequest = z.infer<typeof locationUpdateRequestSchema>;
+
+/** お相手の条件「○km以内」（null はこだわらない） */
+export const maxDistanceKmSchema = z
+  .number()
+  .refine((km) => (MAX_DISTANCE_OPTIONS as readonly number[]).includes(km), {
+    error: "選べる距離から選んでください",
+  })
+  .nullable();
+
+export const locationConditionRequestSchema = z.strictObject({
+  maxDistanceKm: maxDistanceKmSchema,
+});
+export type LocationConditionRequest = z.infer<typeof locationConditionRequestSchema>;
+
+/** 今の設定。場所（マス）は本人にも返さない */
+export const locationStatusSchema = z.object({
+  enabled: z.boolean(),
+  maxDistanceKm: z.number().nullable(),
+  updatedAt: z.string().nullable(),
+});
+export type LocationStatus = z.infer<typeof locationStatusSchema>;
 
 // POST /api/proposals/{id}/respond ---------------------------------------------
 /** 本人らしさ（あなたのAIの会話がどのくらい自分らしかったか）の5段階評価 */

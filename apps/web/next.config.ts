@@ -5,7 +5,8 @@ const securityHeaders = [
   { key: "X-Frame-Options", value: "DENY" },
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
+  // 位置情報は、このサイトの画面だけに許す（設定で同意した人だけが使う。埋め込まれた他のサイトには許さない。設計判断 118）
+  { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(self)" },
   // https で開いたあとは、1年間 http で開かない（設計判断 87）。http の開発では、ブラウザが無視する。
   // 同じドメインのほかのサブドメインに影響しないよう、includeSubDomains は付けない
   { key: "Strict-Transport-Security", value: "max-age=31536000" },

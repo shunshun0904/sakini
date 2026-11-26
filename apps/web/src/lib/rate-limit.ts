@@ -23,6 +23,8 @@ export const RATE_LIMITS = {
   consent: { limit: 20, windowSeconds: 60 * 60 },
   area: { limit: 20, windowSeconds: 60 * 60 },
   settings: { limit: 120, windowSeconds: 60 * 60 },
+  // 位置情報の更新（画面を開いたときに12時間ごと。手で更新する分も見て、1日30回まで。設計判断 118）
+  location: { limit: 30, windowSeconds: 24 * 60 * 60 },
   accountDelete: { limit: 5, windowSeconds: 60 * 60 },
   // アプリの起動ごとに送る端末の識別子（設計判断 100）
   deviceReport: { limit: 60, windowSeconds: 60 * 60 },

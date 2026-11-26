@@ -58,6 +58,7 @@ class BatchReport:
     engine: str
     phase: str = "live"  # サービスの段階（prelaunch のあいだは会話を作らない）
     refreshed_personas: int = 0  # 質問票を直した人の、あなたのAIを作り直した数
+    purged_locations: int = 0  # 最後の更新から90日たって消した位置情報（設計判断 118）
     expired_proposals: int = 0
     stale_sessions: int = 0
     candidates: int = 0
@@ -146,6 +147,9 @@ class DailyMatchingBatch:
             run_date=run_date.isoformat(), engine=f"{self._engine.name}/{self._engine.version}"
         )
         repo = self._repo
+
+        # 古い位置情報は、段階によらず毎晩消す（最後の更新から90日。設計判断 118）
+        report.purged_locations = repo.purge_stale_locations()
 
         # 事前登録のあいだは、AIマッチングを始めない（β版から始める）
         report.phase = self._service_phase()
