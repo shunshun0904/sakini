@@ -45,6 +45,12 @@ describe("紹介の特典", () => {
     expect(text).toContain("https://sakini.example/invite/ABCD2345");
     expect(text).toContain("紹介した私にも特典があります");
   });
+
+  it("送る文は宣伝に当たるので、18歳未満は利用できないことを書く（出会い系サイト規制法 第10条）", () => {
+    expect(referralShareText("https://sakini.example/invite/ABCD2345")).toContain(
+      "18歳未満の方はご利用いただけません",
+    );
+  });
 });
 
 describe("段階による特典の補足", () => {

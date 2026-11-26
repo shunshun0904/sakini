@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { referralShareText } from "@sakini/shared";
+import { MINOR_PROHIBITED_NOTICE, referralShareText } from "@sakini/shared";
 import { CloseIcon } from "@/components/icons";
 import { Button, buttonClass } from "@/components/ui/button";
 import { api } from "@/lib/api-client";
@@ -130,7 +130,8 @@ function drawShareCard(canvas: HTMLCanvasElement, content: CardContent): void {
 
   // 下の欄（注記と招待コード）の高さを先に決め、残りに会話を並べる
   const noteFont = font(24, 500);
-  const note = `※お相手は架空のテスト相手です。AIが作ったサンプル会話で、実在の人との会話ではありません。`;
+  // 宣伝に当たるので、18歳未満は利用できないことも書く（出会い系サイト規制法 第10条）
+  const note = `※お相手は架空のテスト相手です。AIが作ったサンプル会話で、実在の人との会話ではありません。${MINOR_PROHIBITED_NOTICE}。`;
   const noteLines = wrapText(note, W - PAD * 2, noteFont, measure, segment);
   const inviteHeight = 156;
   const footerHeight = noteLines.length * 36 + 24 + inviteHeight;
@@ -307,7 +308,7 @@ export function ShareCardDialog({
 
   const shareText = invite
     ? referralShareText(invite.url)
-    : `AIどうしが先に話す次世代マッチングアプリ「Sakini」で、わたしのAIが話してみました。\n${publicEnv.siteUrl}`;
+    : `AIどうしが先に話す次世代マッチングアプリ「Sakini」で、わたしのAIが話してみました。${MINOR_PROHIBITED_NOTICE}。\n${publicEnv.siteUrl}`;
   const fileName = `sakini-my-ai-${format}.png`;
 
   async function share() {
