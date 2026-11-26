@@ -70,6 +70,10 @@ insert into public.reports (reporter_id, reported_id, category, reason)
 values ('d2000000-0000-0000-0000-000000000002', 'd9000000-0000-0000-0000-000000000009', 'minor',
         '年齢が心配');
 
+-- H の人物像は長い（一覧では冒頭だけを出す）
+update public.agent_personas set persona_text = repeat('あ', 130)
+where user_id = 'd8000000-0000-0000-0000-000000000008' and is_active;
+
 -- H の承認済みの写真と、ぼかした写し（B は写真なし）
 insert into public.photos (id, user_id, storage_path, review_status)
 values ('d8100000-0000-0000-0000-000000000001', 'd8000000-0000-0000-0000-000000000008',
@@ -115,9 +119,10 @@ select results_eq(
   '一覧は相性の順。さがすに出ていない人・お休み中・ブロックした人・会話済み・希望と違う性別の人・通報を受けている人は出ない'
 );
 select results_eq(
-  $$ select interests, priorities, marriage_intent from public.search_discover(p_limit => 1) $$,
-  $$ values (array['travel', 'gourmet'], array['family'], 'within_3_years') $$,
-  'あなたのAIの趣味・大切にしていること・結婚についての考えを返す'
+  $$ select intro, interests, priorities, marriage_intent from public.search_discover() $$,
+  $$ values (repeat('あ', 120) || '…', array['travel', 'gourmet'], array['family'], 'within_3_years'),
+            ('人物像', array['travel', 'gourmet'], array['family'], 'within_3_years') $$,
+  'AI がまとめた紹介文（冒頭120字まで。長いときは「…」）と、あなたのAIの趣味・大切にしていること・結婚についての考えを返す'
 );
 select is(
   (select photo_id from public.search_discover(p_limit => 1)),

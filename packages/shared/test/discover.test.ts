@@ -52,6 +52,7 @@ describe("さがす（設計判断 122）", () => {
       displayName: "あおい",
       age: 31,
       prefecture: "東京都",
+      intro: "あおいさんは、休日にカフェ巡りを楽しむ人です。",
       interests: [],
       priorities: [],
       marriageIntent: null,

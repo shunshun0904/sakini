@@ -239,8 +239,10 @@ revoke all on function public.discover_status() from public, anon;
 grant execute on function public.discover_status() to authenticated, service_role;
 
 -- -----------------------------------------------------------------------------
--- 一覧（相性の高い順）。ニックネーム・年齢・居住地と、あなたのAIの趣味・大切にしていること・結婚についての
--- 考え、ぼかした写真だけを返す（自由記述は返さない。くわしいプロフィールはAIマッチングしてから）。
+-- 一覧（相性の高い順）。ニックネーム・年齢・居住地、AI がまとめた紹介文（あなたのAIの人物像）の冒頭120字、
+-- あなたのAIの趣味・大切にしていること・結婚についての考え、ぼかした写真だけを返す。本人が書いた自己紹介
+-- そのものは返さない（人物像は、連絡先を取り除いた回答から作り、作ったあとにも確かめている）。
+-- くわしいプロフィールとはっきりした写真は、AIマッチングしてから。
 -- 本人がさがすに加われないか、さがすに出ていなければ、何も返さない
 -- -----------------------------------------------------------------------------
 create function public.search_discover(
@@ -255,6 +257,7 @@ returns table (
   display_name text,
   age integer,
   prefecture text,
+  intro text,
   interests text[],
   priorities text[],
   marriage_intent text,
@@ -275,7 +278,7 @@ as $$
       and public.discover_member(p.user_id)
   ),
   visible as (
-    select p.user_id, p.display_name, p.prefecture, v.list_position, ap.style,
+    select p.user_id, p.display_name, p.prefecture, v.list_position, ap.style, ap.persona_text,
            extract(year from age((now() at time zone 'Asia/Tokyo')::date, p.birth_date))::int as age
     from me
     cross join lateral public.discover_visible(me.user_id) v
@@ -286,6 +289,8 @@ as $$
          v.display_name,
          v.age,
          v.prefecture,
+         case when char_length(v.persona_text) > 120 then left(v.persona_text, 120) || '…'
+              else v.persona_text end,
          case when jsonb_typeof(v.style -> 'interests') = 'array'
               then array(select jsonb_array_elements_text(v.style -> 'interests'))
               else '{}'::text[] end,

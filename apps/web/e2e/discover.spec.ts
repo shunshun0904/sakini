@@ -75,6 +75,7 @@ test("さがすの API：一覧・お相手を選ぶ・選んだお相手・さ�
     displayName: "ゆい",
     age: expect.any(Number),
     prefecture: "東京都",
+    intro: "ゆいさんの代わりに話すAIです。",
     interests: ["旅行"],
     picked: false,
   });

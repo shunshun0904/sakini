@@ -2181,6 +2181,7 @@ export type Database = {
           age: number;
           display_name: string;
           interests: string[];
+          intro: string;
           marriage_intent: string;
           photo_id: string;
           photo_preview: string;

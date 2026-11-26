@@ -22,6 +22,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
  * 一覧は毎晩のバッチが作った候補を、DB 関数 search_discover が今の状態（さがすに出ている・利用中・
  * ブロック・会話済みなど）で絞って返す。本人がさがすに出ていない・お休み中・一覧の準備中などは、
  * state で出し分ける（items は空）。写真は小さくぼかした写しだけを返し、元の写真は送らない。
+ * 紹介文は、AI がまとめた人物像の冒頭だけ（本人が書いた自己紹介そのものは返さない）。
  */
 export const GET = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
@@ -73,6 +74,7 @@ export const GET = withErrorHandling(async (request: Request) => {
       displayName: row.display_name ?? null,
       age: row.age ?? null,
       prefecture: prefectureName(row.prefecture) ?? null,
+      intro: row.intro || null,
       interests: interestLabels(row.interests),
       priorities: priorityLabels(row.priorities),
       marriageIntent: marriageIntentLabel(row.marriage_intent),

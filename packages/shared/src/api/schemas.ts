@@ -434,6 +434,8 @@ export const discoverItemSchema = z.object({
   age: z.number().nullable(),
   /** 居住地の名前（例：東京都） */
   prefecture: z.string().nullable(),
+  /** AI がまとめた紹介文（あなたのAIの人物像）の冒頭 */
+  intro: z.string().nullable(),
   /** あなたのAIの趣味・人生で大切にしていること（表示名） */
   interests: z.array(z.string()),
   priorities: z.array(z.string()),
