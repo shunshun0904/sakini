@@ -1,8 +1,14 @@
-import { MEMBERSHIP_PRICE_INLINE, PATHS, type PhaseAnnouncementKind } from "@sakini/shared";
+import {
+  MEMBERSHIP_PRICE_INLINE,
+  MINOR_PROHIBITED_NOTICE,
+  PATHS,
+  type PhaseAnnouncementKind,
+} from "@sakini/shared";
 
 /**
  * 段階を切り替えたときに、登録している利用者へ送るお知らせのメール。
  * fromPrelaunch は、事前登録から（AIマッチングがこれから始まる）の切り替えかどうか。
+ * サービスの宣伝に当たるので、件名に18歳未満は利用できないことを書く（出会い系サイト規制法 第10条）。
  */
 export function phaseAnnouncementMail({
   kind,
@@ -22,7 +28,7 @@ export function phaseAnnouncementMail({
 
   if (kind === "beta_started") {
     return {
-      subject: "【Sakini】β版を公開しました",
+      subject: `【Sakini】β版を公開しました（${MINOR_PROHIBITED_NOTICE}）`,
       text: [
         greeting,
         "",
@@ -38,7 +44,7 @@ export function phaseAnnouncementMail({
   }
 
   return {
-    subject: "【Sakini】正式公開のお知らせ",
+    subject: `【Sakini】正式公開のお知らせ（${MINOR_PROHIBITED_NOTICE}）`,
     text: [
       greeting,
       "",

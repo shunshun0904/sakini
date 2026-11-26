@@ -1,5 +1,6 @@
 import { MEMBERSHIP_PRICE_LABEL, messagingIsFree } from "./billing";
 import type { Gender } from "./constants/labels";
+import { MINOR_PROHIBITED_NOTICE } from "./constants/legal";
 import type { ServicePhase } from "./phase";
 
 /**
@@ -68,7 +69,10 @@ export function referralPhaseNote(kind: ReferralRewardKind, phase: ServicePhase)
     : null;
 }
 
-/** 招待リンクを送るときの文（紹介した人にも特典があることを書く。ステルスマーケティングにならないように） */
+/**
+ * 招待リンクを送るときの文（紹介した人にも特典があることを書く。ステルスマーケティングにならないように）。
+ * 宣伝に当たるので、18歳未満は利用できないことも書く（出会い系サイト規制法 第10条）
+ */
 export function referralShareText(url: string): string {
-  return `AIどうしが先に話す次世代マッチングアプリ「Sakini」に招待します。このリンクから登録すると特典があります（紹介した私にも特典があります）。\n${url}`;
+  return `AIどうしが先に話す次世代マッチングアプリ「Sakini」に招待します。このリンクから登録すると特典があります（紹介した私にも特典があります）。${MINOR_PROHIBITED_NOTICE}。\n${url}`;
 }
