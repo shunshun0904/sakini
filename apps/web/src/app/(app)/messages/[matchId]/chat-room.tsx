@@ -252,7 +252,10 @@ export function ChatRoom({
       {menuOpen ? (
         <div className="space-y-3 rounded-[var(--radius-card)] border border-line bg-surface p-4">
           {profileHref ? (
-            <Link href={profileHref} className="block text-sm font-bold text-brand">
+            <Link
+              href={profileHref}
+              className="block text-sm font-bold text-brand dark:text-brand-strong"
+            >
               プロフィールとAIどうしの会話を見る
             </Link>
           ) : null}
@@ -274,7 +277,7 @@ export function ChatRoom({
         <section className="space-y-4 rounded-[var(--radius-card)] bg-gradient-to-br from-brand-soft to-surface p-5 text-center">
           <div className="flex items-center justify-center">
             <Avatar name={counterpartName} url={counterpartPhotoUrl} size={72} />
-            <span className="z-10 -ml-2 flex size-9 items-center justify-center rounded-full bg-surface text-brand shadow">
+            <span className="z-10 -ml-2 flex size-9 items-center justify-center rounded-full bg-surface text-brand dark:text-brand-strong shadow">
               <HeartIcon filled width={18} height={18} />
             </span>
           </div>
@@ -309,7 +312,7 @@ export function ChatRoom({
         <section className="space-y-4 rounded-[var(--radius-card)] bg-gradient-to-br from-brand-soft to-surface p-5 text-center">
           <div className="flex items-center justify-center">
             <Avatar name={counterpartName} url={counterpartPhotoUrl} size={72} />
-            <span className="z-10 -ml-2 flex size-9 items-center justify-center rounded-full bg-surface text-brand shadow">
+            <span className="z-10 -ml-2 flex size-9 items-center justify-center rounded-full bg-surface text-brand dark:text-brand-strong shadow">
               <HeartIcon filled width={18} height={18} />
             </span>
           </div>

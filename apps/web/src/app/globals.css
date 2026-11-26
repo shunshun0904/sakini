@@ -1,21 +1,35 @@
 @import "tailwindcss";
 
 /*
- * サキニの配色と文字。Tailwind のユーティリティ（bg-brand, text-ink など）として使う。
- * Expo 版でも同じ値を使えるよう、値はここに集める。
+ * サキニの配色と文字・動き（設計判断 116）。Tailwind のユーティリティ（bg-brand, text-ink, animate-rise など）として使う。
+ * 明るい画面は「オーロラ・ガラス」、端末がダークモードなら「ナイト・ネオン」。色の名前は同じで、値だけを下の
+ * @media (prefers-color-scheme: dark) で替える。Expo 版でも同じ値を使えるよう、値はここに集める。
  */
 @theme {
-  /* ティール × チャコール（A案 クリア）。白とミントの淡い色を下地にする */
-  --color-canvas: #f6f9f9;
+  /* ティール × チャコール。白とミントの淡い色を下地にする */
+  --color-canvas: #f4f8f8;
   --color-surface: #ffffff;
-  --color-ink: #2c3135; /* チャコール */
-  --color-muted: #6a7378;
-  --color-line: #e1e9e8;
+  --color-ink: #22292d; /* チャコール */
+  --color-muted: #5f6a70;
+  --color-line: #dde7e6;
 
-  --color-brand: #0e7c76; /* ティール（白い文字を載せても読める濃さ） */
+  /* 塗り（白い文字を載せる）は brand と brand-2、文字の色は brand-strong（ダークモードでは明るいティールになる） */
+  --color-brand: #0e7c76;
+  --color-brand-2: #0b7f93; /* 塗りのグラデーションの終わり（白い文字が読める濃さ） */
   --color-brand-strong: #0a5f5b;
   --color-brand-soft: #e0f2f0;
   --color-brand-light: #7fd1c7; /* 写真がないときの背景などの飾り */
+
+  /* 光（飾りだけに使う。文字には使わない） */
+  --color-glow-1: #2dd4bf;
+  --color-glow-2: #38bdf8;
+  --color-glow-3: #a78bfa;
+  /* 光の色の文字（見出しのグラデーション。下地の上で読める濃さ） */
+  --color-aurora-ink-1: #0a5f5b;
+  --color-aurora-ink-2: #0b6fa0;
+  --color-aurora-ink-3: #6d4fd1;
+  /* いいね・お祝い */
+  --color-heart: #e8355f;
 
   --color-ok: #1f7a55;
   --color-ok-soft: #e3f3ec;
@@ -23,17 +37,227 @@
   --color-warn-soft: #fdf3dc;
   --color-danger: #b3362a;
   --color-danger-soft: #fbe5e2;
+  --color-on-danger: #ffffff; /* bg-danger に載せる文字 */
+  /* 画面を暗くする幕と、写真の上のぼかし。明暗どちらでも暗いまま */
+  --color-scrim: #0a0f11;
 
   --font-sans:
     "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo",
     system-ui, sans-serif;
 
   --radius-card: 1.375rem;
+
+  /* 動き（端末で「動きを減らす」がオンなら、下の決まりで止める） */
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --animate-rise: rise 700ms var(--ease-out-expo) both;
+  --animate-fade: fade-in 600ms ease-out both;
+  --animate-pop: pop 520ms var(--ease-spring) both;
+  --animate-float: float 7s ease-in-out infinite;
+  --animate-glow: glow-pulse 2.8s ease-in-out infinite;
+  --animate-typing: typing-dot 1.2s ease-in-out infinite;
+  --animate-signal: signal 1.8s ease-in-out infinite;
+  --animate-twinkle: twinkle 3.6s ease-in-out infinite;
+}
+
+/* ナイト・ネオン（端末がダークモードのとき） */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-canvas: #071012;
+    --color-surface: #0f1b1e;
+    --color-ink: #e4efee;
+    --color-muted: #93a7a9;
+    --color-line: #1f3236;
+
+    --color-brand: #0e7c76;
+    --color-brand-2: #0b7f93;
+    --color-brand-strong: #5ee6d6;
+    --color-brand-soft: #0e2b2c;
+    --color-brand-light: #1f6f69;
+
+    --color-glow-1: #14b8a6;
+    --color-glow-2: #0ea5e9;
+    --color-glow-3: #8b5cf6;
+    --color-aurora-ink-1: #5ee6d6;
+    --color-aurora-ink-2: #7dd3fc;
+    --color-aurora-ink-3: #c4b5fd;
+    --color-heart: #ff6b8b;
+
+    --color-ok: #4ccb8f;
+    --color-ok-soft: #0f2a1f;
+    --color-warn: #f0b960;
+    --color-warn-soft: #2c2310;
+    --color-danger: #f08a80;
+    --color-danger-soft: #3a1a18;
+    --color-on-danger: #2a0d0a;
+    --color-scrim: #020506;
+  }
+}
+
+/* 動きの形。@theme の外に置き、使う場所によらず必ず出す */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes glow-pulse {
+  0%,
+  100% {
+    box-shadow: 0 10px 30px -12px color-mix(in srgb, var(--color-glow-1) 70%, transparent);
+  }
+  50% {
+    box-shadow: 0 10px 44px -6px color-mix(in srgb, var(--color-glow-1) 85%, transparent);
+  }
+}
+
+@keyframes typing-dot {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+  30% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+@keyframes signal {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0) scale(0.8);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1.15);
+  }
+}
+
+@keyframes flow-y {
+  to {
+    background-position: 0 -200%;
+  }
+}
+
+/* スクロールで浮かび上がる（スクロールに合わせて動くので、合成だけで済む不透明度と位置だけを変える） */
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes draw-y {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes aurora-drift {
+  0% {
+    transform: translate3d(-6%, -4%, 0) rotate(0deg) scale(1);
+  }
+  50% {
+    transform: translate3d(4%, 3%, 0) rotate(8deg) scale(1.08);
+  }
+  100% {
+    transform: translate3d(-2%, 6%, 0) rotate(-6deg) scale(1.02);
+  }
+}
+
+@keyframes sheen {
+  from {
+    transform: translateX(-120%) skewX(-20deg);
+  }
+  to {
+    transform: translateX(220%) skewX(-20deg);
+  }
+}
+
+@property --ai-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes ai-spin {
+  to {
+    --ai-angle: 360deg;
+  }
 }
 
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
+    color-scheme: light dark;
   }
 
   body {
@@ -45,7 +269,7 @@
   }
 
   :focus-visible {
-    outline: 3px solid color-mix(in srgb, var(--color-brand) 55%, transparent);
+    outline: 3px solid color-mix(in srgb, var(--color-glow-1) 70%, transparent);
     outline-offset: 2px;
   }
 
@@ -53,5 +277,235 @@
   textarea,
   select {
     font-size: 16px; /* iOS Safari の自動ズームを防ぐ */
+  }
+}
+
+@layer components {
+  /* 画面の後ろで、ティールと水色の光がゆっくりにじむ（飾り。読み上げない） */
+  .aurora-backdrop {
+    position: fixed;
+    inset: -25vmax;
+    z-index: -1;
+    pointer-events: none;
+  }
+  .aurora-backdrop::before,
+  .aurora-backdrop::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(
+        40vmax 30vmax at 22% 22%,
+        color-mix(in srgb, var(--color-glow-1) 30%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        34vmax 26vmax at 78% 12%,
+        color-mix(in srgb, var(--color-glow-2) 22%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        30vmax 24vmax at 62% 78%,
+        color-mix(in srgb, var(--color-glow-3) 14%, transparent),
+        transparent 70%
+      );
+    animation: aurora-drift 26s ease-in-out infinite alternate;
+  }
+  .aurora-backdrop::after {
+    opacity: 0.55;
+    animation-duration: 38s;
+    animation-direction: alternate-reverse;
+  }
+
+  /* トップの最初の画面の後ろの光（ティール・水色・紫が重なる） */
+  .hero-glow {
+    background:
+      radial-gradient(
+        18rem 13rem at 50% 32%,
+        color-mix(in srgb, var(--color-glow-1) 34%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        13rem 11rem at 14% 62%,
+        color-mix(in srgb, var(--color-glow-3) 24%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        14rem 12rem at 86% 54%,
+        color-mix(in srgb, var(--color-glow-2) 26%, transparent),
+        transparent 70%
+      );
+    filter: blur(6px);
+  }
+
+  /* 段階をつなぐ線。光が上から下へ流れる */
+  .flow-line {
+    background: linear-gradient(
+      to bottom,
+      var(--color-glow-1),
+      var(--color-glow-2),
+      var(--color-glow-3),
+      var(--color-glow-1)
+    );
+    background-size: 100% 200%;
+    animation: flow-y 6s linear infinite;
+  }
+
+  /* すりガラスの面（カード・ヘッダー・タブ） */
+  .glass {
+    background: color-mix(in srgb, var(--color-surface) 80%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(1.4);
+    backdrop-filter: blur(18px) saturate(1.4);
+    border: 1px solid color-mix(in srgb, var(--color-line) 75%, transparent);
+    box-shadow:
+      inset 0 1px 0 0 color-mix(in srgb, white 45%, transparent),
+      0 18px 40px -28px color-mix(in srgb, var(--color-glow-1) 55%, transparent);
+  }
+  @media (prefers-color-scheme: dark) {
+    .glass {
+      box-shadow:
+        inset 0 1px 0 0 color-mix(in srgb, white 6%, transparent),
+        0 18px 44px -26px color-mix(in srgb, var(--color-glow-1) 45%, transparent);
+    }
+  }
+
+  /* 光のグラデーションの文字（大きな見出しに使う） */
+  .text-aurora {
+    background: linear-gradient(
+      100deg,
+      var(--color-aurora-ink-1),
+      var(--color-aurora-ink-2) 40%,
+      var(--color-aurora-ink-3) 65%,
+      var(--color-aurora-ink-1)
+    );
+    background-size: 200% auto;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    animation: shimmer 7s linear infinite;
+  }
+
+  /* AI のものに付ける、回る光のふち（角の丸みは要素に合わせる） */
+  .ai-ring {
+    position: relative;
+    isolation: isolate;
+  }
+  .ai-ring::before {
+    content: "";
+    position: absolute;
+    inset: -1.5px;
+    z-index: -1;
+    border-radius: inherit;
+    padding: 1.5px;
+    background: conic-gradient(
+      from var(--ai-angle),
+      var(--color-glow-1),
+      var(--color-glow-2),
+      var(--color-glow-3),
+      var(--color-glow-1)
+    );
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    animation: ai-spin 6s linear infinite;
+    pointer-events: none;
+  }
+
+  /* ボタンの上を光が横切る（押せるものの手ざわり） */
+  .sheen {
+    position: relative;
+    overflow: hidden;
+  }
+  .sheen::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 40%;
+    background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.35), transparent);
+    transform: translateX(-120%) skewX(-20deg);
+    pointer-events: none;
+  }
+  @media (hover: hover) {
+    .sheen:hover::after {
+      animation: sheen 900ms var(--ease-out-expo);
+    }
+  }
+
+  /*
+   * スクロールして見えてきたら浮かび上がる。画面に入りきったときには、もう全部が見えている。
+   * 対応していないブラウザと、動きを減らす設定では、はじめから見えている
+   */
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .reveal {
+        animation: reveal linear both;
+        animation-timeline: view();
+        animation-range: entry 0% entry 100%;
+      }
+      /* 段階をつなぐ線は、スクロールに合わせて上から伸びる（光が流れる動きはそのまま） */
+      .flow-line {
+        transform-origin: top;
+        animation:
+          flow-y 6s linear infinite,
+          draw-y linear both;
+        animation-timeline: auto, view();
+        animation-range:
+          normal,
+          entry 0% entry 100%;
+      }
+    }
+  }
+}
+
+/* 画面の切り替え（React の ViewTransition。app/(app)/template.tsx と app/(site)/template.tsx） */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-old(.page-exit) {
+  animation: 140ms ease-in both fade-in reverse;
+}
+::view-transition-new(.page-enter) {
+  animation: 380ms var(--ease-out-expo) 60ms both rise;
+}
+/* 上のヘッダーと下のタブは動かさない（中身だけが入れ替わる） */
+::view-transition-group(site-header),
+::view-transition-group(tab-bar) {
+  animation: none;
+  z-index: 100;
+}
+::view-transition-old(site-header),
+::view-transition-old(tab-bar) {
+  display: none;
+}
+::view-transition-new(site-header),
+::view-transition-new(tab-bar) {
+  animation: none;
+}
+
+/* 印刷するときは、背景の光を出さない */
+@media print {
+  .aurora-backdrop {
+    display: none;
+  }
+}
+
+/* 端末で「動きを減らす」がオンなら、動きを止めて、すぐに全部を見せる */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  ::view-transition-old(*),
+  ::view-transition-new(*),
+  ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
   }
 }

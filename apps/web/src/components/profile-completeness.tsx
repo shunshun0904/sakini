@@ -43,8 +43,10 @@ function Header({ completeness }: { completeness: Completeness }) {
           プロフィールの充実度
         </h2>
         <p className="shrink-0">
-          <span className="text-2xl font-extrabold text-brand">{completeness.percent}</span>
-          <span className="text-sm font-bold text-brand">%</span>
+          <span className="text-2xl font-extrabold text-brand dark:text-brand-strong">
+            {completeness.percent}
+          </span>
+          <span className="text-sm font-bold text-brand dark:text-brand-strong">%</span>
           <span className="ml-1.5 text-xs text-muted">
             {completeness.done}/{completeness.total}項目
           </span>

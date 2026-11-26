@@ -3,14 +3,16 @@ import type { ComponentProps, ReactNode } from "react";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger";
 
+// 押すと少し沈み、主のボタンはティールから水色へのグラデーションに光のにじみと、なぞると光が横切る（設計判断 116）
 const base =
-  "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-6 text-base font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50";
+  "relative inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-6 text-base font-bold transition-[transform,filter,box-shadow,border-color,color,background-color] duration-200 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100";
 
 const variants: Record<Variant, string> = {
-  primary: "bg-brand text-white hover:bg-brand-strong",
-  secondary: "border border-line bg-surface text-ink hover:border-brand hover:text-brand-strong",
+  primary:
+    "sheen bg-[linear-gradient(110deg,var(--color-brand),var(--color-brand-2))] text-white shadow-[0_10px_30px_-12px_color-mix(in_srgb,var(--color-glow-1)_75%,transparent)] hover:brightness-110 hover:shadow-[0_12px_36px_-10px_color-mix(in_srgb,var(--color-glow-1)_85%,transparent)]",
+  secondary: "glass text-ink hover:border-brand hover:text-brand-strong",
   ghost: "text-brand-strong hover:bg-brand-soft",
-  danger: "bg-danger text-white hover:opacity-90",
+  danger: "bg-danger text-on-danger hover:opacity-90",
 };
 
 export function buttonClass(variant: Variant = "primary", className = ""): string {

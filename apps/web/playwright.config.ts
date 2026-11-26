@@ -22,6 +22,10 @@ export default defineConfig({
     // 失敗したときだけ画面を残す（CI では test-results を artifact に残す）
     screenshot: "only-on-failure",
     ...devices["Pixel 7"],
+    // 動きを減らす設定で流す（画面の切り替えや浮かび上がりを待たない）。動きは motion.spec.ts で確かめる
+    reducedMotion: "reduce",
+    // 明暗：既定は明るい画面。E2E_COLOR_SCHEME=dark でダークモードのスクリーンショットも撮れる
+    colorScheme: process.env.E2E_COLOR_SCHEME === "dark" ? "dark" : "light",
   },
   webServer: [
     {

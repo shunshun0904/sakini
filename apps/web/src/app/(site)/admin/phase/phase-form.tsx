@@ -87,7 +87,7 @@ export function PhaseForm({
                 <span className="block font-bold">
                   {SERVICE_PHASE_LABELS[phase].title}
                   {phase === current ? (
-                    <span className="ml-2 rounded-full bg-ink px-2 py-0.5 text-[11px] text-white">
+                    <span className="ml-2 rounded-full bg-ink px-2 py-0.5 text-[11px] text-canvas">
                       いまの段階
                     </span>
                   ) : null}
