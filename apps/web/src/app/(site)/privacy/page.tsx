@@ -3,6 +3,7 @@ import { PATHS, TERMS_VERSION, appViewPath, type AppWebPage } from "@sakini/shar
 import Link from "next/link";
 import { LegalPage } from "@/components/legal-page";
 import { isAppView } from "@/lib/app-view";
+import { publicEnv } from "@/lib/env";
 import { publicPageMetadata } from "@/lib/indexing";
 
 export const metadata: Metadata = publicPageMetadata(PATHS.privacy, {
@@ -12,6 +13,9 @@ export const metadata: Metadata = publicPageMetadata(PATHS.privacy, {
 /** 個人情報保護委員会「外国における個人情報の保護に関する制度等の調査」（米国） */
 const PPC_US_REPORT =
   "https://www.ppc.go.jp/enforcement/infoprovision/laws/offshore_report_america/";
+
+/** Google アナリティクス オプトアウト アドオン（Google が提供） */
+const GA_OPT_OUT = "https://tools.google.com/dlpage/gaoptout?hl=ja";
 
 /**
  * プライバシーポリシー（下書き）。3. の外国の制度と措置、5. のメッセージの確認、10.〜12. は、
@@ -23,7 +27,9 @@ const PPC_US_REPORT =
  * 確認に回す追記案（2026-11-25）。3. の Expo（650 Industries, Inc.。パッケージのライセンスの表記）の所在国と、
  * 外国にある第三者への提供として扱うかは、弁護士の確認のときに確かめて書き足す。
  * 7. のアプリの Google Play の定期購入（設計判断 106）も、確認に回す追記案（2026-11-25）。
- * 1.・2.・6.・9.・10. の位置情報（おおよその場所。設計判断 118）も、確認に回す追記案（2026-11-26）
+ * 1.・2.・6.・9.・10. の位置情報（おおよその場所。設計判断 118）も、確認に回す追記案（2026-11-26）。
+ * 8. の Google アナリティクス（設計判断 121）も、確認に回す追記案（2026-11-26）。測定 ID を入れて計測を
+ * 始めたときだけ出す（入れる前は、解析ツールへ送っていないと書く）
  */
 export default async function PrivacyPage() {
   // アプリ用の表示から移るときも、アプリ用の表示のまま（設計判断 70）
@@ -32,6 +38,8 @@ export default async function PrivacyPage() {
   const deletionHref = href(PATHS.accountDeletion);
   const contactHref = href(PATHS.contact);
   const aboutHref = href(PATHS.about);
+  // Google アナリティクスで計測しているか（設計判断 121）。計測しているときだけ、8. に送る内容を書く
+  const analytics = publicEnv.gaMeasurementId !== "";
   return (
     <LegalPage title="プライバシーポリシー" updatedAt={TERMS_VERSION}>
       <section>
@@ -179,7 +187,9 @@ export default async function PrivacyPage() {
         <p>
           本サービスは、不具合を見つけて直すため、画面でエラーが起きたときに、その技術的な情報（エラーの内容、発生した画面のアドレス、ブラウザの種類）を、エラー監視サービス
           Sentry（所在国：米国）へ送信します。スマートフォンのアプリでも、エラーや強制終了が起きたときに、その技術的な情報（エラーの内容、発生した画面、端末の機種、OS
-          とアプリのバージョン）を同じサービスへ送信します。メールアドレス、Cookie、入力した内容、画面の写しなど、利用者を特定できる情報は送らない設定にしています。解析ツールや広告事業者へは送信していません。導入する場合は、送信する情報の内容、送信先、利用目的をここで公表します。
+          とアプリのバージョン）を同じサービスへ送信します。メールアドレス、Cookie、入力した内容、画面の写しなど、利用者を特定できる情報は送らない設定にしています。
+          {analytics ? "広告事業者" : "解析ツールや広告事業者"}
+          へは送信していません。導入する場合は、送信する情報の内容、送信先、利用目的をここで公表します。
         </p>
         <p>
           また、登録・ログインのときに、機械による不正な登録やメールの大量送信を防ぐため、ロボットによる操作でないことを確かめるサービス
@@ -188,6 +198,33 @@ export default async function PrivacyPage() {
           アドレス、ブラウザやアプリの種類などの情報）が Cloudflare
           へ送信されます。メールアドレスなど、登録・ログインのために入力した内容は送信しません。
         </p>
+        {analytics ? (
+          <p>
+            また、Web の画面の使われ方を知り、サービスを改善するため、アクセス解析サービス Google
+            アナリティクス（提供：Google LLC、所在国：米国）を使います。Web
+            の画面を開くと、開いた画面のアドレス（お相手やメッセージの番号と招待コードは決まった文字に置き換え、「?」より後ろは送りません）、画面の名前、参照元のアドレス（ほかのサイトから来たときは、そのサイトのドメインまで）、ブラウザ・OS・端末の種類、言語、画面の大きさ、ブラウザに保存する
+            Cookie の識別子（利用者を区別するためのランダムな値）、通信元の IP アドレスが Google
+            へ送信されます（Google は、IP
+            アドレスを記録・保存しないと説明しています）。氏名、メールアドレス、利用者の
+            ID、プロフィール・メッセージ・AI
+            の会話の内容は送りません。管理画面と、アプリから開く画面では使いません。送信を止めたいときは、Google
+            が提供する
+            {appView ? (
+              // アプリ用の表示では、外のサイトへのリンクにしない（設計判断 70）
+              `「Google アナリティクス オプトアウト アドオン」（${GA_OPT_OUT}）`
+            ) : (
+              <a
+                href={GA_OPT_OUT}
+                className="text-brand-strong underline"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Google アナリティクス オプトアウト アドオン
+              </a>
+            )}
+            をお使いください。
+          </p>
+        ) : null}
       </section>
       <section>
         <h2>9. 退会時の削除</h2>

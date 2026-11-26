@@ -1,0 +1,59 @@
+/**
+ * Google アナリティクス（GA4。設計判断 121）。
+ * GA の規約は、個人を特定できる情報を Google に送ることを禁じている。利用者 ID・メールアドレスは送らない。
+ * 画面の URL は、お相手・メッセージの番号と招待コードを決まった文字に置き換え、問い合わせ（? より後ろ）と # は送らない
+ */
+
+/** 測定 ID（G- で始まる英数字）。画面に埋め込むので、ほかの形は空として扱う（読み込まない） */
+export function measurementIdOf(value: string | undefined): string {
+  const id = (value ?? "").trim();
+  return /^G-[A-Z0-9]{4,20}$/.test(id) ? id : "";
+}
+
+/** 読み込まない画面（管理画面と、運営者の二要素認証） */
+const EXCLUDED_PREFIXES = ["/admin", "/operator"];
+
+export function isAnalyticsExcluded(pathname: string): boolean {
+  return EXCLUDED_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
+/** URL に番号やコードが入る画面。決まった文字に置き換える */
+const DYNAMIC_ROUTES: readonly (readonly [RegExp, string])[] = [
+  [/^\/proposals\/[^/]+/, "/proposals/[id]"],
+  [/^\/messages\/[^/]+/, "/messages/[matchId]"],
+  [/^\/invite\/[^/]+/, "/invite/[code]"],
+];
+
+/** 決めた画面のほかにも、UUID の形の部分は置き換える（画面を足したときの漏れを防ぐ） */
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+
+/** GA に送る画面のパス */
+export function analyticsPath(pathname: string): string {
+  let path = pathname.split(/[?#]/)[0] || "/";
+  for (const [pattern, name] of DYNAMIC_ROUTES) {
+    path = path.replace(pattern, name);
+  }
+  return path.replace(UUID, "[id]");
+}
+
+/** GA に送る画面の URL（GA は、プロトコルから始まる URL を求める） */
+export function analyticsPageLocation(origin: string, pathname: string): string {
+  return `${origin}${analyticsPath(pathname)}`;
+}
+
+/**
+ * GA に送る参照元。同じサイトなら置き換えた URL、ほかのサイトならドメインまで（パスと問い合わせは送らない）。
+ * なければ undefined
+ */
+export function analyticsReferrer(referrer: string, origin: string): string | undefined {
+  if (!referrer) return undefined;
+  try {
+    const url = new URL(referrer);
+    if (url.origin === origin) return analyticsPageLocation(origin, url.pathname);
+    return `${url.origin}/`;
+  } catch {
+    return undefined;
+  }
+}

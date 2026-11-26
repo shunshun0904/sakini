@@ -1,0 +1,76 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import { useEffect, useRef } from "react";
+import { analyticsPageLocation, analyticsReferrer, isAnalyticsExcluded } from "@/lib/analytics";
+
+/**
+ * Google アナリティクス（GA4。設計判断 121）。測定 ID があるときだけ、ルートの layout が置く
+ * （アプリから開く ?view=app の画面には置かない）。管理画面と運営者の二要素認証では、読み込みも送信もしない。
+ * 自動の page_view は止め、画面が変わるたびに、番号・招待コード・問い合わせを消した URL で page_view を送る。
+ * GA の画面の「ブラウザの履歴イベントに基づくページの変更」はオフにする（オンだと、消す前の URL が送られる。
+ * docs/deployment.md の 3.10）
+ */
+type Gtag = (...args: unknown[]) => void;
+
+declare global {
+  interface Window {
+    dataLayer?: unknown[];
+    gtag?: Gtag;
+  }
+}
+
+const GTAG_URL = "https://www.googletagmanager.com/gtag/js";
+
+/**
+ * gtag.js と同じ形の gtag を用意し、gtag.js を1回だけ読み込む（読み込む前の呼び出しは dataLayer にたまる）。
+ * CSP の nonce を付ける（'strict-dynamic' で、gtag.js が読み込むものも動く。設計判断 67）
+ */
+function prepareGtag(measurementId: string, nonce: string | undefined): Gtag {
+  if (window.gtag) return window.gtag;
+  const dataLayer = (window.dataLayer ??= []);
+  // gtag.js は、配列ではなく arguments が dataLayer に積まれる形を前提にしている
+  const gtag: Gtag = function () {
+    // eslint-disable-next-line prefer-rest-params
+    dataLayer.push(arguments);
+  };
+  window.gtag = gtag;
+  const script = document.createElement("script");
+  script.src = `${GTAG_URL}?id=${encodeURIComponent(measurementId)}`;
+  script.async = true;
+  if (nonce) script.nonce = nonce;
+  document.head.appendChild(script);
+  return gtag;
+}
+
+export function GoogleAnalytics({
+  measurementId,
+  nonce,
+}: {
+  measurementId: string;
+  /** CSP の nonce（リクエストの見出し x-nonce） */
+  nonce?: string;
+}) {
+  const pathname = usePathname();
+  const configured = useRef(false);
+  const previous = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    if (isAnalyticsExcluded(pathname)) return;
+    const origin = window.location.origin;
+    const location = analyticsPageLocation(origin, pathname);
+    const gtag = prepareGtag(measurementId, nonce);
+    if (!configured.current) {
+      configured.current = true;
+      gtag("js", new Date());
+      gtag("config", measurementId, { send_page_view: false, page_location: location });
+    }
+    gtag("event", "page_view", {
+      page_location: location,
+      page_referrer: previous.current ?? analyticsReferrer(document.referrer, origin),
+    });
+    previous.current = location;
+  }, [measurementId, nonce, pathname]);
+
+  return null;
+}

@@ -39,6 +39,7 @@ export async function proxy(request: NextRequest) {
     isDev: process.env.NODE_ENV === "development",
     https: publicEnv.siteUrl.startsWith("https://"),
     turnstile: publicEnv.turnstileSiteKey !== "",
+    googleAnalytics: publicEnv.gaMeasurementId !== "",
   });
   request.headers.set("x-nonce", nonce);
   request.headers.set("content-security-policy", csp);

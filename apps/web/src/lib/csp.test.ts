@@ -83,6 +83,28 @@ describe("Content-Security-Policy", () => {
     expect(withTurnstile.get("frame-ancestors")).toBe("'none'");
   });
 
+  it("Google アナリティクスを使うときだけ、計測を送る先を足す（設計判断 121）", () => {
+    const base = {
+      nonce: "abc123",
+      supabaseUrl: "https://example.supabase.co",
+      isDev: false,
+      https: true,
+    };
+    const without = directives(contentSecurityPolicy(base));
+    expect(without.get("img-src")).not.toContain("google");
+    expect(without.get("connect-src")).not.toContain("google");
+
+    const withGa = directives(contentSecurityPolicy({ ...base, googleAnalytics: true }));
+    expect(withGa.get("img-src")).toBe(
+      "'self' blob: data: https://example.supabase.co https://*.google-analytics.com https://*.googletagmanager.com",
+    );
+    expect(withGa.get("connect-src")).toBe(
+      "'self' https://example.supabase.co wss://example.supabase.co https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com",
+    );
+    // スクリプトは nonce と 'strict-dynamic' だけ（googletagmanager.com を足すと、古いブラウザでほかの人のタグまで動く）
+    expect(withGa.get("script-src")).toBe("'self' 'nonce-abc123' 'strict-dynamic'");
+  });
+
   it("nonce は毎回ちがう", () => {
     expect(createNonce()).not.toBe(createNonce());
   });

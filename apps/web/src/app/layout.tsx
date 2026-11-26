@@ -1,6 +1,9 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
+import { GoogleAnalytics } from "@/components/google-analytics";
+import { isAppView } from "@/lib/app-view";
 import { publicEnv } from "@/lib/env";
 import "./globals.css";
 
@@ -33,12 +36,21 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   // CSP の nonce はリクエストごとに変わるため、どの画面もリクエストのたびに描く（設計判断 67）。
   // 前もって作った画面には nonce が付かず、スクリプトが止められてしまう
   await connection();
+  // Google アナリティクス（設計判断 121）：測定 ID があるときだけ。アプリから開く画面（?view=app）には置かない
+  const gaId = publicEnv.gaMeasurementId;
+  const analytics =
+    gaId && !(await isAppView())
+      ? { id: gaId, nonce: (await headers()).get("x-nonce") ?? undefined }
+      : null;
   return (
     <html lang="ja">
       <body className="min-h-dvh antialiased">
         {/* 背景のオーロラ（ゆっくり流れる光。飾りなので読み上げない） */}
         <div className="aurora-backdrop" aria-hidden="true" />
         {children}
+        {analytics ? (
+          <GoogleAnalytics measurementId={analytics.id} nonce={analytics.nonce} />
+        ) : null}
       </body>
     </html>
   );
