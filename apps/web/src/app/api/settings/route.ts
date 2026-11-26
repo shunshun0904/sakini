@@ -5,7 +5,8 @@ import { enforceRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 /**
- * PATCH /api/settings：通知設定（メール・アプリのプッシュ通知）とお相手探しのお休み（設計書「画面一覧：設定」）。
+ * PATCH /api/settings：通知設定（メール・アプリのプッシュ通知）、お相手探しのお休み、さがすに出るか
+ * （設計書「画面一覧：設定」。さがすは設計判断 122）。
  * status は運営（サーバー）だけが変えられるため、一時停止はこの API で行う。
  */
 export const PATCH = withErrorHandling(async (request: Request) => {
@@ -13,14 +14,20 @@ export const PATCH = withErrorHandling(async (request: Request) => {
   const body = await parseJsonBody(request, settingsUpdateRequestSchema);
   await enforceRateLimit("settings", user.id);
 
+  // 列を名指ししない：さがすの列（discoverable。20261126110000_discover.sql）を本番の DB に足す前に
+  // この版を出しても、通知の設定やお休みを変えられるようにする（足す前は、さがすに出る＝既定のオンとして返す）
   const { data: profile, error: loadError } = await supabase
     .from("profiles")
-    .select("status, email_notifications, push_notifications")
+    .select("*")
     .eq("user_id", user.id)
     .single();
   if (loadError) throw loadError;
 
-  if (body.emailNotifications !== undefined || body.pushNotifications !== undefined) {
+  if (
+    body.emailNotifications !== undefined ||
+    body.pushNotifications !== undefined ||
+    body.discoverable !== undefined
+  ) {
     const { error } = await supabase
       .from("profiles")
       .update({
@@ -30,6 +37,7 @@ export const PATCH = withErrorHandling(async (request: Request) => {
         ...(body.pushNotifications !== undefined
           ? { push_notifications: body.pushNotifications }
           : {}),
+        ...(body.discoverable !== undefined ? { discoverable: body.discoverable } : {}),
       })
       .eq("user_id", user.id);
     if (error) throw error;
@@ -56,6 +64,7 @@ export const PATCH = withErrorHandling(async (request: Request) => {
   return jsonResponse<SettingsResponse>({
     emailNotifications: body.emailNotifications ?? profile.email_notifications,
     pushNotifications: body.pushNotifications ?? profile.push_notifications,
+    discoverable: body.discoverable ?? (profile.discoverable as boolean | undefined) ?? true,
     status,
   });
 });

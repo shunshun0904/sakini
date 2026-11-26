@@ -26,10 +26,13 @@ async function renderSettings(
         emailNotifications?: boolean;
         pushNotifications?: boolean;
         agentPaused?: boolean;
+        discoverable?: boolean;
       }) =>
         ({
           emailNotifications: body.emailNotifications ?? data.emailNotifications,
           pushNotifications: body.pushNotifications ?? data.pushNotifications,
+          // さがすに出るか（設計判断 122）。アプリの設定の画面に足すまでは、既定のオン
+          discoverable: body.discoverable ?? true,
           status:
             body.agentPaused === undefined ? data.status : body.agentPaused ? "paused" : "active",
         }) satisfies SettingsResponse,

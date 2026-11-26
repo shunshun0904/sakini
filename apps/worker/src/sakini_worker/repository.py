@@ -4,7 +4,7 @@ secret キーは RLS を越えるため、このワーカーとNext.jsのサー�
 テストでは同じメソッドを持つ偽物（tests/fakes.py）に差し替える。
 """
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Protocol
@@ -104,6 +104,17 @@ class Repository(Protocol):
     def list_stale_personas(self, limit: int) -> list[str]: ...
 
     def create_agent_sessions(self, rows: list[dict[str, Any]]) -> int: ...
+
+    # さがす（設計判断 122）
+    def list_queued_picks(self) -> list[dict[str, Any]]: ...
+
+    def schedule_picks(self, rows: list[dict[str, Any]]) -> int: ...
+
+    def skip_picks(self, pick_ids: Sequence[str]) -> int: ...
+
+    def prune_picks(self) -> int: ...
+
+    def save_discover_lists(self, run_date: date, lists: Mapping[str, Sequence[str]]) -> int: ...
 
     def list_queued_sessions(self, limit: int = 5000) -> list[dict[str, Any]]: ...
 
@@ -388,6 +399,51 @@ class SupabaseRepository:
         if not rows:
             return 0
         return int(self._rpc("create_agent_sessions", {"p_rows": rows}) or 0)
+
+    # ------------------------------------------------------------------ さがす（設計判断 122）
+
+    def list_queued_picks(self) -> list[dict[str, Any]]:
+        """会話を待っている選んだ記録（古い順）。
+
+        選ばれた人がさがすに出ているか（target_discoverable）も返す。
+        """
+        return self._rpc_all("list_queued_picks", {}, "created_at.asc,id.asc")
+
+    def schedule_picks(self, rows: list[dict[str, Any]]) -> int:
+        """選んだお相手との会話を作り、選んだ記録に結び付ける（100組ずつ）。作った会話の数を返す。"""
+        created = 0
+        for start in range(0, len(rows), 100):
+            created += int(self._rpc("schedule_picks", {"p_rows": rows[start : start + 100]}) or 0)
+        return created
+
+    def skip_picks(self, pick_ids: Sequence[str]) -> int:
+        """会話を作れない選んだ記録を閉じる（500件ずつ）。閉じた数を返す。"""
+        skipped = 0
+        for chunk in _chunks(list(pick_ids), 500):
+            skipped += int(self._rpc("skip_picks", {"p_ids": list(chunk)}) or 0)
+        return skipped
+
+    def prune_picks(self) -> int:
+        """済んでから30日たった選んだ記録を消す。消した数を返す。"""
+        return int(self._rpc("prune_picks", {}) or 0)
+
+    def save_discover_lists(self, run_date: date, lists: Mapping[str, Sequence[str]]) -> int:
+        """一覧の候補を保存し（100人ずつ）、今夜作り直さなかった人の分を消す。保存した人数を返す。
+
+        1人の候補は最大で batch_discover_size 人（既定100）なので、1回に送るのは数百キロバイトまで。
+        """
+        rows = [{"user_id": user_id, "candidate_ids": list(ids)} for user_id, ids in lists.items()]
+        saved = 0
+        for start in range(0, len(rows), 100):
+            saved += int(
+                self._rpc(
+                    "save_discover_lists",
+                    {"p_run_date": run_date.isoformat(), "p_rows": rows[start : start + 100]},
+                )
+                or 0
+            )
+        self._rpc("prune_discover_lists", {"p_run_date": run_date.isoformat()})
+        return saved
 
     def list_queued_sessions(self, limit: int = 5000) -> list[dict[str, Any]]:
         """未実行の会話（古い順に limit 件まで。1000件を超えてもページに分けて読む）。"""

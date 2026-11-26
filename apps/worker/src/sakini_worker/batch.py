@@ -10,6 +10,10 @@
   5. 連絡先が含まれていた会話は破棄する
   6. 双方 OK なら両者に提案を作り、メールで知らせる
 
+さがす（設計判断 122）：3. の前に、本人が選んだお相手との会話を作り
+（毎晩の枠とは別。距離の条件は使わない）、3. の後に、翌日の一覧の候補を作り直す
+（matching.rank_partners）。
+
 途中で止まっても、完了済みのペアを二重に実行しない（ペアの一意制約と status で判定）。
 失敗した会話は queued に戻して翌日以降にもう一度試し、BATCH_MAX_ATTEMPTS 回で諦める。
 """
@@ -27,11 +31,12 @@ from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from sakini_worker.compatibility import is_compatible
 from sakini_worker.config import Settings, get_settings
 from sakini_worker.engine import ConversationEngine, EngineConfig, PersonaInput, SessionResult
 from sakini_worker.engine.base import CONCERN_CATEGORIES, CONCERN_LABELS, NOTIFY_ONLY_CONCERNS
 from sakini_worker.llm_errors import is_api_unavailable
-from sakini_worker.matching import Candidate, pair_key, select_pairs
+from sakini_worker.matching import Candidate, pair_key, rank_partners, select_pairs
 from sakini_worker.notify import Notifier
 from sakini_worker.persona import PersonaGenerator
 from sakini_worker.push import PushMessage, PushSender
@@ -63,6 +68,12 @@ class BatchReport:
     stale_sessions: int = 0
     candidates: int = 0
     created_sessions: int = 0
+    # さがす（設計判断 122）：選ばれたお相手との会話を作った数・作れずに閉じた選んだ記録・
+    # 済んでから30日たって消した選んだ記録・一覧の候補を作り直した人数
+    picked_sessions: int = 0
+    skipped_picks: int = 0
+    pruned_picks: int = 0
+    discover_lists: int = 0
     queued_sessions: int = 0
     removed_sessions: int = 0  # 対象から外れた人を含む未実行の会話（取り消し）
     completed: int = 0
@@ -184,6 +195,10 @@ class DailyMatchingBatch:
             for c in candidates
         }
         excluded = {pair_key(x, y) for x, y in repo.list_excluded_pairs()}
+
+        # さがすで選ばれたお相手との会話（毎晩の枠とは別）。作った組は、毎晩の組み合わせから外す
+        excluded |= self._schedule_picks(by_id, excluded, run_date, now, report)
+
         pairs = select_pairs(candidates, excluded, quota, run_date)
         report.created_sessions = repo.create_agent_sessions(
             [
@@ -199,6 +214,11 @@ class DailyMatchingBatch:
                 for p in pairs
             ]
         )
+        excluded |= {pair_key(p.a.user_id, p.b.user_id) for p in pairs}
+
+        # 翌日のさがすの一覧の候補（今夜会話する組は除く）。会話を始める前に作り、
+        # 会話が長引いても朝に間に合わせる
+        self._refresh_discover_lists(candidates, excluded, run_date, report)
 
         # 未実行の会話（前日からの持ち越しを含む）を古い順に実行する
         queued = repo.list_queued_sessions()
@@ -226,6 +246,104 @@ class DailyMatchingBatch:
         self._alert_api_unavailable(report)
         self._alert_flags(report)
         return report
+
+    # ------------------------------------------------------------------ さがす（設計判断 122）
+
+    def _schedule_picks(
+        self,
+        by_id: Mapping[str, Candidate],
+        excluded: set[tuple[str, str]],
+        run_date: date,
+        now: datetime,
+        report: BatchReport,
+    ) -> set[tuple[str, str]]:
+        """さがすで選ばれたお相手との会話を作る。会話を作った組を返す。
+
+        選んだ記録を古い順に見て、次のときは作らずに閉じる（理由は残さず、選んだ人にも伝えない）。
+          * どちらかが今夜の対象でない（お休み中・利用停止・本人確認のやり直し中など）
+          * 選ばれた人が、さがすに出なくなった
+          * ブロックし合っている・もう会話した
+          * 譲れない条件などが合わなくなった（距離の条件は使わない。設計判断 118）
+        選ばれた人1人に1晩で作るのは batch_pick_target_limit 件まで。残りは翌晩に回し、
+        batch_pick_wait_days 日を過ぎたら閉じる。お互いに選んでいたときは、1つの会話にまとめる。
+        読み書きに失敗しても、毎晩のAIマッチングは続ける。
+        """
+        try:
+            picks = sorted(self._repo.list_queued_picks(), key=lambda p: (p["created_at"], p["id"]))
+            per_target = max(1, self._settings.batch_pick_target_limit)
+            give_up_before = now - timedelta(days=max(1, self._settings.batch_pick_wait_days))
+            received = Counter[str]()
+            rows: dict[tuple[str, str], dict[str, Any]] = {}
+            waiting: list[dict[str, Any]] = []
+            skipped: list[str] = []
+            for pick in picks:
+                key = pair_key(pick["picker_id"], pick["target_id"])
+                if key in rows:
+                    rows[key]["pick_ids"].append(pick["id"])
+                    continue
+                picker, target = by_id.get(pick["picker_id"]), by_id.get(pick["target_id"])
+                if (
+                    picker is None
+                    or target is None
+                    or not pick.get("target_discoverable")
+                    or key in excluded
+                    or not is_compatible(picker.facts(run_date), target.facts(run_date))
+                ):
+                    skipped.append(pick["id"])
+                    continue
+                if received[target.user_id] >= per_target:
+                    waiting.append(pick)
+                    continue
+                received[target.user_id] += 1
+                rows[key] = {
+                    "pick_ids": [pick["id"]],
+                    "user_a": picker.user_id,
+                    "user_b": target.user_id,
+                    "persona_a_id": picker.persona_id,
+                    "persona_b_id": target.persona_id,
+                    "engine_name": self._engine.name,
+                    "engine_version": self._engine.version,
+                    "run_date": run_date.isoformat(),
+                }
+            for pick in waiting:
+                key = pair_key(pick["picker_id"], pick["target_id"])
+                if key in rows:
+                    rows[key]["pick_ids"].append(pick["id"])  # 相手も選んでいて、そちらで会話を作る
+                elif datetime.fromisoformat(pick["created_at"]) < give_up_before:
+                    skipped.append(pick["id"])
+
+            if skipped:
+                report.skipped_picks = self._repo.skip_picks(skipped)
+            if rows:
+                report.picked_sessions = self._repo.schedule_picks(list(rows.values()))
+        except Exception as exc:
+            logger.exception("failed to schedule picks")
+            report.errors.append(f"picks: {type(exc).__name__}")
+            return set()
+        try:
+            report.pruned_picks = self._repo.prune_picks()
+        except Exception as exc:
+            logger.exception("failed to prune picks")
+            report.errors.append(f"prune picks: {type(exc).__name__}")
+        return set(rows)
+
+    def _refresh_discover_lists(
+        self,
+        candidates: list[Candidate],
+        excluded: set[tuple[str, str]],
+        run_date: date,
+        report: BatchReport,
+    ) -> None:
+        """翌日のさがすの一覧の候補を作り直す。失敗しても、前の晩の一覧を残して会話を続ける。"""
+        size = self._settings.batch_discover_size
+        if size <= 0:
+            return
+        try:
+            lists = rank_partners(candidates, excluded, run_date, size)
+            report.discover_lists = self._repo.save_discover_lists(run_date, lists)
+        except Exception as exc:
+            logger.exception("failed to refresh discover lists")
+            report.errors.append(f"discover lists: {type(exc).__name__}")
 
     # ------------------------------------------------------------------ 会話の実行
 

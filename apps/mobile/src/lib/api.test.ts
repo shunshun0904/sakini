@@ -22,7 +22,12 @@ describe("createAppApi", () => {
     const fetchMock = jest.fn(
       async (_input: string | URL | Request, _init?: RequestInit) =>
         new Response(
-          JSON.stringify({ emailNotifications: false, pushNotifications: true, status: "active" }),
+          JSON.stringify({
+            emailNotifications: false,
+            pushNotifications: true,
+            discoverable: true,
+            status: "active",
+          }),
           { status: 200 },
         ),
     );
@@ -33,6 +38,7 @@ describe("createAppApi", () => {
     expect(result).toEqual({
       emailNotifications: false,
       pushNotifications: true,
+      discoverable: true,
       status: "active",
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);

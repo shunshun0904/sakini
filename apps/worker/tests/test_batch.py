@@ -577,3 +577,171 @@ def test_ordinary_failures_still_use_attempts(repo: FakeBatchRepository) -> None
     assert (report.retry_later, report.api_unavailable) == (1, 0)
     assert repo.session_between("a", "b")["attempt"] == 1
     assert not [m for m in notifier.sent if "Claude API が使えず" in m[1]]
+
+
+# ------------------------------------------------------------------ さがす（設計判断 122）
+
+
+def one_session_per_night(repo: FakeBatchRepository) -> None:
+    """毎晩の枠を1件にする（選ばれたお相手との会話が枠の外で作られるのを確かめるため）。"""
+    repo.get_plan_limits = lambda plan: {  # type: ignore[method-assign]
+        "plan": plan,
+        "daily_sessions": 1,
+        "max_turns": 12,
+        "proposal_ttl_hours": 72,
+    }
+
+
+def test_picks_create_sessions_beyond_the_nightly_quota(repo: FakeBatchRepository) -> None:
+    one_session_per_night(repo)
+    repo.add_candidate("a")
+    add_man(repo, "b")
+    add_man(repo, "c")
+    repo.add_pick("a", "c")
+    batch, engine, _ = make_batch(repo)
+
+    report = batch.run()
+
+    # 毎晩の組み合わせは a と b（枠は1件）。c は a が選んだので、枠とは別に会話する
+    assert (report.created_sessions, report.picked_sessions) == (1, 1)
+    picked = repo.session_between("a", "c")
+    assert picked is not None and picked["status"] == "done"
+    assert (picked["user_a"], picked["user_b"]) == ("a", "c")  # 選んだ人の AI から話しかける
+    assert picked["persona_a_id"] == "persona-a" and picked["engine_name"] == "scripted"
+    pick = repo.pick("a", "c")
+    assert (pick["status"], pick["session_id"]) == ("scheduled", picked["id"])
+    assert repo.session_between("a", "b") is not None
+    assert {frozenset((x.user_id, y.user_id)) for x, y, _ in engine.calls} == {
+        pair("a", "b"),
+        pair("a", "c"),
+    }
+    # 選んだお相手とも、双方 OK なら提案ができる
+    assert {(p["user_id"], p["counterpart_id"]) for p in repo.proposals} >= {("a", "c"), ("c", "a")}
+
+
+def test_picks_ignore_the_distance_condition(repo: FakeBatchRepository) -> None:
+    # a は東京駅のマスで「10km以内」、far は大阪駅のマス。毎晩の組み合わせには入らないが、選べば話す
+    repo.add_candidate("a", cell_lat=1784, cell_lng=5590, max_distance_km=10)
+    add_man(repo, "far", cell_lat=1735, cell_lng=5419)
+    batch, _, _ = make_batch(repo)
+    assert batch.run().created_sessions == 0
+
+    repo.add_pick("a", "far")
+    report = batch.run()
+
+    assert report.picked_sessions == 1
+    assert repo.session_between("a", "far") is not None
+
+
+def test_picks_that_cannot_be_talked_are_skipped(repo: FakeBatchRepository) -> None:
+    repo.add_candidate("a")
+    add_man(repo, "hidden")  # さがすに出なくなった
+    add_man(repo, "blocked")  # a をブロックした
+    add_man(repo, "old", birth_date="1970-01-01")  # a の希望する年齢の外（条件が合わなくなった）
+    add_man(repo, "talked")  # もう a と会話した
+    repo.not_discoverable.add("hidden")
+    repo.blocks.add(("blocked", "a"))
+    repo.add_session("a", "talked", status="done")
+    for target in ("away", "hidden", "blocked", "old", "talked"):  # away は今夜の対象でない
+        repo.add_pick("a", target)
+    batch, _, _ = make_batch(repo)
+
+    report = batch.run()
+
+    assert (report.picked_sessions, report.skipped_picks) == (0, 5)
+    assert {p["status"] for p in repo.picks} == {"skipped"}
+    assert {p["session_id"] for p in repo.picks} == {None}
+    assert repo.session_between("a", "blocked") is None
+    # さがすに出なくなった人も、毎晩のAIマッチングは続く（選んだ記録とは結び付けない）
+    assert repo.session_between("a", "hidden") is not None
+
+
+def test_each_target_gets_a_few_picked_sessions_per_night(repo: FakeBatchRepository) -> None:
+    repo.add_candidate("w")
+    for n in range(1, 6):
+        add_man(repo, f"m{n}")
+    # 古い順に3件まで。4件目は翌晩に回すが、7日を過ぎていたら閉じる。5件目は翌晩に回す
+    for n, created in [(1, "11-14"), (2, "11-14"), (3, "11-15"), (4, "11-16"), (5, "11-23")]:
+        repo.add_pick(f"m{n}", "w", created_at=f"2026-{created}T12:00:00+09:00")
+    batch, _, _ = make_batch(repo, batch_pick_target_limit=3)
+
+    report = batch.run()
+
+    assert report.picked_sessions == 3
+    assert [repo.pick(f"m{n}", "w")["status"] for n in range(1, 6)] == [
+        "scheduled",
+        "scheduled",
+        "scheduled",
+        "skipped",
+        "queued",
+    ]
+
+
+def test_mutual_picks_share_one_session(repo: FakeBatchRepository) -> None:
+    one_session_per_night(repo)
+    repo.add_candidate("a")
+    add_man(repo, "b")
+    repo.add_pick("a", "b")
+    repo.add_pick("b", "a", created_at="2026-11-24T11:00:00+09:00")
+    batch, _, _ = make_batch(repo)
+
+    report = batch.run()
+
+    assert (report.picked_sessions, report.created_sessions) == (1, 0)
+    session = repo.session_between("a", "b")
+    assert session is not None
+    assert {p["session_id"] for p in repo.picks} == {session["id"]}
+    assert {p["status"] for p in repo.picks} == {"scheduled"}
+
+
+def test_discover_lists_are_rebuilt_without_tonights_pairs(repo: FakeBatchRepository) -> None:
+    one_session_per_night(repo)
+    repo.add_candidate("a")
+    repo.add_candidate("a2", style={"interests": ["games"]})
+    add_man(repo, "b")
+    add_man(repo, "c")
+    batch, _, _ = make_batch(repo)
+
+    report = batch.run()
+
+    # 今夜の会話：a と b、a2 と c（枠は1件）。今夜会話する組は、一覧の候補に入らない
+    assert repo.session_between("a", "b") and repo.session_between("a2", "c")
+    assert repo.discover_lists == {"a": ["c"], "a2": ["b"], "b": ["a2"], "c": ["a"]}
+    assert repo.discover_run_date == NOW.date()
+    assert report.discover_lists == 4
+
+
+def test_discover_lists_can_be_turned_off(repo: FakeBatchRepository) -> None:
+    repo.add_candidate("a")
+    add_man(repo, "b")
+    batch, _, _ = make_batch(repo, batch_discover_size=0)
+
+    report = batch.run()
+
+    assert report.discover_lists == 0 and repo.discover_run_date is None
+
+
+def test_prelaunch_leaves_picks_and_lists_alone(repo: FakeBatchRepository) -> None:
+    repo.settings["service_phase"] = "prelaunch"
+    repo.add_candidate("a")
+    add_man(repo, "b")
+    repo.add_pick("a", "b")
+    batch, _, _ = make_batch(repo)
+
+    batch.run()
+
+    assert repo.pick("a", "b")["status"] == "queued"
+    assert repo.discover_run_date is None
+
+
+def test_a_failure_in_picks_does_not_stop_the_nightly_matching(repo: FakeBatchRepository) -> None:
+    repo.add_candidate("a")
+    add_man(repo, "b")
+    repo.fail_picks = True
+    batch, _, _ = make_batch(repo)
+
+    report = batch.run()
+
+    assert report.errors == ["picks: RuntimeError"]
+    assert report.created_sessions == 1 and report.matched_pairs == 1
+    assert repo.discover_lists == {"a": [], "b": []}

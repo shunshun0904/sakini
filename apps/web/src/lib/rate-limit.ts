@@ -23,6 +23,10 @@ export const RATE_LIMITS = {
   consent: { limit: 20, windowSeconds: 60 * 60 },
   area: { limit: 20, windowSeconds: 60 * 60 },
   settings: { limit: 120, windowSeconds: 60 * 60 },
+  // さがす（設計判断 122）：一覧（絞り込み・ページ送り・選んだお相手の一覧を含む）と、お相手を選ぶ
+  // （1日に選べる人数は DB が数える。ここでは押し続けるのを止める）
+  discover: { limit: 300, windowSeconds: 60 * 60 },
+  pick: { limit: 30, windowSeconds: 60 * 60 },
   // 位置情報の更新（画面を開いたときに12時間ごと。手で更新する分も見て、1日30回まで。設計判断 118）
   location: { limit: 30, windowSeconds: 24 * 60 * 60 },
   accountDelete: { limit: 5, windowSeconds: 60 * 60 },

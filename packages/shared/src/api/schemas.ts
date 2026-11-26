@@ -2,6 +2,13 @@ import { z } from "zod";
 import { AI_REPORT_CATEGORY_VALUES, AI_REPORT_EXCERPT_MAX } from "../ai-report";
 import { isAdult } from "../age";
 import { DOCUMENT_TYPE_VALUES } from "../constants/labels";
+import {
+  DISCOVER_AGE_RANGE,
+  DISCOVER_MAX_PAGE,
+  DISCOVER_STATES,
+  PICK_STATUSES,
+  isPhotoPreview,
+} from "../discover";
 import { TERMS_VERSION } from "../constants/legal";
 import { PREFECTURE_CODES, type PrefectureCode } from "../constants/prefectures";
 import { LOCATION_CELL_RANGE, MAX_DISTANCE_OPTIONS } from "../location";
@@ -317,12 +324,15 @@ export const settingsUpdateRequestSchema = z
     /** アプリのプッシュ通知（設計判断 102） */
     pushNotifications: z.boolean().optional(),
     agentPaused: z.boolean().optional(),
+    /** さがすに出るか（設計判断 122。オフにすると、自分もさがすを使えない） */
+    discoverable: z.boolean().optional(),
   })
   .refine(
     (v) =>
       v.emailNotifications !== undefined ||
       v.pushNotifications !== undefined ||
-      v.agentPaused !== undefined,
+      v.agentPaused !== undefined ||
+      v.discoverable !== undefined,
     { error: "変更する項目がありません" },
   );
 export type SettingsUpdateRequest = z.infer<typeof settingsUpdateRequestSchema>;
@@ -330,6 +340,7 @@ export type SettingsUpdateRequest = z.infer<typeof settingsUpdateRequestSchema>;
 export const settingsResponseSchema = z.object({
   emailNotifications: z.boolean(),
   pushNotifications: z.boolean(),
+  discoverable: z.boolean(),
   status: z.string(),
 });
 export type SettingsResponse = z.infer<typeof settingsResponseSchema>;
@@ -379,6 +390,99 @@ export const locationStatusSchema = z.object({
   updatedAt: z.string().nullable(),
 });
 export type LocationStatus = z.infer<typeof locationStatusSchema>;
+
+// GET /api/discover・GET/POST /api/picks（さがす。設計判断 122） -------------------------------------
+/** 問い合わせ（?minAge=&maxAge=&prefecture=&page=）の数字。空は指定なしにする */
+function optionalQueryInt(min: number, max: number, message: string) {
+  return z.preprocess(
+    (v) => (v === "" || v === null ? undefined : v),
+    z.coerce
+      .number({ error: message })
+      .int({ error: message })
+      .min(min, { error: message })
+      .max(max, {
+        error: message,
+      })
+      .optional(),
+  );
+}
+
+const ageMessage = `年齢は${DISCOVER_AGE_RANGE.min}〜${DISCOVER_AGE_RANGE.max}の数字で選んでください`;
+
+export const discoverQuerySchema = z
+  .object({
+    minAge: optionalQueryInt(DISCOVER_AGE_RANGE.min, DISCOVER_AGE_RANGE.max, ageMessage),
+    maxAge: optionalQueryInt(DISCOVER_AGE_RANGE.min, DISCOVER_AGE_RANGE.max, ageMessage),
+    prefecture: z.preprocess(
+      (v) => (v === "" || v === null ? undefined : v),
+      prefectureCodeSchema.optional(),
+    ),
+    page: optionalQueryInt(0, DISCOVER_MAX_PAGE, "ページが正しくありません"),
+  })
+  .refine((v) => v.minAge === undefined || v.maxAge === undefined || v.minAge <= v.maxAge, {
+    error: "年齢の範囲が正しくありません",
+    path: ["maxAge"],
+  });
+export type DiscoverQuery = z.infer<typeof discoverQuerySchema>;
+
+/** ぼかした写真（data URL）。ほかの形の URL は受け付けない */
+const photoPreviewSchema = z.string().refine(isPhotoPreview).nullable();
+
+export const discoverItemSchema = z.object({
+  userId: z.string(),
+  displayName: z.string().nullable(),
+  age: z.number().nullable(),
+  /** 居住地の名前（例：東京都） */
+  prefecture: z.string().nullable(),
+  /** あなたのAIの趣味・人生で大切にしていること（表示名） */
+  interests: z.array(z.string()),
+  priorities: z.array(z.string()),
+  /** 結婚についての考え（表示名） */
+  marriageIntent: z.string().nullable(),
+  /** 小さくぼかした写真（data URL）。写真がなければ null */
+  photo: photoPreviewSchema,
+  /** 選んで、今夜の会話を待っている */
+  picked: z.boolean(),
+});
+export type DiscoverItem = z.infer<typeof discoverItemSchema>;
+
+export const discoverResponseSchema = z.object({
+  state: z.enum(DISCOVER_STATES),
+  items: z.array(discoverItemSchema),
+  /** 次のページ（なければ null） */
+  nextPage: z.number().nullable(),
+  /** 1日に選べる人数と、今日あと何人選べるか（日本時間の0時に戻る） */
+  dailyPicks: z.number(),
+  picksLeft: z.number(),
+});
+export type DiscoverResponse = z.infer<typeof discoverResponseSchema>;
+
+export const pickRequestSchema = z.object({
+  targetId: z.uuid({ error: "お相手が正しくありません" }),
+});
+export type PickRequest = z.infer<typeof pickRequestSchema>;
+
+export const pickResponseSchema = z.object({
+  pickId: z.string(),
+  picksLeft: z.number(),
+});
+export type PickResponse = z.infer<typeof pickResponseSchema>;
+
+export const pickItemSchema = z.object({
+  id: z.string(),
+  displayName: z.string().nullable(),
+  age: z.number().nullable(),
+  prefecture: z.string().nullable(),
+  photo: photoPreviewSchema,
+  status: z.enum(PICK_STATUSES),
+  createdAt: z.string(),
+  /** AIマッチングしたときの提案（お相手の画面へ進める） */
+  proposalId: z.string().nullable(),
+});
+export type PickItem = z.infer<typeof pickItemSchema>;
+
+export const picksResponseSchema = z.object({ items: z.array(pickItemSchema) });
+export type PicksResponse = z.infer<typeof picksResponseSchema>;
 
 // POST /api/proposals/{id}/respond ---------------------------------------------
 /** 本人らしさ（あなたのAIの会話がどのくらい自分らしかったか）の5段階評価 */

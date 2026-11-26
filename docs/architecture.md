@@ -74,6 +74,8 @@
 | `POST /api/admin/photos/{id}/review`                     | 済                                                        |
 | `PUT /api/admin/areas`                                   | 済                                                        |
 | `PATCH /api/settings`                                    | 追加（下記）                                              |
+| `GET /api/discover`                                      | 追加（さがすの一覧。設計判断 122）                        |
+| `GET /api/picks`, `POST /api/picks`                      | 追加（さがすで選んだお相手・お相手を選ぶ）                |
 | `POST /api/admin/reports/{id}/resolve`                   | 追加（通報の対応と利用停止）                              |
 | `POST /api/admin/ai-reports/{id}/resolve`                | 追加（AI の内容の報告の対応）                             |
 | `POST /api/admin/moderation`                             | 追加（メッセージ・写真・ニックネームの非表示）            |
@@ -94,7 +96,7 @@
 
 ## データモデル（設計書「データモデル」）
 
-設計書の15テーブルに、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）、運営の非表示（hidden_messages・moderation_actions）、運営への通知の記録（ops_alerts）、障害などのお知らせ（site_notices）、AI が作った内容の報告（ai_content_reports）、審査用アカウント（review_accounts）、注意のメッセージの確認（message_caution_reviews）を加えた27テーブルをマイグレーションで定義し、すべてで RLS を有効にしています（`supabase/migrations/`）。
+設計書の15テーブルに、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）、運営の非表示（hidden_messages・moderation_actions）、運営への通知の記録（ops_alerts）、障害などのお知らせ（site_notices）、AI が作った内容の報告（ai_content_reports）、審査用アカウント（review_accounts）、注意のメッセージの確認（message_caution_reviews）、運営者の操作の記録（operator_audit_log）、日ごとの利用状況の数（daily_counts）、利用者の声（feedback）、端末と通信元の記録（account_signals）、会話の不適切な内容（conversation_flags）、プッシュ通知の宛先（push_tokens）、Google Play に渡す ID と購入（store_accounts・google_play_purchases）、位置情報（user_locations）、さがす（discover_lists・picks・photo_previews）を加えた39テーブルをマイグレーションで定義し、すべてで RLS を有効にしています（`supabase/migrations/`）。
 設計書の「利用者からの参照（RLS）」は、行は RLS ポリシー、列は GRANT で実現しています。
 たとえば利用者は profiles の表示名などは変えられますが、plan、status、居住地、生年月日、同意・審査の記録は変えられません。
 
@@ -225,6 +227,7 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 | 119 | 本番の Supabase の Advisors の「SECURITY DEFINER の関数を、ログインしていない人・ログインした人が呼べる」（0028・0029。WARN が24件）は、意図したものとして受け入れる。どれも画面とアプリが rpc で呼ぶ関数で、表は RLS で閉じたまま、公開してよい値か、本人・当事者の分だけを返す・変える。呼べる関数は pgTAP（security_checks.test.sql）の一覧で決め、ログインした人の分の一覧も足して CI で見張る。手順書 2 章の確かめ方は「この一覧のほかに指摘がないこと」にする                                                                           | オーナーの判断（2026-11-26）。本番に全部のマイグレーションを当てたあとの Advisors で出た。手元の Advisors（設計判断 108）には出ないため、一覧のテストで見張る。security invoker にすると表そのものを開くことになり、かえって守りが弱まる       |
 | 120 | 検索に載せるのは公開のページだけ（トップ・料金プラン・運営者情報・安全への取り組み・規約・プライバシーポリシー・特商法の表記・お問い合わせ・アカウントの削除。`lib/indexing.ts`）。既定は全ページ noindex のままで、GitHub の変数 `NEXT_PUBLIC_SITE_INDEXING=true` でビルドしたときだけ載せる。robots.txt は API だけを止め（noindex を読ませるため）、掲載中はサイトマップの場所を書く。正規の URL は問い合わせなしの URL。Search Console はドメインのプロパティにし、確認の TXT を Terraform（`google_site_verification`）で作る            | オーナーの判断（2026-11-26。事前登録の告知に合わせて、公開のページだけ載せる）。始める日を選べるよう変数で切り替える。ドメインのプロパティは DNS でしか確かめられない（Google の手引き）                                                       |
 | 121 | Web の利用状況を GA4 で測る（公開のページとログイン後の画面。管理画面とアプリの中で開く Web の画面では読み込まず、アプリは測らない）。測定 ID（GitHub の変数 `NEXT_PUBLIC_GA_MEASUREMENT_ID`）を入れたときだけ読み込み、CSP に送り先を足し、プライバシーポリシーの外部送信に記載を出す。自動の page_view は止め、お相手・メッセージの番号と招待コードを決まった文字に置き換え、「?」より後ろを消した URL を自分で送る（`lib/analytics.ts`）。利用者 ID・メールアドレスは送らない。gtag.js は nonce を付けて読み込み、script-src は広げない    | オーナーの判断（2026-11-26。ログイン後の画面も測る、事前登録の告知に合わせて始める）。GA の規約は個人を特定できる情報を送ることを禁じている。外部送信は送る前に公表する（電気通信事業法27条の12）                                              |
+| 122 | 本人が選んだお相手とも AI が話せる「さがす」：毎晩のバッチが、互いの条件に合う人を相性の高い順に1人100人まで選んでおき（距離の条件は使わない）、一覧を読むときに今の状態（利用中・ブロック・会話済みなど）で絞る。一覧に出すのは、小さくぼかした写真・ニックネーム・年齢・居住地・あなたのAIの趣味などだけ。選んだお相手とは、その夜のバッチで AI が話す（毎晩の枠の外。1日に選べる人数は plan_limits.daily_picks で、無料は1人）。選ばれた人には知らせない。さがすに出るかは設定で変えられ（既定はオン）、オフの人は自分も使えない           | 出会う前に AI が話す流れは変えずに、自分でも選びたい声に応えるため。距離で絞ると、一覧に出るかどうかから位置を割り出せるため。元の写真を送らず、AIマッチングまで顔が分からないようにするため                                                   |
 
 ## 会話エンジン
 
@@ -264,12 +267,14 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 0. サービスの段階が事前登録（`service_phase` が `prelaunch`）の間は、何もしない（AIマッチングはβ版から）
 1. 期限切れの提案を閉じ、前回のバッチが途中で止まって running のまま残った会話を戻す
 2. 対象者を抽出する（提供エリア内で、年齢確認済みの利用中の人。未対応の通報が一定数ある人、未対応の18歳未満の疑いの通報がある人、審査用アカウントは除く。DB 関数 `list_matching_candidates`）
-3. 候補ペアを選ぶ（性別・年齢・地域・譲れない条件を双方向で確認し、ブロックと過去のペアを除き、質問票の一致度の高い順に1人K件まで。`matching.py`）
-4. 未実行の会話（前日からの持ち越しを含む）を古い順に、同時に `BATCH_CONCURRENCY` 件ずつ実行する。日次のトークン上限に届きそうなら残りは翌日へ
-5. 双方 OK なら DB 関数 `complete_agent_session` が会話ログ・判定・トークン数の保存と2人分の提案の作成をまとめて行い、提案が届いた人にメールで知らせる
+3. さがすで選ばれたお相手との会話を作る（毎晩の枠の外。今夜の対象でない人・さがすに出なくなった人・ブロックし合っている組・条件が合わなくなった組は作らずに閉じる。距離の条件は使わない。選ばれた人1人に1晩 `BATCH_PICK_TARGET_LIMIT` 件まで。設計判断 122）
+4. 候補ペアを選ぶ（性別・年齢・地域・譲れない条件を双方向で確認し、ブロックと過去のペアを除き、質問票の一致度の高い順に1人K件まで。`matching.py`）
+5. 翌日のさがすの一覧の候補を作り直す（4. と同じ条件で、1人 `BATCH_DISCOVER_SIZE` 人まで。距離の条件は使わない。`matching.rank_partners`）
+6. 未実行の会話（前日からの持ち越しを含む）を古い順に、同時に `BATCH_CONCURRENCY` 件ずつ実行する。日次のトークン上限に届きそうなら残りは翌日へ
+7. 双方 OK なら DB 関数 `complete_agent_session` が会話ログ・判定・トークン数の保存と2人分の提案の作成をまとめて行い、提案が届いた人にメールで知らせる
 
-途中で止まっても、ペアの一意制約と status で同じ組を二重に実行しません。DB の関数は `supabase/migrations/20261123140000_matching.sql`、
-テストは `supabase/tests/database/matching.test.sql` と `apps/worker/tests/test_batch.py` にあります。
+途中で止まっても、ペアの一意制約と status で同じ組を二重に実行しません。DB の関数は `supabase/migrations/20261123140000_matching.sql`（さがすは `20261126110000_discover.sql`）、
+テストは `supabase/tests/database/matching.test.sql`・`discover.test.sql` と `apps/worker/tests/test_batch.py` にあります。
 
 ## スマホアプリ（Expo）
 

@@ -469,6 +469,36 @@ export type Database = {
         };
         Relationships: [];
       };
+      discover_lists: {
+        Row: {
+          candidate_ids: string[];
+          computed_on: string;
+          updated_at: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          candidate_ids: string[];
+          computed_on: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          candidate_ids?: string[];
+          computed_on?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "discover_lists_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
       feedback: {
         Row: {
           body: string | null;
@@ -859,6 +889,33 @@ export type Database = {
         };
         Relationships: [];
       };
+      photo_previews: {
+        Row: {
+          created_at: string;
+          data_url: string;
+          photo_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          data_url: string;
+          photo_id: string;
+        };
+        Update: {
+          created_at?: string;
+          data_url?: string;
+          photo_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "photo_previews_photo_id_fkey";
+            columns: ["photo_id"];
+            isOneToOne: true;
+            referencedRelation: "photos";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       photos: {
         Row: {
           created_at: string;
@@ -904,8 +961,62 @@ export type Database = {
           },
         ];
       };
+      picks: {
+        Row: {
+          created_at: string;
+          id: string;
+          picker_id: string;
+          processed_at: string | null;
+          session_id: string | null;
+          status: Database["public"]["Enums"]["pick_status"];
+          target_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          picker_id: string;
+          processed_at?: string | null;
+          session_id?: string | null;
+          status?: Database["public"]["Enums"]["pick_status"];
+          target_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          picker_id?: string;
+          processed_at?: string | null;
+          session_id?: string | null;
+          status?: Database["public"]["Enums"]["pick_status"];
+          target_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "picks_picker_id_fkey";
+            columns: ["picker_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "picks_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "agent_sessions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "picks_target_id_fkey";
+            columns: ["target_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
       plan_limits: {
         Row: {
+          daily_picks: number;
           daily_sessions: number;
           max_turns: number;
           plan: string;
@@ -914,6 +1025,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          daily_picks?: number;
           daily_sessions: number;
           max_turns: number;
           plan: string;
@@ -921,6 +1033,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          daily_picks?: number;
           daily_sessions?: number;
           max_turns?: number;
           plan?: string;
@@ -938,6 +1051,7 @@ export type Database = {
           consented_at: string | null;
           created_at: string;
           deleted_at: string | null;
+          discoverable: boolean;
           display_name: string | null;
           email_notifications: boolean;
           gender: Database["public"]["Enums"]["gender"] | null;
@@ -961,6 +1075,7 @@ export type Database = {
           consented_at?: string | null;
           created_at?: string;
           deleted_at?: string | null;
+          discoverable?: boolean;
           display_name?: string | null;
           email_notifications?: boolean;
           gender?: Database["public"]["Enums"]["gender"] | null;
@@ -983,6 +1098,7 @@ export type Database = {
           consented_at?: string | null;
           created_at?: string;
           deleted_at?: string | null;
+          discoverable?: boolean;
           display_name?: string | null;
           email_notifications?: boolean;
           gender?: Database["public"]["Enums"]["gender"] | null;
@@ -1747,6 +1863,13 @@ export type Database = {
           isSetofReturn: false;
         };
       };
+      create_pick: {
+        Args: { p_target_id: string };
+        Returns: {
+          pick_id: string;
+          picks_left: number;
+        }[];
+      };
       current_site_notice: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -1760,6 +1883,25 @@ export type Database = {
       detect_message_caution: {
         Args: { p_body: string };
         Returns: Database["public"]["Enums"]["message_caution"];
+      };
+      discover_member: { Args: { p_user_id: string }; Returns: boolean };
+      discover_status: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          daily_picks: number;
+          eligible: boolean;
+          listed: boolean;
+          picks_today: number;
+          prepared: boolean;
+          status: Database["public"]["Enums"]["profile_status"];
+        }[];
+      };
+      discover_visible: {
+        Args: { p_viewer: string };
+        Returns: {
+          list_position: number;
+          user_id: string;
+        }[];
       };
       distance_band_between: {
         Args: { p_a: string; p_b: string };
@@ -1806,6 +1948,7 @@ export type Database = {
       hidden_message_body: { Args: Record<PropertyKey, never>; Returns: string };
       is_operator: { Args: Record<PropertyKey, never>; Returns: boolean };
       issue_selfie_pose: { Args: Record<PropertyKey, never>; Returns: string };
+      jst_day_start: { Args: Record<PropertyKey, never>; Returns: string };
       list_excluded_pairs: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -1845,6 +1988,20 @@ export type Database = {
           unread_count: number;
         }[];
       };
+      list_my_picks: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          age: number;
+          created_at: string;
+          display_name: string;
+          photo_preview: string;
+          pick_id: string;
+          prefecture: string;
+          proposal_id: string;
+          status: string;
+          target_id: string;
+        }[];
+      };
       list_my_proposals: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -1869,6 +2026,16 @@ export type Database = {
         Returns: {
           token: string;
           user_id: string;
+        }[];
+      };
+      list_queued_picks: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          created_at: string;
+          id: string;
+          picker_id: string;
+          target_discoverable: boolean;
+          target_id: string;
         }[];
       };
       list_stale_personas: {
@@ -1927,6 +2094,8 @@ export type Database = {
         Returns: string;
       };
       prune_account_signals: { Args: { p_days?: number }; Returns: number };
+      prune_discover_lists: { Args: { p_run_date: string }; Returns: number };
+      prune_picks: { Args: Record<PropertyKey, never>; Returns: number };
       purge_stale_locations: { Args: Record<PropertyKey, never>; Returns: number };
       purge_user_data: {
         Args: { p_user_id: string };
@@ -1998,8 +2167,32 @@ export type Database = {
           user_id: string;
         }[];
       };
+      save_discover_lists: { Args: { p_rows: Json; p_run_date: string }; Returns: number };
+      schedule_picks: { Args: { p_rows: Json }; Returns: number };
+      search_discover: {
+        Args: {
+          p_limit?: number;
+          p_max_age?: number;
+          p_min_age?: number;
+          p_offset?: number;
+          p_prefecture?: string;
+        };
+        Returns: {
+          age: number;
+          display_name: string;
+          interests: string[];
+          marriage_intent: string;
+          photo_id: string;
+          photo_preview: string;
+          picked: boolean;
+          prefecture: string;
+          priorities: string[];
+          user_id: string;
+        }[];
+      };
       service_phase: { Args: Record<PropertyKey, never>; Returns: string };
       set_service_phase: { Args: { p_operator: string; p_phase: string }; Returns: string };
+      skip_picks: { Args: { p_ids: string[] }; Returns: number };
       stop_location_sharing: { Args: { p_user_id: string }; Returns: undefined };
       suspend_user: { Args: { p_user_id: string }; Returns: undefined };
       tokens_used_on: { Args: { p_run_date: string }; Returns: number };
@@ -2019,6 +2212,7 @@ export type Database = {
       judgment_decision: "ok" | "ng";
       match_status: "active" | "closed";
       message_caution: "money" | "external";
+      pick_status: "queued" | "scheduled" | "skipped";
       profile_status: "onboarding" | "waitlisted" | "active" | "paused" | "banned" | "deleted";
       proposal_status: "pending" | "accepted" | "declined" | "expired";
       report_category: "minor" | "scam" | "married" | "impersonation" | "harassment" | "other";
@@ -2161,6 +2355,7 @@ export const Constants = {
       judgment_decision: ["ok", "ng"],
       match_status: ["active", "closed"],
       message_caution: ["money", "external"],
+      pick_status: ["queued", "scheduled", "skipped"],
       profile_status: ["onboarding", "waitlisted", "active", "paused", "banned", "deleted"],
       proposal_status: ["pending", "accepted", "declined", "expired"],
       report_category: ["minor", "scam", "married", "impersonation", "harassment", "other"],

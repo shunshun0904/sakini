@@ -253,6 +253,20 @@ class ScopedRepository(SupabaseRepository):
         self._timed("会話を作る", t)
         return count
 
+    def list_queued_picks(self) -> list[dict[str, Any]]:
+        # さがすで選んだ記録も、入れた利用者の分だけにする（ほかの利用者の記録を閉じない）
+        return [
+            r
+            for r in super().list_queued_picks()
+            if r["picker_id"] in self._people and r["target_id"] in self._people
+        ]
+
+    def save_discover_lists(self, run_date: Any, lists: Any) -> int:
+        t = time.perf_counter()
+        count = super().save_discover_lists(run_date, lists)
+        self._timed("さがすの一覧の保存", t)
+        return count
+
     def list_queued_sessions(self, limit: int = 5000) -> list[dict[str, Any]]:
         t = time.perf_counter()
         rows = [
