@@ -94,6 +94,7 @@ describe("loadHome", () => {
         profiles: readyProfile,
         age_verifications: { status: "approved" },
         agent_personas: { id: "persona-1" },
+        plan_limits: { max_pending_proposals: 5 },
       },
       {
         service_phase: "beta",
@@ -110,6 +111,7 @@ describe("loadHome", () => {
       paused: false,
       summary: { awaitingYou: 1, newMatches: 1, talks: 0, unread: 0 },
       suggestReview: false,
+      pendingLimit: 5,
     });
   });
 

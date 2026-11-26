@@ -62,6 +62,11 @@ export type HomeData = {
   summary: HomeSummary | null;
   /** 本人らしさの評価が低いので、質問票の見直しを勧める（設計判断 92。Web のホームと同じ判定） */
   suggestReview: boolean;
+  /**
+   * 返事待ちの上限（設計判断 124）。返事をしていないAIマッチングがこの数に達すると、毎晩のAIの会話を
+   * 止めるので、ホームで案内する。登録が済んでいないとき・読めないときは null
+   */
+  pendingLimit: number | null;
 };
 
 /** ホームに出すものを読む。プロフィールがない（作られる前）ときは null */
@@ -83,11 +88,17 @@ export async function loadHome(
 
   let summary: HomeSummary | null = null;
   let suggestReview = false;
+  let pendingLimit: number | null = null;
   if (step.kind === "home") {
-    const [proposals, matches, likeness] = await Promise.all([
+    const [proposals, matches, likeness, limits] = await Promise.all([
       supabase.rpc("list_my_proposals"),
       supabase.rpc("list_my_matches"),
       supabase.rpc("my_recent_likeness_ratings", { p_limit: LIKENESS_REVIEW.recent }),
+      supabase
+        .from("plan_limits")
+        .select("max_pending_proposals")
+        .eq("plan", state.profileRow.plan)
+        .maybeSingle(),
     ]);
     if (proposals.error) throw proposals.error;
     if (matches.error) throw matches.error;
@@ -97,6 +108,8 @@ export async function loadHome(
       phase !== "prelaunch" &&
       !paused &&
       shouldSuggestQuestionnaireReview((likeness.data ?? []).map((r) => r.likeness_rating));
+    // 上限を読めなくても、ホームは出す（案内を出さないだけ）
+    pendingLimit = limits.data?.max_pending_proposals ?? null;
   }
 
   return {
@@ -107,5 +120,6 @@ export async function loadHome(
     paused,
     summary,
     suggestReview,
+    pendingLimit,
   };
 }

@@ -5,6 +5,7 @@ import * as SystemUI from "expo-system-ui";
 import { useEffect, useRef } from "react";
 import { ConfigError } from "@/components/config-error";
 import { UpdateRequired } from "@/components/update-required";
+import { useActivityHeartbeat } from "@/lib/activity";
 import { useUpdateCheck } from "@/lib/app-version";
 import { deviceReport } from "@/lib/device-report";
 import { readConfig } from "@/lib/env";
@@ -61,6 +62,8 @@ function RootStack() {
   const update = useUpdateCheck(supabase);
   const { session, loading } = useSession();
   const signedIn = session !== null;
+  // 開いたことを記録する（しばらく開いていない人には、毎晩のAIの会話を作らないため。設計判断 124）
+  useActivityHeartbeat(supabase, signedIn);
   // ログインしている間は、起動のたびに端末の識別子を送る（不正な複数アカウントの検出。設計判断 100）
   useEffect(() => {
     if (!signedIn) return;

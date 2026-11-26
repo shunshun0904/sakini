@@ -3,10 +3,12 @@ import Link from "next/link";
 import {
   LIKENESS_REVIEW,
   PATHS,
+  PENDING_LIMIT_TEXT,
   QUESTIONNAIRE_REVIEW_TEXT,
   compatibilityPercent,
   greetingFor,
   areaWithDistance,
+  pendingLimitReached,
   prefectureName,
   proposalView,
   shouldSuggestQuestionnaireReview,
@@ -42,6 +44,7 @@ export default async function HomePage() {
     serviceArea,
     phase,
     locationResult,
+    limitsResult,
   ] = await Promise.all([
     supabase.rpc("list_my_proposals"),
     supabase.rpc("list_my_matches"),
@@ -57,6 +60,12 @@ export default async function HomePage() {
     getServicePhase(),
     // 位置情報を使っているか（最後に更新した日時だけ読める。設計判断 118）
     supabase.from("user_locations").select("updated_at").eq("user_id", user.id).maybeSingle(),
+    // 返事待ちの上限（設計判断 124。読めなくてもホームは出す）
+    supabase
+      .from("plan_limits")
+      .select("max_pending_proposals")
+      .eq("plan", state.profileRow.plan)
+      .maybeSingle(),
   ]);
   if (proposalsResult.error) throw proposalsResult.error;
   if (matchesResult.error) throw matchesResult.error;
@@ -82,6 +91,13 @@ export default async function HomePage() {
   const name = state.profileRow.display_name ?? "あなた";
   // 事前登録の間は、AIマッチングはまだ始まらない（β版の公開から）
   const prelaunch = phase === "prelaunch";
+  // 返事待ちが上限に達したら、毎晩のAIの会話を止めているので案内する（設計判断 124）
+  const pendingLimit = limitsResult.data?.max_pending_proposals ?? null;
+  const atPendingLimit =
+    !prelaunch &&
+    !paused &&
+    pendingLimit !== null &&
+    pendingLimitReached(fresh.length, pendingLimit);
 
   // しばらくAIマッチングがない人には、お相手の地域を広げる案内を出す
   const partnerArea = partnerAreaResult.data?.answer;
@@ -145,6 +161,10 @@ export default async function HomePage() {
           />
         </h1>
       </header>
+
+      {atPendingLimit && pendingLimit !== null ? (
+        <Alert title={PENDING_LIMIT_TEXT.title}>{PENDING_LIMIT_TEXT.body(pendingLimit)}</Alert>
+      ) : null}
 
       {/* その日に初めて開くと、さがすで選べる人数が1人分たまる（設計判断 123。付いたときだけ出す） */}
       {!paused && !prelaunch ? <LoginBonus linkToDiscover /> : null}
