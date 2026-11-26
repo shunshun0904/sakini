@@ -70,3 +70,22 @@ describe("管理画面の守り（設計判断 87）", () => {
     expect(readFileSync(file, "utf8")).toMatch(/requireOperatorPage\(\)/);
   });
 });
+
+describe("フォームの送り方（設計判断 115）", () => {
+  // 画面の読み込み（JavaScript）が終わる前に送られると、ブラウザはフォームをそのまま GET で送り、
+  // 入力した中身（メールアドレス・コード・メッセージなど）が URL に出て、記録や履歴に残る。
+  // JavaScript で送るフォームにも method="post" を付ける
+  const forms = filesUnder(APP, (f) => f.endsWith(".tsx")).flatMap((file) =>
+    [...readFileSync(file, "utf8").matchAll(/<form\b(?:=>|[^>])*>/g)].map(
+      (match, index) => [`${rel(file)} の ${index + 1} つ目`, match[0]] as const,
+    ),
+  );
+
+  it("フォームが見つかる", () => {
+    expect(forms.length).toBeGreaterThan(0);
+  });
+
+  it.each(forms)("%s", (_name, tag) => {
+    expect(tag).toMatch(/\bmethod="post"/);
+  });
+});

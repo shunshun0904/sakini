@@ -427,6 +427,7 @@ export function ChatRoom({
         <Alert title="この本マッチングは終了しました">メッセージは送れません。</Alert>
       ) : locked ? null : (
         <form
+          method="post"
           onSubmit={send}
           className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur"
         >

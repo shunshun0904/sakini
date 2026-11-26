@@ -38,6 +38,18 @@ resource "aws_lb" "web" {
   # 形のおかしいヘッダーは捨てる（ヘッダーの細工による攻撃を防ぐ）
   drop_invalid_header_fields = true
   enable_deletion_protection = var.deletion_protection
+
+  # アクセスの記録を S3 に残す（alb_logs.tf。設計判断 115）
+  dynamic "access_logs" {
+    for_each = var.alb_access_logs ? [1] : []
+    content {
+      bucket  = aws_s3_bucket.alb_logs[0].id
+      prefix  = "alb"
+      enabled = true
+    }
+  }
+
+  depends_on = [aws_s3_bucket_policy.alb_logs]
 }
 
 resource "aws_lb_target_group" "web" {

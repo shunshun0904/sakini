@@ -8,6 +8,13 @@ resource "aws_vpc" "main" {
   tags                 = { Name = local.name }
 }
 
+# VPC の既定のセキュリティグループは使わない（すべて自前のセキュリティグループを付ける）。
+# 誤って付けても通信が通らないよう、規則を空にする（設計判断 115）
+resource "aws_default_security_group" "default" {
+  vpc_id = aws_vpc.main.id
+  tags   = { Name = "${local.name}-default-unused" }
+}
+
 resource "aws_internet_gateway" "main" {
   vpc_id = aws_vpc.main.id
   tags   = { Name = local.name }

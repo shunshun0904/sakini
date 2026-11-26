@@ -1,0 +1,8 @@
+# ZAP（画面の外からの検査）の警告のうち、理由があって受け入れるもの（scripts/security/run.sh の zap・zap-full。設計判断 115）。
+# 書き方：<決まりの番号（* はどれでも）> <URL の正規表現（* はどれでも）> [警告の名前]  # 理由。
+# 同じ番号に別の問題（例：script-src の unsafe-inline）も入るので、名前まで書いて絞る。新しい警告が出たら、直すか、理由を書いて足す
+
+10055 * CSP: style-src unsafe-inline  # React の style 属性のため 'unsafe-inline' を残す（設計判断 67。スクリプトは nonce で絞る）
+10038 /robots\.txt$ Content Security Policy (CSP) Header Not Set  # robots.txt はただの文字で、画面ではない
+10202 * Absence of Anti-CSRF Tokens  # フォームは JavaScript で API に送る。読み込みの前にブラウザがそのまま送る POST は画面を出し直すだけ。Cookie で状態を変える API は Origin を確かめる（apps/web/src/lib/auth.ts）
+* ^http://127\.0\.0\.1:54321  # 手元の Supabase。本番では Supabase が動かすもので、この診断の相手ではない
