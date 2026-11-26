@@ -3,7 +3,7 @@ import { AppHeader } from "@/components/site-chrome";
 import { SiteNotice } from "@/components/site-notice";
 import { TabBar } from "@/components/tab-bar";
 
-/** アプリの画面（ホーム・お相手・メッセージ・マイページ）。下部にタブを出す */
+/** アプリの画面（ホーム・さがす・お相手・メッセージ・マイページ）。下部にタブを出す */
 export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <>

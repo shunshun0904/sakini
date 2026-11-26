@@ -2,7 +2,7 @@
  * 利用規約・プライバシーポリシーのバージョン。改定したら値を変える。
  * profiles.terms_version と一致しない利用者には同意画面を出し直す。
  */
-export const TERMS_VERSION = "2026-11-24";
+export const TERMS_VERSION = "2026-11-27";
 
 /** 利用できる年齢の下限（出会い系サイト規制法により18歳未満は利用不可） */
 export const MINIMUM_AGE = 18;
@@ -34,7 +34,7 @@ export const CONSENT_ITEMS = [
     id: "ai_proxy_conversation",
     label: "「あなたのAI」が、私の代わりにお相手のAIと会話することに同意する",
     description:
-      "質問票の回答から作った「あなたのAI」が、毎晩、お相手候補のAIと会話し、相性を判定します。",
+      "質問票の回答から作った「あなたのAI」が、毎晩、お相手候補のAIと会話し、相性を判定します。お相手候補には、あなたが「さがす」で選んだ人と、あなたを選んだ人も入ります。",
   },
   {
     id: "conversation_log_sharing",

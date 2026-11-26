@@ -15,6 +15,8 @@ export const PATHS = {
   profile: "/onboarding/profile",
   agent: "/onboarding/agent",
   home: "/home",
+  /** さがす（本人が選んだお相手とも、その夜に AI が話す。設計判断 122） */
+  discover: "/discover",
   proposals: "/proposals",
   messages: "/messages",
   mypage: "/mypage",
@@ -137,6 +139,7 @@ export function canAccess(path: AppPath, state: OnboardingState): boolean {
     case PATHS.agent:
       return isInServiceFlow(profile) && profile.questionnaire_completed_at !== null;
     case PATHS.home:
+    case PATHS.discover:
     case PATHS.proposals:
     case PATHS.messages:
     case PATHS.mypage:

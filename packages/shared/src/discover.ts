@@ -38,7 +38,7 @@ export type DiscoverState = (typeof DISCOVER_STATES)[number];
 
 /**
  * 選んだお相手の状態（GET /api/picks）
- * - queued：今夜（日次バッチで）AI が話す
+ * - queued：次の毎晩の会話（日次バッチ）で AI が話す
  * - scheduled：会話を作り、AI が話す順番を待っている
  * - talked：AI が話した（AIマッチングしたときは proposalId が入る）
  * - skipped：今回は AI が話せなかった（理由は出さない）
@@ -68,3 +68,44 @@ export function priorityLabels(values: readonly string[] | null | undefined): st
 export function marriageIntentLabel(value: string | null | undefined): string | null {
   return value ? (labelsOf("marriage_intent", [value])[0] ?? null) : null;
 }
+
+/** さがすの文言（Web とアプリで共通） */
+export const DISCOVER_TEXT = {
+  title: "さがす",
+  lead: "気になる人を選ぶと、毎晩のAIの会話で、あなたのAIがお相手のAIと話します。相性がよさそうなら、AIマッチングとしてお互いに紹介が届きます。選んだことは、お相手には伝わりません。",
+  photoNote: "写真はぼかしています。AIマッチングすると、はっきり見えます。",
+  pick: "この人と話してもらう",
+  picked: "AIが話す予定です",
+  confirm: (name: string) =>
+    `${name}さんと、毎晩のAIの会話で、あなたのAIが話します。選んだことは、${name}さんには伝わりません。`,
+  confirmSubmit: "選ぶ",
+  cancel: "やめる",
+  picksLeft: (left: number, daily: number) =>
+    `今日あと${left}人選べます（1日${daily}人まで。日本時間の0時に戻ります）`,
+  noPicksLeft: "今日選べる人数に達しました。日本時間の0時を過ぎると、また選べます。",
+  more: "もっと見る",
+  empty: "条件に合う人がいません。絞り込みを変えてみてください。",
+  filter: "絞り込む",
+  anyAge: "こだわらない",
+  anyPrefecture: "どこでも",
+  states: {
+    preparing: "一覧はまだありません。毎晩、あなたに合いそうな人を選んで、ここに並べます。",
+    not_listed:
+      "「さがすに出る」がオフになっています。オンにすると、あなたも一覧を見て、お相手を選べます。",
+    paused: "お相手探しをお休みしています。再開すると、さがすも使えます。",
+    not_started: "さがすは、β版の公開から使えます。",
+    unavailable: "いまは、さがすを使えません。",
+  } satisfies Record<Exclude<DiscoverState, "ready">, string>,
+  picksTitle: "選んだお相手",
+  picksEmpty: "まだ選んだお相手はいません。",
+  pickStatus: {
+    queued: "AIが話す予定です",
+    scheduled: "AIが話す順番を待っています",
+    talked: "AIが話しました",
+    skipped: "今回はAIが話せませんでした",
+  } satisfies Record<PickStatus, string>,
+  matched: "AIマッチングしました",
+  settingLabel: "さがすに出る",
+  settingDescription:
+    "オンにすると、互いの条件に合う人の「さがす」に、ぼかした写真・ニックネーム・年齢・居住地・AIがまとめた紹介文の冒頭などが出ます。オフにすると、あなたもさがすを使えません。毎晩のAIマッチングは続きます。",
+} as const;

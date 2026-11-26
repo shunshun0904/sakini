@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiError } from "@sakini/api-client";
+import { DISCOVER_TEXT } from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { api } from "@/lib/api-client";
@@ -44,32 +45,43 @@ export function SettingsToggles({
   emailNotifications,
   paused,
   canPause,
+  discoverable,
 }: {
   emailNotifications: boolean;
   paused: boolean;
   canPause: boolean;
+  /** さがすに出るか（設計判断 122） */
+  discoverable: boolean;
 }) {
   const router = useRouter();
   const [notify, setNotify] = useState(emailNotifications);
   const [isPaused, setIsPaused] = useState(paused);
+  const [listed, setListed] = useState(discoverable);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function update(body: { emailNotifications?: boolean; agentPaused?: boolean }) {
+  async function update(body: {
+    emailNotifications?: boolean;
+    agentPaused?: boolean;
+    discoverable?: boolean;
+  }) {
     // 押した直後に表示を切り替え、保存に失敗したら元に戻す
-    const previous = { notify, isPaused };
+    const previous = { notify, isPaused, listed };
     if (body.emailNotifications !== undefined) setNotify(body.emailNotifications);
     if (body.agentPaused !== undefined) setIsPaused(body.agentPaused);
+    if (body.discoverable !== undefined) setListed(body.discoverable);
     setBusy(true);
     setError(null);
     try {
       const result = await api.updateSettings(body);
       setNotify(result.emailNotifications);
       setIsPaused(result.status === "paused");
+      setListed(result.discoverable);
       router.refresh();
     } catch (e) {
       setNotify(previous.notify);
       setIsPaused(previous.isPaused);
+      setListed(previous.listed);
       setError(e instanceof ApiError ? e.message : "保存できませんでした。");
     } finally {
       setBusy(false);
@@ -92,6 +104,13 @@ export function SettingsToggles({
           checked={isPaused}
           disabled={busy || !canPause}
           onChange={(value) => update({ agentPaused: value })}
+        />
+        <Toggle
+          label={DISCOVER_TEXT.settingLabel}
+          description={DISCOVER_TEXT.settingDescription}
+          checked={listed}
+          disabled={busy || !canPause}
+          onChange={(value) => update({ discoverable: value })}
         />
       </Card>
       {error ? <Alert tone="danger">{error}</Alert> : null}

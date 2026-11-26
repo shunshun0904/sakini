@@ -83,6 +83,7 @@ export default async function SettingsPage() {
           emailNotifications={profile.email_notifications}
           paused={profile.status === "paused"}
           canPause={canPause}
+          discoverable={profile.discoverable}
         />
       </section>
 
