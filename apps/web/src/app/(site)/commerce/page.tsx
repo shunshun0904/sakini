@@ -2,8 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { MEMBERSHIP_PRICE_LABEL, PATHS, TERMS_VERSION, membershipTermItems } from "@sakini/shared";
 import { LegalPage } from "@/components/legal-page";
+import { publicPageMetadata } from "@/lib/indexing";
 
-export const metadata: Metadata = { title: "特定商取引法に基づく表記" };
+export const metadata: Metadata = publicPageMetadata(PATHS.commerce, {
+  title: "特定商取引法に基づく表記",
+});
 
 /**
  * 特定商取引法に基づく表記（有料会員の販売条件）。事業者の情報は公開前に記入する。

@@ -24,14 +24,15 @@ import { MembershipButton } from "@/components/membership-button";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, PageTitle } from "@/components/ui/card";
 import { formatDate } from "@/lib/format";
+import { publicPageMetadata } from "@/lib/indexing";
 import { getServicePhase } from "@/lib/service-phase";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = publicPageMetadata(PATHS.pricing, {
   title: "料金プラン",
   description:
     "Sakiniのマッチングは、AIマッチングと本マッチングの二段階。どちらも無料です。本マッチング後のメッセージは、女性は無料、男性・その他の方は有料会員です。",
-};
+});
 
 type Price = { label: string; free: boolean };
 

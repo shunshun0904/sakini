@@ -10,6 +10,10 @@ stripe_price_id  = "price_..."
 # 下の階層にしたときは、次の行を有効にする
 # redirect_www = false
 
+# Google Search Console の「ドメイン」のプロパティの確認（設計判断 120）。Search Console の確認の画面に出る
+# TXT の値を入れて apply する（docs/deployment.md の 3.9）
+# google_site_verification = "google-site-verification=..."
+
 # アプリで開くリンク（設計判断 99）。パッケージ名と、Play Console のアプリの署名の鍵の SHA-256 が決まったら入れる
 # android_app_package     = "jp.example.sakini"
 # android_app_cert_sha256 = "AA:BB:...（32組）"

@@ -1,15 +1,19 @@
 import type { Metadata, Viewport } from "next";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
+import { publicEnv } from "@/lib/env";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  // 正規の URL（canonical）などを、本番のドメインの絶対 URL にする
+  metadataBase: new URL(publicEnv.siteUrl),
   title: {
     default: "Sakini — 次世代マッチングアプリ",
     template: "%s | Sakini",
   },
   description:
     "次世代マッチングアプリ「Sakini」。出会う前に、あなたのAIとお相手のAIが先に話します。お互いのAIが「相性がよさそう」と判断した人とだけ、やり取りが始まります。",
+  // 既定は検索に載せない。公開のページだけが、掲載を始めたときに上書きする（lib/indexing.ts。設計判断 120）
   robots: { index: false, follow: false },
 };
 

@@ -64,6 +64,7 @@ CLI の版が違うときは `--help` で確かめてから実行してくださ
 | B9   | Turnstile を順に有効にする（サイトキー → デプロイ → アプリを作り直す → Supabase で有効にする）                        | 2. の CAPTCHA の 2.〜5.       |
 | B10  | 公開前の確認の8項目（本番の会話エンジンが Claude で動くことを含む。Notion #5・#35）                                   | 7.                            |
 | B11  | 手元の診断（`pnpm security:check`）をもう一度流し、本番の AWS と Supabase の設定を画面で確かめる（Notion #45）        | `docs/security-self-check.md` |
+| B11a | 事前登録を告知する前に、公開のページを検索に載せ、Google Search Console に登録する                                    | 3.9                           |
 | B12  | 電気通信事業の届出（#18）と、インターネット異性紹介事業の届出（#17。β版の公開の前日まで）を出す                       | `docs/filings.md`             |
 | B13  | 届出が済んだら、管理画面の「サービスの段階」で β版にする                                                              | 8.                            |
 
@@ -179,7 +180,9 @@ Free プランで 2026-06-03 以降に作ったプロジェクトは、Supabase 
 2. GitHub の変数 `NEXT_PUBLIC_TURNSTILE_SITE_KEY` にサイトキーを入れ、デプロイし直す。
    Web のログイン画面と、アプリが開く確認の画面（`/captcha`）に、確認の部品が入る
 3. アプリは、ビルドの環境変数 `EXPO_PUBLIC_CAPTCHA_ENABLED=true` で作り直して配る（審査用・内部テストを含む）。
-   公開済みの古い版は確認なしで送るため、有効にする前に、強制アップデートの最低の版を上げる
+   公開済みの古い版は確認なしで送るため、有効にする前に、強制アップデートの最低の版を上げる。
+   アプリをまだ1つも配っていないときは、この手順を待たずに 4. へ進んでよい。そのときは、最初に配る版と、
+   本番につなぐ開発用のビルドを、この値で作る（この値なしで作ると、本番でログインのコードを送れない）
 4. 最後に、Supabase の Authentication → Attack Protection で CAPTCHA を有効にし、プロバイダーに Turnstile、
    シークレットキーを入れる（シークレットキーは Supabase にだけ入れ、リポジトリや AWS には置かない）
 5. Web とアプリで、コードを送れること・審査用ログインができることを確かめる。うまくいかないときは、4. を無効に戻せば元どおりになる
@@ -331,6 +334,7 @@ GitHub のリポジトリの Settings → Secrets and variables → Actions → 
 | `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED`      | `false`（Google ログインを有効にしたら `true`）             |
 | `NEXT_PUBLIC_SENTRY_DSN`               | 画面の Sentry の DSN（使わないなら入れない）                |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`       | Turnstile のサイトキー（2. の CAPTCHA。使うまでは入れない） |
+| `NEXT_PUBLIC_SITE_INDEXING`            | `true` で公開のページを検索に載せる（3.9。告知の日から）    |
 
 `NEXT_PUBLIC_` の値は、画面のイメージを作るときに埋め込まれます。変えたらデプロイし直します。
 秘密でない画面の設定（`MAIL_FROM`・`MAIL_OPERATOR_TO`・`STRIPE_PRICE_ID`・`WORKER_URL`）は Terraform が ECS のタスクに入れます。
@@ -365,6 +369,30 @@ GitHub の Actions → **Deploy to AWS** → Run workflow（ブランチは main
   毎晩のバックアップも、同じ形で一度手で動かして確かめます（10.1）。
   ECS のタスクには時間の上限がないので、終わらないときは `aws ecs stop-task` で止めます
   （途中で止めても、完了した組を二重に動かしません。続きは翌日の実行で進みます）
+
+### 3.9 検索への掲載と Google Search Console（設計判断 120）
+
+既定では、どのページも検索に載りません（noindex）。事前登録を告知するときに、次の順で始めます（段取りの B11a）。
+
+1. Google Search Console で、プロパティを追加して「ドメイン」を選び、本番のドメインを入れる。ドメインのプロパティは
+   DNS のレコードでしか確かめられないので、画面に出る TXT の値（`google-site-verification=` で始まる）を控える
+2. `terraform.tfvars` に `google_site_verification = "<控えた値>"` を入れて `terraform apply` する（Route 53 の
+   ドメインの直下に TXT ができる）。Search Console に戻って確認する（DNS が行き渡るまで、時間がかかることがある）
+3. GitHub の変数 `NEXT_PUBLIC_SITE_INDEXING` を `true` にして、デプロイし直す（3.7）
+4. 確かめる：
+   - `https://<本番のドメイン>/robots.txt` に、`Sitemap: https://<本番のドメイン>/sitemap.xml` が出る
+   - `/sitemap.xml` に、公開のページ（トップ・料金プラン・運営者情報・安全への取り組み・利用規約・プライバシーポリシー・
+     特商法の表記・お問い合わせ・アカウントの削除）が出る
+   - 公開のページの HTML に `<meta name="robots" content="index, follow">` が、ログインの画面などに `noindex` が出る
+5. Search Console のサイトマップに `https://<本番のドメイン>/sitemap.xml` を送る。URL 検査でトップを調べ、
+   登録できる状態かを確かめる
+
+- 検索に載せるのは公開のページだけです。ログイン後の画面・管理画面・ログイン・登録の手続き・招待・待機リスト・
+  メールアドレスの変更・利用停止の画面は、noindex のままです（`apps/web/src/lib/indexing.ts`）
+- robots.txt で止めるのは API だけです。robots.txt で止めたページは noindex が読まれず、ほかから張られたリンクで
+  検索に出ることがあるため、載せない画面も止めません
+- 確認の TXT は、確かめたあとも消しません（消すと所有権の確認が外れます）
+- やめるときは、`NEXT_PUBLIC_SITE_INDEXING` を外してデプロイし直すと、どのページも noindex に戻ります
 
 ## 4. Stripe（有料会員の決済）
 

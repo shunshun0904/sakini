@@ -3,8 +3,9 @@ import { MINIMUM_AGE, PATHS, appViewPath, type AppWebPage } from "@sakini/shared
 import Link from "next/link";
 import { LegalPage } from "@/components/legal-page";
 import { isAppView } from "@/lib/app-view";
+import { publicPageMetadata } from "@/lib/indexing";
 
-export const metadata: Metadata = { title: "安全への取り組み" };
+export const metadata: Metadata = publicPageMetadata(PATHS.safety, { title: "安全への取り組み" });
 
 /**
  * 安全への取り組み。Google Play の子どもの安全の基準（CSAE。ソーシャル・出会いのアプリに必須）として、

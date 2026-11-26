@@ -3,8 +3,11 @@ import { PATHS, TERMS_VERSION, appViewPath, type AppWebPage } from "@sakini/shar
 import Link from "next/link";
 import { LegalPage } from "@/components/legal-page";
 import { isAppView } from "@/lib/app-view";
+import { publicPageMetadata } from "@/lib/indexing";
 
-export const metadata: Metadata = { title: "プライバシーポリシー" };
+export const metadata: Metadata = publicPageMetadata(PATHS.privacy, {
+  title: "プライバシーポリシー",
+});
 
 /** 個人情報保護委員会「外国における個人情報の保護に関する制度等の調査」（米国） */
 const PPC_US_REPORT =
