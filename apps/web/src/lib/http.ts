@@ -60,6 +60,15 @@ export async function parseJsonBody<S extends z.ZodType>(
   } catch {
     throw new HttpError("validation_error", "リクエストの形式が正しくありません。");
   }
+  return validate(schema, raw);
+}
+
+/** URL の問い合わせ（? より後ろ）を、スキーマで検証する。同じ名前が2つあるときは後の値を使う */
+export function parseSearchParams<S extends z.ZodType>(request: Request, schema: S): z.infer<S> {
+  return validate(schema, Object.fromEntries(new URL(request.url).searchParams));
+}
+
+function validate<S extends z.ZodType>(schema: S, raw: unknown): z.infer<S> {
   const result = schema.safeParse(raw);
   if (!result.success) {
     const details: Record<string, string> = {};

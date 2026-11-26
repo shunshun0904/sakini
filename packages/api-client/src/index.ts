@@ -11,11 +11,14 @@ import {
   agentRefreshResponseSchema,
   areaResponseSchema,
   consentResponseSchema,
+  discoverResponseSchema,
   googlePlayAccountResponseSchema,
   googlePlayPurchaseResponseSchema,
   isApiErrorBody,
   locationStatusSchema,
   okResponseSchema,
+  pickResponseSchema,
+  picksResponseSchema,
   proposalRespondResponseSchema,
   questionnaireSaveResponseSchema,
   referralSummarySchema,
@@ -54,6 +57,8 @@ import {
   type ConsentResponse,
   type ContactRequest,
   type DeviceReportRequest,
+  type DiscoverQuery,
+  type DiscoverResponse,
   type PushTokenDeleteRequest,
   type PushTokenRequest,
   type FeedbackRequest,
@@ -61,6 +66,9 @@ import {
   type LocationStatus,
   type LocationUpdateRequest,
   type OkResponse,
+  type PickRequest,
+  type PickResponse,
+  type PicksResponse,
   type ProposalRespondRequest,
   type ProposalRespondResponse,
   type QuestionnaireSaveRequest,
@@ -197,7 +205,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
     previewAgent: (): Promise<AgentPreviewResponse> =>
       request("POST", "/api/agent/preview", agentPreviewResponseSchema, {}),
 
-    /** 通知設定とお相手探しのお休み */
+    /** 通知設定とお相手探しのお休み、さがすに出るか */
     updateSettings: (body: SettingsUpdateRequest): Promise<SettingsResponse> =>
       request("PATCH", "/api/settings", settingsResponseSchema, body),
 
@@ -216,6 +224,26 @@ export function createApiClient(options: ApiClientOptions = {}) {
     /** 位置情報を使うのをやめる（場所と条件をすぐ消す） */
     stopLocation: (): Promise<LocationStatus> =>
       request("DELETE", "/api/location", locationStatusSchema),
+
+    discover: {
+      /**
+       * さがすの一覧（設計判断 122）。年齢・居住地で絞れる。写真は小さくぼかしたもの（data URL）だけ。
+       * state が ready でないときは、items は空（さがすに出ていない・お休み中・準備中など）
+       */
+      list: (query: DiscoverQuery = {}): Promise<DiscoverResponse> => {
+        const params = new URLSearchParams();
+        for (const [key, value] of Object.entries(query)) {
+          if (value !== undefined && value !== null) params.set(key, String(value));
+        }
+        const search = params.toString();
+        return request("GET", `/api/discover${search ? `?${search}` : ""}`, discoverResponseSchema);
+      },
+      /** お相手を選ぶ（今夜の日次バッチで AI が話す。1日に選べる人数まで。選ばれた人には知らせない） */
+      pick: (body: PickRequest): Promise<PickResponse> =>
+        request("POST", "/api/picks", pickResponseSchema, body),
+      /** 自分が選んだお相手（新しい順）と、AI が話したかどうか */
+      picks: (): Promise<PicksResponse> => request("GET", "/api/picks", picksResponseSchema),
+    },
 
     /** AIマッチングしたお相手への回答（いいね／見送る と、本人らしさの5段階評価） */
     respondToProposal: (

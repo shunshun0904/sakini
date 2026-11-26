@@ -5,7 +5,13 @@ from datetime import date
 from typing import Any
 
 from sakini_worker.compatibility import is_compatible
-from sakini_worker.matching import Candidate, compatibility_score, pair_key, select_pairs
+from sakini_worker.matching import (
+    Candidate,
+    compatibility_score,
+    pair_key,
+    rank_partners,
+    select_pairs,
+)
 
 from .fakes import candidate_row
 
@@ -238,3 +244,61 @@ def test_faster_selection_picks_the_same_pairs_as_checking_every_pair() -> None:
             for p in select_pairs(people, excluded, remaining, TODAY)
         ]
         assert got == _select_by_checking_every_pair(people, excluded, remaining, TODAY)
+
+
+# ------------------------------------------------------------------ さがす（設計判断 122）
+
+
+def test_discover_lists_rank_partners_by_compatibility_and_ignore_distance() -> None:
+    # a は東京駅のマスで「10km以内」。far は大阪駅のマスでも、さがすの一覧には入る
+    # （距離の条件は使わない）
+    a = woman("a", cell_lat=1784, cell_lng=5590, max_distance_km=10)
+    a2 = woman("a2")
+    b = man("b")  # a と趣味も考えも同じ（一致度 1.0）
+    c = man("c", style={"interests": ["games"]})  # 趣味が違う（一致度 0.6）
+    far = man("far", cell_lat=1735, cell_lng=5419)  # 一致度 1.0
+    old = man("old", birth_date="1970-01-01")  # 希望する年齢（20〜50歳）の外
+    lists = rank_partners([a, a2, b, c, far, old], {("a2", "b")}, TODAY, limit=10)
+
+    assert lists["a"] == ["b", "far", "c"]  # 一致度の高い順、同じなら user_id の順
+    assert lists["a2"] == ["far", "c"]  # 除く組（ブロック・会話済み）は入らない
+    assert lists["b"] == ["a"]
+    assert lists["old"] == []  # 合う人がいない人も、空の一覧として入る
+    assert set(lists) == {"a", "a2", "b", "c", "far", "old"}
+
+
+def test_discover_lists_keep_only_the_best_partners() -> None:
+    a, b, c, d = woman("a"), man("b"), man("c", style={"interests": ["games"]}), man("d")
+    assert rank_partners([a, b, c, d], set(), TODAY, limit=2)["a"] == ["b", "d"]
+    assert rank_partners([a, b, c, d], set(), TODAY, limit=0) == {}
+
+
+def _rank_by_checking_every_pair(
+    people: list[Candidate], excluded: set[tuple[str, str]], today: date, limit: int
+) -> dict[str, list[str]]:
+    facts = {c.user_id: c.facts(today) for c in people}
+    ranked: dict[str, list[tuple[float, str]]] = {c.user_id: [] for c in people}
+    for i, x in enumerate(people):
+        for y in people[i + 1 :]:
+            if pair_key(x.user_id, y.user_id) in excluded:
+                continue
+            if not is_compatible(facts[x.user_id], facts[y.user_id]):
+                continue
+            score = compatibility_score(x, y)
+            ranked[x.user_id].append((-score, y.user_id))
+            ranked[y.user_id].append((-score, x.user_id))
+    return {user: [other for _, other in sorted(rows)[:limit]] for user, rows in ranked.items()}
+
+
+def test_discover_lists_are_the_same_as_checking_every_pair() -> None:
+    rnd = random.Random(20261126)
+    for _ in range(40):
+        people = [_random_candidate(rnd, n) for n in range(rnd.randint(2, 70))]
+        excluded = {
+            pair_key(a.user_id, b.user_id)
+            for a, b in (rnd.sample(people, 2) for _ in range(rnd.randint(0, 15)))
+        }
+        limit = rnd.randint(1, 8)
+        assert rank_partners(people, excluded, TODAY, limit) == _rank_by_checking_every_pair(
+            people, excluded, TODAY, limit
+        )

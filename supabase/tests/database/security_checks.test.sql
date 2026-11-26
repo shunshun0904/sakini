@@ -29,10 +29,12 @@ select results_eq(
     where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
     order by 1$$,
   $$values ('age_verification_retry'), ('app_requirements'), ('block_user'), ('can_message'),
-           ('claim_referral'), ('current_site_notice'), ('end_match'), ('get_match_detail'),
-           ('get_proposal_counterpart'), ('get_service_area_prefectures'), ('issue_selfie_pose'),
-           ('list_my_matches'), ('list_my_proposals'), ('mark_match_read'), ('messaging_access'),
-           ('my_referral_code'), ('referral_code_is_valid'), ('service_phase'), ('unread_message_count')$$,
+           ('claim_referral'), ('create_pick'), ('current_site_notice'), ('discover_status'),
+           ('end_match'), ('get_match_detail'), ('get_proposal_counterpart'),
+           ('get_service_area_prefectures'), ('issue_selfie_pose'), ('list_my_matches'),
+           ('list_my_picks'), ('list_my_proposals'), ('mark_match_read'), ('messaging_access'),
+           ('my_referral_code'), ('referral_code_is_valid'), ('search_discover'), ('service_phase'),
+           ('unread_message_count')$$,
   'ログインした人が呼べる security definer の関数は、この一覧だけ（公開してよい値か、本人・当事者の分だけを返す・変える）'
 );
 
@@ -48,8 +50,9 @@ select is(
    from information_schema.column_privileges
    where grantee = 'authenticated' and table_schema = 'public' and table_name = 'profiles'
      and privilege_type = 'UPDATE'),
-  array['display_name', 'email_notifications', 'gender', 'push_notifications', 'seeking_gender'],
-  '利用者が自分で書き換えられるプロフィールの列は、この5つだけ（通知の設定を含む。状態・年齢確認・本人確認のやり直しなどはサーバーだけ）'
+  array['discoverable', 'display_name', 'email_notifications', 'gender', 'push_notifications',
+        'seeking_gender'],
+  '利用者が自分で書き換えられるプロフィールの列は、この6つだけ（通知の設定と、さがすに出るか（設計判断 122）を含む。状態・年齢確認・本人確認のやり直しなどはサーバーだけ）'
 );
 
 select is(

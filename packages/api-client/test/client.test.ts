@@ -44,6 +44,19 @@ describe("createApiClient", () => {
     expect(init.credentials).toBe("same-origin");
   });
 
+  it("さがすの一覧：指定した条件だけを問い合わせに付ける（設計判断 122）", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(200, { state: "ready", items: [], nextPage: null, dailyPicks: 1, picksLeft: 1 }),
+    );
+    const client = createApiClient({ fetch: fetchMock as unknown as typeof fetch });
+
+    await client.discover.list();
+    await client.discover.list({ minAge: 25, prefecture: "13", page: 1 });
+
+    const urls = fetchMock.mock.calls.map((call) => (call as unknown as [string])[0]);
+    expect(urls).toEqual(["/api/discover", "/api/discover?minAge=25&prefecture=13&page=1"]);
+  });
+
   it("API のエラー形式を ApiError にする", async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse(400, {

@@ -167,6 +167,12 @@ class FakeBatchRepository(FakeRepository):
         self.fail_complete: set[str] = set()
         self.ai_bonus: set[str] = set()
         self.stale_personas: list[str] = []
+        # さがす（設計判断 122）：選んだ記録、さがすに出ていない人、保存した一覧の候補
+        self.picks: list[dict[str, Any]] = []
+        self.not_discoverable: set[str] = set()
+        self.discover_lists: dict[str, list[str]] = {}
+        self.discover_run_date: Any = None
+        self.fail_picks = False
         self._clock = 0
 
     # ---- テストの準備
@@ -200,6 +206,23 @@ class FakeBatchRepository(FakeRepository):
         row.update(fields)
         self.sessions.append(row)
         return row
+
+    def add_pick(
+        self, picker: str, target: str, created_at: str = "2026-11-24T10:00:00+09:00"
+    ) -> dict[str, Any]:
+        row = {
+            "id": f"pick-{len(self.picks) + 1}",
+            "picker_id": picker,
+            "target_id": target,
+            "status": "queued",
+            "session_id": None,
+            "created_at": created_at,
+        }
+        self.picks.append(row)
+        return row
+
+    def pick(self, picker: str, target: str) -> dict[str, Any]:
+        return next(p for p in self.picks if p["picker_id"] == picker and p["target_id"] == target)
 
     def session_between(self, x: str, y: str) -> dict[str, Any] | None:
         key = tuple(sorted((x, y)))
@@ -255,6 +278,60 @@ class FakeBatchRepository(FakeRepository):
             )
             created += 1
         return created
+
+    def list_queued_picks(self) -> list[dict[str, Any]]:
+        if self.fail_picks:
+            raise RuntimeError("picks are unavailable")
+        return [
+            {
+                "id": p["id"],
+                "picker_id": p["picker_id"],
+                "target_id": p["target_id"],
+                "created_at": p["created_at"],
+                "target_discoverable": p["target_id"] not in self.not_discoverable,
+            }
+            for p in self.picks
+            if p["status"] == "queued"
+        ]
+
+    def schedule_picks(self, rows: list[dict[str, Any]]) -> int:
+        created = 0
+        for row in rows:
+            pair = {row["user_a"], row["user_b"]}
+            blocked = any(set(b) == pair for b in self.blocks)
+            session = None
+            if not blocked and not self.session_between(row["user_a"], row["user_b"]):
+                session = self.add_session(
+                    row["user_a"],
+                    row["user_b"],
+                    persona_a_id=row.get("persona_a_id"),
+                    persona_b_id=row.get("persona_b_id"),
+                    engine_name=row["engine_name"],
+                    engine_version=row["engine_version"],
+                    run_date=row["run_date"],
+                )
+                created += 1
+            for p in self.picks:
+                if p["id"] in row["pick_ids"] and p["status"] == "queued":
+                    p["status"] = "scheduled" if session else "skipped"
+                    p["session_id"] = session["id"] if session else None
+        return created
+
+    def skip_picks(self, pick_ids: Any) -> int:
+        skipped = 0
+        for p in self.picks:
+            if p["id"] in pick_ids and p["status"] == "queued":
+                p["status"] = "skipped"
+                skipped += 1
+        return skipped
+
+    def prune_picks(self) -> int:
+        return 0
+
+    def save_discover_lists(self, run_date: Any, lists: Any) -> int:
+        self.discover_run_date = run_date
+        self.discover_lists = {user_id: list(ids) for user_id, ids in lists.items()}
+        return len(self.discover_lists)
 
     def list_queued_sessions(self, limit: int = 5000) -> list[dict[str, Any]]:
         queued = sorted(

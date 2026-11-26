@@ -55,6 +55,11 @@ class Settings(BaseSettings):
     batch_stale_minutes: int = Field(default=60)
     # 質問票を直したのに、あなたのAIがまだ古い人を、会話の前に作り直す人数の上限（1晩）
     batch_persona_refresh_limit: int = Field(default=200)
+    # さがす（設計判断 122）：1人あたりの一覧の候補の人数（0 で作らない）、選ばれた人1人に1晩で作る
+    # 会話の上限、上限のために翌晩へ回した選んだ記録を、閉じるまでの日数
+    batch_discover_size: int = Field(default=100)
+    batch_pick_target_limit: int = Field(default=3)
+    batch_pick_wait_days: int = Field(default=7)
 
     # 通知メール（Next.js と同じ設定。console はログに出すだけ）
     mail_transport: str = Field(default="console")

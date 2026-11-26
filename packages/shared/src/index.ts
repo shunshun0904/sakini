@@ -11,6 +11,7 @@ export * from "./constants/labels";
 export * from "./constants/legal";
 export * from "./constants/prefectures";
 export * from "./conversation-flag";
+export * from "./discover";
 export * from "./email-change";
 export * from "./face-check";
 export * from "./interests";
