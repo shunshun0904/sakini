@@ -35,6 +35,8 @@ const light = {
   glassLine: "rgba(221, 231, 230, 0.75)",
   /** 画面の上のほうに、ティールの光がにじむ（オーロラの代わり） */
   auroraTop: "#d6f0ec",
+  /** 本マッチングのお祝いの背景の終わり（ティールから紫へ。白い文字が読める濃さ） */
+  celebrationEnd: "#4c3a9e",
   white: "#ffffff",
 };
 
@@ -67,6 +69,7 @@ const dark: Palette = {
   glass: "rgba(15, 27, 30, 0.82)",
   glassLine: "rgba(31, 50, 54, 0.75)",
   auroraTop: "#0b2b2b",
+  celebrationEnd: "#3b2a85",
   white: "#ffffff",
 };
 

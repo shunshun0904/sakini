@@ -1,14 +1,24 @@
+import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 import { Modal, Pressable, StyleSheet, View } from "react-native";
 import { ApiError } from "@sakini/api-client";
 import { LIKENESS_RATING_LABELS, type ProposalRespondResponse } from "@sakini/shared";
-import { font, makeStyles, radius, space } from "@/theme";
+import { useReducedMotion } from "@/lib/reduced-motion";
+import { useLater } from "@/lib/use-later";
+import { brandGradient, font, makeStyles, radius, space, useColors } from "@/theme";
+import { HeartIcon } from "./icons";
+import { Burst, Confetti, Heartbeat, PopIn, RingWave, RiseIn, SlideIn } from "./motion";
 import { Avatar } from "./photo";
 import { Button, Notice } from "./ui";
 import { Text } from "./text";
 
 const RATINGS = [5, 4, 3, 2, 1] as const;
 export type Decision = "accepted" | "declined";
+
+/** いいねを押してから、評価を聞く画面を出すまで（ハートが飛び散るのを見せる。Web と同じ） */
+export const BURST_MS = 260;
+/** いいねを送ったあと、画面を読み直すまでハートを見せる時間（Web と同じ） */
+export const LIKED_MS = 1100;
 
 function messageOf(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : fallback;
@@ -39,8 +49,14 @@ export function RespondActions({
   /** 本マッチングのやり取りを開く */
   onOpenChat: (matchId: string) => void;
 }) {
+  const colors = useColors();
   const styles = useStyles();
+  const reduced = useReducedMotion();
+  const runLater = useLater();
   const [decision, setDecision] = useState<Decision | null>(null);
+  /** いいねを押した回数（押すたびに粒を飛ばし直す）と、送ったあとのハート */
+  const [bursts, setBursts] = useState(0);
+  const [liked, setLiked] = useState(false);
   // 評価の画面の文言は、開いたときの答えのまま出す（閉じていく間に「見送る」の文言へ変わらないように）
   const [shown, setShown] = useState<Decision>("accepted");
   const [rating, setRating] = useState<number | null>(null);
@@ -77,8 +93,18 @@ export function RespondActions({
         return;
       }
       setDecision(null);
-      if (result.matchId) setMatchedId(result.matchId);
-      else onDone();
+      if (result.matchId) {
+        setMatchedId(result.matchId);
+      } else if (decision === "accepted" && !reduced) {
+        // ハートが弾んでから、画面を読み直す（返事を待つ画面に変わる）
+        setLiked(true);
+        runLater(() => {
+          setLiked(false);
+          onDone();
+        }, LIKED_MS);
+      } else {
+        onDone();
+      }
     } catch (e) {
       setError(messageOf(e, "送れませんでした。もう一度お試しください。"));
     } finally {
@@ -97,14 +123,34 @@ export function RespondActions({
           >
             <Text style={styles.passLabel}>見送る</Text>
           </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="いいね"
-            onPress={() => open("accepted")}
-            style={({ pressed }) => [styles.like, pressed && styles.pressed]}
-          >
-            <Text style={styles.likeLabel}>♥ いいね</Text>
-          </Pressable>
+          <View style={styles.likeBox}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="いいね"
+              onPress={() => {
+                setBursts((n) => n + 1);
+                // 粒が飛び散るのを見せてから、評価を聞く画面を出す
+                if (reduced) open("accepted");
+                else runLater(() => open("accepted"), BURST_MS);
+              }}
+              style={({ pressed }) => [styles.like, pressed && styles.pressed]}
+            >
+              {/* 主のボタンと同じ、ティールから水色へのグラデーション */}
+              <LinearGradient
+                pointerEvents="none"
+                colors={brandGradient(colors)}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+              <Heartbeat>
+                <HeartIcon color={colors.white} size={20} filled />
+              </Heartbeat>
+              <Text style={styles.likeLabel}>いいね</Text>
+            </Pressable>
+            {/* 押すたびに、ハートと光の粒がボタンのまわりへ飛び散る（設計判断 117） */}
+            {bursts > 0 ? <Burst key={bursts} /> : null}
+          </View>
         </View>
         <Text style={styles.expires}>回答期限：{expiresLabel}</Text>
       </View>
@@ -157,42 +203,81 @@ export function RespondActions({
         </Pressable>
       </Modal>
 
-      <Modal visible={matchedId !== null} animationType="fade" onRequestClose={later}>
-        <View style={styles.celebration}>
-          <View style={styles.pair}>
-            <Avatar name={myName} url={myPhotoUrl} size={104} ring />
-            <View style={styles.heart}>
-              <Text style={styles.heartLabel}>♥</Text>
+      {/* いいねを送ったら、ハートが弾んで光の輪が広がる（本マッチングでないとき） */}
+      <Modal visible={liked} transparent animationType="fade" onRequestClose={() => undefined}>
+        <View style={styles.likedOverlay}>
+          <PopIn>
+            <View style={styles.likedHeart} accessible accessibilityLabel="いいねを送りました">
+              <RingWave color={colors.heart} />
+              <RingWave color={colors.heart} delay={500} />
+              <Heartbeat>
+                <HeartIcon color={colors.white} size={44} filled />
+              </Heartbeat>
             </View>
-            <Avatar name={counterpartName} url={counterpartPhotoUrl} size={104} ring />
-          </View>
-          <Text style={styles.matchedTitle} accessibilityRole="header">
-            本マッチングしました！
-          </Text>
-          <Text style={styles.matchedBody}>
-            {counterpartName}さんも、あなたに「いいね」しました。
-          </Text>
-          <Text style={styles.matchedBody}>さっそくメッセージを送ってみましょう。</Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              const id = matchedId;
-              setMatchedId(null);
-              if (id) onOpenChat(id);
-              onDone();
-            }}
-            style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}
-          >
-            <Text style={styles.closeLabel}>メッセージを送る</Text>
-          </Pressable>
-          <Pressable
-            accessibilityRole="button"
-            onPress={later}
-            style={({ pressed }) => [styles.laterButton, pressed && styles.pressed]}
-          >
-            <Text style={styles.laterLabel}>あとで</Text>
-          </Pressable>
+          </PopIn>
         </View>
+      </Modal>
+
+      <Modal visible={matchedId !== null} animationType="fade" onRequestClose={later}>
+        {/* 本マッチングのお祝い：ティールから紫へのグラデーションに紙吹雪が舞い、2人の写真が左右から寄って、
+            真ん中でハートが弾む（Web と同じ。設計判断 117） */}
+        <LinearGradient
+          colors={[colors.brand, colors.brand2, colors.celebrationEnd]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 0.6, y: 1 }}
+          style={styles.celebration}
+        >
+          <Confetti />
+          <View style={styles.pair}>
+            <SlideIn from="left">
+              <Avatar name={myName} url={myPhotoUrl} size={104} ring />
+            </SlideIn>
+            <PopIn delay={520}>
+              <View style={styles.heart}>
+                <RingWave color={colors.white} />
+                <RingWave color={colors.white} delay={900} />
+                <Heartbeat>
+                  <HeartIcon color={colors.heart} size={28} filled />
+                </Heartbeat>
+              </View>
+            </PopIn>
+            <SlideIn from="right">
+              <Avatar name={counterpartName} url={counterpartPhotoUrl} size={104} ring />
+            </SlideIn>
+          </View>
+          <RiseIn delay={700}>
+            <Text style={styles.matchedTitle} accessibilityRole="header">
+              本マッチングしました！
+            </Text>
+          </RiseIn>
+          <RiseIn delay={820} style={styles.matchedText}>
+            <Text style={styles.matchedBody}>
+              {counterpartName}さんも、あなたに「いいね」しました。
+            </Text>
+            <Text style={styles.matchedBody}>さっそくメッセージを送ってみましょう。</Text>
+          </RiseIn>
+          <RiseIn delay={940} style={styles.matchedButtons}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                const id = matchedId;
+                setMatchedId(null);
+                if (id) onOpenChat(id);
+                onDone();
+              }}
+              style={({ pressed }) => [styles.closeButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.closeLabel}>メッセージを送る</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={later}
+              style={({ pressed }) => [styles.laterButton, pressed && styles.pressed]}
+            >
+              <Text style={styles.laterLabel}>あとで</Text>
+            </Pressable>
+          </RiseIn>
+        </LinearGradient>
       </Modal>
     </>
   );
@@ -220,13 +305,16 @@ const useStyles = makeStyles((colors) => ({
     justifyContent: "center",
   },
   passLabel: { color: colors.ink, fontSize: font.lead, fontWeight: "700" },
+  likeBox: { flex: 1.6 },
   like: {
-    flex: 1.6,
     height: 56,
     borderRadius: radius.pill,
     backgroundColor: colors.brand,
+    flexDirection: "row",
+    gap: space.sm,
     alignItems: "center",
     justifyContent: "center",
+    overflow: "hidden",
   },
   likeLabel: { color: colors.white, fontSize: font.lead, fontWeight: "700" },
   pressed: { opacity: 0.7 },
@@ -275,7 +363,7 @@ const useStyles = makeStyles((colors) => ({
   optionLabel: { color: colors.ink, fontSize: font.body },
   celebration: {
     flex: 1,
-    backgroundColor: colors.brand,
+    overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: space.xl,
@@ -285,19 +373,26 @@ const useStyles = makeStyles((colors) => ({
   heart: {
     zIndex: 1,
     marginHorizontal: -12,
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     backgroundColor: colors.white,
     alignItems: "center",
     justifyContent: "center",
   },
-  heartLabel: { color: colors.heart, fontSize: 24, fontWeight: "800" },
-  matchedTitle: { color: colors.white, fontSize: 28, fontWeight: "800", marginTop: space.lg },
+  matchedTitle: {
+    color: colors.white,
+    fontSize: 28,
+    fontWeight: "800",
+    marginTop: space.lg,
+    textShadowColor: "rgba(0, 0, 0, 0.25)",
+    textShadowOffset: { width: 0, height: 4 },
+    textShadowRadius: 24,
+  },
   matchedBody: { color: colors.white, fontSize: font.body, lineHeight: 24, textAlign: "center" },
+  matchedText: { alignItems: "center" },
+  matchedButtons: { alignSelf: "stretch", gap: space.md, marginTop: space.xl },
   closeButton: {
-    marginTop: space.xl,
-    alignSelf: "stretch",
     height: 56,
     borderRadius: radius.pill,
     backgroundColor: colors.white,
@@ -305,6 +400,26 @@ const useStyles = makeStyles((colors) => ({
     justifyContent: "center",
   },
   closeLabel: { color: colors.brand, fontSize: font.lead, fontWeight: "700" },
-  laterButton: { alignSelf: "stretch", height: 48, alignItems: "center", justifyContent: "center" },
+  laterButton: { height: 48, alignItems: "center", justifyContent: "center" },
+  // いいねを送ったあとのハート（画面を少し暗くして、真ん中で弾む）
+  likedOverlay: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(10, 15, 17, 0.2)",
+  },
+  likedHeart: {
+    width: 96,
+    height: 96,
+    borderRadius: 48,
+    backgroundColor: colors.heart,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: colors.heart,
+    shadowOpacity: 0.6,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 16 },
+    elevation: 12,
+  },
   laterLabel: { color: colors.white, fontSize: font.body, fontWeight: "700", opacity: 0.9 },
 }));
