@@ -7,6 +7,7 @@ export const metadata: Metadata = { title: "管理画面" };
 
 const LINKS = [
   { href: "/admin", label: "概要" },
+  { href: "/admin/beta", label: "β版の達成度" },
   { href: "/admin/age-verifications", label: "年齢確認" },
   { href: "/admin/photos", label: "写真" },
   { href: "/admin/reports", label: "通報" },
