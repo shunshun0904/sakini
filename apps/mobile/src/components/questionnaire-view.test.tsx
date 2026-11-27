@@ -152,6 +152,20 @@ describe("QuestionnaireView：初めて答えるときは1問ずつ（設計判�
     expect(await screen.findByText(progressText(2))).toBeTruthy();
   });
 
+  it("選んですぐ「次へ」を押しても、1回だけ保存して1問だけ進む", async () => {
+    const { props, view } = renderView({ initialAnswers: { display_name: "さき" } });
+    await view;
+    const gender = QUESTION_FLOW[1]?.question;
+    if (gender?.type !== "single") throw new Error("2問目は1つ選ぶ設問");
+    await fireEvent.press(screen.getByRole("radio", { name: gender.options[0]?.label ?? "" }));
+    await fireEvent.press(screen.getByRole("button", { name: "次へ" }));
+    expect(await screen.findByText(progressText(2))).toBeTruthy();
+    // 選んだあとの自動の「次へ」の時間（0.35秒）を過ぎても、もう一度は保存しない
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(props.onSave).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(progressText(2))).toBeTruthy();
+  });
+
   it("閉じても、答えたところの次から始める（お相手の居住地は、住んでいる都道府県と、となりを選んだ状態から）", async () => {
     await renderView({ initialAnswers: answeredBefore("partner_prefectures") }).view;
     expect(screen.getByText(progressText(indexOf("partner_prefectures")))).toBeTruthy();

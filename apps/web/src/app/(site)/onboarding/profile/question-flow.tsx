@@ -148,6 +148,9 @@ export function QuestionFlow({
   const draft = question.id === "self_intro" ? selfIntroDraft(answers) : null;
 
   async function next(value: AnswerValue | undefined) {
+    // 選んだあとの自動の「次へ」が残っていれば取り消す（「次へ」も押したとき、二重に進まないように）
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = null;
     if (busy.current) return;
     const problem = validate(question, value);
     setError(problem);
