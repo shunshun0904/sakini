@@ -1,7 +1,11 @@
+import { attributionFromQuery } from "@sakini/shared";
+
 /**
  * Google アナリティクス（GA4。設計判断 121）。
  * GA の規約は、個人を特定できる情報を Google に送ることを禁じている。利用者 ID・メールアドレスは送らない。
- * 画面の URL は、お相手・メッセージの番号と招待コードを決まった文字に置き換え、問い合わせ（? より後ろ）と # は送らない
+ * 画面の URL は、お相手・メッセージの番号と招待コードを決まった文字に置き換え、問い合わせ（? より後ろ）と # は送らない。
+ * ただし、広告などのリンクに付いた utm の来た元・媒体・キャンペーンだけは、決まった形の値のときに残す
+ * （GA で広告ごとの訪問を見るため。設計判断 129）
  */
 
 /** 測定 ID（G- で始まる英数字）。画面に埋め込むので、ほかの形は空として扱う（読み込まない） */
@@ -38,9 +42,26 @@ export function analyticsPath(pathname: string): string {
   return path.replace(UUID, "[id]");
 }
 
-/** GA に送る画面の URL（GA は、プロトコルから始まる URL を求める） */
-export function analyticsPageLocation(origin: string, pathname: string): string {
-  return `${origin}${analyticsPath(pathname)}`;
+/**
+ * GA に送る問い合わせ：utm の来た元・媒体・キャンペーンだけを、決まった形の値のときに残す（設計判断 129）。
+ * ほかの問い合わせ（キーワードの utm_term なども）は送らない。来た元がなければ空
+ */
+export function analyticsSearch(search: string): string {
+  const attribution = attributionFromQuery(search);
+  if (!attribution) return "";
+  const params: string[] = [];
+  const add = (name: string, value: string | null) => {
+    if (value !== null) params.push(`${name}=${encodeURIComponent(value)}`);
+  };
+  add("utm_source", attribution.source);
+  add("utm_medium", attribution.medium);
+  add("utm_campaign", attribution.campaign);
+  return `?${params.join("&")}`;
+}
+
+/** GA に送る画面の URL（GA は、プロトコルから始まる URL を求める）。search は画面の「?」から後ろ */
+export function analyticsPageLocation(origin: string, pathname: string, search = ""): string {
+  return `${origin}${analyticsPath(pathname)}${analyticsSearch(search)}`;
 }
 
 /**

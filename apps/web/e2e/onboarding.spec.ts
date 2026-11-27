@@ -392,8 +392,27 @@ test.describe("Expo アプリ向けの API", () => {
       fetch: fetchWithoutCookies,
     });
 
-    const consent = await api.consent({ termsVersion: TERMS_VERSION, agreements: ALL_AGREEMENTS });
+    // アプリは、Google Play の参照元から読んだ来た元を、登録の同意に付けて送る（設計判断 129）
+    const installedAt = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    const consent = await api.consent({
+      termsVersion: TERMS_VERSION,
+      agreements: ALL_AGREEMENTS,
+      attribution: { source: "google-play", medium: "organic", landedAt: installedAt },
+    });
     expect(consent.next).toBe("/onboarding/area");
+    const { data: attribution, error: attributionError } = await adminClient()
+      .from("signup_attributions")
+      .select("platform, source, medium, campaign, landed_at")
+      .eq("user_id", await findUserId(email))
+      .single();
+    if (attributionError) throw attributionError;
+    expect(attribution).toMatchObject({
+      platform: "app",
+      source: "google-play",
+      medium: "organic",
+      campaign: null,
+    });
+    expect(new Date(attribution.landed_at ?? "").toISOString()).toBe(installedAt);
     const area = await api.setArea({ prefecture: "12" });
     expect(area).toMatchObject({ inServiceArea: true, next: "/onboarding/age" });
 

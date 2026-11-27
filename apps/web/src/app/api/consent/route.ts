@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import {
+  ATTRIBUTION_COOKIE,
   REFERRAL_COOKIE,
   consentRequestSchema,
   normalizeReferralCode,
@@ -12,14 +13,16 @@ import { recordAccountSignals } from "@/lib/account-signals";
 import { HttpError, clientIp, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { loadOnboardingState } from "@/lib/onboarding";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { recordSignupAttribution, signupAttributionOf } from "@/lib/signup-attribution";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 /**
  * POST /api/consent：同意日時と規約バージョンを記録する。
  * 友だちからの招待コードがあれば先に使う（使えないコードなら、入力の誤りとして同意も保存しない）。
+ * はじめての同意（登録）のときは、広告などの来た元も記録する（設計判断 129。Web は Cookie、アプリは送られた値）。
  */
 export const POST = withErrorHandling(async (request: Request) => {
-  const { user, supabase } = await requireRequestAuth(request);
+  const { user, supabase, via } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, consentRequestSchema);
   await enforceRateLimit("consent", user.id);
 
@@ -44,6 +47,15 @@ export const POST = withErrorHandling(async (request: Request) => {
   const admin = createSupabaseAdminClient();
   // 登録した通信元を残す（不正な複数アカウントの検出。設計判断 100）
   await recordAccountSignals(admin, user.id, { ip: clientIp(request) });
+  // 広告などの来た元（設計判断 129）。同意日時を書く前に呼ぶ（はじめての同意かどうかを DB の関数が確かめる）
+  const cookieStore = await cookies();
+  const attribution = signupAttributionOf(
+    via,
+    cookieStore.get(ATTRIBUTION_COOKIE)?.value,
+    body.attribution,
+    Date.now(),
+  );
+  if (attribution) await recordSignupAttribution(admin, user.id, attribution);
   const consentedAt = new Date().toISOString();
   const { error } = await admin
     .from("profiles")
@@ -55,8 +67,12 @@ export const POST = withErrorHandling(async (request: Request) => {
   const state = await loadOnboardingState(supabase, user.id);
   if (!state) throw new HttpError("not_found");
 
-  // 招待リンクで覚えておいたコードは、使っても使わなくても、ここで忘れる
-  (await cookies()).delete(REFERRAL_COOKIE);
+  // 招待リンクで覚えておいたコードと広告の来た元は、使っても使わなくても、ここで忘れる
+  // （Cookie を持つのはブラウザだけ。アプリの要求には、消すための Set-Cookie も返さない）
+  if (via === "cookie") {
+    cookieStore.delete(REFERRAL_COOKIE);
+    cookieStore.delete(ATTRIBUTION_COOKIE);
+  }
 
   return jsonResponse<ConsentResponse>({
     consentedAt,

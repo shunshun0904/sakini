@@ -46,7 +46,7 @@
 | 特定商取引法に基づく表記 | `/commerce`                        | 追加（有料会員の販売条件。事業者の情報は公開前に記入）                                                       |
 | 料金プラン               | `/pricing`                         | 追加（二段階のマッチングと料金、プランの比較、よくある質問。ログイン中は本人のプラン）                       |
 | 友だちからの招待         | `/invite/[code]`                   | 追加（招待リンク。特典の案内と登録への入口。コードは proxy が Cookie に覚え、同意の画面で使う）              |
-| 管理画面                 | `/admin`                           | 済（審査、通報と利用停止、AI の内容の報告、バッチと LLM 費用、会話ログ、提供エリア、サービスの段階、指標）   |
+| 管理画面                 | `/admin`                           | 済（審査、通報と利用停止、AI の内容の報告、バッチと LLM 費用、会話ログ、提供エリア、段階、指標、広告の効果） |
 | 運営者の二要素認証       | `/operator/mfa`                    | 追加（認証アプリの登録と、6桁のコードの確認。管理画面に入る前に通る）                                        |
 | 検索エンジン向け         | `/robots.txt`, `/sitemap.xml`      | 追加（API だけを止める。サイトマップは公開のページだけで、検索への掲載を始めるまでは空。設計判断 120）       |
 
@@ -99,7 +99,7 @@
 
 ## データモデル（設計書「データモデル」）
 
-設計書の15テーブルに、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）、運営の非表示（hidden_messages・moderation_actions）、運営への通知の記録（ops_alerts）、障害などのお知らせ（site_notices）、AI が作った内容の報告（ai_content_reports）、審査用アカウント（review_accounts）、注意のメッセージの確認（message_caution_reviews）、運営者の操作の記録（operator_audit_log）、日ごとの利用状況の数（daily_counts）、利用者の声（feedback）、端末と通信元の記録（account_signals）、会話の不適切な内容（conversation_flags）、プッシュ通知の宛先（push_tokens）、Google Play に渡す ID と購入（store_accounts・google_play_purchases）、位置情報（user_locations）、さがす（discover_lists・picks・photo_previews・discover_bonuses）、退会の手前で選ばれたもの（withdrawal_choices）を加えた41テーブルをマイグレーションで定義し、すべてで RLS を有効にしています（`supabase/migrations/`）。
+設計書の15テーブルに、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）、運営の非表示（hidden_messages・moderation_actions）、運営への通知の記録（ops_alerts）、障害などのお知らせ（site_notices）、AI が作った内容の報告（ai_content_reports）、審査用アカウント（review_accounts）、注意のメッセージの確認（message_caution_reviews）、運営者の操作の記録（operator_audit_log）、日ごとの利用状況の数（daily_counts）、利用者の声（feedback）、端末と通信元の記録（account_signals）、会話の不適切な内容（conversation_flags）、プッシュ通知の宛先（push_tokens）、Google Play に渡す ID と購入（store_accounts・google_play_purchases）、位置情報（user_locations）、さがす（discover_lists・picks・photo_previews・discover_bonuses）、退会の手前で選ばれたもの（withdrawal_choices）、広告の来た元（signup_attributions）を加えた42テーブルをマイグレーションで定義し、すべてで RLS を有効にしています（`supabase/migrations/`）。
 設計書の「利用者からの参照（RLS）」は、行は RLS ポリシー、列は GRANT で実現しています。
 たとえば利用者は profiles の表示名などは変えられますが、plan、status、居住地、生年月日、同意・審査の記録は変えられません。
 
@@ -237,6 +237,7 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 | 126 | ホームの「AIが話したお相手」：これまでにあなたのAIが話し終えたお相手の人数を、Web は見出しの下に（まだ0人なら出さない）、アプリは件数の欄の最初に出す（my_conversation_count。数だけを返し、お相手と中身は返さない）。同じ2人は一度しか話さないので、会話の数が人数。さがすで選ばれて話した会話は、選ばれた側には AIマッチングになるまで数えない（選んだ側は数える）。読めなくてもホームは出す                                                                                                                                                | 設計書の画面一覧（Notion #69）。会話は AIマッチングになるまで本人も読めないので、数だけを返す関数にした。選ばれた側に知らせない決まり（設計判断 122）を、人数の増え方から崩さないため                                                          |
 | 127 | Web から Android アプリ（Google Play）への入手の案内：トップの一番上と一番下、公開ページのフッターに「Android アプリを Google Play で入手」を出す。Google の公式バッジの画像は使わない文字のボタン。Google Play で公開して NEXT_PUBLIC_GOOGLE_PLAY_PACKAGE を入れたときだけ出す。リンクの referrer に utm_source と utm_campaign を入れ、広告などの utm 付きのリンクから来た人はその値を引き継ぐ（同じタブの中では、ほかのページでも）                                                                                                        | オーナーの依頼（2026-11-27。文字のボタン、トップとフッター）。公開前に出すと開いても見つからないため。どの広告から入れたかを Play Console で見られるようにするため                                                                             |
 | 128 | 依存パッケージの中の古い版を overrides で上げる：jest・Expo（@expo/fingerprint）・Sentry のアプリ向けのプラグインが中で使う glob と minimatch に、中の重さの脆弱性（GHSA-3g3m-2fjr-6pw4・GHSA-g3hv-75wg-m249）がある。最新の版でも直っていないので、pnpm-workspace.yaml の overrides で glob を 14.0.2 以上、minimatch を 11.0.1 以上にする。使い方が大きく違う古い版（glob 7・minimatch 3）は変えない。上の側が直った版を使うようになったら外す                                                                                              | GitHub が main に脆弱性の警告を出していたため（オーナーの判断 2026-11-27）。どれもテストとビルドの道具の中で、アプリとサーバーには入らない。上げても Expo の指紋、jest の結果とカバレッジ、Sentry と同じ指定の glob の結果は変わらなかった     |
+| 129 | 広告の効果測定：広告などのリンクの utm（来た元・媒体・キャンペーン）を、登録（初めての同意）に結び付けて数える（signup_attributions。1人1行）。Web は proxy が Cookie に30日しまい（最後の広告で上書き）、同意の API が記録して消す。アプリは Google Play の参照元を同意のときに送る。利用開始・有料会員になった時刻を書き足し、運営の画面「広告・キャンペーン」に数を出す。値は英数字と ._- の64文字まで。GA にも同じ3つを送る。退会したら結び付きを外し、数は残す                                                                           | オーナーの判断（2026-11-27。登録・利用開始・有料会員、最後の広告で30日、アプリも、GA にも）。広告会社のタグを使わないので外部送信が増えず、どの広告でも使える。退会しても数が変わらないよう、時刻をこの表に残す                                |
 
 ## 会話エンジン
 
