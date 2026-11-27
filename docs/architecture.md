@@ -242,6 +242,7 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 | 131 | 有料会員の3・6・12か月のプラン：月額 2,980円に加えて、3か月 8,040円・6か月 14,280円・12か月 23,760円（税込。1か月あたり 2,680・2,380・1,980円）。どれも解約するまで同じ期間で自動更新する（一覧は @sakini/shared の MEMBERSHIP_PLANS）。Web は期間ごとの Price（STRIPE_PRICE_ID_3_MONTHS など。入れていないプランは出さない）を、申し込みの前に期間と額で照合する。アプリは Google Play の1つの定期購入に基本プラン（1-month・3-months・6-months・12-months）を作る。期間は subscriptions.plan_months                                         | オーナーの判断（2026-11-27）。Google Play の自動更新の基本プランは期間ごとに更新され、月額に切り替える設定がないため、Web も同じ期間で更新する。総額は5万円以下で、特商法の特定継続的役務の金額の条件に当たらない                              |
 | 132 | 3・6・12か月のプランの途中の退会と期間の変更：期間の途中で退会したら、請求により「払った額 − 2,980円 × 使った月数（1か月に満たない日は1か月）− 事務手数料 1,000円」を返金する（0円以下なら返金しない。月額は返金しない）。最初は運営がお問い合わせを受けて、Stripe と Google Play Console で一部を返金する。プランの期間の変更は、今の期間が終わってからの申し込みで行う                                                                                                                                                                      | オーナーの判断（2026-11-27。手数料 1,000円）。返金しないと消費者契約法 9条 1項 1号（平均的な損害を超える違約金は無効）に当たるおそれがある。with・タップル・ペアーズ・Omiai も同じ形の式で返金している                                         |
 | 133 | 3・6・12か月のプランの更新の前のお知らせと返金の運用：更新日の7日前から、ワーカーの毎日のジョブ（`sakini_worker.renewal_reminders`、朝10時）が、プランの期間・更新日・額・解約の方法をメールで1回知らせる（請求の知らせなので、通知をオフにした人にも送る。対象と記録は DB 関数 `claim_renewal_reminders`）。退会の確認に、今日退会したときの返金の目安と請求の仕方を出し（Web・アプリ）、運営の画面「返金の計算」で額を出す（数え方は共通の `membershipRefundBreakdown`）                                                                    | オーナーの判断（2026-11-27。同じ期間で自動更新し、更新の7日前にメールで知らせる）。長い期間の自動更新は、気づかないまま更新されやすいため前もって知らせる。返金の目安を退会の前に見せ、請求の漏れを防ぐ                                        |
+| 134 | アプリ（Android）の利用状況を Google アナリティクス for Firebase（@react-native-firebase 27.1.1）で測る。EAS のファイルの環境変数 GOOGLE_SERVICES_JSON があるビルドだけ Firebase の設定を足し（app.config.ts の extra.firebaseAnalytics）、開発用でないときにアプリが収集を始める（firebase.json で、自動の収集・SSAID・画面の自動の記録を止めてある）。送るのは番号の入らない画面の名前だけで、利用者 ID は送らない。広告 ID は集める。プライバシーポリシーの記載は NEXT_PUBLIC_APP_ANALYTICS_ENABLED で出す                                 | オーナーの判断（2026-11-26 にアプリにも入れる、2026-11-27 に広告 ID を集める。Google 広告でアプリの宣伝の効果を測るため）。Firebase のアナリティクスは無料。外部送信は送る前に公表する（電気通信事業法27条の12）                               |
 
 ## 会話エンジン
 
@@ -326,6 +327,10 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
   `release_renewal_reminder` で戻す）。額は `@sakini/shared` の料金の一覧から書き出した `membership_plans.json`
   （`pnpm --filter @sakini/shared export:membership-plans`）。期間の途中の退会の返金は、退会の確認に目安を出し、運営は `/admin/refunds`
   で額を出して、Stripe と Play Console で返金する（手順書 4.2）
+- 利用状況の計測（設計判断 134）：Google アナリティクス for Firebase（`@react-native-firebase/app`・`analytics`）。
+  `GOOGLE_SERVICES_JSON` を入れたビルドだけ Firebase の設定を足し、開発用でないときに `src/lib/firebase-analytics.ts` が収集を始める。
+  送るのは番号の入らない画面の名前（`src/lib/analytics.ts`。Expo Router のファイルの並び）だけ。広告 ID は集め、
+  端末の Android ID（SSAID）と画面の自動の記録は `firebase.json` で止めている。Expo Go と設定ファイルのないビルドでは何もしない
 - App Store の審査：出会い系の新しいアプリは、意味のある違いや改善がないと受け付けない（4.3(b)）ので、AI どうしが先に話す点を説明する。アプリ内の退会（5.1.1(v)）は API がある
 
 ## まだ決まっていないこと（実装に関わるもの）

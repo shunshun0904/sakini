@@ -73,7 +73,7 @@ CLI の版が違うときは `--help` で確かめてから実行してくださ
 | 番号 | やること                                                                                           | 手順    |
 | ---- | -------------------------------------------------------------------------------------------------- | ------- |
 | C1   | Stripe の本番の設定（商品・価格・Webhook・カスタマーポータル）と、秘密の値の入れ直し（Notion #31） | 4.、3.4 |
-| C2   | Google Play の課金と、アプリの公開の準備（Notion #34・#84）                                        | 4.1、7. |
+| C2   | Google Play の課金と、アプリの公開の準備（アプリの計測は 3.13。Notion #34・#84・#101）             | 4.1、7. |
 
 **費用の見込み**：A のうちは、ほとんどかかりません（ドメインの年額と、ホストゾーンの月 $0.50 は買ったときから。Supabase の Pro の
 月 $25 は 2026-11-26 から）。B の apply からは、AWS が月 約 $139〜153（2週間なら 約 $70〜77）。Claude・SES などは使った分です。
@@ -340,6 +340,7 @@ GitHub のリポジトリの Settings → Secrets and variables → Actions → 
 | `NEXT_PUBLIC_SITE_INDEXING`            | `true` で公開のページを検索に載せる（3.9。告知の日から）    |
 | `NEXT_PUBLIC_GA_MEASUREMENT_ID`        | GA4 の測定 ID（3.10。告知の日から入れる）                   |
 | `NEXT_PUBLIC_GOOGLE_PLAY_PACKAGE`      | Android アプリのパッケージ名（3.11。公開してから入れる）    |
+| `NEXT_PUBLIC_APP_ANALYTICS_ENABLED`    | `true` でアプリの計測をポリシーに書く（3.13）               |
 
 `NEXT_PUBLIC_` の値は、画面のイメージを作るときに埋め込まれます。変えたら、まだ出していないコミットでデプロイします（3.7）。
 秘密でない画面の設定（`MAIL_FROM`・`MAIL_OPERATOR_TO`・`STRIPE_PRICE_ID`・`WORKER_URL`）は Terraform が ECS のタスクに入れます。
@@ -478,6 +479,38 @@ Android アプリを Google Play で公開したら、Web のトップ（一番�
   「Advertising or marketing」（Google の説明に「measuring ad performance」を含む）にする。どのデータの種類で申告するか
   （Google の一覧に install referrer の項目はない）は、Play Console で申告するときに確かめる
 - やめるときは、変数を外してデプロイし直します
+
+### 3.13 アプリの利用状況の計測（Google アナリティクス for Firebase。設計判断 134）
+
+アプリ（Android）の使われ方を、Google アナリティクス for Firebase で測ります。Google 広告でアプリの宣伝の効果を測るため、
+端末の広告 ID も集めます（オーナーの判断 2026-11-27）。Firebase のアナリティクスは無料です。
+アプリから送るのは、開いた画面の名前（`/messages/[matchId]` のような決まった名前。番号は入れない）だけで、利用者 ID・
+メールアドレス・お相手の情報は送りません（`apps/mobile/src/lib/analytics.ts`）。ほかは Firebase が自動で集めます
+（アプリごとの ID・広告 ID・開いた回数と時間・はじめての起動と更新・端末の機種と OS・IP アドレスから出すおおよその地域）。
+端末の Android ID（SSAID）と、画面の自動の記録は `apps/mobile/firebase.json` で止めています。
+
+1. Firebase のコンソールでプロジェクトを作り、Google アナリティクスを有効にする（Web の GA4 と同じプロパティにまとめるかは、ここで決める）
+2. Android のアプリを登録し（パッケージ名は `SAKINI_ANDROID_PACKAGE` と同じ）、`google-services.json` を落とす。
+   リポジトリには入れない（`.gitignore` で外している）
+3. EAS の環境変数に、ファイルの種類で `GOOGLE_SERVICES_JSON` を作り、`google-services.json` を入れる。ビルドのときにファイルの
+   場所が入り、`apps/mobile/app.config.ts` が Firebase の設定を足す。入れないビルドでは、Firebase は動かず何も送らない
+4. **アプリを配る前に**、GitHub の変数 `NEXT_PUBLIC_APP_ANALYTICS_ENABLED` を `true` にして Web をデプロイし直す（3.7）。
+   プライバシーポリシーの「8. 外部送信に関する公表」に、アプリから送る内容が出る（送る前に公表する。電気通信事業法27条の12）
+5. GA の管理画面の「データの収集」で、Google シグナルと広告のパーソナライズを使うかと、データの保持期間を決める
+   （Google 広告とつなぐときに見直す）
+6. テストの端末で確かめる：`adb shell setprop debug.firebase.analytics.app <パッケージ名>` で debug にし、Firebase のコンソールの
+   Analytics → DebugView に、画面の名前（番号の入らない名前）が出ることを見る。終わったら
+   `adb shell setprop debug.firebase.analytics.app .none.` で戻す。作ったアプリのマニフェストに、広告 ID の権限
+   （`com.google.android.gms.permission.AD_ID`）が入っていることも確かめる（Firebase のライブラリの側で足される。
+   ないと、Android 13 以降を対象にしたアプリでは広告 ID がゼロになる）
+7. Play Console：
+   - 「広告 ID」の申告で、広告 ID を使う（目的は分析と、広告やマーケティング）と答える
+   - データ セーフティで、「Device or other IDs」（アプリ インスタンス ID・広告 ID）と「App interactions」（開いた画面）を、
+     目的「Analytics」（広告 ID は「Advertising or marketing」も）で集めると申告する。Google の案内では IP アドレスから
+     おおよその地域を出すので、「おおよその位置」の目的に「Analytics」を足すかも確かめる。共有にあたるかは、Google の案内
+     （Prepare for Google Play's data disclosure requirements）と Play Console の定義で確かめて決める
+
+- やめるときは、EAS の `GOOGLE_SERVICES_JSON` を消してアプリを作り直し、配り終えてから `NEXT_PUBLIC_APP_ANALYTICS_ENABLED` を外す
 
 ## 4. Stripe（有料会員の決済）
 

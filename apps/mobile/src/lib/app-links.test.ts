@@ -66,6 +66,24 @@ describe("アプリの設定（app.config.ts）", () => {
     expect(config.android?.adaptiveIcon).toEqual({});
   });
 
+  it("Firebase の設定ファイルがあるときだけ、Google アナリティクスを入れる（設計判断 134）", () => {
+    const withPlugins = { ...base, plugins: ["expo-router"], extra: { other: 1 } };
+    delete process.env.GOOGLE_SERVICES_JSON;
+    const without = appConfig({ config: withPlugins } as never);
+    expect(without.extra?.firebaseAnalytics).toBe(false);
+    expect(without.extra?.other).toBe(1);
+    expect(without.plugins).toEqual(["expo-router"]);
+    expect(without.android?.googleServicesFile).toBeUndefined();
+
+    process.env.GOOGLE_SERVICES_JSON = "/tmp/eas/google-services.json";
+    process.env.EAS_PROJECT_ID = "project-1";
+    const config = appConfig({ config: withPlugins } as never);
+    expect(config.extra?.firebaseAnalytics).toBe(true);
+    expect(config.extra?.eas).toEqual({ projectId: "project-1" });
+    expect(config.plugins).toEqual(["expo-router", "@react-native-firebase/app"]);
+    expect(config.android?.googleServicesFile).toBe("/tmp/eas/google-services.json");
+  });
+
   it("iOS はバンドル ID があるときだけ、ユニバーサルリンクのドメインを付ける", () => {
     process.env.EXPO_PUBLIC_WEB_URL = "https://sakini.example.jp";
     process.env.SAKINI_IOS_BUNDLE_ID = "jp.example.sakini";

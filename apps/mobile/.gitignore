@@ -14,3 +14,7 @@ android/
 *.p12
 *.key
 *.mobileprovision
+
+# Firebase の設定ファイル（EAS のファイルの環境変数 GOOGLE_SERVICES_JSON で入れる。設計判断 134）
+google-services.json
+GoogleService-Info.plist

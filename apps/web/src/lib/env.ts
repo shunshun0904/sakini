@@ -49,4 +49,12 @@ export const publicEnv = {
   get googlePlayPackage(): string {
     return androidPackageOf(process.env.NEXT_PUBLIC_GOOGLE_PLAY_PACKAGE);
   },
+  /**
+   * アプリ（Android）で Google アナリティクス for Firebase を使っているか（設計判断 134）。"true" のときだけ、
+   * プライバシーポリシーの外部送信（8.）に、アプリから送る内容を書く。Firebase の設定ファイルを入れたアプリを
+   * 配る前に入れる（アプリの設定は apps/mobile/app.config.ts の GOOGLE_SERVICES_JSON）
+   */
+  get appAnalyticsEnabled(): boolean {
+    return process.env.NEXT_PUBLIC_APP_ANALYTICS_ENABLED === "true";
+  },
 };

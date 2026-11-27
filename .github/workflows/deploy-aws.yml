@@ -120,6 +120,8 @@ jobs:
           NEXT_PUBLIC_GA_MEASUREMENT_ID: ${{ vars.NEXT_PUBLIC_GA_MEASUREMENT_ID }}
           # Google Play で公開した Android アプリのパッケージ名（設計判断 127）。入れてデプロイし直すと、入手の案内を出す
           NEXT_PUBLIC_GOOGLE_PLAY_PACKAGE: ${{ vars.NEXT_PUBLIC_GOOGLE_PLAY_PACKAGE }}
+          # アプリの Google アナリティクス for Firebase（設計判断 134）。"true" にしてデプロイし直すと、プライバシーポリシーに書く
+          NEXT_PUBLIC_APP_ANALYTICS_ENABLED: ${{ vars.NEXT_PUBLIC_APP_ANALYTICS_ENABLED || 'false' }}
         run: |
           set -euo pipefail
           commit="${ROLLBACK_TO:-$GITHUB_SHA}"
@@ -160,6 +162,7 @@ jobs:
               --build-arg NEXT_PUBLIC_SITE_INDEXING \
               --build-arg NEXT_PUBLIC_GA_MEASUREMENT_ID \
               --build-arg NEXT_PUBLIC_GOOGLE_PLAY_PACKAGE \
+              --build-arg NEXT_PUBLIC_APP_ANALYTICS_ENABLED \
               --build-arg NEXT_PUBLIC_SENTRY_ENVIRONMENT=production \
               --build-arg DEPLOYMENT_VERSION="$commit" \
               -t "$ECR_WEB_REPOSITORY:$commit" .
