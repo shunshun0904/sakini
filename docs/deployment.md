@@ -790,6 +790,54 @@ Google Play の審査では、ワンタイムコードを通らずに何度で�
    公開の API からパスワードで新規登録したとき、メールの確認を飛ばされないようにするため（ふだんの登録は確認コードで、
    パスワードを持つのは審査用アカウントだけです）
 
+### 挙動テスト用の架空の利用者（設計判断 139）
+
+アプリの挙動を確かめるため、架空の利用者を DB の中で作ります。Supabase の定期実行（pg_cron）が、
+日本時間の偶数時の5分（0:05, 2:05, …, 22:05）に1人ずつ、84人（1日12人・1週間）まで作り、そこで止まります。
+LLM を使わないので、作る費用はかかりません。
+
+- メールは `success+sakini-test-agent-001@simulator.amazonses.com` のような Amazon SES のテスト用の宛先です。
+  届かず、バウンスの率にも数えません。通知のメールとプッシュ通知も止めてあります
+- `review_accounts` に counterpart として載るので、本物の利用者の日次バッチ・さがす・人数の表示・指標から外れます
+- 性別・希望の性別・年齢・お相手の年齢の幅・地域だけ現実に近づけ、性格・趣味・価値観・話し方などは質問票から
+  ランダムに選びます。人物像は型どおりの人物像の生成（template）と同じ形で、生成元は `test-seed` です
+
+**始め方**：マイグレーション `20261127220000_test_agents.sql` を、「2. Supabase」のマイグレーションの手順
+（`supabase db push --remote`）で本番に当てます。**当てた時から定期実行が始まります**（次の偶数時の5分に1人目）。
+当てたあと、SQL エディタで次を確かめます。
+
+```sql
+-- 定期実行が1つあり、postgres で動くこと（schedule は UTC。日本時間の偶数時の5分）
+select jobname, schedule, command, username, active from cron.job where jobname = 'sakini-test-agents';
+-- 作られた人数と、定期実行の結果
+select count(*) from auth.users where email like 'success+sakini-test-agent-%@simulator.amazonses.com';
+select status, return_message, start_time from cron.job_run_details
+where jobid = (select jobid from cron.job where jobname = 'sakini-test-agents')
+order by start_time desc limit 5;
+```
+
+すぐに1人ほしいときは、SQL エディタで `select public.create_test_agent();` を流します（84人に達していれば何もしません）。
+関数は利用者からも API の service role からも呼べず、SQL エディタ（postgres）と定期実行からだけ動きます。
+
+**止め方・後片付け**：SQL エディタで次を流します。架空の利用者を全員消し（会話・提案・マッチ・メッセージなども
+on delete cascade で消える）、定期実行も外します。戻り値は消した人数です。何度流しても大丈夫です。
+
+```sql
+select public.cleanup_test_agents();
+```
+
+- **事前登録の告知の前に、必ず流します**。流したあと、上の人数の確かめが 0 になり、`cron.job` に
+  `sakini-test-agents` がないことを確かめます
+- 消さずに作るのだけを止めたいときは、`select cron.unschedule('sakini-test-agents');` を流します
+- 定期実行の記録（`cron.job_run_details`）は自動では消えません。要らなければ
+  `delete from cron.job_run_details where command = 'select public.create_test_agent()';` で消します
+- 運営が架空の利用者に操作した記録（`moderation_actions`・`operator_audit_log`）は、対象者の列が空になって残ります
+- 質問票の定義を変えたら、マイグレーションの中の定義（`private.test_agent_definitions()`）と合わなくなり、
+  `packages/shared/test/test-agents.test.ts` が失敗します。架空の利用者がもう要らなければ、関数と定義を消す
+  マイグレーションを足し、まだ使うなら、新しいマイグレーションで定義を作り直します（当てたマイグレーションは書き換えない）
+- ローカルの DB（`pnpm db:start`）でも、マイグレーションを当てると同じ定期実行が始まります。要らなければ
+  `select public.cleanup_test_agents();` を流します
+
 ## 8. 運用
 
 - 日次のトークン上限：`service_settings` の `daily_token_limit`（既定1000万）。8割を超えるか、上限で翌日へ回した会話があると、
