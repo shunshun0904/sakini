@@ -457,7 +457,11 @@ Android アプリを Google Play で公開したら、Web のトップ（一番�
    - 例：`https://<本番のドメイン>/?utm_source=google&utm_medium=cpc&utm_campaign=spring-2027`
    - `utm_source`（来た元。これがないと数えない）、`utm_medium`（媒体）、`utm_campaign`（キャンペーン）
    - Google 広告の自動タグ設定（`gclid`）だけでは数えないので、utm も付ける
-2. 確かめる：ふだん使わないブラウザ（または別のブラウザのプロフィール）で広告のリンクを開いて登録し、
+2. 広告から直接 Google Play のアプリのページを開くときは、Google Play のリンクの `referrer` に、URL の形にした
+   utm を入れる（アプリの最初の同意で読む。設計判断 130）
+   - 例：`https://play.google.com/store/apps/details?id=<パッケージ名>&referrer=utm_source%3Dgoogle%26utm_medium%3Dcpc%26utm_campaign%3Dspring-2027`
+   - Web の Google Play の案内（3.11）は、広告などの utm をこの形で引き継ぐ
+3. 確かめる：ふだん使わないブラウザ（または別のブラウザのプロフィール）で広告のリンクを開いて登録し、
    運営の画面「広告・キャンペーン」に、その来た元が1人として出る（確かめた分は、退会しても数に残る）
 
 - Web は、utm 付きのリンクで画面を開くと、サーバーが Cookie（`sakini_attribution`。30日）にしまい、最後に来た
@@ -466,6 +470,12 @@ Android アプリを Google Play で公開したら、Web のトップ（一番�
 - 数えるのは、登録・利用開始（手続きを終えて年齢確認が済んだ）・有料会員（支払いが始まった。無料期間は含めない）です。
   審査用アカウントは数えません。退会した人は、利用者との結び付きを外して、数は残します
 - GA にも utm の来た元・媒体・キャンペーンを送るので、GA の集客のレポートで、広告ごとの訪問とページが見られます（3.10）
+- アプリ（Android）は、はじめての同意のときに、Google Play がアプリに渡す参照元（install referrer。`expo-application`
+  の `getInstallReferrerAsync`）を読み、アプリを入れた時刻とあわせて送ります。入れてから30日を過ぎていれば数えません。
+  ストアで見つけて入れた人は、来た元が `google-play`・媒体が `organic` として数えられます
+- **データ セーフティ**（アプリの公開の前。段取りの C2）：アカウントと結び付けて、広告の効果の測定に使うので、目的は
+  「Advertising or marketing」（Google の説明に「measuring ad performance」を含む）にする。どのデータの種類で申告するか
+  （Google の一覧に install referrer の項目はない）は、Play Console で申告するときに確かめる
 - やめるときは、変数を外してデプロイし直します
 
 ## 4. Stripe（有料会員の決済）
