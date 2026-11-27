@@ -1970,6 +1970,7 @@ export type Database = {
           user_id: string;
         }[];
       };
+      cleanup_test_agents: { Args: Record<PropertyKey, never>; Returns: number };
       complete_agent_session: {
         Args: {
           p_create_proposals: boolean;
@@ -2026,6 +2027,7 @@ export type Database = {
           picks_left: number;
         }[];
       };
+      create_test_agent: { Args: { p_limit?: number }; Returns: string };
       current_site_notice: {
         Args: Record<PropertyKey, never>;
         Returns: {
