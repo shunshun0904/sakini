@@ -213,6 +213,48 @@ resource "aws_scheduler_schedule" "ops_alerts" {
   }
 }
 
+# 3・6・12か月のプランの更新の前のお知らせ（設計判断 133）。夜のバッチと同じタスク定義で、コマンドだけを替える。
+# 失敗したら alerts.tf の「定期のタスクの失敗」で運営に知らせる（送れなかった分は次の日にもう一度送る）
+resource "aws_scheduler_schedule" "renewal_reminders" {
+  count                        = var.enable_renewal_reminders ? 1 : 0
+  name                         = "${local.name}-renewal-reminders"
+  description                  = "Email members on 3/6/12-month plans before renewal (python -m sakini_worker.renewal_reminders)"
+  schedule_expression          = var.renewal_reminders_schedule
+  schedule_expression_timezone = "Asia/Tokyo"
+
+  flexible_time_window {
+    mode = "OFF"
+  }
+
+  target {
+    arn      = aws_ecs_cluster.main.arn
+    role_arn = aws_iam_role.scheduler.arn
+    input = jsonencode({
+      containerOverrides = [{
+        name    = "batch"
+        command = ["python", "-m", "sakini_worker.renewal_reminders"]
+      }]
+    })
+
+    ecs_parameters {
+      task_definition_arn = aws_ecs_task_definition.batch.arn
+      launch_type         = "FARGATE"
+      task_count          = 1
+
+      network_configuration {
+        subnets          = aws_subnet.private[*].id
+        security_groups  = [aws_security_group.batch.id]
+        assign_public_ip = false
+      }
+    }
+
+    retry_policy {
+      maximum_retry_attempts       = 0
+      maximum_event_age_in_seconds = 300
+    }
+  }
+}
+
 # 毎晩のバックアップ（設計判断 88。backup.tf）。夜のバッチが終わったあとの、利用の少ない時刻に動かす。
 # 失敗したら alerts.tf の「定期のタスクの失敗」で運営に知らせる
 resource "aws_scheduler_schedule" "backup" {

@@ -169,6 +169,63 @@ export function membershipRefundYen(paidYen: number, usedMonths: number): number
   return refund > 0 ? refund : 0;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * 日本時間の暦の日付を、その日の UTC の0時で表す（返金の月数を、日本の暦の日付どおりに数えるため。
+ * 日本時間のまま数えると、月の初めの日が UTC では前の月の終わりになり、数え方がずれる）
+ */
+export function japanCalendarDay(moment: Date): Date {
+  const jst = new Date(moment.getTime() + 9 * 60 * 60 * 1000);
+  return new Date(Date.UTC(jst.getUTCFullYear(), jst.getUTCMonth(), jst.getUTCDate()));
+}
+
+/** 返金の内訳 */
+export type MembershipRefundBreakdown = {
+  /** 今の期間の始め（前の更新日。暦の日付） */
+  periodStart: Date;
+  /** 使った月数（1か月に満たない日は1か月） */
+  usedMonths: number;
+  /** 使った分（割引のない1か月の料金 × 使った月数） */
+  usedYen: number;
+  /** 事務手数料 */
+  feeYen: number;
+  /** 返金の額（0円以下なら 0） */
+  refundYen: number;
+};
+
+/**
+ * 返金の内訳（設計判断 132・133）。運営の画面「返金の計算」と、退会の確認に出す目安で同じ数え方にする。
+ * 日付は暦の日付（その日の UTC の0時。日時からは japanCalendarDay で直す）。退会した日は、その日の終わりまで
+ * 使ったものとして数える。退会した日が今の期間（前の更新日から次の更新日の前日まで）の外なら null
+ */
+export function membershipRefundBreakdown(input: {
+  planMonths: MembershipPlanMonths;
+  /** 払った額（円・税込み。友だち紹介の値引きがあれば、実際に払った額） */
+  paidYen: number;
+  /** 次の更新日（今の期間の終わり） */
+  renewsOn: Date;
+  /** 退会した日 */
+  withdrawnOn: Date;
+}): MembershipRefundBreakdown | null {
+  const periodStart = membershipPeriodStart(input.renewsOn, input.planMonths);
+  const withdrawn = input.withdrawnOn.getTime();
+  if (withdrawn < periodStart.getTime() || withdrawn >= input.renewsOn.getTime()) return null;
+  // 退会した日の終わり（次の日の0時）までを、使ったものとして数える
+  const usedMonths = membershipUsedMonths(
+    periodStart,
+    new Date(withdrawn + DAY_MS),
+    input.planMonths,
+  );
+  return {
+    periodStart,
+    usedMonths,
+    usedYen: MEMBERSHIP_MONTHLY_YEN * usedMonths,
+    feeYen: MEMBERSHIP_REFUND_FEE_YEN,
+    refundYen: membershipRefundYen(input.paidYen, usedMonths),
+  };
+}
+
 /** 料金プランの比較の列（女性／男性・その他の無料会員／男性・その他の有料会員） */
 export type PlanColumn = "female" | "free" | "member";
 

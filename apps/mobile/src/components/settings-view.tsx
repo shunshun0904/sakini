@@ -17,6 +17,7 @@ import {
   type SettingsUpdateRequest,
   type WithdrawalChoice,
   type WithdrawalReason,
+  type WithdrawalRefundNotice,
 } from "@sakini/shared";
 import type { SettingsData } from "@/lib/settings";
 import { font, makeStyles, radius, space } from "@/theme";
@@ -280,6 +281,8 @@ export function SettingsView({
           <DeleteAccount
             options={withdrawal}
             membership={data.membership}
+            refund={data.refund}
+            onOpenContact={() => onOpenPage(PATHS.contact)}
             onPause={pauseFromWithdrawal}
             onRecordChoice={onRecordChoice}
             onManageSubscription={onManageSubscription}
@@ -331,6 +334,8 @@ function ChoiceOption({
 function DeleteAccount({
   options,
   membership,
+  refund,
+  onOpenContact,
   onPause,
   onRecordChoice,
   onManageSubscription,
@@ -338,6 +343,10 @@ function DeleteAccount({
 }: {
   options: WithdrawalChoice[];
   membership: MembershipProvider | null;
+  /** 3・6・12か月のプランの期間の途中なら、返金の目安と請求の仕方（設計判断 133） */
+  refund: WithdrawalRefundNotice | null;
+  /** お問い合わせのページを開く（返金の請求。規約などと同じく、アプリ用の表示で開く） */
+  onOpenContact: () => void;
   onPause: () => Promise<void>;
   onRecordChoice: (choice: WithdrawalChoice) => Promise<void>;
   onManageSubscription: (() => void) | null;
@@ -463,6 +472,14 @@ function DeleteAccount({
       <Muted>
         年齢確認の審査記録（書類の種類・審査日時）は、法令への対応のため残ります。書類の画像は残りません。
       </Muted>
+      {refund ? (
+        <View style={styles.section}>
+          <Notice title={refund.title}>{refund.text}</Notice>
+          <Button variant="text" onPress={onOpenContact}>
+            お問い合わせフォームを開く
+          </Button>
+        </View>
+      ) : null}
       <Text style={styles.strong}>よければ、退会の理由を教えてください（任意）</Text>
       <Muted>あなたと結び付けずに残し、Sakini をよくするのに使います。</Muted>
       {WITHDRAWAL_REASONS.map((r) => (

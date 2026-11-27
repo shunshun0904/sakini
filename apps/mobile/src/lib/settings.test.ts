@@ -60,7 +60,37 @@ describe("loadSettings", () => {
       canOpenAgent: true,
       location: { enabled: false, maxDistanceKm: null, updatedAt: null },
       membership: null,
+      refund: null,
     });
+  });
+
+  it("3・6・12か月のプランの期間の途中なら、退会の確認に出す返金の目安を返す（設計判断 133）", async () => {
+    const withSubscription = (subscription: unknown) =>
+      loadSettings(
+        fakeSupabase(activeProfile, null, { email: "a@example.com" }, null, subscription),
+        "u1",
+      );
+    const periodEnd = new Date(Date.now() + 300 * 86_400_000).toISOString();
+    const settings = await withSubscription({
+      provider: "google_play",
+      status: "active",
+      cancel_at_period_end: true,
+      plan_months: 12,
+      current_period_end: periodEnd,
+    });
+    // 解約の予約が済んでいても、今の期間の途中で退会すれば返金の対象なので出す
+    expect(settings?.membership).toBeNull();
+    expect(settings?.refund?.title).toBe("12か月プランの期間の途中で退会するときの返金");
+    // 月額のプランには出さない
+    expect(
+      await withSubscription({
+        provider: "stripe",
+        status: "active",
+        cancel_at_period_end: false,
+        plan_months: 1,
+        current_period_end: periodEnd,
+      }),
+    ).toMatchObject({ membership: "stripe", refund: null });
   });
 
   it("解約できる有料会員なら、申し込みの手段を返す（退会の手前の画面。設計判断 125）", async () => {

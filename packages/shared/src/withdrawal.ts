@@ -6,6 +6,17 @@
  * どれが選ばれたかは、退会の理由と同じく利用者と結び付けずに数える（withdrawal_choices）
  */
 
+import {
+  MEMBERSHIP_MONTHLY_YEN,
+  MEMBERSHIP_REFUND_FEE_YEN,
+  formatYen,
+  isMembershipPlanMonths,
+  japanCalendarDay,
+  membershipPlan,
+  membershipPlanName,
+  membershipRefundBreakdown,
+} from "./billing";
+
 /** 選択肢（並べる順。DB の withdrawal_choices.choice と同じ値） */
 export const WITHDRAWAL_CHOICES = ["pause", "end_membership", "withdraw"] as const;
 export type WithdrawalChoice = (typeof WITHDRAWAL_CHOICES)[number];
@@ -94,3 +105,57 @@ export const WITHDRAWAL_CHOICE_TEXT = {
   },
   cancel: "やめる",
 } as const;
+
+/** 退会の確認の返金の案内に使う、有料会員の行の列（本人が読める subscriptions の列）。行がなければ null */
+export type WithdrawalRefundRow = {
+  status: string;
+  plan_months: number | null;
+  current_period_end: string | null;
+} | null;
+
+/** 退会の確認に出す返金の案内 */
+export type WithdrawalRefundNotice = {
+  title: string;
+  /** 今日退会したときの返金の目安と、請求の仕方 */
+  text: string;
+};
+
+/**
+ * 退会の確認に出す返金の案内（設計判断 133。Web・アプリで共通）。3・6・12か月のプランの期間の途中の有料会員だけに出し、
+ * 今日退会したときの返金の目安と、請求の仕方を知らせる。目安は、値引きのない額を払ったとして数える
+ * （数え方は運営の画面「返金の計算」と同じ membershipRefundBreakdown。日付は日本の暦の日付）。
+ * 月額のプラン・有料会員でない人・今の期間を払っていない人（無料の期間・支払いの再試行中）には出さない（null）。
+ * 解約の予約が済んでいても、今の期間の途中で退会すれば返金の対象なので出す
+ */
+export function withdrawalRefundNotice(
+  row: WithdrawalRefundRow,
+  now: Date = new Date(),
+): WithdrawalRefundNotice | null {
+  if (!row || row.status !== "active" || !row.current_period_end) return null;
+  const months = row.plan_months;
+  if (!isMembershipPlanMonths(months) || months === 1) return null;
+  const periodEnd = new Date(row.current_period_end);
+  if (!Number.isFinite(periodEnd.getTime())) return null;
+  const plan = membershipPlan(months);
+  const breakdown = membershipRefundBreakdown({
+    planMonths: months,
+    paidYen: plan.totalYen,
+    renewsOn: japanCalendarDay(periodEnd),
+    withdrawnOn: japanCalendarDay(now),
+  });
+  if (!breakdown) return null;
+  const name = membershipPlanName(months);
+  const calculation = `${name}の ${formatYen(plan.totalYen)} から、${formatYen(MEMBERSHIP_MONTHLY_YEN)} × ${breakdown.usedMonths}か月分（1か月に満たない日は1か月）と事務手数料 ${formatYen(MEMBERSHIP_REFUND_FEE_YEN)} を引いた額`;
+  const estimate =
+    breakdown.refundYen > 0
+      ? `今日退会すると、返金の目安は ${formatYen(breakdown.refundYen)} です（${calculation}）。` +
+        "返金は、退会した後に、お問い合わせフォームからご請求ください（ログインしなくても送れます）。" +
+        "お申し込みのときのメールアドレスを書いてください。"
+      : `今日退会すると、返金はありません（${calculation}が、0円以下になるため）。`;
+  return {
+    title: `${name}の期間の途中で退会するときの返金`,
+    text:
+      estimate +
+      "目安は、値引きのない額をお支払いいただいたとして計算しています。友だち紹介の値引きがあったときは、お支払いの額で計算します。",
+  };
+}

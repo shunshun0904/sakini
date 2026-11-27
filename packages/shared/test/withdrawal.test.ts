@@ -6,6 +6,7 @@ import {
   cancellableMembership,
   needsWithdrawalChoice,
   withdrawalOptions,
+  withdrawalRefundNotice,
 } from "../src/withdrawal";
 
 describe("退会の手前の画面（設計判断 125）", () => {
@@ -75,5 +76,61 @@ describe("退会の手前の画面（設計判断 125）", () => {
     }
     expect(withdrawalChoiceRequestSchema.safeParse({ choice: "stay" }).success).toBe(false);
     expect(withdrawalChoiceRequestSchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe("退会の確認に出す、3・6・12か月のプランの返金の案内（設計判断 133）", () => {
+  // 日本時間の 2027年1月31日 10:00 に更新（期間は 2026年1月31日から）
+  const twelveMonths = {
+    status: "active",
+    plan_months: 12,
+    current_period_end: "2027-01-31T01:00:00.000Z",
+  };
+
+  it("今日退会したときの返金の目安と、請求の仕方を出す（値引きのない額を払ったとして数える）", () => {
+    const notice = withdrawalRefundNotice(twelveMonths, new Date("2026-03-10T03:00:00.000Z"));
+    expect(notice?.title).toBe("12か月プランの期間の途中で退会するときの返金");
+    expect(notice?.text).toContain("今日退会すると、返金の目安は 16,800円 です");
+    expect(notice?.text).toContain(
+      "12か月プランの 23,760円 から、2,980円 × 2か月分（1か月に満たない日は1か月）と事務手数料 1,000円 を引いた額",
+    );
+    expect(notice?.text).toContain("退会した後に、お問い合わせフォームからご請求ください");
+    expect(notice?.text).toContain("友だち紹介の値引きがあったときは、お支払いの額で計算します");
+  });
+
+  it("今日は日本時間の日付で数える（運営の画面「返金の計算」と同じ）", () => {
+    // 日本時間の 2026年2月28日 0:30（UTC ではまだ2月27日）は、2か月目に入っている
+    expect(
+      withdrawalRefundNotice(twelveMonths, new Date("2026-02-27T15:30:00.000Z"))?.text,
+    ).toContain("返金の目安は 16,800円");
+    expect(
+      withdrawalRefundNotice(twelveMonths, new Date("2026-02-27T14:30:00.000Z"))?.text,
+    ).toContain("返金の目安は 19,780円");
+  });
+
+  it("使った分と手数料を引くと0円以下なら、返金がないことを知らせる", () => {
+    const notice = withdrawalRefundNotice(
+      { status: "active", plan_months: 3, current_period_end: "2026-04-01T01:00:00.000Z" },
+      new Date("2026-03-02T03:00:00.000Z"),
+    );
+    expect(notice?.title).toBe("3か月プランの期間の途中で退会するときの返金");
+    expect(notice?.text).toContain("今日退会すると、返金はありません");
+    expect(notice?.text).not.toContain("ご請求ください");
+  });
+
+  it("月額のプラン・有料会員でない人・今の期間を払っていない人・期間の外には出さない", () => {
+    const now = new Date("2026-03-10T03:00:00.000Z");
+    expect(withdrawalRefundNotice(null, now)).toBeNull();
+    expect(withdrawalRefundNotice({ ...twelveMonths, plan_months: 1 }, now)).toBeNull();
+    expect(withdrawalRefundNotice({ ...twelveMonths, plan_months: null }, now)).toBeNull();
+    for (const status of ["trialing", "past_due", "canceled", "incomplete"]) {
+      expect(withdrawalRefundNotice({ ...twelveMonths, status }, now)).toBeNull();
+    }
+    expect(withdrawalRefundNotice({ ...twelveMonths, current_period_end: null }, now)).toBeNull();
+    expect(
+      withdrawalRefundNotice({ ...twelveMonths, current_period_end: "not a date" }, now),
+    ).toBeNull();
+    // 更新日を過ぎている（決済サービスの知らせがまだ届いていない）ときも出さない
+    expect(withdrawalRefundNotice(twelveMonths, new Date("2027-02-01T03:00:00.000Z"))).toBeNull();
   });
 });

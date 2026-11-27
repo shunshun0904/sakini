@@ -10,11 +10,13 @@ import {
   PLAN_ROWS,
   formatYen,
   isMembershipPlanMonths,
+  japanCalendarDay,
   membershipPeriodStart,
   membershipPlan,
   membershipPlanMonthsOfBasePlan,
   membershipPlanName,
   membershipPlanPriceLabel,
+  membershipRefundBreakdown,
   membershipRefundYen,
   membershipUsedMonths,
   messagingIsFree,
@@ -176,5 +178,48 @@ describe("3・6・12か月のプランを途中でやめたときの返金（オ
     expect(membershipRefundYen(14280, 5)).toBe(0);
     // 月額のプランは、計算すると0円以下なので返金しない
     expect(membershipRefundYen(MEMBERSHIP_MONTHLY_YEN, 1)).toBe(0);
+  });
+
+  it("日時は、日本時間の暦の日付（その日の UTC の0時）に直して数える", () => {
+    // 日本時間の 2026年3月1日 0:30 は、UTC ではまだ2月28日
+    expect(japanCalendarDay(new Date("2026-02-28T15:30:00.000Z")).toISOString()).toBe(
+      "2026-03-01T00:00:00.000Z",
+    );
+    expect(japanCalendarDay(new Date("2026-02-28T14:59:59.999Z")).toISOString()).toBe(
+      "2026-02-28T00:00:00.000Z",
+    );
+  });
+
+  it("内訳：退会した日は、その日の終わりまで使ったものとして数える（運営の画面と退会の確認で同じ）", () => {
+    const day = (value: string) => new Date(`${value}T00:00:00.000Z`);
+    // 期間は 2026-01-31 から 2027-01-31 まで。3月10日の退会は2か月目の途中なので2か月
+    expect(
+      membershipRefundBreakdown({
+        planMonths: 12,
+        paidYen: 23760,
+        renewsOn: day("2027-01-31"),
+        withdrawnOn: day("2026-03-10"),
+      }),
+    ).toEqual({
+      periodStart: day("2026-01-31"),
+      usedMonths: 2,
+      usedYen: 5960,
+      feeYen: 1000,
+      refundYen: 16800,
+    });
+    // 期間の始めの日の退会でも1か月。2月27日までは1か月、2月28日（1か月目の終わりの日の次）からは2か月
+    const used = (withdrawn: string) =>
+      membershipRefundBreakdown({
+        planMonths: 12,
+        paidYen: 23760,
+        renewsOn: day("2027-01-31"),
+        withdrawnOn: day(withdrawn),
+      })?.usedMonths;
+    expect(used("2026-01-31")).toBe(1);
+    expect(used("2026-02-27")).toBe(1);
+    expect(used("2026-02-28")).toBe(2);
+    // 期間の外（始めより前・更新日から後）は数えない
+    expect(used("2026-01-30")).toBeUndefined();
+    expect(used("2027-01-31")).toBeUndefined();
   });
 });

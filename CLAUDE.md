@@ -23,6 +23,7 @@ AIエージェント代理マッチングのサービス。仕様の根拠は「
 - service role（`createSupabaseAdminClient`）を使う前に、必ず利用者の認証と権限を確かめる
 - 利用者向けAPIは `withErrorHandling` で包み、入力は `@sakini/shared` の zod スキーマで検証する
 - 質問票の定義を変えたら `pnpm --filter @sakini/shared export:questionnaire` でワーカー用 JSON を更新する
+  （有料会員の料金 `MEMBERSHIP_PLANS` を変えたら `export:membership-plans` も）
 - アプリの色は `@/theme` の `useColors`・`makeStyles` から、文字は `@/components/text` の `Text` を使う（明暗の両方。
   React Native の `Text` を直に使うとダークモードで黒くなる。ESLint で止めている。設計判断 117）
 - アプリ（`apps/mobile`）から、支払いへ行き着く Web（ログイン後の画面・料金プラン）を開かない。Web を開くのは

@@ -261,7 +261,8 @@ terraform apply plan.tfplan
 - ECR（画面とワーカーのイメージ。載せたときに脆弱性を調べる。`main` 以外のタグは上書きできない）
 - ECS（画面1つ〜4つ・ワーカーの内部API 1つ・日次バッチのタスク定義）、Service Connect、CPU による画面の数の増減
 - EventBridge Scheduler（毎晩21時、日本時間。`batch_schedule` で変える）と、未読のメッセージのメール通知（10分ごと。`message_notifications_schedule`）、
-  運営への通知（通報の急増・審査の滞留。1時間ごと。`ops_alerts_schedule`）
+  運営への通知（通報の急増・審査の滞留。1時間ごと。`ops_alerts_schedule`）、3・6・12か月のプランの更新の前のお知らせ
+  （毎日10時。`renewal_reminders_schedule`。止めるときは `enable_renewal_reminders = false`。設計判断 133）
 - Secrets Manager の入れ物（値は空。次の手順で入れる）
 - Amazon SES（ドメインの確認の DKIM、送り元のドメイン `mail.<ドメイン>`、DMARC）
 - GuardDuty と CloudTrail（組織でまとめて有効にしているなら `enable_guardduty`・`enable_cloudtrail` を false）
@@ -486,6 +487,8 @@ Android アプリを Google Play で公開したら、Web のトップ（一番�
 1. Stripe のダッシュボードで商品「Sakini 有料会員」と Price を作り、Price の ID を `terraform.tfvars` の `stripe_price_id` に入れて `terraform apply` する。Price は **2,980円・日本円・毎月の定期**、税の扱いは「税込み」か未指定にする（画面の「月額 2,980円（税込）」と違うと、申し込みを止めてログに `the Stripe price … does not match` と出す）
    - 3・6・12か月のプラン（設計判断 131）は、同じ商品に Price を3つ足し、ID を `stripe_price_id_3_months`・`stripe_price_id_6_months`・`stripe_price_id_12_months` に入れる。Price は **8,040円・3か月ごと**、**14,280円・6か月ごと**、**23,760円・毎年（12か月ごとでもよい）**の定期で、日本円・税込みか未指定にする（期間か額が違うと、そのプランの申し込みを止めて同じログを出す）
    - ID を入れていないプランは、最終確認画面に出しません。正式公開までに4つとも入れます
+   - 料金を変えるときは、`@sakini/shared` の `MEMBERSHIP_PLANS` を直し、`pnpm --filter @sakini/shared export:membership-plans` で
+     ワーカーのメール（更新の前のお知らせ）の額の `apps/worker/src/sakini_worker/membership_plans.json` も更新する（ずれていると CI のテストが止める）
 2. シークレットキーを Secrets Manager の `sakini/production/stripe-secret-key` に入れる（3.4 の方法。開発とテストではテストモードのキー）
 3. Webhook の送り先に `https://<本番のドメイン>/api/billing/webhook` を登録し、次のイベントを選ぶ。署名シークレットを Secrets Manager の `sakini/production/stripe-webhook-secret` に入れる。入れたら画面のタスクを入れ替える（3.7）
    - `checkout.session.completed`
@@ -550,28 +553,34 @@ Android アプリを Google Play で公開したら、Web のトップ（一番�
 アプリで購入すると、アプリが購入トークンを `POST /api/billing/google-play/purchases` に送り、サーバーが Google Play で確かめて
 有料会員にし、購入を承認します（3日以内に承認しないと Google Play が返金して取り消す）。Web で有料会員中の人の購入は承認しない
 ので、自動で返金されます。Google Play で申し込んだ人の解約とお支払いの変更は Google Play の画面で行い、退会では次の支払いを
-止めます（返金はしない）。更新・解約・返金などは、ワーカーが Google Play の通知を取りに行き、Google Play で確かめてから
+止めます（月額は返金しない。3・6・12か月のプランの期間の途中の退会は、請求により返金する。4.2）。更新・解約・返金などは、ワーカーが Google Play の通知を取りに行き、Google Play で確かめてから
 書きます（書けなかった通知は Pub/Sub に残り、次の回にもう一度読む）。通知が届かなかったときのため、期限が近い・過ぎた
 有料会員と、承認がまだの購入（3日以内）も、毎回確かめ直します。友だち紹介の「1か月無料」は、Google Play で有料会員中
 （自動更新あり）の人には、ワーカーが次の請求日を30日遅らせて渡します（`purchases.subscriptionsv2.defer`）。
 まだ有料会員でない人の特典は、申し込んだ後の回で使います（初月はお支払いが要る点が Web と違う）。
 
-### 4.2 3・6・12か月のプランを途中で退会した人への返金（設計判断 132）
+### 4.2 3・6・12か月のプランを途中で退会した人への返金（設計判断 132・133）
 
 3・6・12か月のプランの期間の途中で退会した人から、お問い合わせで返金の請求があったら、運営が次の額を返金します
-（規約 第6条、特定商取引法に基づく表記、最終確認画面と同じ決まり。計算は `@sakini/shared` の `membershipRefundYen`）。
+（規約 第6条、特定商取引法に基づく表記、最終確認画面と同じ決まり。計算は `@sakini/shared` の `membershipRefundBreakdown`）。
 
 - 返金額 ＝ 払った額 − 2,980円 × 使った月数 − 事務手数料 1,000円（0円以下なら返金しない。月額のプランは返金しない）
-- 使った月数は、今の期間の始め（前の更新日）から退会した時点までを数え、1か月に満たない日は1か月と数える
+- 使った月数は、今の期間の始め（前の更新日）から退会した日の終わりまでを数え、1か月に満たない日は1か月と数える
 - 払った額は、Stripe か Google Play の注文で確かめる（友だち紹介の値引きがあれば、実際に払った額）
+- 退会の確認の画面には、その日に退会したときの目安（値引きのない額で計算）を出している。返金する額は、確かめた払った額と
+  退会した日で出し直す
 
 1. 請求した人を、メールアドレスで Stripe の顧客か、Play Console の「Google Play アプリの注文管理」で探す（注文はメールアドレスで
    検索できる）。退会した後でも、決済の記録は Stripe と Google Play に残る
-2. Stripe で申し込んだ人は、ダッシュボードのその支払いで「返金」を選び、返金額を入れる（一部の返金ができる）
-3. Google Play で申し込んだ人は、Play Console の注文で「払い戻し」を選び、「部分的な払い戻し」をオンにして、払い戻し率か課税前の額を
+2. 退会した日を確かめる。Stripe は、その定期購読の解約の日（退会のときに、すぐ解約している）。Google Play は、退会のときに
+   定期購入を解約して次の支払いを止めているので、注文の状態と本人の請求の内容で確かめる
+3. 運営の画面の「返金の計算」（`/admin/refunds`）に、プラン・払った額・次の更新日（今の期間の終わり）・退会した日を入れて、
+   返金額を出す（画面は計算だけで、DB も決済も読まない）
+4. Stripe で申し込んだ人は、ダッシュボードのその支払いで「返金」を選び、返金額を入れる（一部の返金ができる）
+5. Google Play で申し込んだ人は、Play Console の注文で「払い戻し」を選び、「部分的な払い戻し」をオンにして、払い戻し率か課税前の額を
    入れる。表示される課税後の額が返金額になるように入れ、理由を選んで送る（Google の案内では、払い戻し率はサービス手数料にも
    同じ割合で当てられる）
-4. 返金した額と日を、お問い合わせへの返信で本人に知らせる
+6. 返金した額と日を、お問い合わせへの返信で本人に知らせる
 
 ## 5. Sentry（エラー監視）
 

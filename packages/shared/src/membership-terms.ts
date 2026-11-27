@@ -35,6 +35,10 @@ export const MEMBERSHIP_CONFIRM_TEXT = {
 /** 3・6・12か月のプランを期間の途中で退会したときの返金の式（規約・特定商取引法に基づく表記・最終確認画面で同じ文） */
 export const MEMBERSHIP_REFUND_FORMULA = `お支払いの額 − ${formatYen(MEMBERSHIP_MONTHLY_YEN)} × ご利用の月数（1か月に満たない日は1か月と数えます）− 事務手数料 ${formatYen(MEMBERSHIP_REFUND_FEE_YEN)}`;
 
+/** 3・6・12か月のプランの更新の前のお知らせ（設計判断 133） */
+export const MEMBERSHIP_RENEWAL_NOTICE =
+  "3・6・12か月のプランは、更新日の7日前にメールでお知らせします。";
+
 /** 3・6・12か月のプランの返金の決まり（月額のプランは返金しない） */
 export const MEMBERSHIP_REFUND_RULE = `3・6・12か月のプランの期間の途中で退会したときは、ご請求により、次の額を返金します：${MEMBERSHIP_REFUND_FORMULA}。0円以下になるときは返金しません。ご請求は、お問い合わせフォームからお受けします。`;
 
@@ -118,7 +122,8 @@ export function membershipTermItems(
           : "Google Play の「定期購入」から、いつでも解約できます。") +
         "次の更新日より前に解約すると、次のお支払いはありません。" +
         `解約した後も、お支払い済みの期間${free ? "（無料の期間を含む）" : ""}の終わりまでご利用いただけます。` +
-        "退会したときも、次のお支払いはありません。",
+        "退会したときも、次のお支払いはありません。" +
+        (months === 1 ? "" : "更新日の7日前に、メールでお知らせします。"),
     },
     {
       label: "取り消し・返金",
@@ -147,8 +152,7 @@ export function membershipSalesTerms(): {
     prices: MEMBERSHIP_PLANS.map((plan) => membershipPlanPriceLabel(plan.months)),
     paymentTiming:
       "お申し込みのときに初回分（3・6・12か月のプランは、その期間の分をまとめて）を、以後はプランの期間ごとの更新日に自動でお支払いいただきます（友だち紹介の無料の期間があるときは、その期間が終わる日に初回分をお支払いいただきます）。",
-    cancellation:
-      "マイページの「お支払い・解約の管理」から（アプリで申し込んだときは Google Play の「定期購入」から）、いつでも解約できます。次の更新日より前に解約すると、次のお支払いはありません。解約した後も、お支払い済みの期間の終わりまでご利用いただけます。退会したときも、次のお支払いはありません。",
+    cancellation: `マイページの「お支払い・解約の管理」から（アプリで申し込んだときは Google Play の「定期購入」から）、いつでも解約できます。次の更新日より前に解約すると、次のお支払いはありません。解約した後も、お支払い済みの期間の終わりまでご利用いただけます。退会したときも、次のお支払いはありません。${MEMBERSHIP_RENEWAL_NOTICE}`,
     refund: `お申し込みの後の取り消しはお受けしていません。月額のプランは、お支払い後の返金をお受けしていません（法令で認められる場合を除きます）。${MEMBERSHIP_REFUND_RULE}`,
   };
 }

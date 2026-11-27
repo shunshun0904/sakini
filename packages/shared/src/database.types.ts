@@ -1693,6 +1693,7 @@ export type Database = {
           customer_id: string | null;
           plan_months: number | null;
           provider: string;
+          renewal_reminded_for: string | null;
           status: string;
           subscription_id: string | null;
           updated_at: string;
@@ -1706,6 +1707,7 @@ export type Database = {
           customer_id?: string | null;
           plan_months?: number | null;
           provider?: string;
+          renewal_reminded_for?: string | null;
           status: string;
           subscription_id?: string | null;
           updated_at?: string;
@@ -1718,6 +1720,7 @@ export type Database = {
           customer_id?: string | null;
           plan_months?: number | null;
           provider?: string;
+          renewal_reminded_for?: string | null;
           status?: string;
           subscription_id?: string | null;
           updated_at?: string;
@@ -1957,6 +1960,16 @@ export type Database = {
         }[];
       };
       claim_referral: { Args: { p_code: string }; Returns: string };
+      claim_renewal_reminders: {
+        Args: { p_limit?: number; p_within_days?: number };
+        Returns: {
+          current_period_end: string;
+          email: string;
+          plan_months: number;
+          provider: string;
+          user_id: string;
+        }[];
+      };
       complete_agent_session: {
         Args: {
           p_create_proposals: boolean;
@@ -2302,6 +2315,10 @@ export type Database = {
         Returns: undefined;
       };
       release_ops_alert: { Args: { p_kind: string; p_notified_at: string }; Returns: undefined };
+      release_renewal_reminder: {
+        Args: { p_period_end: string; p_user_id: string };
+        Returns: undefined;
+      };
       respond_to_proposal: {
         Args: {
           p_accept: boolean;
