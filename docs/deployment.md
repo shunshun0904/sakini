@@ -837,6 +837,9 @@ Google Play の審査では、ワンタイムコードを通らずに何度で�
 - 依存パッケージ（設計判断 68）：CI の「依存パッケージの脆弱性の検査」が、JavaScript は重大・高の脆弱性、Python は知られた脆弱性で落ちる。
   上げて直すのが基本で、直せないときは理由を書いて見送る（pip-audit は `--ignore-vuln`）。Dependabot は毎週月曜に更新の PR を作る
   （`.github/dependabot.yml`。メジャーの更新と、Expo・React の版は手で上げる）。
+  中の重さ以下は CI では落ちないが、jest などの中で使われる古い版で、上の側の最新の版でも直っていないときは、
+  `pnpm-workspace.yaml` の `overrides` で直った版にする（設計判断 128）。足したら `pnpm install` で lockfile を作り直し、
+  `pnpm audit` と、そのパッケージを使うもの（テスト・アプリのバンドルなど）を確かめる。上の側が直った版を使うようになったら外す
   **オーナー**：GitHub のリポジトリの Settings → Code security（または Advanced Security）で、Dependabot alerts と
   Dependabot security updates を有効にする（脆弱性の知らせと、その修正の PR が届くようになる）
 - コードスキャン：リポジトリを非公開にしたため、CodeQL とシークレットスキャンは使えず、外した（設計判断 112。`docs/security-self-check.md`）。
