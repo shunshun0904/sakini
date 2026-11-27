@@ -52,6 +52,29 @@ describe("Google アナリティクスに送る内容（設計判断 121）", ()
     expect(analyticsPageLocation(ORIGIN, "/")).toBe(`${ORIGIN}/`);
   });
 
+  it("広告などのリンクの utm（来た元・媒体・キャンペーン）だけは、決まった形のときに残す（設計判断 129）", () => {
+    expect(
+      analyticsPageLocation(
+        ORIGIN,
+        "/",
+        "?utm_source=google&utm_medium=cpc&utm_campaign=spring&utm_term=%E5%87%BA%E4%BC%9A%E3%81%84&gclid=abc",
+      ),
+    ).toBe(`${ORIGIN}/?utm_source=google&utm_medium=cpc&utm_campaign=spring`);
+    expect(analyticsPageLocation(ORIGIN, "/pricing", "?utm_source=x_ads")).toBe(
+      `${ORIGIN}/pricing?utm_source=x_ads`,
+    );
+    // 来た元がない・形が違う（メールアドレスなど）ときは、問い合わせを送らない
+    expect(analyticsPageLocation(ORIGIN, "/", "?utm_campaign=only")).toBe(`${ORIGIN}/`);
+    expect(analyticsPageLocation(ORIGIN, "/", "?utm_source=taro%40example.com")).toBe(`${ORIGIN}/`);
+    // 媒体・キャンペーンの形が違えば、その分だけ送らない
+    expect(analyticsPageLocation(ORIGIN, "/", "?utm_source=google&utm_campaign=%E7%A7%8B")).toBe(
+      `${ORIGIN}/?utm_source=google`,
+    );
+    expect(analyticsPageLocation(ORIGIN, "/login", "?next=%2Fhome&email=a%40example.jp")).toBe(
+      `${ORIGIN}/login`,
+    );
+  });
+
   it("参照元は、同じサイトなら置き換えた URL、ほかのサイトならドメインまで", () => {
     expect(analyticsReferrer(`${ORIGIN}/proposals/${UUID}?x=1`, ORIGIN)).toBe(
       `${ORIGIN}/proposals/[id]`,

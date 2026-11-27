@@ -1567,6 +1567,54 @@ export type Database = {
         };
         Relationships: [];
       };
+      signup_attributions: {
+        Row: {
+          activated_at: string | null;
+          campaign: string | null;
+          id: string;
+          landed_at: string | null;
+          medium: string | null;
+          paid_at: string | null;
+          platform: string;
+          registered_at: string;
+          source: string;
+          user_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          activated_at?: string | null;
+          campaign?: string | null;
+          id?: string;
+          landed_at?: string | null;
+          medium?: string | null;
+          paid_at?: string | null;
+          platform: string;
+          registered_at?: string;
+          source: string;
+          user_id?: string | null;
+        };
+        Update: {
+          activated_at?: string | null;
+          campaign?: string | null;
+          id?: string;
+          landed_at?: string | null;
+          medium?: string | null;
+          paid_at?: string | null;
+          platform?: string;
+          registered_at?: string;
+          source?: string;
+          user_id?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "signup_attributions_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
       site_notices: {
         Row: {
           body: string;
@@ -1791,6 +1839,25 @@ export type Database = {
           last_seen_at: string;
           user_ids: string[];
           users: number;
+        }[];
+      };
+      admin_signup_attributions: {
+        Args: { p_since?: string };
+        Returns: {
+          activated: number;
+          campaign: string;
+          medium: string;
+          paid: number;
+          platform: string;
+          registered: number;
+          source: string;
+        }[];
+      };
+      admin_signup_totals: {
+        Args: { p_since?: string };
+        Returns: {
+          attributed: number;
+          registered: number;
         }[];
       };
       admin_weekly_trends: {
@@ -2206,6 +2273,17 @@ export type Database = {
           status: string;
           user_id: string;
         }[];
+      };
+      record_signup_attribution: {
+        Args: {
+          p_campaign?: string;
+          p_landed_at?: string;
+          p_medium?: string;
+          p_platform: string;
+          p_source: string;
+          p_user_id: string;
+        };
+        Returns: boolean;
       };
       referral_code_is_valid: { Args: { p_code: string }; Returns: boolean };
       register_push_token: {

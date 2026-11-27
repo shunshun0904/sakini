@@ -17,6 +17,7 @@ const LINKS = [
   { href: "/admin/agents", label: "AIの様子" },
   { href: "/admin/bias", label: "判定の偏り" },
   { href: "/admin/feedback", label: "利用者の声" },
+  { href: "/admin/campaigns", label: "広告・キャンペーン" },
   { href: "/admin/shared-accounts", label: "同じ端末・通信元" },
   { href: "/admin/areas", label: "提供エリア" },
   { href: "/admin/phase", label: "サービスの段階" },

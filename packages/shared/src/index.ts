@@ -3,6 +3,7 @@ export * from "./ai-report";
 export * from "./app-links";
 export * from "./app-version";
 export * from "./app-view";
+export * from "./attribution";
 export * from "./api/errors";
 export * from "./api/schemas";
 export * from "./billing";

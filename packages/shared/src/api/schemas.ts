@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AI_REPORT_CATEGORY_VALUES, AI_REPORT_EXCERPT_MAX } from "../ai-report";
 import { isAdult } from "../age";
+import { ATTRIBUTION_VALUE_PATTERN } from "../attribution";
 import { DOCUMENT_TYPE_VALUES } from "../constants/labels";
 import {
   DISCOVER_AGE_RANGE,
@@ -29,6 +30,23 @@ const prefectureCodeSchema = z
   });
 
 // POST /api/consent ------------------------------------------------------------
+const attributionValue = z.string().regex(ATTRIBUTION_VALUE_PATTERN, {
+  error: "来た元の形が正しくありません",
+});
+
+/**
+ * アプリが登録の同意のときに送る、Google Play の参照元（install referrer）から読んだ来た元（設計判断 129）。
+ * Web は送らない（サーバーが Cookie から読む）
+ */
+export const signupAttributionSchema = z.object({
+  source: attributionValue,
+  medium: attributionValue.nullable().optional(),
+  campaign: attributionValue.nullable().optional(),
+  /** アプリを入れた時刻（30日を過ぎていれば数えない） */
+  landedAt: z.iso.datetime({ offset: true }).optional(),
+});
+export type SignupAttribution = z.infer<typeof signupAttributionSchema>;
+
 export const consentRequestSchema = z.object({
   termsVersion: z.literal(TERMS_VERSION, {
     error: "規約が更新されています。画面を更新してください",
@@ -52,6 +70,8 @@ export const consentRequestSchema = z.object({
     .refine((v) => !v || normalizeReferralCode(v) !== null, {
       error: "招待コードは英数字8文字です",
     }),
+  /** アプリの広告の来た元（任意。設計判断 129） */
+  attribution: signupAttributionSchema.optional(),
 });
 export type ConsentRequest = z.infer<typeof consentRequestSchema>;
 

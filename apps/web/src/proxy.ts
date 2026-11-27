@@ -1,7 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import {
   APP_VIEW_VALUE,
+  ATTRIBUTION_COOKIE,
+  ATTRIBUTION_WINDOW_DAYS,
   REFERRAL_COOKIE,
+  attributionFromQuery,
+  encodeAttributionCookie,
   normalizeReferralCode,
   wantsAppView,
 } from "@sakini/shared";
@@ -13,6 +17,9 @@ import { updateSession } from "@/lib/supabase/proxy";
 /** 招待リンク（/invite/<コード>）を開いたら、登録の同意の画面まで招待コードを覚えておく（30日） */
 const INVITE_PATH = /^\/invite\/([^/]+)\/?$/;
 const INVITE_MAX_AGE = 30 * 24 * 60 * 60;
+
+/** 広告などのリンクから来たことを覚えておく長さ（設計判断 129。オーナーの判断で30日） */
+const ATTRIBUTION_MAX_AGE = ATTRIBUTION_WINDOW_DAYS * 24 * 60 * 60;
 
 /** ログインが必要な画面。未ログインならログイン画面へ送る（楽観的な判定。最終判断は各ページ） */
 const PROTECTED_PREFIXES = [
@@ -77,6 +84,21 @@ export async function proxy(request: NextRequest) {
       path: "/",
       maxAge: INVITE_MAX_AGE,
     });
+  }
+
+  // 広告の効果測定（設計判断 129）：utm 付きのリンクで画面を開いたら、来た元を覚えておく（最後に来た広告で上書きする）。
+  // 登録の同意（/api/consent）で読んで記録し、消す。値は決まった形のものだけを使う（@sakini/shared の attribution）
+  if (request.method === "GET" && !pathname.startsWith("/api/")) {
+    const attribution = attributionFromQuery(search);
+    if (attribution) {
+      response.cookies.set(ATTRIBUTION_COOKIE, encodeAttributionCookie(attribution, Date.now()), {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: request.nextUrl.protocol === "https:",
+        path: "/",
+        maxAge: ATTRIBUTION_MAX_AGE,
+      });
+    }
   }
 
   response.headers.set("Content-Security-Policy", csp);
