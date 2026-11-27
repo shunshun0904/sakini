@@ -40,6 +40,10 @@ locals {
     MAIL_FROM        = local.mail_from
     MAIL_OPERATOR_TO = var.mail_operator_to
     STRIPE_PRICE_ID  = var.stripe_price_id
+    # 3・6・12か月のプラン（設計判断 131）。空のプランは申し込みの画面に出さない
+    STRIPE_PRICE_ID_3_MONTHS  = var.stripe_price_id_3_months
+    STRIPE_PRICE_ID_6_MONTHS  = var.stripe_price_id_6_months
+    STRIPE_PRICE_ID_12_MONTHS = var.stripe_price_id_12_months
     # アプリで開くリンクの確認用（/.well-known/assetlinks.json など。設計判断 99）。空の間は 404
     ANDROID_APP_PACKAGE     = var.android_app_package
     ANDROID_APP_CERT_SHA256 = var.android_app_cert_sha256

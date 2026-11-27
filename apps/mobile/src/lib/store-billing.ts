@@ -1,3 +1,4 @@
+import { GOOGLE_PLAY_BASE_PLAN_IDS } from "@sakini/shared";
 import * as Application from "expo-application";
 import * as iap from "expo-iap";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -58,15 +59,21 @@ function messageOf(error: unknown): string {
   return error instanceof Error && error.message ? error.message : FAILED;
 }
 
-/** 基本のプラン（料金が1段だけ）の案内を選ぶ。なければ最初の案内 */
+/**
+ * 月額の基本プラン（ID は 1-month。設計判断 131）の、基本の案内（料金が1段だけ）を選ぶ。なければその基本プランの最初の案内。
+ * 3・6・12か月の基本プランは、プランを選ぶ画面ができるまで出さない（月額として出さないように、ID で見分ける）
+ */
 function chooseOffer(
   offers: readonly {
+    basePlanIdAndroid?: string | null;
     offerTokenAndroid?: string | null;
     displayPrice: string;
     pricingPhasesAndroid?: { pricingPhaseList: { formattedPrice: string }[] } | null;
   }[],
 ): StoreOffer | null {
-  const usable = offers.filter((offer) => offer.offerTokenAndroid);
+  const usable = offers.filter(
+    (offer) => offer.offerTokenAndroid && offer.basePlanIdAndroid === GOOGLE_PLAY_BASE_PLAN_IDS[1],
+  );
   const base =
     usable.find((offer) => offer.pricingPhasesAndroid?.pricingPhaseList.length === 1) ?? usable[0];
   if (!base?.offerTokenAndroid) return null;

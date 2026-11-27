@@ -24,3 +24,13 @@ describe("Google Play の定期購入（設計判断 106）", () => {
     );
   });
 });
+
+describe("有料会員の申し込みの API（Stripe。設計判断 131）", () => {
+  it("プランの期間は 1・3・6・12 か月だけを受け付け、省くと月額", async () => {
+    const { billingCheckoutRequestSchema } = await import("../src");
+    expect(billingCheckoutRequestSchema.safeParse({}).data).toEqual({});
+    expect(billingCheckoutRequestSchema.safeParse({ months: 12 }).data).toEqual({ months: 12 });
+    expect(billingCheckoutRequestSchema.safeParse({ months: 2 }).success).toBe(false);
+    expect(billingCheckoutRequestSchema.safeParse({ months: "12" }).success).toBe(false);
+  });
+});

@@ -283,6 +283,26 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
       terms.getByText(/次の更新日より前に解約すると、次のお支払いはありません/),
     ).toBeVisible();
     await snap(bPage, "m3-05a-confirm");
+    // 3・6・12か月のプラン（設計判断 131）：選ぶと、そのプランの期間・総額・返金の決まりに切り替わる
+    const plans = bPage.getByRole("navigation", { name: "プランを選んでください" });
+    await expect(plans.getByRole("link")).toHaveCount(4);
+    await expect(plans.getByRole("link", { name: /1か月プラン/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await plans.getByRole("link", { name: /12か月プラン/ }).click();
+    await expect(bPage).toHaveURL(/plan=12/);
+    await expect(plans.getByRole("link", { name: /12か月プラン/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await expect(
+      terms.getByText(
+        "12か月 23,760円（税込・1か月あたり 1,980円）。12か月分をまとめてお支払いいただき、解約するまで、12か月ごとに同じ額がかかります。",
+      ),
+    ).toBeVisible();
+    await expect(terms.getByText(/期間の途中で退会したときは、ご請求により/)).toBeVisible();
+    await snap(bPage, "m3-05a2-confirm-12-months");
     await bPage.getByRole("button", { name: "この内容で申し込む（カードの入力へ）" }).click();
     await expect(bPage.getByText("有料会員の申し込みは準備中です")).toBeVisible();
     await bPage.goto(bChatUrl);

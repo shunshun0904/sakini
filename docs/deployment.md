@@ -480,23 +480,26 @@ Android アプリを Google Play で公開したら、Web のトップ（一番�
 
 ## 4. Stripe（有料会員の決済）
 
-女性以外のマッチング後のメッセージは、有料会員（月額）です。決済は Stripe で受けます。
+女性以外のマッチング後のメッセージは、有料会員です。プランは月額と3・6・12か月（設計判断 131）で、決済は Stripe で受けます。
 キーが未設定のあいだは、申し込みのボタンを押すと「準備中」と表示されます。
 
 1. Stripe のダッシュボードで商品「Sakini 有料会員」と Price を作り、Price の ID を `terraform.tfvars` の `stripe_price_id` に入れて `terraform apply` する。Price は **2,980円・日本円・毎月の定期**、税の扱いは「税込み」か未指定にする（画面の「月額 2,980円（税込）」と違うと、申し込みを止めてログに `the Stripe price … does not match` と出す）
+   - 3・6・12か月のプラン（設計判断 131）は、同じ商品に Price を3つ足し、ID を `stripe_price_id_3_months`・`stripe_price_id_6_months`・`stripe_price_id_12_months` に入れる。Price は **8,040円・3か月ごと**、**14,280円・6か月ごと**、**23,760円・毎年（12か月ごとでもよい）**の定期で、日本円・税込みか未指定にする（期間か額が違うと、そのプランの申し込みを止めて同じログを出す）
+   - ID を入れていないプランは、最終確認画面に出しません。正式公開までに4つとも入れます
 2. シークレットキーを Secrets Manager の `sakini/production/stripe-secret-key` に入れる（3.4 の方法。開発とテストではテストモードのキー）
 3. Webhook の送り先に `https://<本番のドメイン>/api/billing/webhook` を登録し、次のイベントを選ぶ。署名シークレットを Secrets Manager の `sakini/production/stripe-webhook-secret` に入れる。入れたら画面のタスクを入れ替える（3.7）
    - `checkout.session.completed`
    - `customer.subscription.created`、`customer.subscription.updated`、`customer.subscription.deleted`
    - `customer.subscription.paused`、`customer.subscription.resumed`
-4. カスタマーポータルの設定で、支払い方法の変更と、期間の終わりでの解約を許可する
+4. カスタマーポータルの設定で、支払い方法の変更と、期間の終わりでの解約を許可する。プランの変更（別の Price への切り替え）は許可しない（期間を変えるときは、今の期間が終わってから申し込み直す。設計判断 132）
 5. 手元で試すときは、Stripe CLI で `stripe listen --forward-to localhost:3000/api/billing/webhook` を動かし、表示された署名シークレットを `.env.local` に入れる
 
 申し込みは、最終確認画面（`/membership/confirm`。特定商取引法 第12条の6。設計判断 110）で内容を見せてから、Stripe の支払いの画面へ移ります。
 支払いの画面の確定のボタンのそばにも、自動で更新することと解約の方法を出します（Checkout の `custom_text`。Stripe 側の設定は要りません）。
-最終確認画面と特定商取引法に基づく表記の文は、`@sakini/shared` の `membershipTermItems` にまとめてあり、弁護士の確認（Notion #19・#32）で直します。
+最終確認画面と特定商取引法に基づく表記の文は、`@sakini/shared` の `membershipTermItems`・`membershipSalesTerms` にまとめてあり、弁護士の確認（Notion #19・#32）で直します。
+最終確認画面では、プランを選ぶと（URL の `?plan=12` など）、そのプランの期間・総額・更新の間隔・返金の決まりに切り替わります。
 
-有料会員の状態は Webhook を受けたサーバーだけが `subscriptions` に書きます。画面の金額は `@sakini/shared` の `MEMBERSHIP_MONTHLY_YEN`（2,980円）から出します。料金を変えるときは、新しい Price を作って `STRIPE_PRICE_ID` を差し替え、同時にこの定数も変えます（既存の会員の価格は Stripe で別に移行します）。
+有料会員の状態は Webhook を受けたサーバーだけが `subscriptions` に書きます（プランの期間は、Price の間隔から `plan_months` に書く）。画面の金額は `@sakini/shared` の `MEMBERSHIP_PLANS`（月額は `MEMBERSHIP_MONTHLY_YEN` の2,980円）から出します。料金を変えるときは、新しい Price を作って `STRIPE_PRICE_ID` などを差し替え、同時にこの定数も変えます（既存の会員の価格は Stripe で別に移行します）。
 退会すると定期購読は直ちに解約されます。
 友だち紹介の「1か月無料」は、有料会員中の人には Stripe の顧客の残高（次の請求から差し引く値引き）として入り、まだ有料会員でない人には申し込み時の無料期間（30日×特典の数）になります。Stripe 側で追加の設定はいりません。
 
@@ -506,7 +509,20 @@ Android アプリを Google Play で公開したら、Web のトップ（一番�
 （Terraform の `google_play_enabled` が false のあいだは、画面に鍵も商品の ID も渡さない）。
 
 1. **オーナー**：Play Console でアプリの定期購入の商品を作る。商品の ID は `sakini_membership`（変えるなら Terraform の
-   `google_play_product_id` も同じにする）。月額で自動更新の基本プランを1つ作り、価格を決めて有効にする
+   `google_play_product_id` も同じにする）。自動更新の基本プランを4つ作って有効にする（設計判断 131）。基本プランの ID は
+   有効にした後に変えられないので、次のとおりにする（`@sakini/shared` の `GOOGLE_PLAY_BASE_PLAN_IDS` と DB の
+   `google_play_plan_months()` が、この ID で期間を見分ける。違う ID の購入は、有料会員にはなるが期間が分からない）
+
+   | 基本プランの ID | 請求対象期間 | 税込みの価格 |
+   | --------------- | ------------ | ------------ |
+   | `1-month`       | 毎月         | 2,980円      |
+   | `3-months`      | 3 か月ごと   | 8,040円      |
+   | `6-months`      | 6 か月ごと   | 14,280円     |
+   | `12-months`     | 毎年         | 23,760円     |
+
+   Play Console は、入れた税抜きの価格に税を足して表示するので、税込みでこの額になるように入れ、表示された額を確かめる。
+   アプリは、プランを選ぶ画面ができるまで（Notion #97 の続き）、月額の基本プラン（`1-month`）だけを出す
+
 2. **オーナー**：Google Cloud のプロジェクトで「Google Play Android Developer API」を有効にし、サービスアカウントを作って
    鍵（JSON）を作る。Play Console の「ユーザーと権限」にサービスアカウントのメールアドレスを招待し、このアプリに権限を付ける。
    Google の案内では、課金の機能には「財務データの表示（View financial data）」の権限が要る。購入の承認・退会のときの
@@ -538,6 +554,23 @@ Android アプリを Google Play で公開したら、Web のトップ（一番�
 有料会員と、承認がまだの購入（3日以内）も、毎回確かめ直します。友だち紹介の「1か月無料」は、Google Play で有料会員中
 （自動更新あり）の人には、ワーカーが次の請求日を30日遅らせて渡します（`purchases.subscriptionsv2.defer`）。
 まだ有料会員でない人の特典は、申し込んだ後の回で使います（初月はお支払いが要る点が Web と違う）。
+
+### 4.2 3・6・12か月のプランを途中で退会した人への返金（設計判断 132）
+
+3・6・12か月のプランの期間の途中で退会した人から、お問い合わせで返金の請求があったら、運営が次の額を返金します
+（規約 第6条、特定商取引法に基づく表記、最終確認画面と同じ決まり。計算は `@sakini/shared` の `membershipRefundYen`）。
+
+- 返金額 ＝ 払った額 − 2,980円 × 使った月数 − 事務手数料 1,000円（0円以下なら返金しない。月額のプランは返金しない）
+- 使った月数は、今の期間の始め（前の更新日）から退会した時点までを数え、1か月に満たない日は1か月と数える
+- 払った額は、Stripe か Google Play の注文で確かめる（友だち紹介の値引きがあれば、実際に払った額）
+
+1. 請求した人を、メールアドレスで Stripe の顧客か、Play Console の「Google Play アプリの注文管理」で探す（注文はメールアドレスで
+   検索できる）。退会した後でも、決済の記録は Stripe と Google Play に残る
+2. Stripe で申し込んだ人は、ダッシュボードのその支払いで「返金」を選び、返金額を入れる（一部の返金ができる）
+3. Google Play で申し込んだ人は、Play Console の注文で「払い戻し」を選び、「部分的な払い戻し」をオンにして、払い戻し率か課税前の額を
+   入れる。表示される課税後の額が返金額になるように入れ、理由を選んで送る（Google の案内では、払い戻し率はサービス手数料にも
+   同じ割合で当てられる）
+4. 返金した額と日を、お問い合わせへの返信で本人に知らせる
 
 ## 5. Sentry（エラー監視）
 

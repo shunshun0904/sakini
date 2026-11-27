@@ -9,7 +9,12 @@ function subscription(overrides: Partial<Stripe.Subscription> = {}): Stripe.Subs
     status: "active",
     cancel_at_period_end: false,
     items: {
-      data: [{ current_period_end: 1_798_000_000 } as Stripe.SubscriptionItem],
+      data: [
+        {
+          current_period_end: 1_798_000_000,
+          price: { recurring: { interval: "month", interval_count: 1 } },
+        } as Stripe.SubscriptionItem,
+      ],
     } as Stripe.ApiList<Stripe.SubscriptionItem>,
     ...overrides,
   } as Stripe.Subscription;
@@ -25,6 +30,7 @@ describe("subscriptionRow", () => {
       status: "active",
       current_period_end: new Date(1_798_000_000 * 1000).toISOString(),
       cancel_at_period_end: false,
+      plan_months: 1,
     });
   });
 
@@ -45,5 +51,32 @@ describe("subscriptionRow", () => {
   it("支払いの再試行中（past_due）は、まだメッセージできる", () => {
     expect(ENTITLED_STATUSES.has("past_due")).toBe(true);
     expect(ENTITLED_STATUSES.has("unpaid")).toBe(false);
+  });
+});
+
+describe("プランの期間（設計判断 131）", () => {
+  const withPrice = (recurring: { interval: string; interval_count: number } | null) =>
+    subscription({
+      items: {
+        data: [
+          { current_period_end: 1_798_000_000, price: { recurring } } as Stripe.SubscriptionItem,
+        ],
+      } as Stripe.ApiList<Stripe.SubscriptionItem>,
+    });
+
+  it("アイテムの Price の間隔から、プランの期間を書く", () => {
+    expect(
+      subscriptionRow(withPrice({ interval: "month", interval_count: 3 }), "u").plan_months,
+    ).toBe(3);
+    expect(
+      subscriptionRow(withPrice({ interval: "year", interval_count: 1 }), "u").plan_months,
+    ).toBe(12);
+  });
+
+  it("1・3・6・12 か月のどれでもなければ null", () => {
+    expect(
+      subscriptionRow(withPrice({ interval: "month", interval_count: 2 }), "u").plan_months,
+    ).toBeNull();
+    expect(subscriptionRow(withPrice(null), "u").plan_months).toBeNull();
   });
 });

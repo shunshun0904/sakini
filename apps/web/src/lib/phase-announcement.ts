@@ -1,4 +1,5 @@
 import {
+  MEMBERSHIP_LONG_PLANS_NOTE,
   MEMBERSHIP_PRICE_INLINE,
   MINOR_PROHIBITED_NOTICE,
   PATHS,
@@ -54,7 +55,7 @@ export function phaseAnnouncementMail({
       ...(fromPrelaunch ? [startsTonight] : []),
       "",
       "AIマッチングと本マッチングは、どなたも無料です。",
-      `本マッチング後のメッセージは、女性は無料、男性・その他の方は有料会員（${MEMBERSHIP_PRICE_INLINE}）でご利用いただけます。`,
+      `本マッチング後のメッセージは、女性は無料、男性・その他の方は有料会員（${MEMBERSHIP_PRICE_INLINE}。${MEMBERSHIP_LONG_PLANS_NOTE}）でご利用いただけます。`,
       "",
       `料金プラン：${siteUrl}${PATHS.pricing}`,
       ...footer,

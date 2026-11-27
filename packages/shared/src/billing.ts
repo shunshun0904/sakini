@@ -25,6 +25,7 @@ export function toMessagingAccessReason(value: unknown): MessagingAccessReason {
 /**
  * 有料会員の月額（円・税込み）。画面・メール・特定商取引法の表記はこの金額を出す。
  * Stripe の Price も同じ金額にする（申し込みの前に照合し、違えば申し込みを止める）。
+ * 3・6・12か月のプランを途中でやめたときの返金の計算でも、割引のない1か月の料金として使う
  */
 export const MEMBERSHIP_MONTHLY_YEN = 2980;
 
@@ -37,6 +38,136 @@ export function formatYen(amount: number): string {
 export const MEMBERSHIP_PRICE_LABEL = `月額 ${formatYen(MEMBERSHIP_MONTHLY_YEN)}（税込）`;
 /** 文の中のかっこに入れるときの料金（例：有料会員（月額 2,980円・税込）） */
 export const MEMBERSHIP_PRICE_INLINE = `月額 ${formatYen(MEMBERSHIP_MONTHLY_YEN)}・税込`;
+
+/**
+ * 有料会員のプランの期間（か月）。月額（1か月）と、期間の分をまとめて払う3・6・12か月
+ * （オーナーの判断 2026-11-27。設計判断 131）。どのプランも、解約するまで同じ期間で自動更新する
+ */
+export const MEMBERSHIP_PLAN_MONTHS = [1, 3, 6, 12] as const;
+export type MembershipPlanMonths = (typeof MEMBERSHIP_PLAN_MONTHS)[number];
+
+export type MembershipPlan = {
+  months: MembershipPlanMonths;
+  /** 1回（期間ごと）に払う額（円・税込み） */
+  totalYen: number;
+  /** 1か月あたりの額（円・税込み）。表示に使う */
+  perMonthYen: number;
+};
+
+/**
+ * プランの一覧（円・税込み）。Stripe の Price と Google Play の基本プランも同じ金額にする
+ * （Stripe は申し込みの前に照合し、違えば申し込みを止める。アプリは、ストアの料金が違うプランを出さない）
+ */
+export const MEMBERSHIP_PLANS: readonly MembershipPlan[] = [
+  { months: 1, totalYen: MEMBERSHIP_MONTHLY_YEN, perMonthYen: MEMBERSHIP_MONTHLY_YEN },
+  { months: 3, totalYen: 8040, perMonthYen: 2680 },
+  { months: 6, totalYen: 14280, perMonthYen: 2380 },
+  { months: 12, totalYen: 23760, perMonthYen: 1980 },
+];
+
+/** 月額の料金のそばに添える、長いプランの案内（「3・6・12か月のプランは、1か月あたり 1,980円から」） */
+export const MEMBERSHIP_LONG_PLANS_NOTE = `3・6・12か月のプランは、1か月あたり ${formatYen(
+  Math.min(...MEMBERSHIP_PLANS.map((plan) => plan.perMonthYen)),
+)}から`;
+
+export function isMembershipPlanMonths(value: unknown): value is MembershipPlanMonths {
+  return MEMBERSHIP_PLAN_MONTHS.some((months) => months === value);
+}
+
+export function membershipPlan(months: MembershipPlanMonths): MembershipPlan {
+  const plan = MEMBERSHIP_PLANS.find((p) => p.months === months);
+  if (!plan) throw new Error(`unknown membership plan: ${months} months`);
+  return plan;
+}
+
+/** プランの名前（例：「12か月プラン」） */
+export function membershipPlanName(months: MembershipPlanMonths): string {
+  return `${months}か月プラン`;
+}
+
+/**
+ * プランの料金の表示。月額は「月額 2,980円（税込）」、ほかは「12か月 23,760円（税込・1か月あたり 1,980円）」。
+ * price：アプリで、ストアが出す料金（例：￥23,760）をそのまま出すとき
+ */
+export function membershipPlanPriceLabel(months: MembershipPlanMonths, price?: string): string {
+  const plan = membershipPlan(months);
+  const amount = price ?? formatYen(plan.totalYen);
+  if (months === 1) return `月額 ${amount}（税込）`;
+  return `${months}か月 ${amount}（税込・1か月あたり ${formatYen(plan.perMonthYen)}）`;
+}
+
+/**
+ * Google Play の定期購入（商品は1つ）の基本プランの ID。Play Console で基本プランを作るときに、この ID にする
+ * （有効にした後は変えられない。先頭は数字か英小文字で、数字・英小文字・ハイフンが使える）。
+ * DB の google_play_plan_months() も同じ対応にする
+ */
+export const GOOGLE_PLAY_BASE_PLAN_IDS: Record<MembershipPlanMonths, string> = {
+  1: "1-month",
+  3: "3-months",
+  6: "6-months",
+  12: "12-months",
+};
+
+/** 基本プランの ID からプランの期間（知らない ID は null） */
+export function membershipPlanMonthsOfBasePlan(
+  basePlanId: string | null | undefined,
+): MembershipPlanMonths | null {
+  const found = MEMBERSHIP_PLAN_MONTHS.find((m) => GOOGLE_PLAY_BASE_PLAN_IDS[m] === basePlanId);
+  return found ?? null;
+}
+
+/**
+ * 3・6・12か月のプランを期間の途中でやめた（退会した）ときの事務手数料（円・税込み）。
+ * 返金の額 ＝ 払った額 − 割引のない1か月の料金 × 使った月数 − この額（オーナーの判断 2026-11-27。設計判断 131）
+ */
+export const MEMBERSHIP_REFUND_FEE_YEN = 1000;
+
+/** 月を足す（UTC）。月末は、その月の最後の日にそろえる（1月31日の1か月後は2月28日か29日） */
+function addMonthsUtc(date: Date, months: number): Date {
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth() + months;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return new Date(
+    Date.UTC(
+      year,
+      month,
+      Math.min(date.getUTCDate(), lastDay),
+      date.getUTCHours(),
+      date.getUTCMinutes(),
+      date.getUTCSeconds(),
+      date.getUTCMilliseconds(),
+    ),
+  );
+}
+
+/**
+ * 使った月数。今の期間の始めから、やめた時点までを数え、1か月に満たない日は1か月と数える（プランの月数まで）。
+ * やめた時点が期間の始めより前なら 0
+ */
+export function membershipUsedMonths(
+  periodStart: Date,
+  endedAt: Date,
+  planMonths: MembershipPlanMonths,
+): number {
+  if (!(endedAt.getTime() > periodStart.getTime())) return 0;
+  let used = 1;
+  while (used < planMonths && addMonthsUtc(periodStart, used).getTime() < endedAt.getTime()) {
+    used += 1;
+  }
+  return used;
+}
+
+/** 今の期間の始め（次の更新日からプランの月数をさかのぼる） */
+export function membershipPeriodStart(periodEnd: Date, planMonths: MembershipPlanMonths): Date {
+  return addMonthsUtc(periodEnd, -planMonths);
+}
+
+/** 返金の額（円）：払った額 − 2,980円 × 使った月数 − 事務手数料 1,000円。0円以下なら返金しない（0） */
+export function membershipRefundYen(paidYen: number, usedMonths: number): number {
+  const refund =
+    Math.trunc(paidYen) - MEMBERSHIP_MONTHLY_YEN * usedMonths - MEMBERSHIP_REFUND_FEE_YEN;
+  return refund > 0 ? refund : 0;
+}
 
 /** 料金プランの比較の列（女性／男性・その他の無料会員／男性・その他の有料会員） */
 export type PlanColumn = "female" | "free" | "member";

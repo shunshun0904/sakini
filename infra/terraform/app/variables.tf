@@ -346,6 +346,24 @@ variable "stripe_price_id" {
   default     = ""
 }
 
+variable "stripe_price_id_3_months" {
+  description = "有料会員の3か月のプランの Stripe の Price の ID（秘密ではない。設計判断 131）。空なら申し込みの画面に出さない"
+  type        = string
+  default     = ""
+}
+
+variable "stripe_price_id_6_months" {
+  description = "有料会員の6か月のプランの Stripe の Price の ID（秘密ではない。設計判断 131）。空なら申し込みの画面に出さない"
+  type        = string
+  default     = ""
+}
+
+variable "stripe_price_id_12_months" {
+  description = "有料会員の12か月のプランの Stripe の Price の ID（秘密ではない。設計判断 131）。空なら申し込みの画面に出さない"
+  type        = string
+  default     = ""
+}
+
 variable "worker_sentry_dsn" {
   description = "ワーカーの Sentry の DSN（公開されても問題ない値。空なら送らない）"
   type        = string

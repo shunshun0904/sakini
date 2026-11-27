@@ -2,17 +2,24 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ComponentType, SVGProps } from "react";
 import {
+  MEMBERSHIP_LONG_PLANS_NOTE,
   MEMBERSHIP_MONTHLY_YEN,
+  MEMBERSHIP_PLANS,
   MEMBERSHIP_PRICE_INLINE,
   MEMBERSHIP_PRICE_LABEL,
+  MEMBERSHIP_REFUND_FORMULA,
   PATHS,
   PLAN_COLUMNS,
   PLAN_ROWS,
   SERVICE_PHASE_LABELS,
   formatYen,
   isFreePhase,
+  isMembershipPlanMonths,
+  membershipPlanName,
+  membershipPlanPriceLabel,
   planColumnFor,
   toMessagingAccessReason,
+  type MembershipPlanMonths,
   type MessagingAccessReason,
   type PlanCell,
   type PlanColumn,
@@ -117,6 +124,18 @@ const FAQ: Faq[] = [
     a: "はい。本マッチングしたことと、届いたメッセージの件数は、無料会員でも分かります。",
   },
   {
+    q: "3・6・12か月のプランは、どう違いますか？",
+    a: "期間の分をまとめてお支払いいただくかわりに、1か月あたりの料金が安くなります（12か月なら1か月あたり 1,980円）。どのプランも、解約するまで同じ期間で自動で更新します。できることは月額のプランと同じです。",
+  },
+  {
+    q: "3・6・12か月のプランの途中で退会したら、返金はありますか？",
+    a: `あります。ご請求により、${MEMBERSHIP_REFUND_FORMULA}を返金します（0円以下になるときは返金しません）。ご請求は、お問い合わせフォームからお受けします。月額のプランは返金しません。`,
+  },
+  {
+    q: "プランの期間を変えられますか？",
+    a: "今のプランの期間が終わってから、別のプランを申し込めます。マイページの「お支払い・解約の管理」で解約し、期間が終わってから、新しいプランを申し込んでください。",
+  },
+  {
     q: "解約すると、それまでのやりとりは消えますか？",
     a: "消えません。もう一度有料会員になると、また読んだり送ったりできます。解約している間も、自分が送ったメッセージは読めます。",
   },
@@ -142,6 +161,8 @@ type MyPlan =
       reason: MessagingAccessReason;
       periodEnd: string | null;
       cancelAtPeriodEnd: boolean;
+      /** 有料会員のプランの期間（分からなければ null。設計判断 131） */
+      planMonths: MembershipPlanMonths | null;
     };
 
 /** ログインしていれば、本人のプランを読む（未ログインの人にも同じページを見せる） */
@@ -151,9 +172,10 @@ async function loadMyPlan(): Promise<MyPlan> {
   const userId = data?.claims?.sub;
   if (!userId) return { kind: "guest" };
 
-  const [profileResult, accessResult] = await Promise.all([
+  const [profileResult, accessResult, subscriptionResult] = await Promise.all([
     supabase.from("profiles").select("status").eq("user_id", userId).maybeSingle(),
     supabase.rpc("messaging_access"),
+    supabase.from("subscriptions").select("plan_months").eq("user_id", userId).maybeSingle(),
   ]);
   const status = profileResult.data?.status;
   const access = accessResult.data?.[0];
@@ -163,6 +185,9 @@ async function loadMyPlan(): Promise<MyPlan> {
     reason: toMessagingAccessReason(access.reason),
     periodEnd: access.current_period_end,
     cancelAtPeriodEnd: access.cancel_at_period_end,
+    planMonths: isMembershipPlanMonths(subscriptionResult.data?.plan_months)
+      ? subscriptionResult.data.plan_months
+      : null,
   };
 }
 
@@ -243,6 +268,9 @@ function MyPlanCard({ plan, phase }: { plan: MyPlan; phase: ServicePhase }) {
       ) : column === "member" ? (
         <>
           <p className="text-sm">
+            {plan.planMonths ? (
+              <span className="mb-1 block font-bold">{membershipPlanName(plan.planMonths)}</span>
+            ) : null}
             本マッチングしたお相手と、メッセージを読む・送ることができます。
             {plan.periodEnd ? (
               <span className="mt-1 block text-muted">
@@ -267,6 +295,7 @@ function MyPlanCard({ plan, phase }: { plan: MyPlan; phase: ServicePhase }) {
           <p className="text-sm">
             AIマッチングと本マッチングは無料です。本マッチング後のメッセージを読む・送るには、有料会員への登録が必要です。
             <span className="mt-1 block font-bold">{MEMBERSHIP_PRICE_LABEL}</span>
+            <span className="block text-muted">{MEMBERSHIP_LONG_PLANS_NOTE}</span>
           </p>
           <MembershipButton mode="checkout" label="有料会員になる" />
         </>
@@ -404,6 +433,10 @@ export default async function PricingPage() {
                   <span className="block text-[11px] text-muted">月額</span>
                   <span className="font-bold">{formatYen(MEMBERSHIP_MONTHLY_YEN)}</span>
                   <span className="block text-[11px] text-muted">（税込）</span>
+                  <span className="mt-1 block text-[11px] text-muted">
+                    長いプランは1か月あたり{" "}
+                    {formatYen(Math.min(...MEMBERSHIP_PLANS.map((p) => p.perMonthYen)))}から
+                  </span>
                 </td>
               </tr>
             </tbody>
@@ -432,17 +465,31 @@ export default async function PricingPage() {
             [
               ["対象", "男性・その他の方（女性は無料です）"],
               ["できること", "本マッチングしたお相手とのメッセージ（読む・送る）"],
-              ["料金", MEMBERSHIP_PRICE_LABEL],
+              [
+                "料金",
+                <ul key="prices" className="space-y-0.5">
+                  {MEMBERSHIP_PLANS.map((p) => (
+                    <li key={p.months}>{membershipPlanPriceLabel(p.months)}</li>
+                  ))}
+                </ul>,
+              ],
               ...(free
                 ? ([["申し込み", "正式公開の後に始まります（β版の期間中は不要です）"]] as const)
                 : []),
               ["お支払い", "クレジットカード（決済サービス Stripe を利用します）"],
-              ["更新", "1か月ごとに自動で更新します"],
+              [
+                "更新",
+                "プランの期間（1・3・6・12か月）ごとに、解約するまで同じ期間で自動で更新します",
+              ],
               [
                 "解約",
                 "マイページの「お支払い・解約の管理」から、いつでも解約できます。解約した後も、お支払い済みの期間の終わりまで使えます",
               ],
-              ["返金", "お支払い後の返金はお受けしていません（法令で認められる場合を除きます）"],
+              [
+                "返金",
+                `月額のプランは、お支払い後の返金をお受けしていません（法令で認められる場合を除きます）。3・6・12か月のプランの期間の途中で退会したときは、ご請求により、${MEMBERSHIP_REFUND_FORMULA}を返金します`,
+              ],
+              ["プランの変更", "今のプランの期間が終わってから、別のプランを申し込めます"],
               ["退会したとき", "有料会員は、その時点で解約されます"],
             ] as const
           ).map(([label, value]) => (

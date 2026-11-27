@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { AI_REPORT_CATEGORY_VALUES, AI_REPORT_EXCERPT_MAX } from "../ai-report";
 import { isAdult } from "../age";
+import { MEMBERSHIP_PLAN_MONTHS } from "../billing";
 import { ATTRIBUTION_VALUE_PATTERN } from "../attribution";
 import { DOCUMENT_TYPE_VALUES } from "../constants/labels";
 import {
@@ -620,9 +621,13 @@ export const blockRequestSchema = z.object({
 export type BlockRequest = z.infer<typeof blockRequestSchema>;
 
 // POST /api/billing/checkout、POST /api/billing/portal -------------------------
-/** 有料会員の申し込み。returnTo は支払いの後に戻る画面（サイト内のパスだけ） */
+/**
+ * 有料会員の申し込み。returnTo は支払いの後に戻る画面（サイト内のパスだけ）。
+ * months はプランの期間（1・3・6・12か月。省くと月額。設計判断 131）
+ */
 export const billingCheckoutRequestSchema = z.object({
   returnTo: z.string().trim().max(200).optional(),
+  months: z.literal(MEMBERSHIP_PLAN_MONTHS, { error: "プランを選んでください。" }).optional(),
 });
 export type BillingCheckoutRequest = z.infer<typeof billingCheckoutRequestSchema>;
 

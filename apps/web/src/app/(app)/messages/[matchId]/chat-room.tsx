@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  MEMBERSHIP_LONG_PLANS_NOTE,
   MESSAGE_MAX_LENGTH,
   PATHS,
   firstMessageIdeas,
@@ -290,6 +291,9 @@ export function ChatRoom({
           <p className="text-sm">
             メッセージを読む・送るには、有料会員への登録が必要です。
             {priceLabel ? <span className="block font-bold">{priceLabel}</span> : null}
+            {priceLabel ? (
+              <span className="block text-xs text-muted">{MEMBERSHIP_LONG_PLANS_NOTE}</span>
+            ) : null}
           </p>
           {!closed ? (
             <MembershipButton

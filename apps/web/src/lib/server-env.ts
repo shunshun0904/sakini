@@ -46,6 +46,16 @@ export const serverEnv = {
     return process.env.STRIPE_PRICE_ID ?? "";
   },
   /**
+   * 3・6・12か月のプランの Price の ID（設計判断 131）。空のプランは、申し込みの画面に出さない
+   */
+  get stripeLongPlanPriceIds(): Record<3 | 6 | 12, string> {
+    return {
+      3: process.env.STRIPE_PRICE_ID_3_MONTHS?.trim() ?? "",
+      6: process.env.STRIPE_PRICE_ID_6_MONTHS?.trim() ?? "",
+      12: process.env.STRIPE_PRICE_ID_12_MONTHS?.trim() ?? "",
+    };
+  },
+  /**
    * Google Play の課金（設計判断 106）。アプリのパッケージ名・定期購入の商品の ID・Google Play の API を使う
    * サービスアカウントの鍵（JSON）。どれかが空のあいだは、アプリでの申し込みは「準備中」になる
    */
