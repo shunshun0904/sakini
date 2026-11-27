@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 import { ConfigError } from "@/components/config-error";
 import { UpdateRequired } from "@/components/update-required";
 import { useActivityHeartbeat } from "@/lib/activity";
-import { useScreenTracking } from "@/lib/analytics";
+import { AnalyticsContext, useScreenTracking } from "@/lib/analytics";
 import { useUpdateCheck } from "@/lib/app-version";
 import { deviceReport } from "@/lib/device-report";
 import { readConfig } from "@/lib/env";
@@ -49,10 +49,13 @@ function RootLayout() {
   }
   return (
     <AppProvider services={services}>
-      {/* 上の時刻などの色は、端末の明暗に合わせる（設計判断 116） */}
-      <StatusBar style="auto" />
-      <RootBackground />
-      <RootStack />
+      {/* 質問票の何問目を開いたかも送れるよう、画面に計測の client を渡す（設計判断 136） */}
+      <AnalyticsContext.Provider value={analytics}>
+        {/* 上の時刻などの色は、端末の明暗に合わせる（設計判断 116） */}
+        <StatusBar style="auto" />
+        <RootBackground />
+        <RootStack />
+      </AnalyticsContext.Provider>
     </AppProvider>
   );
 }

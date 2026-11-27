@@ -32,6 +32,7 @@ export * from "./proposals";
 export * from "./referral";
 export * from "./report";
 export * from "./questionnaire/definition";
+export * from "./questionnaire/flow";
 export * from "./questionnaire/intro";
 export * from "./questionnaire/validate";
 export * from "./storage";

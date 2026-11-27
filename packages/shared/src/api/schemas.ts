@@ -141,6 +141,13 @@ export const questionnaireSaveResponseSchema = z.object({
 });
 export type QuestionnaireSaveResponse = z.infer<typeof questionnaireSaveResponseSchema>;
 
+// GET /api/questionnaire/matching-count：保存した条件に合う人数（設計判断 136） ------------------
+export const matchingCountResponseSchema = z.object({
+  /** 人数。条件がそろっていないとき、下限（MATCHING_COUNT_MIN）より少ないときは null */
+  count: z.number().int().nonnegative().nullable(),
+});
+export type MatchingCountResponse = z.infer<typeof matchingCountResponseSchema>;
+
 // POST /api/agent/generate, POST /api/agent/preview ----------------------------
 export const personaSchema = z.object({
   id: z.string(),

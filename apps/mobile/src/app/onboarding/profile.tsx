@@ -36,6 +36,12 @@ export default function ProfileScreen() {
     }
   }
 
+  /** 保存した条件に合う人数（少なければ null。数えられなければ出さない。設計判断 136） */
+  async function countMatches(): Promise<number | null> {
+    const response = await api.getMatchingCount();
+    return response.count;
+  }
+
   async function finish(alreadyCompleted: boolean, next: string) {
     if (alreadyCompleted) {
       // 直したときは、あなたのAIを作り直す（変わっていなければ何もしない）。
@@ -64,6 +70,7 @@ export default function ProfileScreen() {
           {...(data.alreadyCompleted && typeof step === "string" ? { start: step } : {})}
           photos={data.photos}
           onSave={save}
+          onCountMatches={countMatches}
           onPickPhoto={(source) => (source === "camera" ? takePhoto("back") : chooseFromLibrary())}
           onUploadPhoto={async (uri, sortOrder) =>
             userId

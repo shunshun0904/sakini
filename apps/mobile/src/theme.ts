@@ -35,6 +35,9 @@ const light = {
   glassLine: "rgba(221, 231, 230, 0.75)",
   /** 画面の上のほうに、ティールの光がにじむ（オーロラの代わり） */
   auroraTop: "#d6f0ec",
+  // 質問票の背景の写真に重ねる地の色（上は薄く、下に向かって地の色に。設計判断 136）
+  backdropTop: "rgba(244,248,248,0.25)",
+  backdropMiddle: "rgba(244,248,248,0.75)",
   /** 本マッチングのお祝いの背景の終わり（ティールから紫へ。白い文字が読める濃さ） */
   celebrationEnd: "#4c3a9e",
   white: "#ffffff",
@@ -69,6 +72,8 @@ const dark: Palette = {
   glass: "rgba(15, 27, 30, 0.82)",
   glassLine: "rgba(31, 50, 54, 0.75)",
   auroraTop: "#0b2b2b",
+  backdropTop: "rgba(7,16,18,0.35)",
+  backdropMiddle: "rgba(7,16,18,0.8)",
   celebrationEnd: "#3b2a85",
   white: "#ffffff",
 };

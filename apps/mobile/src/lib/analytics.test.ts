@@ -37,7 +37,11 @@ describe("アプリの利用状況の計測（設計判断 134）", () => {
     const logScreenView = jest.fn(async () => {
       throw new Error("offline");
     });
-    const client: AnalyticsClient = { setCollectionEnabled: jest.fn(), logScreenView };
+    const client: AnalyticsClient = {
+      setCollectionEnabled: jest.fn(),
+      logScreenView,
+      logQuestionnaireQuestion: jest.fn(),
+    };
     // RNTL 14 では renderHook と rerender が非同期（await する）
     const { rerender } = await renderHook(
       ({ segments }: { segments: string[] }) => useScreenTracking(client, segments),

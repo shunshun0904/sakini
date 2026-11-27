@@ -1,10 +1,19 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import {
+  ALL_QUESTIONS,
+  BACKDROP_NOTE,
   PREFECTURES,
+  QUESTIONNAIRE,
   QUESTIONNAIRE_INTRO,
+  QUESTION_FLOW,
+  SELF_INTRO_DRAFT_HINT,
+  matchingCountText,
   questionnaireSizeText,
+  selfIntroDraft,
   type Answers,
 } from "@sakini/shared";
+import type { ReactElement } from "react";
+import { AnalyticsContext, type AnalyticsClient } from "@/lib/analytics";
 import type { OwnPhoto } from "@/lib/profile";
 import { QuestionnaireView, startStepIndex } from "./questionnaire-view";
 
@@ -22,7 +31,41 @@ const photo: OwnPhoto = {
   signedUrl: "https://signed/u1/a.jpg",
 };
 
-function renderView(overrides: Partial<Parameters<typeof QuestionnaireView>[0]> = {}) {
+/** 指定した設問より前の、必須の設問に答えた回答（指定がなければ全部の必須の設問） */
+function answeredBefore(id?: string): Answers {
+  const answers: Answers = { display_name: "さき", seeking_gender: "female" };
+  for (const question of ALL_QUESTIONS) {
+    if (question.id === id) break;
+    if (!question.required || answers[question.id] !== undefined) continue;
+    switch (question.type) {
+      case "single":
+        answers[question.id] = question.options[0]?.value ?? "";
+        break;
+      case "multi":
+        answers[question.id] = [question.options[0]?.value ?? ""];
+        break;
+      case "text":
+        answers[question.id] = "あ".repeat(Math.max(question.minLength ?? 1, 1));
+        break;
+      case "range":
+        answers[question.id] = { min: question.min, max: question.max };
+        break;
+      case "boolean":
+        answers[question.id] = false;
+        break;
+      case "prefectures":
+        answers[question.id] = ["13"];
+        break;
+    }
+  }
+  if (id && id in answers) delete answers[id];
+  return answers;
+}
+
+function renderView(
+  overrides: Partial<Parameters<typeof QuestionnaireView>[0]> = {},
+  wrap: (node: ReactElement) => ReactElement = (node) => node,
+) {
   const props = {
     initialAnswers: {},
     serviceArea: ALL,
@@ -30,6 +73,7 @@ function renderView(overrides: Partial<Parameters<typeof QuestionnaireView>[0]> 
     alreadyCompleted: false,
     photos: [],
     onSave: jest.fn().mockResolvedValue({ ok: true, next: "/onboarding/agent" }),
+    onCountMatches: jest.fn().mockResolvedValue(null),
     onPickPhoto: jest.fn(),
     onUploadPhoto: jest.fn(),
     onRemovePhoto: jest.fn(),
@@ -37,8 +81,17 @@ function renderView(overrides: Partial<Parameters<typeof QuestionnaireView>[0]> 
     onFinish: jest.fn().mockResolvedValue(undefined),
     ...overrides,
   };
-  return { props, view: render(<QuestionnaireView {...props} />) };
+  return { props, view: render(wrap(<QuestionnaireView {...props} />)) };
 }
+
+/** 「基本情報・1 / 31」の形の進み具合 */
+function progressText(flowIndex: number): string {
+  const current = QUESTION_FLOW[flowIndex];
+  const title = current ? QUESTIONNAIRE[current.stepIndex]?.title : "";
+  return `${title}・${flowIndex + 1} / ${QUESTION_FLOW.length}`;
+}
+
+const indexOf = (id: string) => QUESTION_FLOW.findIndex((q) => q.question.id === id);
 
 describe("startStepIndex", () => {
   it("写真の段・設問のある段から始める。知らない値は最初の段", () => {
@@ -50,17 +103,168 @@ describe("startStepIndex", () => {
   });
 });
 
-describe("QuestionnaireView", () => {
-  it("初めて答えるときは、最初の段にじっくり派への案内を出す。直すときは出さない（設計判断 135）", async () => {
+describe("QuestionnaireView：初めて答えるときは1問ずつ（設計判断 136）", () => {
+  it("最初の設問に、じっくり派への案内と進み具合を出す。直すときは段ごとで、案内は出さない（設計判断 135）", async () => {
     await renderView().view;
     expect(screen.getByText(QUESTIONNAIRE_INTRO.title)).toBeTruthy();
     expect(screen.getByText(questionnaireSizeText())).toBeTruthy();
+    expect(screen.getByText(progressText(0))).toBeTruthy();
+    expect(screen.getByText(`あと${QUESTION_FLOW.length - 1}問`)).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "質問の進み具合" })).toBeTruthy();
     await renderView({ alreadyCompleted: true }).view;
     expect(screen.queryByText(QUESTIONNAIRE_INTRO.title)).toBeNull();
+    expect(screen.getByText("1 / 5")).toBeTruthy();
   });
 
-  it("答えていない必須の設問があれば、保存せずに理由を出す", async () => {
+  it("必須の設問は、答えずに進めない", async () => {
     const { props, view } = renderView();
+    await view;
+    await fireEvent.press(screen.getByRole("button", { name: "次へ" }));
+    expect(props.onSave).not.toHaveBeenCalled();
+    expect(screen.getByText("回答してください")).toBeTruthy();
+  });
+
+  it("答えると1問分だけ保存し、あなたのAIがひとこと返して、次の設問へ進む", async () => {
+    const { props, view } = renderView();
+    await view;
+    const label = QUESTION_FLOW[0]?.question.label ?? "";
+    await fireEvent.changeText(screen.getByLabelText(label), "さき");
+    await fireEvent.press(screen.getByRole("button", { name: "次へ" }));
+    expect(props.onSave).toHaveBeenCalledWith({ display_name: "さき" });
+    expect(
+      await screen.findByText("さきさん、よろしくお願いします。あなたの代わりに話すAIです。"),
+    ).toBeTruthy();
+    expect(screen.getByText(progressText(1))).toBeTruthy();
+    // 2問目からは、最初の案内を出さない。戻ると1問目に戻る
+    expect(screen.queryByText(QUESTIONNAIRE_INTRO.title)).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "戻る" }));
+    expect(screen.getByText(progressText(0))).toBeTruthy();
+  });
+
+  it("1つ選ぶ設問は、選ぶと保存して次へ進む", async () => {
+    const { props, view } = renderView({ initialAnswers: { display_name: "さき" } });
+    await view;
+    const gender = QUESTION_FLOW[1]?.question;
+    if (gender?.type !== "single") throw new Error("2問目は1つ選ぶ設問");
+    const option = gender.options[0];
+    await fireEvent.press(screen.getByRole("radio", { name: option?.label ?? "" }));
+    await waitFor(() => expect(props.onSave).toHaveBeenCalledWith({ gender: option?.value }));
+    expect(await screen.findByText(progressText(2))).toBeTruthy();
+  });
+
+  it("選んですぐ「次へ」を押しても、1回だけ保存して1問だけ進む", async () => {
+    const { props, view } = renderView({ initialAnswers: { display_name: "さき" } });
+    await view;
+    const gender = QUESTION_FLOW[1]?.question;
+    if (gender?.type !== "single") throw new Error("2問目は1つ選ぶ設問");
+    await fireEvent.press(screen.getByRole("radio", { name: gender.options[0]?.label ?? "" }));
+    await fireEvent.press(screen.getByRole("button", { name: "次へ" }));
+    expect(await screen.findByText(progressText(2))).toBeTruthy();
+    // 選んだあとの自動の「次へ」の時間（0.35秒）を過ぎても、もう一度は保存しない
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(props.onSave).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(progressText(2))).toBeTruthy();
+  });
+
+  it("閉じても、答えたところの次から始める（お相手の居住地は、住んでいる都道府県と、となりを選んだ状態から）", async () => {
+    await renderView({ initialAnswers: answeredBefore("partner_prefectures") }).view;
+    expect(screen.getByText(progressText(indexOf("partner_prefectures")))).toBeTruthy();
+    expect(screen.queryByText(QUESTIONNAIRE_INTRO.title)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "となりまで" }).props.accessibilityState,
+    ).toMatchObject({ selected: true });
+  });
+
+  it("お相手に希望する性別がわかれば、背景の写真が架空の人物だと書き添える", async () => {
+    await renderView({ initialAnswers: { display_name: "さき", seeking_gender: "male" } }).view;
+    expect(screen.getByText(BACKDROP_NOTE)).toBeTruthy();
+    await renderView({ initialAnswers: { display_name: "さき", seeking_gender: "other" } }).view;
+    expect(screen.queryByText(BACKDROP_NOTE)).toBeNull();
+  });
+
+  it("希望条件を答え終えたら、条件に合う人数を出す（少ないときは出さない）", async () => {
+    const answers = answeredBefore("life_priorities");
+    const { props, view } = renderView({
+      initialAnswers: answers,
+      onCountMatches: jest.fn().mockResolvedValue(25),
+    });
+    await view;
+    expect(await screen.findByText(matchingCountText(25) ?? "")).toBeTruthy();
+    expect(props.onCountMatches).toHaveBeenCalledTimes(1);
+
+    const few = renderView({ initialAnswers: answers });
+    await few.view;
+    await waitFor(() => expect(few.props.onCountMatches).toHaveBeenCalled());
+    expect(screen.queryByText(/人登録しています/)).toBeNull();
+
+    // 希望条件を答える前は、数えない
+    const early = renderView();
+    await early.view;
+    expect(early.props.onCountMatches).not.toHaveBeenCalled();
+  });
+
+  it("自己紹介は、それまでの答えから下書きを作れる", async () => {
+    const answers = answeredBefore("self_intro");
+    await renderView({ initialAnswers: answers }).view;
+    await fireEvent.press(screen.getByRole("button", { name: "答えから下書きを作る" }));
+    const draft = selfIntroDraft(answers) ?? "";
+    expect(draft.length).toBeGreaterThan(0);
+    expect(screen.getByDisplayValue(draft)).toBeTruthy();
+    expect(screen.getByText(SELF_INTRO_DRAFT_HINT)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "答えから下書きを作る" })).toBeNull();
+  });
+
+  it("計測に送るのは、何問目と段の名前だけ（答えの中身は送らない）", async () => {
+    const client: AnalyticsClient = {
+      setCollectionEnabled: jest.fn(),
+      logScreenView: jest.fn(),
+      logQuestionnaireQuestion: jest.fn().mockResolvedValue(undefined),
+    };
+    const { view } = renderView({ initialAnswers: { display_name: "さき" } }, (node) => (
+      <AnalyticsContext.Provider value={client}>{node}</AnalyticsContext.Provider>
+    ));
+    await view;
+    expect(client.logQuestionnaireQuestion).toHaveBeenLastCalledWith(2, "basic");
+    await fireEvent.press(screen.getByRole("button", { name: "戻る" }));
+    expect(client.logQuestionnaireQuestion).toHaveBeenLastCalledWith(1, "basic");
+  });
+
+  it("最後の設問を保存したら写真へ進み、「あなたのAIを作る」で次の画面へ移る", async () => {
+    const { props, view } = renderView({
+      initialAnswers: answeredBefore(),
+      onSave: jest.fn().mockResolvedValue({ ok: true, next: "/onboarding/agent" }),
+    });
+    await view;
+    expect(screen.getByText("最後の質問です")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "保存して写真へ" }));
+    const last = QUESTION_FLOW[QUESTION_FLOW.length - 1]?.question;
+    expect(props.onSave).toHaveBeenCalledWith({ [last?.id ?? ""]: "" });
+    expect(await screen.findByText("5 / 5")).toBeTruthy();
+    expect(screen.getByText(/^写真 0枚/)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "あなたのAIを作る" }));
+    expect(props.onFinish).toHaveBeenCalledWith("/onboarding/agent");
+  });
+
+  it("保存できなければ、理由を出して同じ設問のまま", async () => {
+    const { view } = renderView({
+      onSave: jest.fn().mockResolvedValue({
+        ok: false,
+        message: "入力を確認してください。",
+        fieldErrors: { display_name: "使えない文字が入っています" },
+      }),
+    });
+    await view;
+    await fireEvent.changeText(screen.getByLabelText(QUESTION_FLOW[0]?.question.label ?? ""), "x");
+    await fireEvent.press(screen.getByRole("button", { name: "次へ" }));
+    expect(await screen.findByText("入力を確認してください。")).toBeTruthy();
+    expect(screen.getByText("使えない文字が入っています")).toBeTruthy();
+    expect(screen.getByText(progressText(0))).toBeTruthy();
+  });
+});
+
+describe("QuestionnaireView：登録のあとの直しは段ごと", () => {
+  it("答えていない必須の設問があれば、保存せずに理由を出す", async () => {
+    const { props, view } = renderView({ alreadyCompleted: true });
     await view;
     expect(screen.getByText("1 / 5")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "保存して次へ" }));
@@ -69,8 +273,12 @@ describe("QuestionnaireView", () => {
     expect(screen.getAllByText("回答してください").length).toBeGreaterThan(1);
   });
 
-  it("段ごとに保存して写真へ進み、最後に次の画面へ移る", async () => {
-    const { props, view } = renderView({ initialAnswers: STYLE_ANSWERS, start: "tone" });
+  it("段ごとに保存して写真へ進み、「保存して戻る」で終える", async () => {
+    const { props, view } = renderView({
+      alreadyCompleted: true,
+      initialAnswers: STYLE_ANSWERS,
+      start: "tone",
+    });
     await view;
     expect(screen.getByText("4 / 5")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "保存して写真へ" }));
@@ -80,13 +288,13 @@ describe("QuestionnaireView", () => {
       avoid_topics: "",
     });
     expect(screen.getByText("5 / 5")).toBeTruthy();
-    expect(screen.getByText(/^写真 0枚/)).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "あなたのAIを作る" }));
+    await fireEvent.press(screen.getByRole("button", { name: "保存して戻る" }));
     expect(props.onFinish).toHaveBeenCalledWith("/onboarding/agent");
   });
 
   it("保存できなければ、理由と設問ごとの誤りを出す", async () => {
     const { view } = renderView({
+      alreadyCompleted: true,
       initialAnswers: STYLE_ANSWERS,
       start: "tone",
       onSave: jest.fn().mockResolvedValue({
@@ -102,15 +310,7 @@ describe("QuestionnaireView", () => {
     expect(screen.getByText("4 / 5")).toBeTruthy();
   });
 
-  it("お相手の居住地を初めて答えるときは、住んでいる都道府県と、となりを選んだ状態から始める", async () => {
-    const { view } = renderView({ start: "partner_prefectures" });
-    await view;
-    expect(
-      screen.getByRole("button", { name: "となりまで" }).props.accessibilityState,
-    ).toMatchObject({ selected: true });
-  });
-
-  it("登録のあとの直しは、写真の段から始められ、「保存して戻る」で終える", async () => {
+  it("写真の段から始められ、「保存して戻る」で終える", async () => {
     const { props, view } = renderView({
       alreadyCompleted: true,
       start: "photos",

@@ -1,5 +1,6 @@
 import {
   getAnalytics,
+  logEvent,
   logScreenView,
   setAnalyticsCollectionEnabled,
 } from "@react-native-firebase/analytics";
@@ -7,6 +8,7 @@ import { startAnalytics } from "./firebase-analytics";
 
 jest.mock("@react-native-firebase/analytics", () => ({
   getAnalytics: jest.fn(() => ({ id: "analytics" })),
+  logEvent: jest.fn(async () => undefined),
   logScreenView: jest.fn(async () => undefined),
   setAnalyticsCollectionEnabled: jest.fn(async () => undefined),
 }));
@@ -14,6 +16,7 @@ jest.mock("@react-native-firebase/analytics", () => ({
 const mockedGetAnalytics = jest.mocked(getAnalytics);
 const mockedSetEnabled = jest.mocked(setAnalyticsCollectionEnabled);
 const mockedLogScreenView = jest.mocked(logScreenView);
+const mockedLogEvent = jest.mocked(logEvent);
 
 describe("Google アナリティクス for Firebase につなぐ（設計判断 134）", () => {
   beforeEach(() => jest.clearAllMocks());
@@ -33,6 +36,15 @@ describe("Google アナリティクス for Firebase につなぐ（設計判断 
       { id: "analytics" },
       { screen_name: "/messages/[matchId]", screen_class: "/messages/[matchId]" },
     );
+  });
+
+  it("質問票は、何問目と段の名前だけを送る（Web の GA4 と同じイベント。設計判断 136）", async () => {
+    const client = startAnalytics({ firebaseAnalytics: true }, false);
+    await client?.logQuestionnaireQuestion(12, "preferences");
+    expect(mockedLogEvent).toHaveBeenCalledWith({ id: "analytics" }, "questionnaire_question", {
+      question_number: 12,
+      questionnaire_step: "preferences",
+    });
   });
 
   it("開発用のビルドでは、前に始めた収集も止め、何も送らない", () => {

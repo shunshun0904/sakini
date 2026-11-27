@@ -1,0 +1,193 @@
+import { describe, expect, it } from "vitest";
+import {
+  ALL_QUESTIONS,
+  BACKDROPS,
+  MATCHING_COUNT_MIN,
+  QUESTION_FLOW,
+  advancesOnSelect,
+  aiReaction,
+  aiUnderstanding,
+  backdropName,
+  birthDateRangeForAges,
+  findQuestion,
+  flowIndexOf,
+  flowProgress,
+  matchingCountFilter,
+  matchingCountText,
+  resumeFlowIndex,
+  selfIntroDraft,
+  type Answers,
+  type Question,
+} from "../src";
+
+/** すべての設問に、定義から作った正しい回答を入れる（必須だけなら requiredOnly） */
+function filledAnswers(requiredOnly = true): Answers {
+  const answers: Answers = {};
+  for (const question of ALL_QUESTIONS) {
+    if (requiredOnly && !question.required) continue;
+    switch (question.type) {
+      case "single":
+        answers[question.id] = question.options[0]?.value ?? "";
+        break;
+      case "multi":
+        answers[question.id] = [question.options[0]?.value ?? ""];
+        break;
+      case "text":
+        answers[question.id] = "あ".repeat(Math.max(question.minLength ?? 1, 1));
+        break;
+      case "range":
+        answers[question.id] = { min: question.min, max: question.max };
+        break;
+      case "boolean":
+        answers[question.id] = false;
+        break;
+      case "prefectures":
+        answers[question.id] = ["13"];
+        break;
+    }
+  }
+  return answers;
+}
+
+const q = (id: string): Question => {
+  const found = findQuestion(id);
+  if (!found) throw new Error(id);
+  return found;
+};
+
+describe("1問ずつ進める質問票（設計判断 136）", () => {
+  it("全部の設問を、段の順・段の中の順に1列に並べる", () => {
+    expect(QUESTION_FLOW).toHaveLength(ALL_QUESTIONS.length);
+    expect(QUESTION_FLOW[0]).toMatchObject({ stepIndex: 0, questionIndex: 0, number: 1 });
+    expect(QUESTION_FLOW[0]?.question.id).toBe("display_name");
+    expect(flowIndexOf(1, 0)).toBe(
+      QUESTION_FLOW.findIndex((f) => f.question.id === "partner_age_range"),
+    );
+    expect(flowProgress(0)).toEqual({
+      number: 1,
+      total: ALL_QUESTIONS.length,
+      left: ALL_QUESTIONS.length - 1,
+    });
+  });
+
+  it("続きは、まだ答えていない最初の必須の設問から。全部答えていれば最後の設問", () => {
+    expect(resumeFlowIndex({})).toBe(0);
+    expect(
+      QUESTION_FLOW[resumeFlowIndex({ display_name: "ひより", gender: "female" })]?.question.id,
+    ).toBe("seeking_gender");
+    expect(resumeFlowIndex(filledAnswers())).toBe(QUESTION_FLOW.length - 1);
+  });
+
+  it("1つ選ぶ設問と、はい・いいえは、選んだら次へ進む", () => {
+    expect(advancesOnSelect(q("gender"))).toBe(true);
+    expect(advancesOnSelect(q("children_dealbreaker"))).toBe(true);
+    expect(advancesOnSelect(q("interests"))).toBe(false);
+    expect(advancesOnSelect(q("self_intro"))).toBe(false);
+  });
+
+  it("理解度は答えるほど上がり、全部答えて自己紹介が100文字以上なら100", () => {
+    expect(aiUnderstanding({})).toBe(0);
+    const some = aiUnderstanding({ display_name: "ひより", gender: "female" });
+    expect(some).toBeGreaterThan(0);
+    const all = filledAnswers(false);
+    const shortIntro = aiUnderstanding({ ...all, self_intro: "あ".repeat(30) });
+    const longIntro = aiUnderstanding({ ...all, self_intro: "あ".repeat(100) });
+    expect(longIntro).toBe(100);
+    expect(shortIntro).toBeLessThan(longIntro);
+  });
+
+  it("あなたのAIのひとことは、仕組みのとおりのことだけを言う", () => {
+    expect(aiReaction(q("display_name"), "ひより")).toBe(
+      "ひよりさん、よろしくお願いします。あなたの代わりに話すAIです。",
+    );
+    expect(aiReaction(q("occupation"), "employee")).toBe("「会社員」ですね。覚えておきます。");
+    expect(aiReaction(q("smoking"), "never")).toBe(
+      "「吸わない」ですね。お相手を探すときに使います。",
+    );
+    expect(aiReaction(q("tone"), "polite")).toMatch(/で話すようにします。$/);
+    expect(aiReaction(q("interests"), ["travel", "gourmet", "art"])).toBe(
+      "旅行、グルメ・カフェなど3つですね。話のきっかけにします。",
+    );
+    expect(aiReaction(q("partner_age_range"), { min: 28, max: 40 })).toBe(
+      "28〜40歳の方を探します。",
+    );
+    expect(aiReaction(q("partner_prefectures"), ["13", "14"])).toBe(
+      "2つの都道府県から、お相手を探します。",
+    );
+    expect(aiReaction(q("occupation"), "")).toBeNull();
+    expect(aiReaction(q("occupation"), "unknown")).toBeNull();
+  });
+
+  it("自己紹介の下書きは、それまでの答えから組み立てる（材料がなければ null）", () => {
+    expect(selfIntroDraft({})).toBeNull();
+    expect(
+      selfIntroDraft({
+        occupation: "employee",
+        holidays: "weekends",
+        interests: ["travel", "gourmet", "art", "music"],
+        drinking: "sometimes",
+      }),
+    ).toBe(
+      "会社員として働いています。お休みは土日です。旅行、グルメ・カフェ、アート・美術館が好きです。お酒はときどき飲みます。よろしくお願いします。",
+    );
+    // 「その他」の仕事は書かない
+    expect(selfIntroDraft({ occupation: "other", holidays: "irregular" })).toBe(
+      "お休みは不定期です。よろしくお願いします。",
+    );
+  });
+
+  it("背景の写真は、お相手に希望する性別で選び、段ごとに替える。その他・未回答なら出さない", () => {
+    expect(backdropName({}, 0)).toBeNull();
+    expect(backdropName({ seeking_gender: "other" }, 0)).toBeNull();
+    expect(backdropName({ seeking_gender: "female" }, 0)).toBe(BACKDROPS.female[0]);
+    expect(backdropName({ seeking_gender: "female" }, 4)).toBe(BACKDROPS.female[1]);
+    expect(backdropName({ seeking_gender: "male" }, 3)).toBe(BACKDROPS.male[1]);
+  });
+
+  it("条件に合う人数は、下限より少なければ出さない", () => {
+    expect(matchingCountText(null)).toBeNull();
+    expect(matchingCountText(MATCHING_COUNT_MIN - 1)).toBeNull();
+    expect(matchingCountText(1234)).toBe("あなたの条件に合う人が、いま1,234人登録しています。");
+  });
+});
+
+describe("条件に合う人を数える条件（設計判断 136）", () => {
+  it("年齢の範囲を生年月日の範囲にする（両端の年齢を含む）", () => {
+    expect(birthDateRangeForAges(28, 40, "2026-11-27")).toEqual({
+      bornFrom: "1985-11-28",
+      bornTo: "1998-11-27",
+    });
+  });
+
+  it("性別・希望する性別・年齢・居住地がそろったときだけ作る", () => {
+    expect(matchingCountFilter({}, "2026-11-27")).toBeNull();
+    expect(
+      matchingCountFilter(
+        {
+          gender: "male",
+          seeking_gender: "other",
+          partner_age_range: { min: 20, max: 30 },
+          partner_prefectures: ["13"],
+        },
+        "2026-11-27",
+      ),
+    ).toBeNull();
+    expect(
+      matchingCountFilter(
+        {
+          gender: "male",
+          seeking_gender: "female",
+          partner_age_range: { min: 25, max: 35 },
+          partner_prefectures: ["13", "14"],
+        },
+        "2026-11-27",
+      ),
+    ).toEqual({
+      gender: "female",
+      seekingGender: "male",
+      bornFrom: "1990-11-28",
+      bornTo: "2001-11-27",
+      prefectures: ["13", "14"],
+    });
+  });
+});
