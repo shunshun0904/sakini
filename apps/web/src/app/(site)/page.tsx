@@ -8,6 +8,7 @@ import {
   isNationwide,
 } from "@sakini/shared";
 import type { ReactNode } from "react";
+import { AppDownloadLink } from "@/components/app-download-link";
 import { FreePeriodNotice } from "@/components/free-period-notice";
 import {
   ChatIcon,
@@ -20,6 +21,7 @@ import {
 import { AiChatDemo } from "@/components/landing/ai-chat-demo";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { publicEnv } from "@/lib/env";
 import { publicPageMetadata } from "@/lib/indexing";
 import { getServiceArea } from "@/lib/service-area";
 import { getServicePhase } from "@/lib/service-phase";
@@ -109,6 +111,8 @@ function SectionTitle({ id, children, lead }: { id: string; children: ReactNode;
 export default async function TopPage() {
   const [area, phase] = await Promise.all([getServiceArea(), getServicePhase()]);
   const signUpLabel = phase === "prelaunch" ? "無料で事前登録する" : "無料で登録する";
+  // Google Play でアプリを公開してから出す（設計判断 127）
+  const googlePlayPackage = publicEnv.googlePlayPackage;
 
   return (
     <div className="space-y-14">
@@ -162,6 +166,9 @@ export default async function TopPage() {
               ? "いま登録すると、β版の公開の日から、あなたのAIがお相手と話し始めます。"
               : "登録したら、あとはAIマッチングを待つだけです。"}
           </p>
+          {googlePlayPackage ? (
+            <AppDownloadLink pkg={googlePlayPackage} placement="top_hero" />
+          ) : null}
         </div>
 
         <ul className="mt-6 flex flex-wrap justify-center gap-2 text-xs font-bold text-ink">
@@ -312,6 +319,9 @@ export default async function TopPage() {
           <ButtonLink href={PATHS.login} variant="secondary">
             登録・ログイン
           </ButtonLink>
+          {googlePlayPackage ? (
+            <AppDownloadLink pkg={googlePlayPackage} placement="top_bottom" />
+          ) : null}
         </div>
       </section>
     </div>

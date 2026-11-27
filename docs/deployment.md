@@ -338,6 +338,7 @@ GitHub のリポジトリの Settings → Secrets and variables → Actions → 
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`       | Turnstile のサイトキー（2. の CAPTCHA。使うまでは入れない） |
 | `NEXT_PUBLIC_SITE_INDEXING`            | `true` で公開のページを検索に載せる（3.9。告知の日から）    |
 | `NEXT_PUBLIC_GA_MEASUREMENT_ID`        | GA4 の測定 ID（3.10。告知の日から入れる）                   |
+| `NEXT_PUBLIC_GOOGLE_PLAY_PACKAGE`      | Android アプリのパッケージ名（3.11。公開してから入れる）    |
 
 `NEXT_PUBLIC_` の値は、画面のイメージを作るときに埋め込まれます。変えたら、まだ出していないコミットでデプロイします（3.7）。
 秘密でない画面の設定（`MAIL_FROM`・`MAIL_OPERATOR_TO`・`STRIPE_PRICE_ID`・`WORKER_URL`）は Terraform が ECS のタスクに入れます。
@@ -424,6 +425,25 @@ Web の画面の使われ方を、Google アナリティクス（GA4）で測り
 - CSP には、GA に計測を送る先だけを足します。script-src に googletagmanager.com は足しません（`apps/web/src/lib/csp.ts`）
 - やめるときは、`NEXT_PUBLIC_GA_MEASUREMENT_ID` を外してデプロイし直します。プライバシーポリシーの記載も、
   解析ツールへ送っていない形に戻ります
+
+### 3.11 Google Play への入手の案内（設計判断 127）
+
+Android アプリを Google Play で公開したら、Web のトップ（一番上と一番下）と公開ページのフッターに、
+「Android アプリを Google Play で入手」のボタンを出します。パッケージ名を入れるまでは出しません（公開前に出すと、
+開いても見つからないため）。段取りの C2（アプリの公開）のあとに行います。
+
+1. Google Play でアプリが一般に公開されたことを確かめる（クローズドテストの間は入れない）
+2. GitHub の変数 `NEXT_PUBLIC_GOOGLE_PLAY_PACKAGE` に、アプリのパッケージ名（アプリを作るときの
+   `SAKINI_ANDROID_PACKAGE` と同じ）を入れて、デプロイし直す（3.7）
+3. 確かめる：トップのボタンとフッターのリンクを押すと、Google Play のアプリのページが開く
+
+- Google の公式バッジの画像は使わず、文字のボタンにしています。公式バッジに変えるときは、Google のバッジの決まり
+  （画像を変えない、周りの余白など）に従って、Google の画像をそのまま置きます
+- リンクには `utm_source` と `utm_campaign` を付けます（Google Play のリンクの `referrer` の中に入れる）。
+  広告などの utm 付きのリンクから来た人は、その値を引き継ぎます（ほかのページに移っても、同じタブの中では使う）。
+  ないときは `sakini_web` と、置いた場所（`top_hero`・`top_bottom`・`footer`）にします。Play Console のレポートで、
+  来た元とキャンペーンごとに見られます
+- やめるときは、変数を外してデプロイし直します
 
 ## 4. Stripe（有料会員の決済）
 

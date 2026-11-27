@@ -9,7 +9,7 @@ import { APP_LINK_EXACT_PATHS, APP_LINK_PATH_PREFIXES } from "@sakini/shared";
  */
 
 /** Android のパッケージ名（例：jp.example.sakini） */
-const ANDROID_PACKAGE = /^[a-zA-Z][\w]*(\.[a-zA-Z][\w]*)+$/;
+export const ANDROID_PACKAGE = /^[a-zA-Z][\w]*(\.[a-zA-Z][\w]*)+$/;
 /** 署名の証明書の SHA-256 の指紋（AA:BB:… の32組） */
 const SHA256_FINGERPRINT = /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/;
 /** iOS のアプリの ID（チーム ID.バンドル ID） */

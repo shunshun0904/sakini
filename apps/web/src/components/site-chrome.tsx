@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { MINIMUM_AGE, PATHS } from "@sakini/shared";
+import { AppDownloadLink } from "@/components/app-download-link";
 import { BrandMark } from "@/components/brand-mark";
+import { APP_DOWNLOAD_TEXT } from "@/lib/app-download";
+import { publicEnv } from "@/lib/env";
 
 /** ロゴ（マークと文字） */
 export function Logo() {
@@ -55,10 +58,15 @@ export function AppHeader() {
 }
 
 export function SiteFooter() {
+  // Google Play でアプリを公開してから出す（設計判断 127）
+  const googlePlayPackage = publicEnv.googlePlayPackage;
   return (
     <footer className="mt-16 border-t border-line">
       <div className="mx-auto max-w-md space-y-3 px-4 py-8 text-sm text-muted">
         <p className="font-bold text-ink">{MINIMUM_AGE}歳未満の方はご利用いただけません。</p>
+        {googlePlayPackage ? (
+          <AppDownloadLink pkg={googlePlayPackage} placement="footer" variant="link" />
+        ) : null}
         <nav className="flex flex-wrap gap-x-4 gap-y-2">
           <Link href={PATHS.pricing}>料金プラン</Link>
           <Link href={PATHS.terms}>利用規約</Link>
@@ -69,6 +77,7 @@ export function SiteFooter() {
           <Link href={PATHS.accountDeletion}>アカウントの削除</Link>
           <Link href={PATHS.commerce}>特定商取引法に基づく表記</Link>
         </nav>
+        {googlePlayPackage ? <p className="text-xs">{APP_DOWNLOAD_TEXT.trademark}</p> : null}
         <p>© Sakini</p>
       </div>
     </footer>

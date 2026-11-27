@@ -80,6 +80,14 @@ export const SparkleIcon = (p: SVGProps<SVGSVGElement>) => (
   </Icon>
 );
 
+/** スマートフォン（アプリの入手の案内。設計判断 127） */
+export const PhoneIcon = (p: SVGProps<SVGSVGElement>) => (
+  <Icon {...p}>
+    <rect x="6" y="2.5" width="12" height="19" rx="2.5" />
+    <path d="M10.5 18.5h3" />
+  </Icon>
+);
+
 export const CheckIcon = (p: SVGProps<SVGSVGElement>) => (
   <Icon {...p}>
     <path d="m5 12.5 4.5 4.5L19 7.5" />

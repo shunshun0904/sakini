@@ -3,6 +3,7 @@
  * NEXT_PUBLIC_* はビルド時に埋め込まれるため、process.env.X の形で直接参照する。
  */
 import { measurementIdOf } from "./analytics";
+import { androidPackageOf } from "./app-download";
 
 function required(name: string, value: string | undefined): string {
   if (!value) {
@@ -40,5 +41,12 @@ export const publicEnv = {
    */
   get gaMeasurementId(): string {
     return measurementIdOf(process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID);
+  },
+  /**
+   * Google Play で公開した Android アプリのパッケージ名（公開してよい値。設計判断 127）。空なら、Web に
+   * Google Play への入手の案内を出さない。アプリを公開してから入れる
+   */
+  get googlePlayPackage(): string {
+    return androidPackageOf(process.env.NEXT_PUBLIC_GOOGLE_PLAY_PACKAGE);
   },
 };
