@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { AGE_RETRY_BLOCKED_TEXT, PATHS, REVERIFICATION_TEXT } from "@sakini/shared";
+import { AGE_RETRY_BLOCKED_TEXT, AGE_STEP_TEXT, PATHS, REVERIFICATION_TEXT } from "@sakini/shared";
 import type { PickResult } from "@/lib/images";
 import { AgeBlockedView, AgeFormView, AgeStatusView } from "./age-view";
 
@@ -34,6 +34,14 @@ function renderForm(overrides: Partial<Parameters<typeof AgeFormView>[0]> = {}) 
 }
 
 describe("AgeFormView", () => {
+  it("あなたのAIができてから来たら、最後の手続きだと伝える（設計判断 135）", async () => {
+    const { view } = renderForm({ agentReady: true });
+    await view;
+    expect(screen.getByText(`${AGE_STEP_TEXT.readyPrefix}${AGE_STEP_TEXT.lead}`)).toBeTruthy();
+    await renderForm().view;
+    expect(screen.getByText(AGE_STEP_TEXT.lead)).toBeTruthy();
+  });
+
   it("書類の種類・生年月日・書類の画像・自撮りがそろうと申請できる", async () => {
     const { props, view } = renderForm();
     await view;
@@ -125,6 +133,7 @@ describe("AgeStatusView", () => {
       <AgeStatusView approved={false} latest={latest} next={PATHS.profile} onNext={onNext} />,
     );
     expect(screen.getByText("年齢確認の審査中です")).toBeTruthy();
+    expect(screen.getByText(AGE_STEP_TEXT.pendingWithStepsLeft)).toBeTruthy();
     expect(screen.getByText("運転免許証")).toBeTruthy();
     expect(screen.getByText("2026/11/24 12:05")).toBeTruthy();
     expect(screen.getByText("審査待ち")).toBeTruthy();
@@ -136,6 +145,8 @@ describe("AgeStatusView", () => {
     await render(
       <AgeStatusView approved={false} latest={latest} next={PATHS.age} onNext={jest.fn()} />,
     );
+    // あなたのAIまで済んでいる（設計判断 135 の順番）
+    expect(screen.getByText(AGE_STEP_TEXT.pendingReady)).toBeTruthy();
     expect(screen.getByRole("button", { name: "ホームへ" })).toBeTruthy();
     await render(
       <AgeStatusView

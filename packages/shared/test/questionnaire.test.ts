@@ -4,6 +4,8 @@ import {
   QUESTIONNAIRE,
   isQuestionnaireComplete,
   missingRequiredQuestions,
+  questionnaireSize,
+  questionnaireSizeText,
   validateAnswers,
 } from "../src";
 
@@ -110,5 +112,18 @@ describe("missingRequiredQuestions", () => {
     delete answers.tone;
     answers.interests = [];
     expect(missingRequiredQuestions(answers).sort()).toEqual(["interests", "tone"]);
+  });
+});
+
+describe("質問票の最初の文言（設計判断 135）", () => {
+  it("段・設問・必須の数と、必須の文章の設問は、質問票の定義から数える", () => {
+    const size = questionnaireSize();
+    expect(size.steps).toBe(QUESTIONNAIRE.length);
+    expect(size.questions).toBe(ALL_QUESTIONS.length);
+    expect(size.required).toBe(ALL_QUESTIONS.filter((q) => q.required).length);
+    expect(size.requiredTextLabels).toEqual(["ニックネーム", "自己紹介"]);
+    expect(questionnaireSizeText()).toBe(
+      `質問は4つの段で${ALL_QUESTIONS.length}問（必須は${size.required}問）。ほとんどタップで答えられ、文章を書くのは、ニックネームと自己紹介の2つだけです。`,
+    );
   });
 });

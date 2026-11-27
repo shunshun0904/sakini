@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ApiError } from "@sakini/api-client";
 import {
+  AGENT_START_TEXT,
   PATHS,
   personaStyleLabels,
   previewExcerpt,
@@ -21,10 +22,13 @@ import { api } from "@/lib/api-client";
 export function AgentPanel({
   initialPersona,
   nickname,
+  ageVerified,
 }: {
   initialPersona: Persona | null;
   /** シェアする画像に載せるニックネーム（載せるかは画像を作るときに選べる） */
   nickname: string | null;
+  /** 年齢確認が済んでいるか（まだなら、次は年齢確認だと伝える。設計判断 135） */
+  ageVerified: boolean;
 }) {
   const router = useRouter();
   const [persona, setPersona] = useState(initialPersona);
@@ -177,7 +181,10 @@ export function AgentPanel({
       ) : null}
 
       <div className="space-y-3">
-        <ButtonLink href={nextPath ?? PATHS.onboarding}>このAIではじめる</ButtonLink>
+        {ageVerified ? null : <p className="text-sm text-muted">{AGENT_START_TEXT.toAgeNote}</p>}
+        <ButtonLink href={nextPath ?? PATHS.onboarding}>
+          {ageVerified ? AGENT_START_TEXT.start : AGENT_START_TEXT.toAge}
+        </ButtonLink>
         <ButtonLink href={PATHS.profile} variant="secondary">
           質問票を直す
         </ButtonLink>

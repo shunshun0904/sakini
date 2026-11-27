@@ -1,5 +1,6 @@
 import {
   AGE_RETRY_BLOCKED_TEXT,
+  AGE_STEP_TEXT,
   REVERIFICATION_TEXT,
   DOCUMENT_TYPES,
   MINIMUM_AGE,
@@ -117,6 +118,7 @@ export function AgeFormView({
   initialBirthDate,
   rejectReason,
   reverification = false,
+  agentReady = false,
   today = todayInJapan(),
   onPickDocument,
   onTakeSelfie,
@@ -129,6 +131,8 @@ export function AgeFormView({
   rejectReason: string | null;
   /** 運営から本人確認のやり直しを頼まれている（設計判断 83） */
   reverification?: boolean;
+  /** あなたのAIができてから来た（最後の手続きだと伝える。設計判断 135） */
+  agentReady?: boolean;
   /** テストで「今日」を決めるため */
   today?: string;
   onPickDocument: (source: "camera" | "library") => Promise<PickResult>;
@@ -182,7 +186,7 @@ export function AgeFormView({
       <OnboardingSteps current="age" />
       <Title
         title="年齢確認"
-        lead="法律により、18歳以上であることの確認が必要です。年齢と生年月日がわかる書類の画像と、ご本人の確認のための自撮り（顔認証）を提出してください。運営が目視で確認します。"
+        lead={agentReady ? `${AGE_STEP_TEXT.readyPrefix}${AGE_STEP_TEXT.lead}` : AGE_STEP_TEXT.lead}
       />
       {reverification ? (
         <Notice tone="warn" title={REVERIFICATION_TEXT.title}>
@@ -314,21 +318,23 @@ export function AgeStatusView({
   const styles = useStyles();
   return (
     <View style={styles.stack}>
-      <OnboardingSteps current={approved ? "agent" : "age"} />
+      <OnboardingSteps current="age" />
       <Title
         title={
           reverification
             ? REVERIFICATION_TEXT.pendingTitle
             : approved
               ? "年齢確認が完了しています"
-              : "年齢確認の審査中です"
+              : AGE_STEP_TEXT.pendingTitle
         }
         lead={
           reverification
             ? REVERIFICATION_TEXT.pendingBody
             : approved
               ? "ありがとうございました。"
-              : "審査が終わるとメールでお知らせします。審査を待つ間に、質問票とあなたのAIの準備を進められます。"
+              : next === PATHS.profile || next === PATHS.agent
+                ? AGE_STEP_TEXT.pendingWithStepsLeft
+                : AGE_STEP_TEXT.pendingReady
         }
       />
       {latest ? (

@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import {
   PATHS,
+  QUESTIONNAIRE_INTRO,
   STORAGE_BUCKETS,
   findQuestion,
+  questionnaireSizeText,
   type AnswerValue,
   type Answers,
 } from "@sakini/shared";
 import { OnboardingSteps } from "@/components/onboarding-steps";
-import { PageTitle } from "@/components/ui/card";
+import { Card, PageTitle } from "@/components/ui/card";
 import { requirePageAccess } from "@/lib/onboarding";
 import { getServiceArea } from "@/lib/service-area";
 import type { OwnPhoto } from "./photo-manager";
@@ -57,9 +59,23 @@ export default async function ProfilePage(props: PageProps<"/onboarding/profile"
       {alreadyCompleted ? null : <OnboardingSteps current="profile" />}
       <PageTitle
         title={alreadyCompleted ? "質問票の編集" : "プロフィール質問票"}
-        lead="回答をもとに、あなたの代わりに話す「あなたのAI」を作ります。途中で閉じても、保存したところから再開できます。"
+        lead={
+          alreadyCompleted
+            ? `回答をもとに、あなたの代わりに話す「あなたのAI」を作ります。${QUESTIONNAIRE_INTRO.resume}`
+            : QUESTIONNAIRE_INTRO.resume
+        }
       />
       <QuestionnaireWizard
+        intro={
+          alreadyCompleted ? undefined : (
+            // じっくり派に向けて、手間がかかることと、それが効くことを最初に伝える（設計判断 135）
+            <Card className="space-y-2">
+              <h2 className="font-bold">{QUESTIONNAIRE_INTRO.title}</h2>
+              <p className="text-sm">{QUESTIONNAIRE_INTRO.body}</p>
+              <p className="text-sm text-muted">{questionnaireSizeText()}</p>
+            </Card>
+          )
+        }
         userId={user.id}
         initialAnswers={initialAnswers}
         serviceArea={serviceArea}

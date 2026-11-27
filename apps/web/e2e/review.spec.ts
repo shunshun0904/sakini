@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { AGE_RETRY_BLOCKED_TEXT, REVERIFICATION_TEXT, TERMS_VERSION } from "@sakini/shared";
 import {
+  AGE_REJECT_REASON_MINOR,
+  AGE_RETRY_BLOCKED_TEXT,
+  REVERIFICATION_TEXT,
+  TERMS_VERSION,
+} from "@sakini/shared";
+import {
+  SAMPLE_ANSWERS,
   adminClient,
   completeMember,
   findUserId,
@@ -104,6 +110,78 @@ test("年齢確認を却下されたら、理由のメールが届き、ポー�
   ]);
   // どちらの申請にも、そのとき指定したポーズが記録されている
   expect(rows?.every((r) => r.selfie_pose !== null)).toBe(true);
+});
+
+test("年齢確認で18歳未満と分かったら、登録の内容を消してログインできなくする（審査の記録は残る。設計判断 135）", async ({
+  page,
+  browser,
+}) => {
+  const email = uniqueEmail("e2e-review-minor");
+  await loginWithEmail(page, email);
+  const userId = await findUserId(email);
+  const admin = adminClient();
+  // 同意と居住地は済んだところから始める（その画面は onboarding.spec.ts で確かめている）
+  const { error } = await admin
+    .from("profiles")
+    .update({
+      consented_at: new Date().toISOString(),
+      terms_version: TERMS_VERSION,
+      prefecture: "13",
+    })
+    .eq("user_id", userId);
+  if (error) throw error;
+
+  // 質問票は年齢確認より先に答えられる（API で埋める。画面の操作は onboarding.spec.ts で確かめている）
+  const saved = await page.request.put("/api/questionnaire", { data: { answers: SAMPLE_ANSWERS } });
+  expect(saved.status()).toBe(200);
+
+  await page.goto("/onboarding/age");
+  await choose(page, /^書類の種類/, "運転免許証");
+  await page.getByLabel(/^生年月日/).fill("1996-06-06");
+  await page.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
+  await page.getByLabel(/^顔認証の自撮り/).setInputFiles("e2e/fixtures/sample-photo.jpg");
+  await page.getByRole("button", { name: "提出する" }).click();
+  // 審査を待つ間に、あなたのAIへ進める
+  await expect(page).toHaveURL(/\/onboarding\/agent$/);
+
+  // 運営者が書類を見て、18歳未満と分かったので却下する
+  const operatorContext = await browser.newContext();
+  const operator = await operatorContext.newPage();
+  await loginAsOperator(operator);
+  await operator.goto("/admin/age-verifications");
+  const card = operator.locator("section", { hasText: userId });
+  await card.getByRole("button", { name: "却下" }).click();
+  await card.getByRole("button", { name: AGE_REJECT_REASON_MINOR }).click();
+  await expect(card.getByText("この理由で却下すると、登録の内容を消します")).toBeVisible();
+  await card.getByRole("button", { name: "却下して登録を消す" }).click();
+  await expect(operator.locator("section", { hasText: userId })).toHaveCount(0);
+  await operatorContext.close();
+
+  // 本人にメールが届き、登録の内容は消え、ログインできない
+  const mail = await waitForMail(email, "ご利用いただけません");
+  expect(mail.text).toContain("18歳未満の方はご利用いただけません");
+  expect(mail.text).not.toContain("/onboarding/age");
+  const { count: answers } = await admin
+    .from("questionnaire_answers")
+    .select("question_id", { count: "exact", head: true })
+    .eq("user_id", userId);
+  expect(answers).toBe(0);
+  const { data: profile } = await admin
+    .from("profiles")
+    .select("status, deleted_at")
+    .eq("user_id", userId)
+    .single();
+  expect(profile?.status).toBe("deleted");
+  expect(profile?.deleted_at).not.toBeNull();
+  await page.goto("/home");
+  await expect(page).toHaveURL(/\/login/);
+
+  // 審査の記録は残る（理由も）
+  const { data: rows } = await admin
+    .from("age_verifications")
+    .select("status, reject_reason")
+    .eq("user_id", userId);
+  expect(rows).toEqual([{ status: "rejected", reject_reason: AGE_REJECT_REASON_MINOR }]);
 });
 
 test("年齢確認の却下が上限（3回）に達すると、メールと画面でお問い合わせへ案内し、運営が戻すと出し直せる", async ({

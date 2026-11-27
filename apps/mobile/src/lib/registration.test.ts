@@ -79,7 +79,20 @@ describe("loadAgeData", () => {
       birthDate: "1995-04-03",
       rejectReason: null,
       reverification: false,
+      agentReady: false,
     });
+  });
+
+  it("あなたのAIができてから来たら、最後の手続きだと伝える（設計判断 135）", async () => {
+    const data = await loadAgeData(
+      fakeSupabase(null, { age_verification_retry: OPEN, issue_selfie_pose: "thumbs_up" }),
+      "u1",
+      {
+        ...state({ questionnaire_completed_at: "2026-11-24T01:00:00Z" }),
+        hasActivePersona: true,
+      } as LoadedState,
+    );
+    expect(data).toMatchObject({ kind: "form", agentReady: true });
   });
 
   it("本人確認のやり直しを頼まれたら、承認済みでもフォームを出す（設計判断 83）", async () => {

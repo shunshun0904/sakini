@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import {
   AGE_RETRY_BLOCKED_TEXT,
+  AGE_STEP_TEXT,
   PATHS,
   REVERIFICATION_TEXT,
   isReverificationRequested,
@@ -60,12 +61,17 @@ export default async function AgeVerificationPage() {
     const { data: pose, error: poseError } = await supabase.rpc("issue_selfie_pose");
     if (poseError) throw poseError;
     if (!isSelfiePose(pose)) throw new Error(`unknown selfie pose: ${String(pose)}`);
+    // あなたのAIができてから来た人には、最後の手続きだと伝える（設計判断 135）
+    const ready =
+      state.hasActivePersona &&
+      !isReverificationRequested(state.profile) &&
+      latest?.status !== "rejected";
     return (
       <div>
         <OnboardingSteps current="age" />
         <PageTitle
           title="年齢確認"
-          lead="法律により、18歳以上であることの確認が必要です。年齢と生年月日がわかる書類の画像と、ご本人の確認のための自撮り（顔認証）を提出してください。運営が目視で確認します。"
+          lead={ready ? `${AGE_STEP_TEXT.readyPrefix}${AGE_STEP_TEXT.lead}` : AGE_STEP_TEXT.lead}
         />
         {isReverificationRequested(state.profile) ? (
           <div className="mb-4">
@@ -98,21 +104,23 @@ export default async function AgeVerificationPage() {
 
   return (
     <div className="space-y-6">
-      <OnboardingSteps current={approved ? "agent" : "age"} />
+      <OnboardingSteps current="age" />
       <PageTitle
         title={
           reverify
             ? REVERIFICATION_TEXT.pendingTitle
             : approved
               ? "年齢確認が完了しています"
-              : "年齢確認の審査中です"
+              : AGE_STEP_TEXT.pendingTitle
         }
         lead={
           reverify
             ? REVERIFICATION_TEXT.pendingBody
             : approved
               ? "ありがとうございました。"
-              : "審査が終わるとメールでお知らせします。審査を待つ間に、質問票とあなたのAIの準備を進められます。"
+              : next === PATHS.profile || next === PATHS.agent
+                ? AGE_STEP_TEXT.pendingWithStepsLeft
+                : AGE_STEP_TEXT.pendingReady
         }
       />
       {latest ? (

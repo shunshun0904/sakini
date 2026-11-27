@@ -52,6 +52,15 @@ describe("AgentView", () => {
     expect(props.onStart).toHaveBeenCalledWith("/onboarding/age");
   });
 
+  it("年齢確認がまだなら、次は年齢確認（登録の最後の手続き）だと伝える（設計判断 135）", async () => {
+    const { props, view } = renderAgent({ onboarding: true, ageVerified: false });
+    await view;
+    expect(screen.getByText(/次は、登録の最後の手続きの年齢確認です/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "このAIではじめる" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "このAIで決めて、年齢確認へ" }));
+    expect(props.onStart).toHaveBeenCalledWith(null);
+  });
+
   it("設定と話し方を出し、サンプル会話は押したときに作る。シェアの画像は出さない", async () => {
     const { props, view } = renderAgent();
     await view;

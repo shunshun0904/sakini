@@ -1,4 +1,5 @@
 import {
+  AGE_REJECT_REASON_MINOR,
   PATHS,
   adminReviewRequestSchema,
   type AdminReviewRequest,
@@ -6,6 +7,7 @@ import {
 } from "@sakini/shared";
 import type { NextRequest } from "next/server";
 import { z } from "zod";
+import { cancelSubscription, removeAccountData } from "@/lib/account-removal";
 import { requireOperator } from "@/lib/auth";
 import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { sendMailSafely } from "@/lib/mailer";
@@ -18,6 +20,11 @@ import { recordOperatorAction } from "@/lib/audit";
 
 const idSchema = z.uuid();
 
+/** 18歳未満と分かって却下するか（登録の内容を消し、ログインできなくする。設計判断 135） */
+function isMinorRejection(body: AdminReviewRequest): boolean {
+  return body.decision === "rejected" && body.rejectReason?.trim() === AGE_REJECT_REASON_MINOR;
+}
+
 /** 審査の結果のメール。却下で出し直しの上限に達したら、出し直しの代わりにお問い合わせへ案内する（設計判断 80） */
 async function reviewMail(
   admin: ReturnType<typeof createSupabaseAdminClient>,
@@ -25,6 +32,16 @@ async function reviewMail(
   body: AdminReviewRequest,
   reverification: boolean,
 ): Promise<{ subject: string; text: string }> {
+  if (isMinorRejection(body)) {
+    return {
+      subject: "【Sakini】ご利用いただけません",
+      text: [
+        "提出いただいた書類で、18歳未満であることを確認しました。",
+        "Sakini は、法律により18歳未満の方はご利用いただけません。",
+        "ご登録の内容（質問票・あなたのAI・写真など）は消し、ログインもできなくしました。",
+      ].join("\n"),
+    };
+  }
   if (body.decision === "approved" && reverification) {
     // 本人確認のやり直し（設計判断 83）が済んだ
     return {
@@ -109,6 +126,9 @@ export const POST = withErrorHandling(
       .maybeSingle();
     if (beforeError) throw beforeError;
     const reverification = Boolean(before?.reverification_requested_at);
+    // 18歳未満なら、審査を記録する前に定期購読を止めておく（止められなければ何も変えずに失敗させる）
+    const minor = isMinorRejection(body);
+    if (minor) await cancelSubscription(admin, target.user_id);
 
     const { data, error } = await admin.rpc("review_age_verification", {
       p_verification_id: id,
@@ -164,8 +184,11 @@ export const POST = withErrorHandling(
       targetType: "age_verification",
       targetId: id,
       targetUserId: reviewed.user_id,
-      detail: { decision: body.decision, reverification },
+      detail: { decision: body.decision, reverification, ...(minor ? { minor: true } : {}) },
     });
+
+    // 18歳未満と分かったら、退会と同じように登録の内容を消し、ログインできなくする（審査の記録は残る）
+    if (minor) await removeAccountData(admin, reviewed.user_id);
     return jsonResponse<OkResponse>({ ok: true });
   },
 );

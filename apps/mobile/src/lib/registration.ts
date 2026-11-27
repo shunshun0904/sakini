@@ -42,6 +42,8 @@ export type AgeData =
       rejectReason: string | null;
       /** 運営から本人確認のやり直しを頼まれている（設計判断 83） */
       reverification: boolean;
+      /** あなたのAIができてから来た（最後の手続きだと伝える。設計判断 135） */
+      agentReady: boolean;
     }
   | {
       kind: "status";
@@ -83,12 +85,14 @@ export async function loadAgeData(
     const { data: pose, error: poseError } = await supabase.rpc("issue_selfie_pose");
     if (poseError) throw poseError;
     if (!isSelfiePose(pose)) throw new Error(`unknown selfie pose: ${String(pose)}`);
+    const reverification = isReverificationRequested(state.profile);
     return {
       kind: "form",
       pose,
       birthDate: state.profileRow.birth_date,
       rejectReason: latest?.status === "rejected" ? (latest.reject_reason ?? "") : null,
-      reverification: isReverificationRequested(state.profile),
+      reverification,
+      agentReady: state.hasActivePersona && !reverification && latest?.status !== "rejected",
     };
   }
   const reverification = isReverificationRequested(state.profile);

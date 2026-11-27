@@ -1,14 +1,6 @@
-const STEPS = [
-  { key: "consent", label: "同意" },
-  { key: "area", label: "居住地" },
-  { key: "age", label: "年齢確認" },
-  { key: "profile", label: "質問票" },
-  { key: "agent", label: "あなたのAI" },
-] as const;
+import { ONBOARDING_STEPS as STEPS, type OnboardingStepKey } from "@sakini/shared";
 
-export type OnboardingStepKey = (typeof STEPS)[number]["key"];
-
-/** 登録手続きの進み具合 */
+/** 登録手続きの進み具合（並びは @sakini/shared の ONBOARDING_STEPS。設計判断 135） */
 export function OnboardingSteps({ current }: { current: OnboardingStepKey }) {
   const currentIndex = STEPS.findIndex((s) => s.key === current);
   return (

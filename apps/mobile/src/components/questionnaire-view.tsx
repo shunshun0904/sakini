@@ -1,10 +1,12 @@
 import {
   PATHS,
   QUESTIONNAIRE,
+  QUESTIONNAIRE_INTRO,
   RICH_PHOTO_COUNT,
   answerSchema,
   isEmptyAnswer,
   partnerAreaFor,
+  questionnaireSizeText,
   type AnswerValue,
   type Answers,
 } from "@sakini/shared";
@@ -162,8 +164,22 @@ export function QuestionnaireView({
       {alreadyCompleted ? null : <OnboardingSteps current="profile" />}
       <Title
         title={alreadyCompleted ? "質問票の編集" : "プロフィール質問票"}
-        lead="回答をもとに、あなたの代わりに話す「あなたのAI」を作ります。途中で閉じても、保存したところから再開できます。"
+        lead={
+          alreadyCompleted
+            ? `回答をもとに、あなたの代わりに話す「あなたのAI」を作ります。${QUESTIONNAIRE_INTRO.resume}`
+            : QUESTIONNAIRE_INTRO.resume
+        }
       />
+      {alreadyCompleted || stepIndex > 0 ? null : (
+        // じっくり派に向けて、手間がかかることと、それが効くことを最初に伝える（設計判断 135）
+        <Card>
+          <Text style={styles.introTitle} accessibilityRole="header">
+            {QUESTIONNAIRE_INTRO.title}
+          </Text>
+          <Text style={styles.introBody}>{QUESTIONNAIRE_INTRO.body}</Text>
+          <Muted>{questionnaireSizeText()}</Muted>
+        </Card>
+      )}
       <Text style={styles.progress}>
         {Math.min(stepIndex + 1, TOTAL_STEPS)} / {TOTAL_STEPS}
       </Text>
@@ -261,6 +277,8 @@ const useStyles = makeStyles((colors) => ({
   progress: { color: colors.brandStrong, fontSize: font.small, fontWeight: "700" },
   header: { gap: space.xs },
   stepTitle: { color: colors.ink, fontSize: 20, fontWeight: "800" },
+  introTitle: { color: colors.ink, fontSize: font.body, fontWeight: "800" },
+  introBody: { color: colors.ink, fontSize: font.small, lineHeight: 21 },
   badge: { color: colors.brandStrong, fontSize: 12, fontWeight: "700" },
   questions: { gap: space.xl },
   photoCount: { color: colors.ink, fontSize: font.small, fontWeight: "700", textAlign: "center" },
