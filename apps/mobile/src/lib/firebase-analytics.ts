@@ -1,5 +1,6 @@
 import {
   getAnalytics,
+  logEvent,
   logScreenView,
   setAnalyticsCollectionEnabled,
 } from "@react-native-firebase/analytics";
@@ -23,6 +24,12 @@ export function startAnalytics(
     const client: AnalyticsClient = {
       setCollectionEnabled: (enabled) => setAnalyticsCollectionEnabled(analytics, enabled),
       logScreenView: (name) => logScreenView(analytics, { screen_name: name, screen_class: name }),
+      // Web の GA4 と同じイベントの名前と値（設計判断 136）
+      logQuestionnaireQuestion: async (questionNumber, stepId) =>
+        logEvent(analytics, "questionnaire_question", {
+          question_number: questionNumber,
+          questionnaire_step: stepId,
+        }),
     };
     const collect = shouldCollectAnalytics(extra, dev);
     client.setCollectionEnabled(collect).catch(() => undefined);

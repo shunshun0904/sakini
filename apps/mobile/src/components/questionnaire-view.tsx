@@ -7,6 +7,7 @@ import {
   isEmptyAnswer,
   partnerAreaFor,
   questionnaireSizeText,
+  resumeFlowIndex,
   type AnswerValue,
   type Answers,
 } from "@sakini/shared";
@@ -17,6 +18,7 @@ import type { OwnPhoto, PhotoResult } from "@/lib/profile";
 import { font, makeStyles, space } from "@/theme";
 import { OnboardingSteps } from "./onboarding-steps";
 import { PhotoManager } from "./photo-manager";
+import { QuestionFlow, type SaveResult } from "./question-flow";
 import { QuestionInput } from "./question-input";
 import { Button, Card, Muted, Notice, Title, useScrollToTop } from "./ui";
 import { Text } from "./text";
@@ -35,12 +37,12 @@ export function startStepIndex(start: string | undefined): number {
   return Math.max(0, index);
 }
 
-export type SaveResult =
-  { ok: true; next: string } | { ok: false; message: string; fieldErrors?: Record<string, string> };
+export type { SaveResult };
 
 /**
  * 質問票（Web の onboarding/profile/questionnaire-wizard.tsx と同じ流れと文言）。
- * 段ごとに保存して進み、最後に写真。登録のあとの直しにも使う（そのときは、あなたのAIに反映する）
+ * 初めて答えるときは1問ずつ進め（QuestionFlow。設計判断 136）、登録のあとの直しは段ごとに保存して進む。
+ * 最後に写真。直したときは、あなたのAIに反映する
  */
 export function QuestionnaireView({
   initialAnswers,
@@ -50,6 +52,7 @@ export function QuestionnaireView({
   start,
   photos,
   onSave,
+  onCountMatches,
   onPickPhoto,
   onUploadPhoto,
   onRemovePhoto,
@@ -62,8 +65,10 @@ export function QuestionnaireView({
   alreadyCompleted: boolean;
   start?: string;
   photos: OwnPhoto[];
-  /** 1段分の回答を保存する */
+  /** 回答を保存する（直すときは1段分、初めて答えるときは1問分） */
   onSave: (answers: Record<string, unknown>) => Promise<SaveResult>;
+  /** 保存した条件に合う人数（少なければ null。初めて答えるときに出す） */
+  onCountMatches: () => Promise<number | null>;
   onPickPhoto: (source: "camera" | "library") => Promise<PickResult>;
   onUploadPhoto: (uri: string, sortOrder: number) => Promise<PhotoResult>;
   onRemovePhoto: (photo: OwnPhoto) => Promise<boolean>;
@@ -91,6 +96,9 @@ export function QuestionnaireView({
   const [saving, setSaving] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [nextPath, setNextPath] = useState<string>(PATHS.agent);
+  // 初めて答えるときは1問ずつ進め、閉じても答えたところの次から始める（設計判断 136）
+  const guided = !alreadyCompleted;
+  const [flowIndex, setFlowIndex] = useState(() => resumeFlowIndex(initialAnswers));
 
   const step = QUESTIONNAIRE[stepIndex];
 
@@ -170,21 +178,31 @@ export function QuestionnaireView({
             : QUESTIONNAIRE_INTRO.resume
         }
       />
-      {alreadyCompleted || stepIndex > 0 ? null : (
-        // じっくり派に向けて、手間がかかることと、それが効くことを最初に伝える（設計判断 135）
-        <Card>
-          <Text style={styles.introTitle} accessibilityRole="header">
-            {QUESTIONNAIRE_INTRO.title}
-          </Text>
-          <Text style={styles.introBody}>{QUESTIONNAIRE_INTRO.body}</Text>
-          <Muted>{questionnaireSizeText()}</Muted>
-        </Card>
+      {guided && stepIndex !== PHOTO_STEP ? (
+        <>
+          {flowIndex === 0 ? <Intro /> : null}
+          <QuestionFlow
+            answers={answers}
+            flowIndex={flowIndex}
+            serviceArea={serviceArea}
+            homePrefecture={homePrefecture}
+            onAnswer={setAnswer}
+            onMove={setFlowIndex}
+            onSave={onSave}
+            onCountMatches={onCountMatches}
+            onFinished={(next) => {
+              setNextPath(next);
+              goTo(PHOTO_STEP);
+            }}
+          />
+        </>
+      ) : (
+        <Text style={styles.progress}>
+          {Math.min(stepIndex + 1, TOTAL_STEPS)} / {TOTAL_STEPS}
+        </Text>
       )}
-      <Text style={styles.progress}>
-        {Math.min(stepIndex + 1, TOTAL_STEPS)} / {TOTAL_STEPS}
-      </Text>
 
-      {step ? (
+      {step && !guided ? (
         <>
           <View style={styles.header}>
             <Text style={styles.stepTitle} accessibilityRole="header">
@@ -269,6 +287,20 @@ export function QuestionnaireView({
         </>
       ) : null}
     </View>
+  );
+}
+
+/** じっくり派に向けて、手間がかかることと、それが効くことを最初に伝える（設計判断 135） */
+function Intro() {
+  const styles = useStyles();
+  return (
+    <Card>
+      <Text style={styles.introTitle} accessibilityRole="header">
+        {QUESTIONNAIRE_INTRO.title}
+      </Text>
+      <Text style={styles.introBody}>{QUESTIONNAIRE_INTRO.body}</Text>
+      <Muted>{questionnaireSizeText()}</Muted>
+    </Card>
   );
 }
 

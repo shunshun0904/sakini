@@ -1,6 +1,13 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { ALL_AGREEMENTS, PREFECTURE_CODES, TERMS_VERSION, selfiePoseOf } from "@sakini/shared";
+import {
+  ALL_AGREEMENTS,
+  BACKDROP_NOTE,
+  PREFECTURE_CODES,
+  QUESTION_FLOW,
+  TERMS_VERSION,
+  selfiePoseOf,
+} from "@sakini/shared";
 import {
   adminClient,
   choose,
@@ -35,28 +42,60 @@ async function consentAndArea(page: Page, prefectureLabel: string) {
   await page.getByRole("button", { name: "次へ" }).click();
 }
 
+/** 1つ選ぶ設問：選ぶと次の設問へ進む（設計判断 136） */
+async function pick(page: Page, legend: RegExp, label: string) {
+  const group = page.getByRole("group", { name: legend });
+  await group.getByLabel(label, { exact: true }).click();
+  await expect(group).toHaveCount(0);
+}
+
+/** 初めての質問票は1問ずつ進む（設計判断 136）。選ぶ設問は選ぶと次へ進み、ほかは「次へ」 */
 async function fillQuestionnaire(page: Page) {
+  const next = async () => {
+    await page.getByRole("button", { name: "次へ", exact: true }).click();
+  };
+
   // 1. 基本情報
+  await expect(page.getByText(`基本情報・1 / ${QUESTION_FLOW.length}`)).toBeVisible();
+  await expect(page.getByText(`あと${QUESTION_FLOW.length - 1}問`)).toBeVisible();
   await page.getByLabel(/^ニックネーム/).fill("ひより");
-  await choose(page, /^あなたの性別/, "女性");
-  await choose(page, /^お相手に希望する性別/, "男性");
-  await choose(page, /^お仕事/, "会社員");
-  await choose(page, /^結婚歴/, "未婚");
-  await choose(page, /^お子さま/, "いない");
-  await choose(page, /^たばこ/, "吸わない");
-  await choose(page, /^お酒/, "ときどき飲む");
-  await choose(page, /^お休みの日/, "土日");
+  await next();
+  // 答えると、あなたのAIがひとこと返す
+  await expect(
+    page.getByText("ひよりさん、よろしくお願いします。あなたの代わりに話すAIです。"),
+  ).toBeVisible();
+  await pick(page, /^あなたの性別/, "女性");
+  await pick(page, /^お相手に希望する性別/, "男性");
+  // 希望する性別を答えると、背景に写真（架空の人物）を出し、そのことを書く
+  await expect(page.getByText(BACKDROP_NOTE)).toBeVisible();
+  await pick(page, /^お仕事/, "会社員");
+  // 1問ごとに保存するので、閉じても答えたところの次から始まる
+  await page.reload();
+  await expect(page.getByRole("group", { name: /^結婚歴/ })).toBeVisible();
+  await pick(page, /^結婚歴/, "未婚");
+  await pick(page, /^お子さま/, "いない");
+  await pick(page, /^たばこ/, "吸わない");
+  await pick(page, /^お酒/, "ときどき飲む");
+  await pick(page, /^お休みの日/, "土日");
   await choose(page, /^趣味・好きなこと/, "旅行");
   await choose(page, /^趣味・好きなこと/, "グルメ・カフェ");
+  await next();
+  await expect(page.getByText("旅行、グルメ・カフェですね。話のきっかけにします。")).toBeVisible();
+  // 自己紹介は、それまでの答えから下書きを作れる
+  await page.getByRole("button", { name: "答えから下書きを作る" }).click();
+  await expect(page.getByLabel(/^自己紹介/)).toHaveValue(
+    "会社員として働いています。お休みは土日です。旅行、グルメ・カフェが好きです。お酒はときどき飲みます。よろしくお願いします。",
+  );
   await page
     .getByLabel(/^自己紹介/)
     .fill("都内でデザインの仕事をしています。休日はカフェ巡りや美術館に行くことが多いです。");
-  await page.getByRole("button", { name: "保存して次へ" }).click();
+  await next();
 
   // 2. 希望条件
-  await expect(page.getByRole("heading", { name: "希望条件" })).toBeVisible();
+  await expect(page.getByText(/^希望条件・/)).toBeVisible();
   await page.getByLabel("お相手の年齢（下限）").selectOption("28");
   await page.getByLabel("お相手の年齢（上限）").selectOption("40");
+  await next();
   // お相手の居住地：住んでいる東京都と、となりの都道府県を選んだ状態から始まり、まとめて切り替えられる
   const partnerArea = page.getByRole("group", { name: /^お相手の居住地/ });
   await expect(partnerArea.getByRole("button", { name: "となりまで" })).toHaveAttribute(
@@ -73,29 +112,41 @@ async function fillQuestionnaire(page: Page) {
   await expect(partnerArea.getByText("1都道府県", { exact: true })).toBeVisible();
   await choose(page, /^お相手の居住地/, "神奈川県");
   await expect(partnerArea.getByText("2都道府県", { exact: true })).toBeVisible();
-  await choose(page, /^お相手のたばこ/, "気にしない");
-  await choose(page, /^将来、子どもは欲しいですか/, "欲しい");
-  await choose(page, /^子どもについての考えが違う相手/, "相手次第");
-  await choose(page, /^結婚についての考え/, "2〜3年以内に結婚したい");
-  await page.getByRole("button", { name: "保存して次へ" }).click();
+  await next();
+  await pick(page, /^お相手のたばこ/, "気にしない");
+  await pick(page, /^将来、子どもは欲しいですか/, "欲しい");
+  await pick(page, /^子どもについての考えが違う相手/, "相手次第");
+  await pick(page, /^結婚についての考え/, "2〜3年以内に結婚したい");
+  // 任意の設問は空のまま進める
+  await expect(page.getByLabel(/^その他、譲れない条件/)).toBeVisible();
+  await next();
+
+  // 希望条件を答え終えると、条件に合う人数を聞く（10人以上のときだけ画面に出す）
+  const counted = await page.request.get("/api/questionnaire/matching-count");
+  expect(counted.status()).toBe(200);
+  const { count } = (await counted.json()) as { count: number | null };
+  expect(count === null || count >= 10).toBe(true);
 
   // 3. 価値観
-  await expect(page.getByRole("heading", { name: "価値観" })).toBeVisible();
   await choose(page, /^人生で大切にしていること/, "家族");
   await choose(page, /^人生で大切にしていること/, "仕事");
-  await choose(page, /^お金の使い方/, "バランスよく");
-  await choose(page, /^休日の過ごし方/, "その日の気分で");
-  await choose(page, /^お付き合いしている人との連絡/, "2〜3日に1回くらい");
-  await choose(page, /^家事の分担/, "話し合って決めたい");
-  await choose(page, /^仲良くなるペース/, "ふつう");
-  await page.getByRole("button", { name: "保存して次へ" }).click();
+  await next();
+  await pick(page, /^お金の使い方/, "バランスよく");
+  await pick(page, /^休日の過ごし方/, "その日の気分で");
+  await pick(page, /^お付き合いしている人との連絡/, "2〜3日に1回くらい");
+  await pick(page, /^家事の分担/, "話し合って決めたい");
+  await pick(page, /^仲良くなるペース/, "ふつう");
+  await expect(page.getByLabel(/^大切にしている考えや、こだわり/)).toBeVisible();
+  await next();
 
   // 4. 会話スタイル
-  await expect(page.getByRole("heading", { name: "会話スタイル" })).toBeVisible();
-  await choose(page, /^口調/, "丁寧語");
-  await choose(page, /^メッセージの長さ/, "ふつう");
-  await choose(page, /^絵文字/, "ときどき使う");
-  await choose(page, /^冗談やユーモア/, "ほどほど");
+  await pick(page, /^口調/, "丁寧語");
+  await pick(page, /^メッセージの長さ/, "ふつう");
+  await pick(page, /^絵文字/, "ときどき使う");
+  await pick(page, /^冗談やユーモア/, "ほどほど");
+  await expect(page.getByRole("group", { name: /^話したい話題/ })).toBeVisible();
+  await next();
+  await expect(page.getByText("最後の質問です")).toBeVisible();
   await page.getByRole("button", { name: "保存して写真へ" }).click();
 }
 

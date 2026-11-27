@@ -22,6 +22,7 @@ import {
   picksResponseSchema,
   proposalRespondResponseSchema,
   questionnaireSaveResponseSchema,
+  matchingCountResponseSchema,
   referralSummarySchema,
   settingsResponseSchema,
   type AccountDeleteRequest,
@@ -75,6 +76,7 @@ import {
   type ProposalRespondResponse,
   type QuestionnaireSaveRequest,
   type QuestionnaireSaveResponse,
+  type MatchingCountResponse,
   type ReferralSummary,
   type ReportRequest,
   type SettingsResponse,
@@ -195,6 +197,10 @@ export function createApiClient(options: ApiClientOptions = {}) {
     /** 質問票を保存（途中保存可） */
     saveQuestionnaire: (body: QuestionnaireSaveRequest): Promise<QuestionnaireSaveResponse> =>
       request("PUT", "/api/questionnaire", questionnaireSaveResponseSchema, body),
+
+    /** 保存した条件（性別・年齢・居住地）に合う人数。少ないときは null（設計判断 136） */
+    getMatchingCount: (): Promise<MatchingCountResponse> =>
+      request("GET", "/api/questionnaire/matching-count", matchingCountResponseSchema),
 
     /** 質問票からペルソナを生成し、新バージョンとして保存 */
     generateAgent: (): Promise<AgentGenerateResponse> =>

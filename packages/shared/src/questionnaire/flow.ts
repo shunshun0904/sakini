@@ -1,0 +1,265 @@
+import { QUESTIONNAIRE, type ChoiceOption, type Question } from "./definition";
+import { isEmptyAnswer, type AnswerValue, type Answers } from "./validate";
+
+/**
+ * 初めて答えるときの質問票を、1問ずつ進める（Web とアプリで共通。設計判断 136）。
+ * 選ぶ設問はタップで次へ進み、答えるたびに「あなたのAI」がひとこと返して、理解度が上がる。
+ * ひとことは、仕組みのとおりのことだけを言う（回答は、あなたのAIの人物像と、お相手を探す条件に使われる）。
+ */
+
+/** 1問ずつ並べた設問（段の順・段の中の順） */
+export type FlowQuestion = {
+  /** 段の番号（QUESTIONNAIRE の添字） */
+  stepIndex: number;
+  /** 段の中での番号 */
+  questionIndex: number;
+  /** 全体での番号（1から） */
+  number: number;
+  question: Question;
+};
+
+export const QUESTION_FLOW: readonly FlowQuestion[] = QUESTIONNAIRE.flatMap((step, stepIndex) =>
+  step.questions.map((question, questionIndex) => ({ stepIndex, questionIndex, question })),
+).map((q, i) => ({ ...q, number: i + 1 }));
+
+/** 全体での位置（見つからなければ -1） */
+export function flowIndexOf(stepIndex: number, questionIndex: number): number {
+  return QUESTION_FLOW.findIndex(
+    (q) => q.stepIndex === stepIndex && q.questionIndex === questionIndex,
+  );
+}
+
+/** 「12 / 31・あと19問」の数 */
+export function flowProgress(flowIndex: number): { number: number; total: number; left: number } {
+  const total = QUESTION_FLOW.length;
+  const number = Math.min(Math.max(flowIndex + 1, 1), total);
+  return { number, total, left: total - number };
+}
+
+/**
+ * 続きから始める位置：必須で、まだ答えていない最初の設問（全部答えていれば最後の設問）。
+ * 1問ごとに保存するので、閉じても答えたところの次から再開できる
+ */
+export function resumeFlowIndex(answers: Answers): number {
+  const index = QUESTION_FLOW.findIndex(
+    (q) => q.question.required && isEmptyAnswer(answers[q.question.id]),
+  );
+  return index === -1 ? QUESTION_FLOW.length - 1 : index;
+}
+
+/** 選んだら次へ進む設問（1つ選ぶ設問と、はい・いいえ） */
+export function advancesOnSelect(question: Question): boolean {
+  return question.type === "single" || question.type === "boolean";
+}
+
+/**
+ * あなたのAIの理解度（0〜100）。必須は1、任意は0.5の重み。
+ * 自己紹介は、目安の100文字で満点（必須の30文字で半分）。答えるほど上がる
+ */
+export function aiUnderstanding(answers: Answers): number {
+  let total = 0;
+  let got = 0;
+  for (const { question } of QUESTION_FLOW) {
+    const weight = question.required ? 1 : 0.5;
+    total += weight;
+    const value = answers[question.id];
+    if (isEmptyAnswer(value)) continue;
+    if (question.id === "self_intro" && typeof value === "string") {
+      const length = value.trim().length;
+      got += weight * (length >= 100 ? 1 : length >= 30 ? 0.5 + (0.5 * (length - 30)) / 70 : 0.25);
+      continue;
+    }
+    got += weight;
+  }
+  return Math.round((got / total) * 100);
+}
+
+function labelOf(options: readonly ChoiceOption[], value: unknown): string | null {
+  return options.find((o) => o.value === value)?.label ?? null;
+}
+
+/** 会話の話し方の設問（あなたのAIの話し方に使う） */
+const STYLE_QUESTIONS = new Set(["tone", "message_length", "emoji", "humor"]);
+
+/**
+ * 答えたときの、あなたのAIのひとこと（答えの中身はこの端末の中で組み立てるだけで、どこへも送らない）。
+ * ニックネームと性別は、あいさつだけにする
+ */
+export function aiReaction(question: Question, value: AnswerValue | undefined): string | null {
+  if (value === undefined || isEmptyAnswer(value)) return null;
+  if (question.id === "display_name" && typeof value === "string") {
+    return `${value.trim()}さん、よろしくお願いします。あなたの代わりに話すAIです。`;
+  }
+  if (question.id === "gender" || question.id === "seeking_gender") {
+    return "ありがとうございます。お相手を探すときに使います。";
+  }
+  if (question.id === "self_intro") {
+    return "あなたらしさが伝わってきました。この文章をもとに話します。";
+  }
+  switch (question.type) {
+    case "single": {
+      const label = labelOf(question.options, value);
+      if (!label) return null;
+      if (STYLE_QUESTIONS.has(question.id)) return `「${label}」で話すようにします。`;
+      if (question.hardConstraint) return `「${label}」ですね。お相手を探すときに使います。`;
+      return `「${label}」ですね。覚えておきます。`;
+    }
+    case "multi": {
+      if (!Array.isArray(value)) return null;
+      const labels = value.map((v) => labelOf(question.options, v)).filter(Boolean);
+      if (labels.length === 0) return null;
+      const head = labels.slice(0, 2).join("、");
+      const more = labels.length > 2 ? `など${labels.length}つ` : "";
+      return `${head}${more}ですね。話のきっかけにします。`;
+    }
+    case "range": {
+      if (typeof value !== "object" || Array.isArray(value)) return null;
+      return `${value.min}〜${value.max}${question.unit}の方を探します。`;
+    }
+    case "prefectures": {
+      if (!Array.isArray(value)) return null;
+      return `${value.length}つの都道府県から、お相手を探します。`;
+    }
+    case "boolean":
+      return question.hardConstraint ? "お相手を探すときに使います。" : "覚えておきます。";
+    case "text":
+      return "ありがとうございます。話すときの参考にします。";
+  }
+}
+
+const OCCUPATION_SENTENCES: Record<string, string> = {
+  employee: "会社員として働いています。",
+  public_servant: "公務員として働いています。",
+  executive: "会社を経営しています。",
+  self_employed: "自営業・フリーランスで働いています。",
+  professional: "専門職として働いています。",
+  student: "学生です。",
+};
+
+const HOLIDAY_SENTENCES: Record<string, string> = {
+  weekends: "お休みは土日です。",
+  weekdays: "お休みは平日です。",
+  irregular: "お休みは不定期です。",
+};
+
+const DRINKING_SENTENCES: Record<string, string> = {
+  never: "お酒は飲みません。",
+  sometimes: "お酒はときどき飲みます。",
+  often: "お酒はよく飲みます。",
+};
+
+/**
+ * 自己紹介の下書き（それまでの答えから組み立てる。AI は使わないので費用はかからない）。
+ * そのまま使うと「あなたらしさ」は伝わりにくいので、画面では、好きなことの具体的な話を足すよう勧める。
+ * 材料がなければ null
+ */
+export function selfIntroDraft(answers: Answers): string | null {
+  const parts: string[] = [];
+  const occupation = OCCUPATION_SENTENCES[String(answers.occupation ?? "")];
+  if (occupation) parts.push(occupation);
+  const holiday = HOLIDAY_SENTENCES[String(answers.holidays ?? "")];
+  if (holiday) parts.push(holiday);
+  const interests = QUESTIONNAIRE[0]?.questions.find((q) => q.id === "interests");
+  if (interests?.type === "multi" && Array.isArray(answers.interests)) {
+    const labels = answers.interests
+      .map((v) => labelOf(interests.options, v))
+      .filter(Boolean)
+      .slice(0, 3);
+    if (labels.length > 0) parts.push(`${labels.join("、")}が好きです。`);
+  }
+  const drinking = DRINKING_SENTENCES[String(answers.drinking ?? "")];
+  if (drinking) parts.push(drinking);
+  if (parts.length === 0) return null;
+  parts.push("よろしくお願いします。");
+  return parts.join("");
+}
+
+/** 自己紹介の下書きの横に出す、足してほしいことの案内 */
+export const SELF_INTRO_DRAFT_HINT =
+  "下書きに、好きなことの具体的な話（最近行った場所、はまっていることなど）を足すと、あなたらしさが伝わります。100文字以上がおすすめです。";
+
+/**
+ * 背景の写真（架空の人物。オーナーの判断。設計判断 136）。
+ * Canva の AI 画像生成で作った画像を、ぼかした版だけ置く。お相手に希望する性別で選び、その他・未回答なら出さない
+ */
+export const BACKDROPS = {
+  female: ["female-1", "female-2", "female-3"],
+  male: ["male-1", "male-2"],
+} as const;
+
+export type BackdropKind = keyof typeof BACKDROPS;
+
+/** 背景の写真の表示（実在の人物・利用者ではないことを、見える大きさで書く） */
+export const BACKDROP_NOTE =
+  "背景の写真は、AIで作ったイメージです（実在の人物・利用者ではありません）。";
+
+/** 背景の写真の名前（段ごとに替える）。出さないときは null */
+export function backdropName(answers: Answers, stepIndex: number): string | null {
+  const seeking = answers.seeking_gender;
+  if (seeking !== "female" && seeking !== "male") return null;
+  const names = BACKDROPS[seeking];
+  return names[Math.abs(stepIndex) % names.length] ?? null;
+}
+
+/** 条件に合う人数を出す下限（少ないときは出さない。細かい条件で人を絞り込めないように） */
+export const MATCHING_COUNT_MIN = 10;
+
+/** 「あなたの条件に合う人が、いま○人登録しています。」（下限より少なければ null） */
+export function matchingCountText(count: number | null | undefined): string | null {
+  if (typeof count !== "number" || count < MATCHING_COUNT_MIN) return null;
+  return `あなたの条件に合う人が、いま${count.toLocaleString("ja-JP")}人登録しています。`;
+}
+
+/** 条件に合う人を数えるための条件（保存した回答から作る。そろっていなければ null） */
+export type MatchingCountFilter = {
+  /** お相手の性別（自分が希望する性別） */
+  gender: "female" | "male";
+  /** お相手が希望する性別（自分の性別） */
+  seekingGender: string;
+  /** 生年月日の範囲（両端を含む。YYYY-MM-DD） */
+  bornFrom: string;
+  bornTo: string;
+  prefectures: string[];
+};
+
+function shiftYears(isoDate: string, years: number): Date {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  return new Date(Date.UTC((y ?? 0) - years, (m ?? 1) - 1, d ?? 1));
+}
+
+function isoOf(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * 希望する年齢の範囲を、生年月日の範囲にする（today は日本時間の日付）。
+ * min 歳以上：today から min 年前の日までに生まれた人。max 歳以下：today から (max+1) 年前の翌日以降に生まれた人
+ */
+export function birthDateRangeForAges(
+  min: number,
+  max: number,
+  today: string,
+): { bornFrom: string; bornTo: string } {
+  const bornTo = shiftYears(today, min);
+  const bornFrom = shiftYears(today, max + 1);
+  bornFrom.setUTCDate(bornFrom.getUTCDate() + 1);
+  return { bornFrom: isoOf(bornFrom), bornTo: isoOf(bornTo) };
+}
+
+/** 保存した回答から、条件に合う人を数える条件を作る（性別・希望する性別・年齢・居住地がそろったとき） */
+export function matchingCountFilter(answers: Answers, today: string): MatchingCountFilter | null {
+  const seeking = answers.seeking_gender;
+  const gender = answers.gender;
+  const range = answers.partner_age_range;
+  const prefectures = answers.partner_prefectures;
+  if (seeking !== "female" && seeking !== "male") return null;
+  if (typeof gender !== "string" || gender === "") return null;
+  if (typeof range !== "object" || range === null || Array.isArray(range)) return null;
+  if (!Array.isArray(prefectures) || prefectures.length === 0) return null;
+  return {
+    gender: seeking,
+    seekingGender: gender,
+    ...birthDateRangeForAges(range.min, range.max, today),
+    prefectures: prefectures.filter((p): p is string => typeof p === "string"),
+  };
+}

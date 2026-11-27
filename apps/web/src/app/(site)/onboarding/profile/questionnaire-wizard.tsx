@@ -10,6 +10,7 @@ import {
   answerSchema,
   isEmptyAnswer,
   partnerAreaFor,
+  resumeFlowIndex,
   type AnswerValue,
   type Answers,
 } from "@sakini/shared";
@@ -18,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { api } from "@/lib/api-client";
 import { PhotoManager, type OwnPhoto } from "./photo-manager";
+import { QuestionFlow } from "./question-flow";
 import { QuestionInput } from "./question-input";
 
 const PHOTO_STEP = QUESTIONNAIRE.length;
@@ -84,6 +86,9 @@ export function QuestionnaireWizard({
   const [saving, setSaving] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [nextPath, setNextPath] = useState<string>(PATHS.agent);
+  // 初めて答えるときは1問ずつ進め、閉じても答えたところの次から始める（設計判断 136）
+  const guided = !alreadyCompleted;
+  const [flowIndex, setFlowIndex] = useState(() => resumeFlowIndex(initialAnswers));
 
   const step = QUESTIONNAIRE[stepIndex];
 
@@ -172,12 +177,33 @@ export function QuestionnaireWizard({
 
   return (
     <div className="space-y-6">
-      {stepIndex === 0 && intro ? intro : null}
-      <p className="text-sm font-bold text-brand-strong">
-        {Math.min(stepIndex + 1, TOTAL_STEPS)} / {TOTAL_STEPS}
-      </p>
+      {guided && stepIndex !== PHOTO_STEP ? (
+        <>
+          {flowIndex === 0 && intro ? intro : null}
+          <QuestionFlow
+            answers={answers}
+            flowIndex={flowIndex}
+            serviceArea={serviceArea}
+            homePrefecture={homePrefecture}
+            onAnswer={setAnswer}
+            onMove={setFlowIndex}
+            onFinished={(next) => {
+              setNextPath(next);
+              setStepIndex(PHOTO_STEP);
+              window.scrollTo({ top: 0 });
+            }}
+          />
+        </>
+      ) : (
+        <>
+          {stepIndex === 0 && intro ? intro : null}
+          <p className="text-sm font-bold text-brand-strong">
+            {Math.min(stepIndex + 1, TOTAL_STEPS)} / {TOTAL_STEPS}
+          </p>
+        </>
+      )}
 
-      {step ? (
+      {step && !guided ? (
         <>
           <header>
             <h2 className="text-xl font-bold">{step.title}</h2>

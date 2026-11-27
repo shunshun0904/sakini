@@ -426,6 +426,9 @@ Web の画面の使われ方を、Google アナリティクス（GA4）で測り
 - 送るもの・送らないものは `apps/web/src/lib/analytics.ts` で決めています。利用者 ID・メールアドレスは送りません。
   URL の番号と招待コードは決まった文字に置き換え、「?」より後ろは、広告などのリンクに付いた utm の来た元・媒体・
   キャンペーン（決まった形の値だけ）のほかは送りません（設計判断 129）
+- 登録の質問票を初めて答えるときは、開いた設問ごとに `questionnaire_question` のイベント（`question_number` は何問目、
+  `questionnaire_step` は段の名前）を送ります。答えの中身は送りません（設計判断 136。アプリも同じイベント）。どこで離脱したかは、
+  GA の「探索」のファネルや、イベントの数を `question_number` で分けて見ます（カスタム ディメンションに登録すると、レポートで分けられる）
 - CSP には、GA に計測を送る先だけを足します。script-src に googletagmanager.com は足しません（`apps/web/src/lib/csp.ts`）
 - やめるときは、`NEXT_PUBLIC_GA_MEASUREMENT_ID` を外してデプロイし直します。プライバシーポリシーの記載も、
   解析ツールへ送っていない形に戻ります
@@ -484,7 +487,8 @@ Android アプリを Google Play で公開したら、Web のトップ（一番�
 
 アプリ（Android）の使われ方を、Google アナリティクス for Firebase で測ります。Google 広告でアプリの宣伝の効果を測るため、
 端末の広告 ID も集めます（オーナーの判断 2026-11-27）。Firebase のアナリティクスは無料です。
-アプリから送るのは、開いた画面の名前（`/messages/[matchId]` のような決まった名前。番号は入れない）だけで、利用者 ID・
+アプリから送るのは、開いた画面の名前（`/messages/[matchId]` のような決まった名前。番号は入れない）と、登録の質問票で
+何問目を開いたか（`questionnaire_question`。Web と同じ。答えの中身は送らない。設計判断 136）だけで、利用者 ID・
 メールアドレス・お相手の情報は送りません（`apps/mobile/src/lib/analytics.ts`）。ほかは Firebase が自動で集めます
 （アプリごとの ID・広告 ID・開いた回数と時間・はじめての起動と更新・端末の機種と OS・IP アドレスから出すおおよその地域）。
 端末の Android ID（SSAID）と、画面の自動の記録は `apps/mobile/firebase.json` で止めています。
