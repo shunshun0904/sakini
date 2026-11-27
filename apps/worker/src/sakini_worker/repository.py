@@ -109,6 +109,15 @@ class Repository(Protocol):
 
     def list_matching_candidates(self) -> list[dict[str, Any]]: ...
 
+    # 事前登録の間の挙動テスト（設計判断 141）
+    def list_test_matching_candidates(self) -> list[dict[str, Any]]: ...
+
+    def list_test_agent_pending_proposals(self) -> list[dict[str, Any]]: ...
+
+    def respond_to_proposal(
+        self, proposal_id: str, user_id: str, accept: bool, likeness_rating: int
+    ) -> dict[str, Any] | None: ...
+
     def list_excluded_pairs(self) -> list[tuple[str, str]]: ...
 
     def list_session_load(self, run_date: date) -> list[dict[str, Any]]: ...
@@ -373,6 +382,32 @@ class SupabaseRepository:
 
     def list_matching_candidates(self) -> list[dict[str, Any]]:
         return self._rpc_all("list_matching_candidates", {}, "user_id.asc")
+
+    def list_test_matching_candidates(self) -> list[dict[str, Any]]:
+        """事前登録の間の挙動テストの候補（架空の利用者とテスト用アカウントだけ。設計判断 141）。"""
+        return self._rpc_all("list_test_matching_candidates", {}, "user_id.asc")
+
+    def list_test_agent_pending_proposals(self) -> list[dict[str, Any]]:
+        """架空の利用者に届いた、返事待ちの AIマッチング（設計判断 141）。"""
+        return self._rpc_all("list_test_agent_pending_proposals", {}, "proposal_id.asc")
+
+    def respond_to_proposal(
+        self, proposal_id: str, user_id: str, accept: bool, likeness_rating: int
+    ) -> dict[str, Any] | None:
+        """AIマッチングに返事をする（利用者の返事と同じ DB 関数）。
+
+        双方が「いいね」なら本マッチングを作る。
+        """
+        rows = self._rpc(
+            "respond_to_proposal",
+            {
+                "p_proposal_id": proposal_id,
+                "p_user_id": user_id,
+                "p_accept": accept,
+                "p_likeness_rating": likeness_rating,
+            },
+        )
+        return rows[0] if rows else None
 
     def list_excluded_pairs(self) -> list[tuple[str, str]]:
         """ブロックした組と、これまでに会話した組（会話が増えるほど行が増えるので、全ページ読む）。"""

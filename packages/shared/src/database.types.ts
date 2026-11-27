@@ -2073,6 +2073,7 @@ export type Database = {
       };
       end_match: { Args: { p_match_id: string }; Returns: undefined };
       expire_proposals: { Args: Record<PropertyKey, never>; Returns: number };
+      find_user_id_by_email: { Args: { p_email: string }; Returns: string };
       get_match_detail: {
         Args: { p_match_id: string };
         Returns: {
@@ -2203,6 +2204,33 @@ export type Database = {
       list_stale_personas: {
         Args: { p_limit?: number };
         Returns: {
+          user_id: string;
+        }[];
+      };
+      list_test_agent_pending_proposals: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          proposal_id: string;
+          user_id: string;
+        }[];
+      };
+      list_test_matching_candidates: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          birth_date: string;
+          cell_lat: number;
+          cell_lng: number;
+          display_name: string;
+          gender: Database["public"]["Enums"]["gender"];
+          hard_constraints: Json;
+          max_distance_km: number;
+          pending_proposals: number;
+          persona_id: string;
+          persona_text: string;
+          plan: string;
+          prefecture: string;
+          seeking_gender: Database["public"]["Enums"]["gender"];
+          style: Json;
           user_id: string;
         }[];
       };
