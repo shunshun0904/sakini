@@ -79,6 +79,49 @@ export function phaseChangeWarnings(previous: ServicePhase, next: ServicePhase):
   return warnings;
 }
 
+/**
+ * 事前登録・β版であることを伝える印（設計判断 140）。Web とアプリで同じ文言にする。
+ *   ribbon：画面の右上の角に斜めにかける帯の文字
+ *   title・body：最初に1回だけ出すお知らせ（端末ごと。段階が変わったら、もう一度1回）
+ * 正式公開の後は出さない（null）
+ */
+export type PhaseBadge = {
+  ribbon: string;
+  title: string;
+  body: readonly string[];
+};
+
+export function phaseBadge(phase: ServicePhase): PhaseBadge | null {
+  const free = freePeriodLabel(phase);
+  if (phase === "prelaunch") {
+    return {
+      ribbon: "事前登録",
+      title: "いまは事前登録の期間です",
+      body: ["β版の公開から、あなたのAIがお相手と話し始めます。", `${free}。`],
+    };
+  }
+  if (phase === "beta") {
+    return {
+      ribbon: "β版",
+      title: "Sakini はβ版です",
+      body: [
+        "画面や機能が変わることがあります。",
+        `${free}。`,
+        "気づいたことは、ホームの「ご意見を送る」から教えてください。",
+      ],
+    };
+  }
+  return null;
+}
+
+/** お知らせを見たことを端末に覚える鍵（値は見たときの段階。アプリの SecureStore でも使える文字だけ） */
+export const PHASE_NOTICE_STORAGE_KEY = "sakini.phase-notice";
+
+/** お知らせを出すか：印のある段階で、その段階のお知らせをまだ見ていなければ出す */
+export function shouldShowPhaseNotice(phase: ServicePhase, seen: string | null): boolean {
+  return phaseBadge(phase) !== null && seen !== phase;
+}
+
 /** 段階の値をそろえる（読めない・知らない値は、料金ありとして扱う。DB の service_phase() と同じ） */
 export function toServicePhase(value: unknown): ServicePhase {
   return isServicePhase(value) ? value : "live";
