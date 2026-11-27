@@ -1,4 +1,9 @@
-import { GOOGLE_PLAY_BASE_PLAN_IDS } from "@sakini/shared";
+import {
+  GOOGLE_PLAY_BASE_PLAN_IDS,
+  MEMBERSHIP_PLAN_MONTHS,
+  membershipPlan,
+  type MembershipPlanMonths,
+} from "@sakini/shared";
 import * as Application from "expo-application";
 import * as iap from "expo-iap";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -10,13 +15,17 @@ import type { AppApi } from "./api";
  * 購入はアプリが Google Play に頼み、購入トークンをサーバーに送る。サーバーが Google Play で確かめて、
  * 有料会員にし、購入を承認する（アプリでは承認しない。Web で有料会員の人の購入などをサーバーが断れるように）。
  * 購入には、サーバーが作った利用者ごとのランダムな ID を付ける（本人を表す値は Google に渡さない）。
- * ネイティブのモジュールがない環境（Expo Go・開発用の Web）や Android 以外では、申し込みを出さない
+ * ネイティブのモジュールがない環境（Expo Go・開発用の Web）や Android 以外では、申し込みを出さない。
+ * プランは月額と3・6・12か月（1つの定期購入の基本プラン。設計判断 131）。ストアの料金・期間・通貨が
+ * 料金の一覧（@sakini/shared の MEMBERSHIP_PLANS）と同じ基本プランだけを出す（最終確認の画面の表示と請求をそろえる）
  */
 
 type MembershipApi = Pick<AppApi, "googlePlayAccount" | "verifyGooglePlayPurchase">;
 
 export type StoreOffer = {
-  /** 月の料金（Google Play が出す表示。例：￥2,980） */
+  /** プランの期間（か月） */
+  months: MembershipPlanMonths;
+  /** Google Play が出す料金（例：￥2,980。日本の Google Play の料金は税込み） */
   price: string;
   offerToken: string;
 };
@@ -32,7 +41,8 @@ export type StoreDeps = {
   platform: string;
   /** Google Play につなぐ。使えない環境では false */
   connect: () => Promise<boolean>;
-  loadOffer: (productId: string) => Promise<StoreOffer | null>;
+  /** 出せるプランの案内（期間の短い順） */
+  loadOffers: (productId: string) => Promise<StoreOffer[]>;
   /** 購入を頼み、結果を待つ。やめたときは null */
   purchase: (input: {
     productId: string;
@@ -45,7 +55,8 @@ export type StoreDeps = {
   openManagement: (productId: string) => Promise<void>;
 };
 
-export type MembershipOffer = StoreOffer & { productId: string; accountId: string };
+/** 申し込みに使う商品と、購入に付ける ID と、出せるプラン */
+export type MembershipOffers = { productId: string; accountId: string; offers: StoreOffer[] };
 
 export type PurchaseOutcome =
   | { kind: "subscribed" }
@@ -59,29 +70,57 @@ function messageOf(error: unknown): string {
   return error instanceof Error && error.message ? error.message : FAILED;
 }
 
-/**
- * 月額の基本プラン（ID は 1-month。設計判断 131）の、基本の案内（料金が1段だけ）を選ぶ。なければその基本プランの最初の案内。
- * 3・6・12か月の基本プランは、プランを選ぶ画面ができるまで出さない（月額として出さないように、ID で見分ける）
- */
-function chooseOffer(
-  offers: readonly {
-    basePlanIdAndroid?: string | null;
-    offerTokenAndroid?: string | null;
-    displayPrice: string;
-    pricingPhasesAndroid?: { pricingPhaseList: { formattedPrice: string }[] } | null;
-  }[],
-): StoreOffer | null {
-  const usable = offers.filter(
-    (offer) => offer.offerTokenAndroid && offer.basePlanIdAndroid === GOOGLE_PLAY_BASE_PLAN_IDS[1],
+/** Google Play の料金の段（expo-iap の PricingPhaseAndroid の一部） */
+type PricingPhase = {
+  formattedPrice: string;
+  billingPeriod?: string;
+  priceAmountMicros?: string;
+  priceCurrencyCode?: string;
+};
+
+/** Google Play の案内（expo-iap の SubscriptionOffer の一部） */
+type OfferInput = {
+  basePlanIdAndroid?: string | null;
+  offerTokenAndroid?: string | null;
+  displayPrice: string;
+  pricingPhasesAndroid?: { pricingPhaseList: PricingPhase[] } | null;
+};
+
+/** プランの期間ごとの、Google Play の請求の間隔（ISO 8601。毎年は P1Y） */
+const BILLING_PERIODS: Record<MembershipPlanMonths, readonly string[]> = {
+  1: ["P1M"],
+  3: ["P3M"],
+  6: ["P6M"],
+  12: ["P1Y", "P12M"],
+};
+
+/** 料金の段が、そのプランの期間と額（日本円・税込み）と同じか */
+function matchesPlan(phase: PricingPhase, months: MembershipPlanMonths): boolean {
+  return (
+    phase.priceCurrencyCode === "JPY" &&
+    Number(phase.priceAmountMicros) === membershipPlan(months).totalYen * 1_000_000 &&
+    BILLING_PERIODS[months].includes(phase.billingPeriod ?? "")
   );
-  const base =
-    usable.find((offer) => offer.pricingPhasesAndroid?.pricingPhaseList.length === 1) ?? usable[0];
-  if (!base?.offerTokenAndroid) return null;
-  const phases = base.pricingPhasesAndroid?.pricingPhaseList ?? [];
-  return {
-    price: phases[phases.length - 1]?.formattedPrice ?? base.displayPrice,
-    offerToken: base.offerTokenAndroid,
-  };
+}
+
+/**
+ * 基本プラン（ID で見分ける。設計判断 131）ごとに、基本の案内（料金が1段だけ）を選ぶ。なければその基本プランの最初の案内。
+ * 続けて払う料金の期間と額が料金の一覧と違う基本プランと、知らない基本プランは出さない
+ */
+function chooseOffers(offers: readonly OfferInput[]): StoreOffer[] {
+  return MEMBERSHIP_PLAN_MONTHS.flatMap((months) => {
+    const usable = offers.filter(
+      (offer) =>
+        offer.offerTokenAndroid && offer.basePlanIdAndroid === GOOGLE_PLAY_BASE_PLAN_IDS[months],
+    );
+    const base =
+      usable.find((offer) => offer.pricingPhasesAndroid?.pricingPhaseList.length === 1) ??
+      usable[0];
+    const phases = base?.pricingPhasesAndroid?.pricingPhaseList ?? [];
+    const recurring = phases[phases.length - 1];
+    if (!base?.offerTokenAndroid || !recurring || !matchesPlan(recurring, months)) return [];
+    return [{ months, price: recurring.formattedPrice, offerToken: base.offerTokenAndroid }];
+  });
 }
 
 /**
@@ -98,14 +137,14 @@ export function defaultStoreDeps(): StoreDeps {
         return false;
       }
     },
-    loadOffer: async (productId) => {
+    loadOffers: async (productId) => {
       const products = await iap.fetchProducts({ skus: [productId], type: "subs" });
       const product = (products ?? []).find(
         (item) => item.id === productId && item.platform === "android" && item.type === "subs",
       );
       return product && "subscriptionOffers" in product
-        ? chooseOffer(product.subscriptionOffers ?? [])
-        : null;
+        ? chooseOffers(product.subscriptionOffers ?? [])
+        : [];
     },
     purchase: async ({ productId, offerToken, accountId }) => {
       return new Promise<StorePurchase | null>((resolve, reject) => {
@@ -165,35 +204,36 @@ export function defaultStoreDeps(): StoreDeps {
 }
 
 /**
- * 申し込みの準備：サーバーから商品と購入に付ける ID をもらい、Google Play から料金を読む。
- * 申し込めない（Android でない・準備中・女性・すでに有料会員・Google Play につながらない）ときは null
+ * 申し込みの準備：サーバーから商品と購入に付ける ID をもらい、Google Play からプランの料金を読む。
+ * 申し込めない（Android でない・準備中・女性・すでに有料会員・Google Play につながらない・出せるプランがない）ときは null
  */
 export async function prepareMembership(
   api: MembershipApi,
   deps: StoreDeps,
-): Promise<MembershipOffer | null> {
+): Promise<MembershipOffers | null> {
   if (deps.platform !== "android") return null;
   try {
     const account = await api.googlePlayAccount();
     if (!(await deps.connect())) return null;
-    const offer = await deps.loadOffer(account.productId);
-    return offer ? { ...offer, ...account } : null;
+    const offers = await deps.loadOffers(account.productId);
+    return offers.length > 0 ? { ...account, offers } : null;
   } catch {
     return null;
   }
 }
 
-/** Google Play で購入して、サーバーで確かめる */
+/** 選んだプランを Google Play で購入して、サーバーで確かめる */
 export async function buyMembership(
   api: MembershipApi,
   deps: StoreDeps,
-  offer: MembershipOffer,
+  account: Pick<MembershipOffers, "productId" | "accountId">,
+  offer: StoreOffer,
 ): Promise<PurchaseOutcome> {
   try {
     const purchase = await deps.purchase({
-      productId: offer.productId,
+      productId: account.productId,
       offerToken: offer.offerToken,
-      accountId: offer.accountId,
+      accountId: account.accountId,
     });
     if (!purchase) return { kind: "cancelled" };
     const result = await api.verifyGooglePlayPurchase({
@@ -232,8 +272,11 @@ export async function restoreMembership(
 }
 
 export type MembershipPurchase = {
-  /** 申し込みを出すか（null のあいだは読み込み中か、申し込めない） */
-  offer: MembershipOffer | null;
+  /** 出せるプラン（空のあいだは読み込み中か、申し込めない） */
+  offers: StoreOffer[];
+  /** 選んでいるプラン（はじめは月額。月額がなければ最初のプラン） */
+  selected: StoreOffer | null;
+  select: (months: MembershipPlanMonths) => void;
   busy: boolean;
   message: string | null;
   buy: () => Promise<void>;
@@ -249,7 +292,8 @@ export function useMembershipPurchase(
   onSubscribed: () => void,
   deps: StoreDeps = defaultStoreDeps(),
 ): MembershipPurchase {
-  const [offer, setOffer] = useState<MembershipOffer | null>(null);
+  const [prepared, setPrepared] = useState<MembershipOffers | null>(null);
+  const [selectedMonths, setSelectedMonths] = useState<MembershipPlanMonths | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const depsRef = useRef(deps);
@@ -262,24 +306,33 @@ export function useMembershipPurchase(
     if (!enabled) return;
     let active = true;
     void (async () => {
-      const prepared = await prepareMembership(api, depsRef.current);
-      if (!active || !prepared) return;
-      if (await restoreMembership(api, depsRef.current, prepared.productId)) {
+      const ready = await prepareMembership(api, depsRef.current);
+      if (!active || !ready) return;
+      if (await restoreMembership(api, depsRef.current, ready.productId)) {
         if (active) subscribedRef.current();
         return;
       }
-      if (active) setOffer(prepared);
+      if (active) setPrepared(ready);
     })();
     return () => {
       active = false;
     };
   }, [api, enabled]);
 
+  const offers = prepared?.offers ?? [];
+  const selected =
+    offers.find((offer) => offer.months === selectedMonths) ??
+    offers.find((offer) => offer.months === 1) ??
+    offers[0] ??
+    null;
+
+  const select = useCallback((months: MembershipPlanMonths) => setSelectedMonths(months), []);
+
   const buy = useCallback(async () => {
-    if (!offer || busy) return;
+    if (!prepared || !selected || busy) return;
     setBusy(true);
     setMessage(null);
-    const outcome = await buyMembership(api, depsRef.current, offer);
+    const outcome = await buyMembership(api, depsRef.current, prepared, selected);
     setBusy(false);
     if (outcome.kind === "subscribed") subscribedRef.current();
     else if (outcome.kind === "pending") {
@@ -287,9 +340,9 @@ export function useMembershipPurchase(
         "お支払いの手続きが済むと、有料会員になります（Google Play からお知らせが届きます）。",
       );
     } else if (outcome.kind === "failed") setMessage(outcome.message);
-  }, [api, busy, offer]);
+  }, [api, busy, prepared, selected]);
 
-  return { offer, busy, message, buy };
+  return { offers, selected, select, busy, message, buy };
 }
 
 /**
