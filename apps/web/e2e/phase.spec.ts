@@ -105,6 +105,11 @@ test.describe("サービスの段階", () => {
 
     // 4. 運営者：β版に切り替え、登録している利用者にメールで知らせる
     const opsContext = await browser.newContext();
+    // 別のブラウザなので、ログインの画面で事前登録のお知らせが出る。運営者は見たことにしておく
+    await opsContext.addInitScript(([key, phase]) => window.localStorage.setItem(key, phase), [
+      PHASE_NOTICE_STORAGE_KEY,
+      "prelaunch",
+    ] as const);
     const ops = await opsContext.newPage();
     await loginAsOperator(ops);
     await ops.goto("/admin/phase");
