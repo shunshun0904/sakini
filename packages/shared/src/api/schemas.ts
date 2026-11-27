@@ -729,6 +729,16 @@ export const adminPhaseResponseSchema = z.object({
 });
 export type AdminPhaseResponse = z.infer<typeof adminPhaseResponseSchema>;
 
+/** 事前登録の間の挙動テスト（設計判断 141）を入り切りする */
+export const adminTestMatchingRequestSchema = z.object({ enabled: z.boolean() });
+export type AdminTestMatchingRequest = z.infer<typeof adminTestMatchingRequestSchema>;
+
+/** 挙動テストのテスト用アカウントを、登録したメールアドレスで指定する */
+export const adminTesterRequestSchema = z.object({
+  email: z.email({ error: "メールアドレスの形式が正しくありません" }),
+});
+export type AdminTesterRequest = z.infer<typeof adminTesterRequestSchema>;
+
 export const adminReportResolveRequestSchema = z
   .object({
     decision: z.enum(["resolved", "dismissed"]),

@@ -23,6 +23,8 @@ export const OPERATOR_ACTION_LABELS = {
   moderation: "非表示・本人確認のやり直し",
   change_service_area: "提供エリアを変えた",
   change_service_phase: "サービスの段階を変えた",
+  change_test_matching: "挙動テストを切り替えた",
+  change_test_account: "テスト用アカウントを変えた",
   create_notice: "お知らせを出した",
   end_notice: "お知らせを終えた",
   email_notice: "お知らせをメールで送った",

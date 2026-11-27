@@ -793,3 +793,115 @@ def test_a_failure_in_picks_does_not_stop_the_nightly_matching(repo: FakeBatchRe
     assert report.errors == ["picks: RuntimeError"]
     assert report.created_sessions == 1 and report.matched_pairs == 1
     assert repo.discover_lists == {"a": [], "b": []}
+
+
+# ---------------------------------------------------------------------------------------------
+# 事前登録の間の挙動テスト（設計判断 141）
+# ---------------------------------------------------------------------------------------------
+
+
+def prepare_test_night(repo: FakeBatchRepository) -> None:
+    """本物の利用者2人と、架空の女性 f1・架空の男性 f2・テスト用アカウントの男性 t1。
+
+    挙動テストはオン。
+    """
+    repo.add_candidate("a")
+    add_man(repo, "b")
+    repo.add_test_candidate("f1")
+    repo.add_test_candidate("f2", gender="male", seeking_gender="female", birth_date="1990-01-01")
+    repo.add_test_candidate(
+        "t1", agent=False, gender="male", seeking_gender="female", birth_date="1991-02-02"
+    )
+    repo.settings["service_phase"] = "prelaunch"
+    repo.settings["test_matching"] = True
+
+
+def test_prelaunch_test_night_pairs_only_test_accounts(repo: FakeBatchRepository) -> None:
+    prepare_test_night(repo)
+
+    report = batch_run(repo)
+
+    assert report.phase == "prelaunch" and report.test_only
+    assert report.candidates == 3
+    pairs = {frozenset((s["user_a"], s["user_b"])) for s in repo.sessions}
+    assert pairs == {pair("f1", "f2"), pair("f1", "t1")}
+    # 本物の利用者は、事前登録のあいだは組まない（テストの対象とも組まない）
+    assert repo.session_between("a", "b") is None
+    assert repo.discover_run_date is None
+
+
+def test_prelaunch_without_the_test_switch_does_nothing(repo: FakeBatchRepository) -> None:
+    prepare_test_night(repo)
+    repo.settings["test_matching"] = False
+
+    report = batch_run(repo)
+
+    assert not report.test_only
+    assert repo.sessions == []
+
+
+@pytest.mark.parametrize("phase", ["beta", "live"])
+def test_the_test_switch_does_nothing_after_prelaunch(
+    repo: FakeBatchRepository, phase: str
+) -> None:
+    # β版からは本物の利用者だけで動く（テストの対象は候補に入らない）
+    prepare_test_night(repo)
+    repo.settings["service_phase"] = phase
+
+    report = batch_run(repo)
+
+    assert not report.test_only
+    assert {frozenset((s["user_a"], s["user_b"])) for s in repo.sessions} == {pair("a", "b")}
+    assert report.test_agent_likes == report.test_agent_passes == 0
+
+
+def test_test_agents_answer_their_ai_matches(
+    repo: FakeBatchRepository, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sakini_worker.batch as batch_module
+
+    monkeypatch.setattr(batch_module, "TEST_AGENT_LIKE_RATE", 1.0)
+    prepare_test_night(repo)
+
+    report = batch_run(repo)
+
+    # 架空の利用者の分（f1→f2・f2→f1・f1→t1）は返事をし、テスト用アカウントの分は本人が返す
+    answered = [p for p in repo.proposals if p["status"] != "pending"]
+    assert {(p["user_id"], p["counterpart_id"]) for p in answered} == {
+        ("f1", "f2"),
+        ("f2", "f1"),
+        ("f1", "t1"),
+    }
+    assert all(3 <= p["likeness_rating"] <= 5 for p in answered)
+    assert (report.test_agent_likes, report.test_agent_passes) == (3, 0)
+    # 架空どうしは双方が「いいね」で本マッチング。テスト用アカウントとは、本人の返事を待つ
+    assert report.test_agent_matches == 1 and repo.matches == [("f2", "f1")]
+    pending = [p for p in repo.proposals if p["status"] == "pending"]
+    assert [(p["user_id"], p["counterpart_id"]) for p in pending] == [("t1", "f1")]
+
+    # テスト用アカウントが後から「いいね」すると、本番と同じく本マッチングになる
+    result = repo.respond_to_proposal(pending[0]["proposal_id"], "t1", True, 4)
+    assert result is not None and result["match_id"] is not None
+
+
+def test_test_agents_can_pass(repo: FakeBatchRepository, monkeypatch: pytest.MonkeyPatch) -> None:
+    import sakini_worker.batch as batch_module
+
+    monkeypatch.setattr(batch_module, "TEST_AGENT_LIKE_RATE", 0.0)
+    prepare_test_night(repo)
+
+    report = batch_run(repo)
+
+    assert (report.test_agent_likes, report.test_agent_passes) == (0, 3)
+    assert report.test_agent_matches == 0 and repo.matches == []
+
+
+def test_test_night_leaves_other_queued_sessions_alone(repo: FakeBatchRepository) -> None:
+    # 挙動テストの晩は、テストの対象しか見ないので、ほかの人の会話を取り消さない
+    prepare_test_night(repo)
+    left = repo.add_session("a", "b")
+
+    report = batch_run(repo)
+
+    assert report.removed_sessions == 0
+    assert left["status"] == "queued"

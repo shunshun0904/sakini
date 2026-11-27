@@ -33,6 +33,8 @@ import {
   type AdminAreasResponse,
   type AdminModerationRequest,
   type AdminPhaseRequest,
+  type AdminTestMatchingRequest,
+  type AdminTesterRequest,
   type AdminPhaseResponse,
   type AdminReferralDecisionRequest,
   type AdminReportResolveRequest,
@@ -375,6 +377,19 @@ export function createApiClient(options: ApiClientOptions = {}) {
       /** サービスの段階（事前登録・β版・正式公開）を切り替える */
       updatePhase: (body: AdminPhaseRequest): Promise<AdminPhaseResponse> =>
         request("PUT", "/api/admin/phase", adminPhaseResponseSchema, body),
+      /** 事前登録の間の挙動テストを入り切りする（設計判断 141） */
+      updateTestMatching: (body: AdminTestMatchingRequest): Promise<OkResponse> =>
+        request("PUT", "/api/admin/test-matching", okResponseSchema, body),
+      /** 挙動テストのテスト用アカウントを、メールアドレスで指定する */
+      addTester: (body: AdminTesterRequest): Promise<OkResponse> =>
+        request("POST", "/api/admin/test-matching/testers", okResponseSchema, body),
+      /** テスト用アカウントの指定を外す */
+      removeTester: (userId: string): Promise<OkResponse> =>
+        request(
+          "DELETE",
+          `/api/admin/test-matching/testers/${encodeURIComponent(userId)}`,
+          okResponseSchema,
+        ),
       resolveReport: (id: string, body: AdminReportResolveRequest): Promise<OkResponse> =>
         request(
           "POST",

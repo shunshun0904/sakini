@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import logging
+import random
 import sys
 from collections import Counter, deque
 from collections.abc import Callable, Mapping
@@ -60,6 +61,10 @@ DEFAULT_PLAN = {
 }
 # 友だち紹介の特典（女性）：期間中は毎晩のAIの会話が増える
 REFERRAL_AI_BONUS_SESSIONS = 1
+# 事前登録の間の挙動テスト（設計判断 141）：架空の利用者が自動で「いいね」する割合と、
+# 本人らしさの評価の幅
+TEST_AGENT_LIKE_RATE = 0.6
+TEST_AGENT_LIKENESS = (3, 5)
 
 
 @dataclass
@@ -67,6 +72,13 @@ class BatchReport:
     run_date: str
     engine: str
     phase: str = "live"  # サービスの段階（prelaunch のあいだは会話を作らない）
+    # 事前登録の間の挙動テスト（設計判断 141）：架空の利用者とテスト用アカウントのあいだだけで
+    # 動かした晩か。架空の利用者が自動で返事をした数（いいね・見送る）と、
+    # その返事でできた本マッチングの数
+    test_only: bool = False
+    test_agent_likes: int = 0
+    test_agent_passes: int = 0
+    test_agent_matches: int = 0
     refreshed_personas: int = 0  # 質問票を直した人の、あなたのAIを作り直した数
     purged_locations: int = 0  # 最後の更新から90日たって消した位置情報（設計判断 118）
     expired_proposals: int = 0
@@ -167,11 +179,17 @@ class DailyMatchingBatch:
         # 古い位置情報は、段階によらず毎晩消す（最後の更新から90日。設計判断 118）
         report.purged_locations = repo.purge_stale_locations()
 
-        # 事前登録のあいだは、AIマッチングを始めない（β版から始める）
+        # 事前登録のあいだは、AIマッチングを始めない（β版から始める）。ただし挙動テストがオンなら、
+        # 架空の利用者とテスト用アカウントのあいだだけで動かす（本物の利用者とは組まない。
+        # 設計判断 141）
         report.phase = self._service_phase()
         if report.phase == "prelaunch":
-            logger.info("service phase is prelaunch: AI matching has not started yet")
-            return report
+            if not self._test_matching_enabled():
+                logger.info("service phase is prelaunch: AI matching has not started yet")
+                return report
+            report.test_only = True
+            logger.info("service phase is prelaunch: AI matching runs only among test accounts")
+        test_only = report.test_only
 
         report.stale_sessions = repo.reset_stale_sessions(
             now - timedelta(minutes=self._settings.batch_stale_minutes),
@@ -180,9 +198,15 @@ class DailyMatchingBatch:
         report.expired_proposals = repo.expire_proposals()
 
         # 質問票を直したのに、あなたのAIが古いままの人は、会話の前に作り直す
-        report.refreshed_personas = self._refresh_stale_personas()
+        # （挙動テストの晩は、本物の利用者の分まで作り直さない。テスト用アカウントは、
+        # 質問票を保存したときに作り直される）
+        if not test_only:
+            report.refreshed_personas = self._refresh_stale_personas()
 
-        candidates = [Candidate.from_row(row) for row in repo.list_matching_candidates()]
+        rows = (
+            repo.list_test_matching_candidates() if test_only else repo.list_matching_candidates()
+        )
+        candidates = [Candidate.from_row(row) for row in rows]
         by_id = {c.user_id: c for c in candidates}
         report.candidates = len(candidates)
         plans = self._plans({c.plan for c in candidates})
@@ -211,8 +235,9 @@ class DailyMatchingBatch:
 
         # さがすで選ばれたお相手との会話（毎晩の枠とは別）。作った組は、毎晩の組み合わせから外す。
         # 選ばれた人の返事待ちの残りを使う（選んだ本人は、自分で選んだので、
-        # 残りがなくても話す）
-        excluded |= self._schedule_picks(by_id, excluded, run_date, now, report, room)
+        # 残りがなくても話す）。さがすは本物の利用者の機能なので、挙動テストの晩は動かさない
+        if not test_only:
+            excluded |= self._schedule_picks(by_id, excluded, run_date, now, report, room)
 
         quota = {uid: max(0, min(left, room[uid])) for uid, left in daily_left.items()}
         pairs = select_pairs(candidates, excluded, quota, run_date)
@@ -234,12 +259,19 @@ class DailyMatchingBatch:
 
         # 翌日のさがすの一覧の候補（今夜会話する組は除く）。会話を始める前に作り、
         # 会話が長引いても朝に間に合わせる
-        self._refresh_discover_lists(candidates, excluded, run_date, report)
+        if not test_only:
+            self._refresh_discover_lists(candidates, excluded, run_date, report)
 
         # 未実行の会話（前日からの持ち越しを含む）を古い順に実行する
         queued = repo.list_queued_sessions()
         runnable = [s for s in queued if s["user_a"] in by_id and s["user_b"] in by_id]
-        removed = [s["id"] for s in queued if s["user_a"] not in by_id or s["user_b"] not in by_id]
+        # 対象から外れた人の会話は取り消す。挙動テストの晩は、テストの対象しか見ていないので、
+        # ほかの人の会話には触れない（β版のあとの晩に、ふだんどおり片付く）
+        removed = (
+            []
+            if test_only
+            else [s["id"] for s in queued if s["user_a"] not in by_id or s["user_b"] not in by_id]
+        )
         if removed:
             repo.delete_queued_sessions(removed)
         report.queued_sessions = len(runnable)
@@ -257,6 +289,8 @@ class DailyMatchingBatch:
 
         report.notified_users = self._notify_proposals(proposals, plans)
         self._push_proposals(proposals, report)
+        if test_only:
+            self._answer_as_test_agents(run_date, report)
         report.persona_refresh_unavailable = self._persona_refresh_unavailable
         self._alert_operator_if_needed(report)
         self._alert_api_unavailable(report)
@@ -405,6 +439,47 @@ class DailyMatchingBatch:
                     unavailable_in_a_row = 0
                     logger.exception("failed to refresh the persona of %s", user_id)
         return refreshed
+
+    def _test_matching_enabled(self) -> bool:
+        """事前登録の間の挙動テストがオンか（設計判断 141）。読めないときは、動かさない（オフ）。"""
+        try:
+            return self._repo.get_setting("test_matching") is True
+        except Exception:
+            logger.exception("failed to load the test matching setting")
+            return False
+
+    def _answer_as_test_agents(self, run_date: date, report: BatchReport) -> None:
+        """架空の利用者に届いた AIマッチングに、自動で返事をする（設計判断 141）。
+
+        「いいね」約6割・「見送る」約4割、本人らしさの評価は3〜5。利用者と同じ DB 関数で
+        記録するので、双方が「いいね」なら本マッチングになる。返事は日付と提案から決める
+        （同じ晩に何度動かしても同じ）。
+        今夜の AIマッチングにもすぐ返事をするので、テスト用アカウントが後から「いいね」したときに、
+        本番と同じく本マッチングの画面とお知らせが出る
+        """
+        try:
+            pending = self._repo.list_test_agent_pending_proposals()
+        except Exception:
+            logger.exception("failed to list the pending proposals of the test agents")
+            return
+        low, high = TEST_AGENT_LIKENESS
+        for row in pending:
+            rng = random.Random(f"{run_date.isoformat()}:{row['proposal_id']}")
+            accept = rng.random() < TEST_AGENT_LIKE_RATE
+            rating = rng.randint(low, high)
+            try:
+                result = self._repo.respond_to_proposal(
+                    row["proposal_id"], row["user_id"], accept, rating
+                )
+            except Exception:
+                logger.exception("failed to answer a proposal as a test agent")
+                continue
+            if accept:
+                report.test_agent_likes += 1
+            else:
+                report.test_agent_passes += 1
+            if result and result.get("match_id"):
+                report.test_agent_matches += 1
 
     def _service_phase(self) -> str:
         """サービスの段階。読めない・知らない値のときは、ふだんどおり動かす（live）。"""

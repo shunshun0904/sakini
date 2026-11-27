@@ -23,6 +23,7 @@ const LINKS = [
   { href: "/admin/shared-accounts", label: "同じ端末・通信元" },
   { href: "/admin/areas", label: "提供エリア" },
   { href: "/admin/phase", label: "サービスの段階" },
+  { href: "/admin/test-matching", label: "挙動テスト" },
   { href: "/admin/notice", label: "お知らせ" },
   { href: "/admin/audit", label: "操作の記録" },
 ];

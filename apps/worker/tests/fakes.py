@@ -173,6 +173,11 @@ class FakeBatchRepository(FakeRepository):
         self.discover_lists: dict[str, list[str]] = {}
         self.discover_run_date: Any = None
         self.fail_picks = False
+        # 事前登録の間の挙動テスト（設計判断 141）：テストの対象（架空の利用者と
+        # テスト用アカウント）の候補と、架空の利用者（自動で返事をする人）
+        self.test_candidates: list[dict[str, Any]] = []
+        self.test_agents: set[str] = set()
+        self.matches: list[tuple[str, str]] = []
         self._clock = 0
 
     # ---- テストの準備
@@ -181,6 +186,17 @@ class FakeBatchRepository(FakeRepository):
         row = candidate_row(user_id, **overrides)
         self.candidates.append(row)
         self.emails[user_id] = f"{user_id}@example.com"
+        return row
+
+    def add_test_candidate(
+        self, user_id: str, agent: bool = True, **overrides: Any
+    ) -> dict[str, Any]:
+        """挙動テストの対象を足す（agent なら架空の利用者、そうでなければテスト用アカウント）。"""
+        row = candidate_row(user_id, **overrides)
+        self.test_candidates.append(row)
+        self.emails[user_id] = f"{user_id}@example.com"
+        if agent:
+            self.test_agents.add(user_id)
         return row
 
     def add_session(self, user_a: str, user_b: str, **fields: Any) -> dict[str, Any]:
@@ -242,6 +258,45 @@ class FakeBatchRepository(FakeRepository):
 
     def list_matching_candidates(self) -> list[dict[str, Any]]:
         return [dict(row) for row in self.candidates]
+
+    def list_test_matching_candidates(self) -> list[dict[str, Any]]:
+        return [dict(row) for row in self.test_candidates]
+
+    def list_test_agent_pending_proposals(self) -> list[dict[str, Any]]:
+        return [
+            {"proposal_id": p["proposal_id"], "user_id": p["user_id"]}
+            for p in self.proposals
+            if p["user_id"] in self.test_agents and p.get("status", "pending") == "pending"
+        ]
+
+    def respond_to_proposal(
+        self, proposal_id: str, user_id: str, accept: bool, likeness_rating: int
+    ) -> dict[str, Any] | None:
+        """DB の respond_to_proposal と同じ決まり（双方がいいねなら本マッチング）。"""
+        row = next(p for p in self.proposals if p["proposal_id"] == proposal_id)
+        assert row["user_id"] == user_id
+        assert 1 <= likeness_rating <= 5
+        row.update(status="accepted" if accept else "declined", likeness_rating=likeness_rating)
+        match_id = None
+        if accept:
+            other = next(
+                (
+                    p
+                    for p in self.proposals
+                    if p["user_id"] == row["counterpart_id"]
+                    and p["counterpart_id"] == user_id
+                    and p.get("status") == "accepted"
+                ),
+                None,
+            )
+            if other is not None:
+                self.matches.append((user_id, row["counterpart_id"]))
+                match_id = f"match-{len(self.matches)}"
+        return {
+            "status": row["status"],
+            "match_id": match_id,
+            "counterpart_id": row["counterpart_id"],
+        }
 
     def list_excluded_pairs(self) -> list[tuple[str, str]]:
         pairs = {tuple(sorted(b)) for b in self.blocks}
@@ -429,6 +484,7 @@ class FakeBatchRepository(FakeRepository):
                 "user_id": user,
                 "counterpart_id": other,
                 "ttl_hours": ttl_hours,
+                "status": "pending",
             }
             self.proposals.append(row)
             rows.append({k: row[k] for k in ("proposal_id", "user_id", "counterpart_id")})
