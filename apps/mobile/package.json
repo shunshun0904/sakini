@@ -16,6 +16,8 @@
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",
+    "@react-native-firebase/analytics": "27.1.1",
+    "@react-native-firebase/app": "27.1.1",
     "@sakini/api-client": "workspace:*",
     "@sakini/shared": "workspace:*",
     "@sentry/react-native": "~8.28.1",

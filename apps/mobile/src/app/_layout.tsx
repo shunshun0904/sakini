@@ -1,4 +1,4 @@
-import { Stack, useRouter, type Href } from "expo-router";
+import { Stack, useRouter, useSegments, type Href } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
@@ -6,9 +6,11 @@ import { useEffect, useRef } from "react";
 import { ConfigError } from "@/components/config-error";
 import { UpdateRequired } from "@/components/update-required";
 import { useActivityHeartbeat } from "@/lib/activity";
+import { useScreenTracking } from "@/lib/analytics";
 import { useUpdateCheck } from "@/lib/app-version";
 import { deviceReport } from "@/lib/device-report";
 import { readConfig } from "@/lib/env";
+import { startAnalytics } from "@/lib/firebase-analytics";
 import {
   notificationPath,
   showNotificationsInForeground,
@@ -20,6 +22,10 @@ import { useColors } from "@/theme";
 
 // エラー監視（設計判断 93）は、ほかより先に始める（設定の読み込みのエラーも送れるように）
 initSentry();
+
+// 利用状況の計測（Google アナリティクス for Firebase。設計判断 134）。Firebase の設定ファイルを入れたビルドで、
+// 開発用でないときだけ集める（それ以外は null で、何も送らない）
+const analytics = startAnalytics();
 
 // 保存してあるログインの状態を読み終えるまで、起動の画面を出しておく
 void SplashScreen.preventAutoHideAsync();
@@ -62,6 +68,8 @@ function RootStack() {
   const update = useUpdateCheck(supabase);
   const { session, loading } = useSession();
   const signedIn = session !== null;
+  // 開いた画面の名前（番号を入れない決まった名前）を送る（設計判断 134）
+  useScreenTracking(analytics, useSegments());
   // 開いたことを記録する（しばらく開いていない人には、毎晩のAIの会話を作らないため。設計判断 124）
   useActivityHeartbeat(supabase, signedIn);
   // ログインしている間は、起動のたびに端末の識別子を送る（不正な複数アカウントの検出。設計判断 100）

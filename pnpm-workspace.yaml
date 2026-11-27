@@ -22,3 +22,5 @@ onlyBuiltDependencies:
 overrides:
   "glob@>=9.0.0 <14.0.2": ^14.0.2 # GHSA-3g3m-2fjr-6pw4
   "minimatch@>=7.0.0 <11.0.1": ^11.0.1 # GHSA-g3hv-75wg-m249
+  # Firebase の JS SDK（@react-native-firebase/app が Web 用に同梱。アプリは使わない）の Firestore が使う gRPC
+  "@grpc/grpc-js@<1.13.6": ~1.13.7 # GHSA-m9gg-hp2v-232j・GHSA-f596-whhp-79r4
