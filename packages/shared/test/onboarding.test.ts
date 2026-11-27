@@ -41,25 +41,14 @@ describe("resolveNextPath", () => {
     );
   });
 
-  it("エリア内は年齢確認 → 質問票 → エージェント確認 → 審査待ち → ホーム", () => {
+  it("エリア内は質問票 → あなたのAI → 年齢確認の申請 → 審査待ち → ホーム（設計判断 135）", () => {
     const inArea = { ...consented, prefecture: "13" };
-    expect(resolveNextPath(state(inArea))).toBe(PATHS.age);
-    expect(resolveNextPath(state(inArea, { latestAgeVerificationStatus: "pending" }))).toBe(
-      PATHS.profile,
-    );
-    expect(
-      resolveNextPath(
-        state(
-          { ...inArea, questionnaire_completed_at: "2026-11-23T00:00:00Z" },
-          { latestAgeVerificationStatus: "pending" },
-        ),
-      ),
-    ).toBe(PATHS.agent);
-    const done = {
-      ...inArea,
-      questionnaire_completed_at: "2026-11-23T00:00:00Z",
-      status: "active" as const,
-    };
+    expect(resolveNextPath(state(inArea))).toBe(PATHS.profile);
+    const answered = { ...inArea, questionnaire_completed_at: "2026-11-23T00:00:00Z" };
+    expect(resolveNextPath(state(answered))).toBe(PATHS.agent);
+    // あなたのAIができたら、年齢確認の申請へ
+    expect(resolveNextPath(state(answered, { hasActivePersona: true }))).toBe(PATHS.age);
+    const done = { ...answered, status: "active" as const };
     expect(
       resolveNextPath(
         state(done, { latestAgeVerificationStatus: "pending", hasActivePersona: true }),
@@ -73,6 +62,23 @@ describe("resolveNextPath", () => {
         ),
       ),
     ).toBe(PATHS.home);
+  });
+
+  it("先に年齢確認を出した人は、審査を待つ間に質問票とあなたのAIへ進む", () => {
+    const inArea = { ...consented, prefecture: "13" };
+    expect(resolveNextPath(state(inArea, { latestAgeVerificationStatus: "pending" }))).toBe(
+      PATHS.profile,
+    );
+    expect(
+      resolveNextPath(
+        state(
+          { ...inArea, questionnaire_completed_at: "2026-11-23T00:00:00Z" },
+          { latestAgeVerificationStatus: "pending" },
+        ),
+      ),
+    ).toBe(PATHS.agent);
+    // 年齢確認の画面は、質問票の前でも開ける（申請はいつ出してもよい）
+    expect(canAccess(PATHS.age, state(inArea))).toBe(true);
   });
 
   it("却下されたら再申請へ戻る", () => {
@@ -161,6 +167,15 @@ describe("本人確認のやり直し（設計判断 83）", () => {
     expect(canAccess(PATHS.discover, requested)).toBe(false);
     expect(canAccess(PATHS.age, requested)).toBe(true);
     expect(canAccess(PATHS.settings, requested)).toBe(true);
+    // あなたのAIを作り直している最中でも、やり直しの申請が先
+    expect(
+      resolveNextPath(
+        state(
+          { ...verified, reverification_requested_at: "2026-11-25T00:00:00Z" },
+          { ...ready, hasActivePersona: false },
+        ),
+      ),
+    ).toBe(PATHS.age);
   });
 
   it("出し直して審査を待つ間も年齢確認の画面。承認されて依頼が消えればホームへ", () => {

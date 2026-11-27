@@ -1,5 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { PREFECTURES, type Answers } from "@sakini/shared";
+import {
+  PREFECTURES,
+  QUESTIONNAIRE_INTRO,
+  questionnaireSizeText,
+  type Answers,
+} from "@sakini/shared";
 import type { OwnPhoto } from "@/lib/profile";
 import { QuestionnaireView, startStepIndex } from "./questionnaire-view";
 
@@ -46,6 +51,14 @@ describe("startStepIndex", () => {
 });
 
 describe("QuestionnaireView", () => {
+  it("初めて答えるときは、最初の段にじっくり派への案内を出す。直すときは出さない（設計判断 135）", async () => {
+    await renderView().view;
+    expect(screen.getByText(QUESTIONNAIRE_INTRO.title)).toBeTruthy();
+    expect(screen.getByText(questionnaireSizeText())).toBeTruthy();
+    await renderView({ alreadyCompleted: true }).view;
+    expect(screen.queryByText(QUESTIONNAIRE_INTRO.title)).toBeNull();
+  });
+
   it("答えていない必須の設問があれば、保存せずに理由を出す", async () => {
     const { props, view } = renderView();
     await view;

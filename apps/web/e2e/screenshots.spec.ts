@@ -32,14 +32,9 @@ test.describe("スクリーンショット", () => {
     await shot("03-area");
     await page.getByRole("button", { name: "次へ" }).click();
 
-    await choose(page, /^書類の種類/, "運転免許証");
-    await page.getByLabel(/^生年月日/).fill("1995-04-01");
-    await page.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
-    await page.getByLabel(/^顔認証の自撮り/).setInputFiles("e2e/fixtures/sample-photo.jpg");
-    await shot("04-age");
-    await page.getByRole("button", { name: "提出する" }).click();
+    // 質問票 → あなたのAI → 最後に年齢確認（設計判断 135）
     await expect(page).toHaveURL(/\/onboarding\/profile$/);
-    await shot("05-questionnaire");
+    await shot("04-questionnaire");
 
     // 質問票は API で埋める（画面の操作は onboarding.spec.ts で確かめている）
     const answers = SAMPLE_ANSWERS;
@@ -49,9 +44,17 @@ test.describe("スクリーンショット", () => {
     await page.goto("/onboarding/agent");
     await page.getByRole("button", { name: "あなたのAIを作る" }).click();
     await expect(page.getByText("テスト相手：ミナト")).toBeVisible();
-    await shot("06-agent");
-    await page.getByRole("link", { name: "このAIではじめる" }).click();
+    await shot("05-agent");
+    await page.getByRole("link", { name: "このAIで決めて、年齢確認へ" }).click();
+
     await expect(page).toHaveURL(/\/onboarding\/age$/);
+    await choose(page, /^書類の種類/, "運転免許証");
+    await page.getByLabel(/^生年月日/).fill("1995-04-01");
+    await page.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
+    await page.getByLabel(/^顔認証の自撮り/).setInputFiles("e2e/fixtures/sample-photo.jpg");
+    await shot("06-age");
+    await page.getByRole("button", { name: "提出する" }).click();
+    await expect(page.getByRole("heading", { name: "年齢確認の審査中です" })).toBeVisible();
     await shot("07-age-pending");
 
     await ensureOperator("ops-e2e@example.com");

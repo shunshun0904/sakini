@@ -1,4 +1,5 @@
 import {
+  AGENT_START_TEXT,
   personaStyleLabels,
   previewExcerpt,
   truncateAiReportExcerpt,
@@ -80,6 +81,7 @@ function SamplePreview({
 export function AgentView({
   initialPersona,
   onboarding,
+  ageVerified = true,
   onGenerate,
   onPreview,
   onStart,
@@ -89,6 +91,8 @@ export function AgentView({
   initialPersona: Persona | null;
   /** 登録の手続きの途中か（手順の表示を出す） */
   onboarding: boolean;
+  /** 年齢確認が済んでいるか（まだなら、次は年齢確認だと伝える。設計判断 135） */
+  ageVerified?: boolean;
   onGenerate: () => Promise<GenerateResult>;
   onPreview: () => Promise<PreviewResult>;
   /** 「このAIではじめる」。作り直したときは、そのとき返った次の画面を渡す */
@@ -174,7 +178,10 @@ export function AgentView({
           </View>
 
           {error ? <Notice tone="danger">{error}</Notice> : null}
-          <Button onPress={() => onStart(nextPath)}>このAIではじめる</Button>
+          {ageVerified ? null : <Muted>{AGENT_START_TEXT.toAgeNote}</Muted>}
+          <Button onPress={() => onStart(nextPath)}>
+            {ageVerified ? AGENT_START_TEXT.start : AGENT_START_TEXT.toAge}
+          </Button>
           <Button variant="secondary" onPress={onEditQuestionnaire}>
             質問票を直す
           </Button>

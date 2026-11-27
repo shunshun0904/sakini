@@ -104,7 +104,7 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await ensureOperator(OPERATOR_EMAIL);
   });
 
-  test("登録・同意・居住地・年齢確認・質問票・あなたのAIの確認を経て、承認後にホームへ入れる", async ({
+  test("登録・同意・居住地・質問票・あなたのAIの確認・年齢確認を経て、承認後にホームへ入れる", async ({
     page,
     browser,
   }) => {
@@ -113,35 +113,24 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     // トップ → ログイン（メールのリンク）
     await page.goto("/");
     await expect(page.getByText("18歳未満の方はご利用いただけません。").first()).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "じっくり派のための、AIマッチング" }),
+    ).toBeVisible();
     await page.getByRole("link", { name: "無料で登録する" }).click();
     await loginWithEmail(page, email);
 
     // 同意 → 居住地（東京都）
     await consentAndArea(page, "東京都");
 
-    // 年齢確認（書類の画像と、指定のポーズの自撮りを本人フォルダへアップロードして申請）
-    await expect(page).toHaveURL(/\/onboarding\/age$/);
-    const userId = await findUserId(email);
-    const { data: challenge } = await adminClient()
-      .from("selfie_challenges")
-      .select("pose")
-      .eq("user_id", userId)
-      .single();
-    const pose = selfiePoseOf(challenge?.pose);
-    expect(pose).not.toBeNull();
-    await expect(page.getByRole("note", { name: "自撮りのポーズ" })).toContainText(
-      pose?.label ?? "",
-    );
-    await choose(page, /^書類の種類/, "運転免許証");
-    await page.getByLabel(/^生年月日/).fill("1995-04-01");
-    await page.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
-    // 自撮りがないと提出できない
-    await expect(page.getByRole("button", { name: "提出する" })).toBeDisabled();
-    await page.getByLabel(/^顔認証の自撮り/).setInputFiles("e2e/fixtures/sample-photo.jpg");
-    await page.getByRole("button", { name: "提出する" }).click();
-
-    // 審査待ちの間に質問票へ進める
+    // 先に質問票（じっくり派への案内）。年齢確認は、あなたのAIができてから（設計判断 135）
     await expect(page).toHaveURL(/\/onboarding\/profile$/);
+    await expect(
+      page.getByRole("heading", { name: "じっくり派のための、AIマッチングです" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText(/文章を書くのは、ニックネームと自己紹介の2つだけです/),
+    ).toBeVisible();
+    const userId = await findUserId(email);
     await fillQuestionnaire(page);
 
     // プロフィール写真（男女とも任意。おすすめの枚数を案内する）
@@ -188,11 +177,37 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await shareDialog.getByRole("button", { name: "閉じる" }).click();
     await expect(shareDialog).toHaveCount(0);
 
-    await page.getByRole("link", { name: "このAIではじめる" }).click();
+    // 次は年齢確認（登録の最後の手続き）だと伝える
+    await expect(page.getByText(/次は、登録の最後の手続きの年齢確認です/)).toBeVisible();
+    await page.getByRole("link", { name: "このAIで決めて、年齢確認へ" }).click();
 
-    // 承認前はホームに入れず、審査中の画面になる
+    // 年齢確認（書類の画像と、指定のポーズの自撮りを本人フォルダへアップロードして申請）
+    await expect(page).toHaveURL(/\/onboarding\/age$/);
+    await expect(
+      page.getByText(/あなたのAIができあがりました。登録は、これが最後の手続きです。/),
+    ).toBeVisible();
+    const { data: challenge } = await adminClient()
+      .from("selfie_challenges")
+      .select("pose")
+      .eq("user_id", userId)
+      .single();
+    const pose = selfiePoseOf(challenge?.pose);
+    expect(pose).not.toBeNull();
+    await expect(page.getByRole("note", { name: "自撮りのポーズ" })).toContainText(
+      pose?.label ?? "",
+    );
+    await choose(page, /^書類の種類/, "運転免許証");
+    await page.getByLabel(/^生年月日/).fill("1995-04-01");
+    await page.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
+    // 自撮りがないと提出できない
+    await expect(page.getByRole("button", { name: "提出する" })).toBeDisabled();
+    await page.getByLabel(/^顔認証の自撮り/).setInputFiles("e2e/fixtures/sample-photo.jpg");
+    await page.getByRole("button", { name: "提出する" }).click();
+
+    // 承認前はホームに入れず、審査中の画面になる（あなたのAIの準備はできている）
     await expect(page).toHaveURL(/\/onboarding\/age$/);
     await expect(page.getByRole("heading", { name: "年齢確認の審査中です" })).toBeVisible();
+    await expect(page.getByText(/あなたのAIの準備はできています/)).toBeVisible();
     await page.goto("/home");
     await expect(page).toHaveURL(/\/onboarding\/age$/);
 
@@ -299,7 +314,7 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
 
       await waitForMail(email, "お住まいの地域で提供を始めました");
       await page.goto("/onboarding");
-      await expect(page).toHaveURL(/\/onboarding\/age$/);
+      await expect(page).toHaveURL(/\/onboarding\/profile$/);
     } finally {
       // 後片付け：提供エリアを全国に戻す
       await setServiceArea(PREFECTURE_CODES);
@@ -414,7 +429,7 @@ test.describe("Expo アプリ向けの API", () => {
     });
     expect(new Date(attribution.landed_at ?? "").toISOString()).toBe(installedAt);
     const area = await api.setArea({ prefecture: "12" });
-    expect(area).toMatchObject({ inServiceArea: true, next: "/onboarding/age" });
+    expect(area).toMatchObject({ inServiceArea: true, next: "/onboarding/profile" });
 
     // トークンがなければ拒否される
     const noToken = createApiClient({

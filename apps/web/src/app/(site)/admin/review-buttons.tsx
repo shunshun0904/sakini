@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiError } from "@sakini/api-client";
+import { AGE_REJECT_REASON_MINOR } from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { TextInput } from "@/components/ui/field";
@@ -13,6 +14,8 @@ const REJECT_REASONS = [
   "生年月日が書類と一致しない",
   "書類の種類が対象外",
   "書類の有効期限が切れている",
+  // 選ぶと、登録の内容を消してログインできなくする（設計判断 135）
+  AGE_REJECT_REASON_MINOR,
 ];
 
 /** 承認・却下のボタン（年齢確認と写真で共通） */
@@ -22,6 +25,7 @@ export function ReviewButtons({ kind, id }: { kind: "age" | "photo"; id: string 
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const minor = kind === "age" && reason.trim() === AGE_REJECT_REASON_MINOR;
 
   async function review(decision: "approved" | "rejected") {
     setPending(true);
@@ -61,6 +65,11 @@ export function ReviewButtons({ kind, id }: { kind: "age" | "photo"; id: string 
             value={reason}
             onChange={(e) => setReason(e.target.value)}
           />
+          {minor ? (
+            <Alert tone="danger" title="この理由で却下すると、登録の内容を消します">
+              質問票・あなたのAI・写真などを消し、この人はログインできなくなります。元に戻せません（審査の記録は残ります）。
+            </Alert>
+          ) : null}
           <Button
             type="button"
             variant="danger"
@@ -68,7 +77,7 @@ export function ReviewButtons({ kind, id }: { kind: "age" | "photo"; id: string 
             disabled={!reason.trim()}
             onClick={() => review("rejected")}
           >
-            却下する
+            {minor ? "却下して登録を消す" : "却下する"}
           </Button>
           <Button type="button" variant="ghost" onClick={() => setRejecting(false)}>
             戻る

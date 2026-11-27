@@ -100,9 +100,12 @@ export function needsAgeVerificationSubmission(state: OnboardingState): boolean 
 
 /**
  * 利用者が次に進むべき画面を返す。
- * 順序：同意 → 居住地 →（エリア外なら待機リスト）→ 年齢確認の申請 → 質問票 → あなたのAIの確認 →
+ * 順序：同意 → 居住地 →（エリア外なら待機リスト）→ 質問票 → あなたのAIの確認 → 年齢確認の申請 →
  *       （承認待ちなら年齢確認の審査状況）→ ホーム
- * 年齢確認の審査を待つ間も、質問票とあなたのAIの確認は進められる。
+ * 自分のAIができてから書類と自撮りを出してもらう（途中でやめにくくする。設計判断 135）。
+ * 年齢確認が済むまで、異性の紹介（AIマッチング・本マッチング）とメッセージは使えないのは変わらない。
+ * 先に年齢確認を出した人（入れ替える前に登録した人など）は、審査を待つ間に質問票とあなたのAIへ進める。
+ * 本人確認のやり直しを頼まれた人（設計判断 83）は、ほかより先に年齢確認の画面へ。
  */
 export function resolveNextPath(state: OnboardingState): AppPath {
   const { profile } = state;
@@ -111,12 +114,35 @@ export function resolveNextPath(state: OnboardingState): AppPath {
   if (!hasCurrentConsent(profile)) return PATHS.consent;
   if (profile.prefecture === null) return PATHS.area;
   if (profile.status === "waitlisted") return PATHS.waitlist;
-  if (needsAgeVerificationSubmission(state)) return PATHS.age;
+  if (isReverificationRequested(profile)) return PATHS.age;
   if (profile.questionnaire_completed_at === null) return PATHS.profile;
   if (!state.hasActivePersona) return PATHS.agent;
-  if (profile.age_verified_at === null || isReverificationRequested(profile)) return PATHS.age;
+  if (profile.age_verified_at === null) return PATHS.age;
   return PATHS.home;
 }
+
+/**
+ * 登録の手続きの段（Web とアプリの進み具合の表示で共通。並びは resolveNextPath の順）
+ */
+export const ONBOARDING_STEPS = [
+  { key: "consent", label: "同意" },
+  { key: "area", label: "居住地" },
+  { key: "profile", label: "質問票" },
+  { key: "agent", label: "あなたのAI" },
+  { key: "age", label: "年齢確認" },
+] as const;
+
+export type OnboardingStepKey = (typeof ONBOARDING_STEPS)[number]["key"];
+
+/**
+ * あなたのAIの画面の「はじめる」ボタンの文言（Web とアプリで共通）。
+ * 年齢確認がまだの人は、次が年齢確認（登録の最後の手続き）だと分かるようにする（設計判断 135）
+ */
+export const AGENT_START_TEXT = {
+  start: "このAIではじめる",
+  toAge: "このAIで決めて、年齢確認へ",
+  toAgeNote: "次は、登録の最後の手続きの年齢確認です（書類と自撮り。運営が目視で確かめます）。",
+} as const;
 
 /**
  * 画面ごとのアクセス条件（設計書「画面一覧」のアクセス条件列）。

@@ -1,18 +1,11 @@
+import { ONBOARDING_STEPS as STEPS, type OnboardingStepKey } from "@sakini/shared";
 import { View } from "react-native";
 import { makeStyles, space } from "@/theme";
 import { Text } from "./text";
 
-const STEPS = [
-  { key: "consent", label: "同意" },
-  { key: "area", label: "居住地" },
-  { key: "age", label: "年齢確認" },
-  { key: "profile", label: "質問票" },
-  { key: "agent", label: "あなたのAI" },
-] as const;
+export type { OnboardingStepKey };
 
-export type OnboardingStepKey = (typeof STEPS)[number]["key"];
-
-/** 登録の手続きの進み具合（Web の components/onboarding-steps.tsx と同じ5段階） */
+/** 登録の手続きの進み具合（Web と同じ5段階。並びは @sakini/shared の ONBOARDING_STEPS。設計判断 135） */
 export function OnboardingSteps({ current }: { current: OnboardingStepKey }) {
   const styles = useStyles();
   const currentIndex = STEPS.findIndex((s) => s.key === current);

@@ -45,6 +45,7 @@ export default function AgeScreen() {
             initialBirthDate={data.birthDate}
             rejectReason={data.rejectReason}
             reverification={data.reverification}
+            agentReady={data.agentReady}
             onPickDocument={(source) =>
               source === "camera" ? takePhoto("back") : chooseFromLibrary()
             }

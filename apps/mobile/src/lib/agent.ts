@@ -10,6 +10,8 @@ export type AgentData = {
   onboarding: boolean;
   /** 「このAIではじめる」で進む画面 */
   next: AppPath;
+  /** 年齢確認が済んでいるか（まだなら、次は年齢確認だと伝える。設計判断 135） */
+  ageVerified: boolean;
 };
 
 export async function loadAgentData(
@@ -38,5 +40,6 @@ export async function loadAgentData(
       : null,
     onboarding: state.profile.status === "onboarding",
     next: resolveNextPath(state),
+    ageVerified: state.profile.age_verified_at !== null,
   };
 }

@@ -6,6 +6,7 @@ import {
   formatServiceArea,
   formatYen,
   isNationwide,
+  questionnaireSize,
 } from "@sakini/shared";
 import type { ReactNode } from "react";
 import { AppDownloadLink } from "@/components/app-download-link";
@@ -28,12 +29,24 @@ import { getServicePhase } from "@/lib/service-phase";
 
 export const metadata: Metadata = publicPageMetadata(PATHS.top);
 
+/** 質問票の設問の数（定義から数える） */
+const QUESTION_COUNT = questionnaireSize().questions;
+
+/**
+ * じっくり派に向けた案内（設計判断 135）。手間がかかることを正直に伝え、それが何に効くかは仕組みのとおりに書く
+ */
+const CAREFUL = {
+  title: "じっくり派のための、AIマッチング",
+  lead: "手軽さより、自分をきちんと伝えたい人に向いています。",
+  body: `はじめに、あなたのことをじっくり教えてください（質問は${QUESTION_COUNT}問）。答えたことをもとに、あなたのAIがあなたらしく話します。ていねいに答えるほど、あなたらしさが伝わります。そのかわり、毎晩の会話はAIに任せられます。`,
+};
+
 const STEPS = [
   {
     icon: UserIcon,
     label: "はじめに",
     title: "質問に答えて、あなたのAIをつくる",
-    body: "好きなことや大切にしていること、話し方を答えると、あなたらしく話す「あなたのAI」ができます。",
+    body: `好きなことや大切にしていること、話し方など${QUESTION_COUNT}問に答えると、あなたらしく話す「あなたのAI」ができます。`,
   },
   {
     icon: SparkleIcon,
@@ -188,6 +201,18 @@ export default async function TopPage() {
             </li>
           ))}
         </ul>
+      </section>
+
+      <section aria-labelledby="careful" className="space-y-3">
+        <SectionTitle id="careful" lead={CAREFUL.lead}>
+          {CAREFUL.title}
+        </SectionTitle>
+        <Card className="reveal sheen flex gap-4">
+          <span className={`${BADGE} size-11 rounded-2xl`}>
+            <UserIcon width={20} height={20} />
+          </span>
+          <p className="text-sm">{CAREFUL.body}</p>
+        </Card>
       </section>
 
       <section aria-labelledby="features" className="space-y-4">

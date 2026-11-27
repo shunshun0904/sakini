@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ApiError } from "@sakini/api-client";
 import {
   PATHS,
@@ -52,7 +52,10 @@ export function QuestionnaireWizard({
   alreadyCompleted,
   homePrefecture,
   start,
+  intro,
 }: {
+  /** 最初の段の上に出す案内（初めて答えるときだけ。設計判断 135） */
+  intro?: ReactNode;
   userId: string;
   initialAnswers: Answers;
   serviceArea: readonly string[];
@@ -169,6 +172,7 @@ export function QuestionnaireWizard({
 
   return (
     <div className="space-y-6">
+      {stepIndex === 0 && intro ? intro : null}
       <p className="text-sm font-bold text-brand-strong">
         {Math.min(stepIndex + 1, TOTAL_STEPS)} / {TOTAL_STEPS}
       </p>
