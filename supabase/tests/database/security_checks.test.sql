@@ -33,7 +33,7 @@ select results_eq(
            ('end_match'), ('get_match_detail'), ('get_proposal_counterpart'),
            ('get_service_area_prefectures'), ('issue_selfie_pose'), ('list_my_matches'),
            ('list_my_picks'), ('list_my_proposals'), ('mark_match_read'), ('messaging_access'),
-           ('my_referral_code'), ('referral_code_is_valid'), ('search_discover'), ('service_phase'),
+           ('my_conversation_count'), ('my_referral_code'), ('referral_code_is_valid'), ('search_discover'), ('service_phase'),
            ('touch_activity'), ('unread_message_count')$$,
   'ログインした人が呼べる security definer の関数は、この一覧だけ（公開してよい値か、本人・当事者の分だけを返す・変える）'
 );

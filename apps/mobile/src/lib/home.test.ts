@@ -58,8 +58,12 @@ describe("summarizeHome", () => {
   });
 });
 
-/** Supabase の読み取りの代わり（テーブルと関数ごとに返す値を決める） */
-function fakeSupabase(tables: Record<string, unknown>, rpcs: Record<string, unknown>) {
+/** Supabase の読み取りの代わり（テーブルと関数ごとに返す値を決める。failing の関数は読めなかったことにする） */
+function fakeSupabase(
+  tables: Record<string, unknown>,
+  rpcs: Record<string, unknown>,
+  failing: string[] = [],
+) {
   const query = (table: string) => {
     const chain = {
       select: () => chain,
@@ -72,7 +76,10 @@ function fakeSupabase(tables: Record<string, unknown>, rpcs: Record<string, unkn
   };
   return {
     from: query,
-    rpc: async (name: string) => ({ data: rpcs[name] ?? null, error: null }),
+    rpc: async (name: string) =>
+      failing.includes(name)
+        ? { data: null, error: new Error(`${name} failed`) }
+        : { data: rpcs[name] ?? null, error: null },
   } as unknown as AppSupabase;
 }
 
@@ -100,6 +107,7 @@ describe("loadHome", () => {
         service_phase: "beta",
         list_my_proposals: [proposal({})],
         list_my_matches: [match({})],
+        my_conversation_count: 7,
       },
     );
     const home = await loadHome(supabase, "u1", NOW);
@@ -112,7 +120,23 @@ describe("loadHome", () => {
       summary: { awaitingYou: 1, newMatches: 1, talks: 0, unread: 0 },
       suggestReview: false,
       pendingLimit: 5,
+      conversations: 7,
     });
+  });
+
+  it("AIが話した人数を読めなくても、ホームは出す（数を出さないだけ。設計判断 126）", async () => {
+    const supabase = fakeSupabase(
+      {
+        profiles: readyProfile,
+        age_verifications: { status: "approved" },
+        agent_personas: { id: "persona-1" },
+      },
+      { service_phase: "beta", list_my_proposals: [], list_my_matches: [] },
+      ["my_conversation_count"],
+    );
+    const home = await loadHome(supabase, "u1", NOW);
+    expect(home?.summary).toEqual({ awaitingYou: 0, newMatches: 0, talks: 0, unread: 0 });
+    expect(home?.conversations).toBeNull();
   });
 
   it("今のあなたのAIへの本人らしさの評価が低ければ、質問票の見直しを勧める（お休み中は勧めない）", async () => {

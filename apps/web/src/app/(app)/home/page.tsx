@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
+  CONVERSATION_COUNT_TEXT,
   LIKENESS_REVIEW,
   PATHS,
   PENDING_LIMIT_TEXT,
@@ -45,6 +46,7 @@ export default async function HomePage() {
     phase,
     locationResult,
     limitsResult,
+    conversationResult,
   ] = await Promise.all([
     supabase.rpc("list_my_proposals"),
     supabase.rpc("list_my_matches"),
@@ -66,6 +68,8 @@ export default async function HomePage() {
       .select("max_pending_proposals")
       .eq("plan", state.profileRow.plan)
       .maybeSingle(),
+    // これまでにあなたのAIが話したお相手の人数（設計判断 126。読めなくてもホームは出す）
+    supabase.rpc("my_conversation_count"),
   ]);
   if (proposalsResult.error) throw proposalsResult.error;
   if (matchesResult.error) throw matchesResult.error;
@@ -89,6 +93,7 @@ export default async function HomePage() {
 
   const paused = state.profile.status === "paused";
   const name = state.profileRow.display_name ?? "あなた";
+  const conversations = conversationResult.error ? null : (conversationResult.data ?? 0);
   // 事前登録の間は、AIマッチングはまだ始まらない（β版の公開から）
   const prelaunch = phase === "prelaunch";
   // 返事待ちが上限に達したら、毎晩のAIの会話を止めているので案内する（設計判断 124）
@@ -160,6 +165,15 @@ export default async function HomePage() {
             }
           />
         </h1>
+        {/* これまでにあなたのAIが話したお相手の人数（設計書の画面一覧。設計判断 126）。まだ話していなければ出さない */}
+        {!prelaunch && conversations !== null && conversations > 0 ? (
+          <p className="mt-2 text-sm text-muted">
+            {CONVERSATION_COUNT_TEXT.note}：
+            <span className="font-bold text-ink">
+              {CONVERSATION_COUNT_TEXT.value(conversations)}
+            </span>
+          </p>
+        ) : null}
       </header>
 
       {atPendingLimit && pendingLimit !== null ? (

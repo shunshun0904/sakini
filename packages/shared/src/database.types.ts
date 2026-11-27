@@ -2152,6 +2152,7 @@ export type Database = {
         Args: { p_message_id: string; p_operator: string; p_reason: string; p_report_id?: string };
         Returns: undefined;
       };
+      my_conversation_count: { Args: Record<PropertyKey, never>; Returns: number };
       my_recent_likeness_ratings: {
         Args: { p_limit?: number };
         Returns: {

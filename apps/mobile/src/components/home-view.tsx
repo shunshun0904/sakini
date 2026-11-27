@@ -1,4 +1,5 @@
 import {
+  CONVERSATION_COUNT_TEXT,
   PATHS,
   PENDING_LIMIT_TEXT,
   QUESTIONNAIRE_REVIEW_TEXT,
@@ -148,6 +149,16 @@ export function HomeView({
 
       {step.kind === "home" && summary && !prelaunch ? (
         <Card>
+          {data.conversations !== null ? (
+            <>
+              <Stat
+                label={CONVERSATION_COUNT_TEXT.label}
+                note={CONVERSATION_COUNT_TEXT.note}
+                value={CONVERSATION_COUNT_TEXT.value(data.conversations)}
+              />
+              <View style={styles.divider} />
+            </>
+          ) : null}
           <Stat
             label="AIマッチング"
             note="あなたの返事を待っているお相手"
