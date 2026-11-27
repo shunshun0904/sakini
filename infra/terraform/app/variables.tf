@@ -174,6 +174,18 @@ variable "ops_alerts_schedule" {
   default     = "rate(1 hour)"
 }
 
+variable "enable_renewal_reminders" {
+  description = "3・6・12か月のプランの更新の前のお知らせを毎日送る（夜のバッチと同じタスク定義。設計判断 133）"
+  type        = bool
+  default     = true
+}
+
+variable "renewal_reminders_schedule" {
+  description = "更新の前のお知らせを送る時刻（EventBridge Scheduler の式。日本時間）。更新日の7日前から1回だけ送る"
+  type        = string
+  default     = "cron(0 10 * * ? *)"
+}
+
 variable "google_play_sync_schedule" {
   description = "Google Play の課金の同期（通知の取り出し・期限の近い購入の確かめ直し・紹介の特典）を動かす間隔（設計判断 106。google_play_enabled のときだけ）"
   type        = string

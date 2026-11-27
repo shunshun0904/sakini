@@ -5,6 +5,7 @@ import {
   firstMessageIdeas,
   messageCautionNote,
   type ChatMessage,
+  type MembershipPlanMonths,
 } from "@sakini/shared";
 import { chatDateKey, formatChatDate, formatTime } from "@/lib/format";
 import type { ChatData } from "@/lib/messages";
@@ -40,12 +41,32 @@ type Props = {
 };
 
 export type MembershipOffer = {
-  /** 月の料金（Google Play が出す表示） */
-  price: string;
+  /** 出せるプラン（月額と3・6・12か月。料金は Google Play が出す表示。設計判断 131） */
+  plans: { months: MembershipPlanMonths; price: string }[];
+  /** 選んでいるプラン */
+  selectedMonths: MembershipPlanMonths;
+  onSelect: (months: MembershipPlanMonths) => void;
   busy: boolean;
   message: string | null;
   onBuy: () => void;
 };
+
+/** 申し込みのボタンの文（月額があれば月額の料金、なければ最初のプランの料金） */
+function membershipButtonLabel(plans: MembershipOffer["plans"]): string {
+  const monthly = plans.find((plan) => plan.months === 1);
+  if (monthly) return `有料会員になる（月額 ${monthly.price}）`;
+  const first = plans[0];
+  return first ? `有料会員になる（${first.months}か月 ${first.price}）` : "有料会員になる";
+}
+
+/** 申し込みのボタンの下の文（自動更新と解約。長いプランがあれば、選べることも） */
+function membershipButtonNote(plans: MembershipOffer["plans"]): string {
+  const long = plans.filter((plan) => plan.months !== 1).map((plan) => plan.months);
+  return (
+    "Google Play の定期購入です。選んだプランの期間ごとに自動で更新され、Google Play ストアの「定期購入」からいつでも解約できます。" +
+    (long.length > 0 ? `${long.join("・")}か月のプランも選べます。` : "")
+  );
+}
 
 /**
  * 本マッチング後のやり取り（Web の /messages/[matchId] と同じ中身）。データを受け取って描くだけ。
@@ -166,7 +187,9 @@ export function ChatView({
               <View style={styles.membership}>
                 {confirmingMembership ? (
                   <MembershipConfirm
-                    price={membership.price}
+                    plans={membership.plans}
+                    selectedMonths={membership.selectedMonths}
+                    onSelect={membership.onSelect}
                     busy={membership.busy}
                     onConfirm={membership.onBuy}
                     onCancel={() => setConfirmingMembership(false)}
@@ -174,12 +197,9 @@ export function ChatView({
                 ) : (
                   <>
                     <Button onPress={() => setConfirmingMembership(true)}>
-                      {`有料会員になる（月額 ${membership.price}）`}
+                      {membershipButtonLabel(membership.plans)}
                     </Button>
-                    <Text style={styles.muted}>
-                      Google Play の定期購入です。毎月自動で更新され、Google Play
-                      ストアの「定期購入」からいつでも解約できます。
-                    </Text>
+                    <Text style={styles.muted}>{membershipButtonNote(membership.plans)}</Text>
                   </>
                 )}
                 {membership.message ? <Notice tone="warn">{membership.message}</Notice> : null}

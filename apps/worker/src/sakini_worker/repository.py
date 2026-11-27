@@ -27,6 +27,20 @@ class NotificationTarget:
 
 
 @dataclass(frozen=True)
+class RenewalReminder:
+    """3・6・12か月のプランの更新の前のお知らせ1通（設計判断 133）。
+
+    DB 関数 claim_renewal_reminders の1行。
+    """
+
+    user_id: str
+    email: str
+    plan_months: int
+    current_period_end: str
+    provider: str
+
+
+@dataclass(frozen=True)
 class MessageNotification:
     """未読のメッセージを知らせる1通（DB 関数 claim_message_notifications の1行）。"""
 
@@ -739,6 +753,35 @@ class SupabaseRepository:
                 "p_recipient_id": item.recipient_id,
                 "p_notified_at": item.notified_at,
             },
+        )
+
+    # ------------------------------------------------- 更新の前のお知らせ（設計判断 133）
+
+    def claim_renewal_reminders(self, within_days: int, limit: int) -> list[RenewalReminder]:
+        """更新日まで within_days 日以内の、3・6・12か月のプランの有料会員を取り出す。
+
+        送った更新日は DB 関数が記録する（同じ更新日に二度送らない）。
+        """
+        rows = (
+            self._rpc("claim_renewal_reminders", {"p_within_days": within_days, "p_limit": limit})
+            or []
+        )
+        return [
+            RenewalReminder(
+                user_id=row["user_id"],
+                email=row["email"],
+                plan_months=int(row["plan_months"]),
+                current_period_end=row["current_period_end"],
+                provider=row.get("provider") or "stripe",
+            )
+            for row in rows
+        ]
+
+    def release_renewal_reminder(self, item: RenewalReminder) -> None:
+        """送れなかったお知らせの記録を戻す（次の回にもう一度送る）。"""
+        self._rpc(
+            "release_renewal_reminder",
+            {"p_user_id": item.user_id, "p_period_end": item.current_period_end},
         )
 
     # ------------------------------------------------------------------ 運営への通知（設計判断 66）

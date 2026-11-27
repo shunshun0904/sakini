@@ -13,7 +13,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "tsc --noEmit",
-    "export:questionnaire": "UPDATE_QUESTIONNAIRE_EXPORT=1 vitest run test/questionnaire-export.test.ts"
+    "export:questionnaire": "UPDATE_QUESTIONNAIRE_EXPORT=1 vitest run test/questionnaire-export.test.ts",
+    "export:membership-plans": "UPDATE_MEMBERSHIP_PLANS_EXPORT=1 vitest run test/membership-plans-export.test.ts"
   },
   "dependencies": {
     "zod": "catalog:"

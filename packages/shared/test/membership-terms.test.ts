@@ -79,6 +79,9 @@ describe("3・6・12か月のプランの最終確認画面（設計判断 131�
       "お申し込みのときに初回分を、以後は12か月ごとの更新日に自動でお支払いいただきます。",
     );
     expect(body(items, "解約")).toContain("次の更新日より前に解約すると、次のお支払いはありません");
+    // 更新の前のお知らせ（設計判断 133）。月額のプランには出さない
+    expect(body(items, "解約")).toContain("更新日の7日前に、メールでお知らせします。");
+    expect(body(membershipTermItems("stripe"), "解約")).not.toContain("お知らせします");
   });
 
   it("途中で退会したときの返金の式（払った額 − 2,980円 × 使った月数 − 事務手数料 1,000円）を出す", () => {
@@ -136,6 +139,9 @@ describe("3・6・12か月のプランの最終確認画面（設計判断 131�
     ]);
     expect(terms.paymentTiming).toContain("期間の分をまとめて");
     expect(terms.cancellation).toContain("いつでも解約できます");
+    expect(terms.cancellation).toContain(
+      "3・6・12か月のプランは、更新日の7日前にメールでお知らせします。",
+    );
     expect(terms.refund).toContain("月額のプランは、お支払い後の返金をお受けしていません");
     expect(terms.refund).toContain(MEMBERSHIP_REFUND_FORMULA);
   });

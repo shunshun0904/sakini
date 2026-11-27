@@ -22,6 +22,7 @@ const active: SettingsData = {
   canOpenAgent: true,
   location: null,
   membership: null,
+  refund: null,
 };
 
 // RNTL 14 では render と fireEvent が非同期（await する）
@@ -344,6 +345,22 @@ describe("SettingsView", () => {
     expect(onManageSubscription).toHaveBeenCalledTimes(1);
     expect(onRecordChoice).toHaveBeenCalledWith("end_membership");
     expect(screen.getByText(WITHDRAWAL_CHOICE_TEXT.membership.googlePlay)).toBeTruthy();
+  });
+
+  it("3・6・12か月のプランの期間の途中なら、退会の確認に返金の目安を出し、お問い合わせを開ける", async () => {
+    const refund = {
+      title: "12か月プランの期間の途中で退会するときの返金",
+      text: "今日退会すると、返金の目安は 16,800円 です。",
+    };
+    const { onOpenPage } = await renderSettings({ ...active, membership: "google_play", refund });
+    await fireEvent.press(screen.getByText("退会の手続きへ"));
+    // 選ぶ画面にはまだ出さない（退会するを選んでから）
+    expect(screen.queryByText(refund.title)).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "退会する" }));
+    expect(screen.getByText(refund.title)).toBeTruthy();
+    expect(screen.getByText(refund.text)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "お問い合わせフォームを開く" }));
+    expect(onOpenPage).toHaveBeenCalledWith(PATHS.contact);
   });
 
   it("登録の途中で有料会員でもなければ、選ぶ画面を出さずに確認へ進む（手順を増やさない）", async () => {

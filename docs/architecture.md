@@ -241,6 +241,7 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 | 130 | アプリの広告の効果測定：はじめての同意のとき、Google Play がアプリに渡す参照元（install referrer。expo-application）から utm を読み、アプリを入れた時刻とあわせて同意の API に送る（設計判断 129 の表に、登録した場所「アプリ」として残す）。画面を開いたときに読み、送るのは同意したときだけ。Android だけで、読めなくても登録は止めない。ストアで見つけて入れた人は google-play・organic として数える                                                                                                                                       | オーナーの判断（2026-11-27。アプリから登録した人も数える）。新しいパッケージが要らず（expo-application はすでに入っている）、Web の Google Play の案内が引き継ぐ utm も数えられる                                                              |
 | 131 | 有料会員の3・6・12か月のプラン：月額 2,980円に加えて、3か月 8,040円・6か月 14,280円・12か月 23,760円（税込。1か月あたり 2,680・2,380・1,980円）。どれも解約するまで同じ期間で自動更新する（一覧は @sakini/shared の MEMBERSHIP_PLANS）。Web は期間ごとの Price（STRIPE_PRICE_ID_3_MONTHS など。入れていないプランは出さない）を、申し込みの前に期間と額で照合する。アプリは Google Play の1つの定期購入に基本プラン（1-month・3-months・6-months・12-months）を作る。期間は subscriptions.plan_months                                         | オーナーの判断（2026-11-27）。Google Play の自動更新の基本プランは期間ごとに更新され、月額に切り替える設定がないため、Web も同じ期間で更新する。総額は5万円以下で、特商法の特定継続的役務の金額の条件に当たらない                              |
 | 132 | 3・6・12か月のプランの途中の退会と期間の変更：期間の途中で退会したら、請求により「払った額 − 2,980円 × 使った月数（1か月に満たない日は1か月）− 事務手数料 1,000円」を返金する（0円以下なら返金しない。月額は返金しない）。最初は運営がお問い合わせを受けて、Stripe と Google Play Console で一部を返金する。プランの期間の変更は、今の期間が終わってからの申し込みで行う                                                                                                                                                                      | オーナーの判断（2026-11-27。手数料 1,000円）。返金しないと消費者契約法 9条 1項 1号（平均的な損害を超える違約金は無効）に当たるおそれがある。with・タップル・ペアーズ・Omiai も同じ形の式で返金している                                         |
+| 133 | 3・6・12か月のプランの更新の前のお知らせと返金の運用：更新日の7日前から、ワーカーの毎日のジョブ（`sakini_worker.renewal_reminders`、朝10時）が、プランの期間・更新日・額・解約の方法をメールで1回知らせる（請求の知らせなので、通知をオフにした人にも送る。対象と記録は DB 関数 `claim_renewal_reminders`）。退会の確認に、今日退会したときの返金の目安と請求の仕方を出し（Web・アプリ）、運営の画面「返金の計算」で額を出す（数え方は共通の `membershipRefundBreakdown`）                                                                    | オーナーの判断（2026-11-27。同じ期間で自動更新し、更新の7日前にメールで知らせる）。長い期間の自動更新は、気づかないまま更新されやすいため前もって知らせる。返金の目安を退会の前に見せ、請求の漏れを防ぐ                                        |
 
 ## 会話エンジン
 
@@ -310,7 +311,7 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 - 確かめ方：単体テスト（jest-expo）と、CI での iOS・Android のバンドルの作成。ログインからホーム・設定（通知・お休み・規約・退会）・お相手（日次バッチで作った提案への「いいね」、本マッチング、種類を選ぶ通報、AI の内容の報告）・メッセージ（送信、Realtime での受信、既読、運営の非表示、鍵の画面）・登録の手続き（同意と招待コードの誤り、居住地と待機リスト、年齢確認の申請・審査中・却下からの出し直し、質問票の段ごとの保存と未回答の案内、写真の追加と削除、あなたのAIの作成とサンプル会話とその報告、設定からの直し。送った画像が本人のフォルダの JPEG で EXIF がないこと）・ログアウトまでは、ローカルの Supabase とアプリの Web 版（`expo export --platform web --dev`）で通した。さがす（下のタブから開く・一覧・選ぶ・さがすに出るのオフ・ダークモード）は、開発サーバーの Web 版（`expo start --web`）で通した。Web のアプリ用の表示は E2E（`e2e/app-view.spec.ts`）で確かめる
 - 共有パッケージは DOM や Node.js に依存しない TypeScript で書いている（React Native でも動く）
 - プッシュ通知（設計判断 102）：登録の手続きが済んだらホームで許可を聞き、宛先（`expo-notifications` の Expo の push token）を `POST /api/account/push-token` で登録する。ログアウトの前に消す。通知を開くと、お相手かメッセージの画面へ移る（決まった形の行き先だけ）。設定の「プッシュ通知」で止められる。ビルドの時の `EAS_PROJECT_ID` がないときは何もしない
-- 有料会員の申し込み（設計判断 106）：`src/lib/store-billing.ts`（expo-iap）。鍵の画面を開くと、サーバー（`GET /api/billing/google-play/account`）から商品と購入に付ける ID をもらい、Google Play から料金を読んで「有料会員になる（月額 …）」を出す。購入したら購入トークンを `POST /api/billing/google-play/purchases` に送り、有料会員になったら画面を読み直す。アプリでは承認しない（`finishTransaction` を呼ばない。サーバーが承認する）。購入したのに確かめられていない購入（通信が切れたなど）は、開いたときに確かめ直す。設定には、この端末で定期購入を持っているときだけ管理の入口を出す（`deepLinkToSubscriptions`）。ネイティブのモジュールが要るので Expo Go と Web 版では出ない
+- 有料会員の申し込み（設計判断 106）：`src/lib/store-billing.ts`（expo-iap）。鍵の画面を開くと、サーバー（`GET /api/billing/google-play/account`）から商品と購入に付ける ID をもらい、Google Play から基本プラン（月額と3・6・12か月）の料金を読んで「有料会員になる（月額 …）」を出す。最終確認でプランを選び、選んだ基本プランの案内で購入する（料金・期間・通貨が料金の一覧と同じ基本プランだけを出す。設計判断 131）。購入したら購入トークンを `POST /api/billing/google-play/purchases` に送り、有料会員になったら画面を読み直す。アプリでは承認しない（`finishTransaction` を呼ばない。サーバーが承認する）。購入したのに確かめられていない購入（通信が切れたなど）は、開いたときに確かめ直す。設定には、この端末で定期購入を持っているときだけ管理の入口を出す（`deepLinkToSubscriptions`）。ネイティブのモジュールが要るので Expo Go と Web 版では出ない
 - これから：ストアへの公開（バンドル ID の決定、EAS Build）
 - 有料会員は、アプリでは各ストアの課金、Web は Stripe（設計判断 62）。Google Play の課金（設計判断 106）：
   - 購入には利用者ごとのランダムな ID（`store_accounts`。Google Play の obfuscatedAccountId）を付ける。アプリは `GET /api/billing/google-play/account` で商品の ID とこの ID をもらい、購入の後に `POST /api/billing/google-play/purchases` で購入トークンを送る
@@ -320,6 +321,11 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
   - ワーカー（`python -m sakini_worker.google_play`。10分ごと）：Google Play の通知（Real-time developer notifications）を Pub/Sub の取り出し型のサブスクリプションから取りに行き、Google Play で確かめて同じ関数で書く（書けなかった通知は受け取ったと返さず、もう一度届けてもらう）。期限が近い・過ぎた有料会員と承認がまだの購入も確かめ直し、承認がまだなら承認する。友だち紹介の「1か月無料」は、Google Play で有料会員中（自動更新あり）の人の次の請求日を30日遅らせて渡す（`purchases.subscriptionsv2.defer`。`referral_rewards.store_reference` に記録）
   - アプリ：メッセージの鍵の画面に申し込み、設定に Google Play の管理の入口（下の「アプリ」）。App Store の課金は保留（オーナーの判断）
   - 手数料の比べ（2026年11月時点、月額2,980円）：Web の Stripe は3.6%。Apple の課金は小規模事業者の制度で 10%＋決済 5%（制度なしは 21%＋5%）。日本の Web へのリンク＋Stripe は 10%＋3.6%（制度なしは 15%＋3.6%）。Google Play の定期購読は 10%＋決済の手数料
+- 3・6・12か月のプランの更新の前のお知らせ（設計判断 133）：ワーカー（`python -m sakini_worker.renewal_reminders`。毎日、朝10時）が、
+  更新日まで7日以内の有料会員にメールで1回知らせる（対象と送った更新日の記録は DB 関数 `claim_renewal_reminders`。送れなかった分は
+  `release_renewal_reminder` で戻す）。額は `@sakini/shared` の料金の一覧から書き出した `membership_plans.json`
+  （`pnpm --filter @sakini/shared export:membership-plans`）。期間の途中の退会の返金は、退会の確認に目安を出し、運営は `/admin/refunds`
+  で額を出して、Stripe と Play Console で返金する（手順書 4.2）
 - App Store の審査：出会い系の新しいアプリは、意味のある違いや改善がないと受け付けない（4.3(b)）ので、AI どうしが先に話す点を説明する。アプリ内の退会（5.1.1(v)）は API がある
 
 ## まだ決まっていないこと（実装に関わるもの）

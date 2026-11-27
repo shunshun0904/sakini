@@ -122,9 +122,11 @@ function ChatRoom({
       }
       onSend={send}
       membership={
-        membership.offer
+        membership.selected
           ? {
-              price: membership.offer.price,
+              plans: membership.offers.map(({ months, price }) => ({ months, price })),
+              selectedMonths: membership.selected.months,
+              onSelect: membership.select,
               busy: membership.busy,
               message: membership.message,
               onBuy: () => void membership.buy(),

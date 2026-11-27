@@ -12,6 +12,7 @@ import {
   type MembershipProvider,
   type WithdrawalChoice,
   type WithdrawalReason,
+  type WithdrawalRefundNotice,
 } from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -53,11 +54,14 @@ function OptionBody({ choice, note }: { choice: WithdrawalChoice; note?: string 
 export function DeleteAccount({
   options,
   membership,
+  refund = null,
 }: {
   /** 選ぶ画面に並べる選択肢（withdrawalOptions の結果） */
   options: WithdrawalChoice[];
   /** 解約できる有料会員の申し込みの手段（有料会員だけやめるの行き先を決める） */
   membership: MembershipProvider | null;
+  /** 3・6・12か月のプランの期間の途中なら、返金の目安と請求の仕方（withdrawalRefundNotice の結果。設計判断 133） */
+  refund?: WithdrawalRefundNotice | null;
 }) {
   const router = useRouter();
   const [step, setStep] = useState<Step>("closed");
@@ -206,6 +210,16 @@ export function DeleteAccount({
       <p className="text-sm text-muted">
         年齢確認の審査記録（書類の種類・審査日時）は、法令への対応のため残ります。書類の画像は残りません。
       </p>
+      {refund ? (
+        <Alert title={refund.title}>
+          <p>{refund.text}</p>
+          <p className="mt-1">
+            <Link href={PATHS.contact} className="underline">
+              お問い合わせフォーム
+            </Link>
+          </p>
+        </Alert>
+      ) : null}
       <label className="flex items-start gap-3">
         <input
           type="checkbox"

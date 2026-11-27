@@ -2,9 +2,11 @@ import {
   cancellableMembership,
   isBlockedStatus,
   isInServiceFlow,
+  withdrawalRefundNotice,
   type LocationStatus,
   type MembershipProvider,
   type ProfileStatus,
+  type WithdrawalRefundNotice,
 } from "@sakini/shared";
 import type { AppSupabase } from "./supabase";
 
@@ -34,6 +36,11 @@ export type SettingsData = {
    * 有料会員でない人・解約の予約が済んでいる人は null
    */
   membership: MembershipProvider | null;
+  /**
+   * 退会の確認に出す返金の目安と請求の仕方（設計判断 133）。3・6・12か月のプランの期間の途中の人だけ。
+   * それ以外は null
+   */
+  refund: WithdrawalRefundNotice | null;
 };
 
 /**
@@ -72,7 +79,7 @@ export async function loadSettings(
   // 有料会員の状態（本人の行だけ読める。Web の設定と同じ）
   const { data: subscription, error: subscriptionError } = await supabase
     .from("subscriptions")
-    .select("provider, status, cancel_at_period_end")
+    .select("provider, status, cancel_at_period_end, plan_months, current_period_end")
     .eq("user_id", userId)
     .maybeSingle();
   if (subscriptionError) throw subscriptionError;
@@ -89,5 +96,6 @@ export async function loadSettings(
     canOpenAgent: data.questionnaire_completed_at !== null,
     location,
     membership: cancellableMembership(subscription),
+    refund: withdrawalRefundNotice(subscription),
   };
 }

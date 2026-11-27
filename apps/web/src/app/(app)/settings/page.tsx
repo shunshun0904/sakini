@@ -7,6 +7,7 @@ import {
   cancellableMembership,
   isInServiceFlow,
   withdrawalOptions,
+  withdrawalRefundNotice,
   type LocationStatus,
 } from "@sakini/shared";
 import { Card, PageTitle } from "@/components/ui/card";
@@ -23,14 +24,16 @@ export default async function SettingsPage() {
   const profile = state.profileRow;
   const canPause = profile.status === "active" || profile.status === "paused";
 
-  // 退会の手前の画面（設計判断 125）：有料会員だけやめるを出すか（続いていて、まだ解約していない有料会員だけ）
+  // 退会の手前の画面（設計判断 125）：有料会員だけやめるを出すか（続いていて、まだ解約していない有料会員だけ）。
+  // 退会の確認には、3・6・12か月のプランの期間の途中なら返金の目安と請求の仕方を出す（設計判断 133）
   const { data: subscription, error: subscriptionError } = await supabase
     .from("subscriptions")
-    .select("provider, status, cancel_at_period_end")
+    .select("provider, status, cancel_at_period_end, plan_months, current_period_end")
     .eq("user_id", user.id)
     .maybeSingle();
   if (subscriptionError) throw subscriptionError;
   const membership = cancellableMembership(subscription);
+  const refund = withdrawalRefundNotice(subscription);
   const withdrawal = withdrawalOptions({
     canPause,
     paused: profile.status === "paused",
@@ -118,7 +121,7 @@ export default async function SettingsPage() {
 
       <section className="space-y-2">
         <h2 className="text-lg font-bold">退会</h2>
-        <DeleteAccount options={withdrawal} membership={membership} />
+        <DeleteAccount options={withdrawal} membership={membership} refund={refund} />
       </section>
     </div>
   );

@@ -1,7 +1,13 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { END_MATCH_TEXT, MESSAGE_CAUTION_NOTES, type ChatMessage } from "@sakini/shared";
+import { useState } from "react";
+import {
+  END_MATCH_TEXT,
+  MESSAGE_CAUTION_NOTES,
+  type ChatMessage,
+  type MembershipPlanMonths,
+} from "@sakini/shared";
 import type { ChatData } from "@/lib/messages";
-import { ChatView } from "./chat-view";
+import { ChatView, type MembershipOffer } from "./chat-view";
 
 const base: ChatData = {
   matchId: "m1",
@@ -134,9 +140,16 @@ describe("ChatView", () => {
     expect(screen.queryByLabelText("メッセージを入力")).toBeNull();
   });
 
-  it("鍵の画面に、Google Play の定期購入の申し込みだけを出す（設計判断 106）", async () => {
-    const onBuy = jest.fn();
-    await render(
+  /** 鍵の画面の申し込み（選んだプランは、呼ぶ側の画面が覚える） */
+  function LockedChat({
+    plans,
+    onBuy,
+  }: {
+    plans: MembershipOffer["plans"];
+    onBuy: (months: MembershipPlanMonths) => void;
+  }) {
+    const [months, setMonths] = useState<MembershipPlanMonths>(plans[0]?.months ?? 1);
+    return (
       <ChatView
         data={{ ...base, locked: true }}
         me="u1"
@@ -149,14 +162,23 @@ describe("ChatView", () => {
         onEndMatch={jest.fn(async () => undefined)}
         onSendFeedback={jest.fn(async () => undefined)}
         membership={{
-          price: "￥2,980",
+          plans,
+          selectedMonths: months,
+          onSelect: setMonths,
           busy: false,
           message: "購入を確かめられませんでした。",
-          onBuy,
+          onBuy: () => onBuy(months),
         }}
-      />,
+      />
     );
+  }
+
+  it("鍵の画面に、Google Play の定期購入の申し込みだけを出す（設計判断 106）", async () => {
+    const onBuy = jest.fn();
+    await render(<LockedChat plans={[{ months: 1, price: "￥2,980" }]} onBuy={onBuy} />);
     expect(screen.getByText(/Google Play の定期購入です/)).toBeTruthy();
+    // 月額だけのときは、プランを選ぶ欄を出さない
+    expect(screen.queryByText(/か月のプランも選べます/)).toBeNull();
     // 押すと、すぐには買わず、最終確認（特定商取引法 第12条の6。設計判断 110）で内容を見せる
     await fireEvent.press(screen.getByText("有料会員になる（月額 ￥2,980）"));
     expect(onBuy).not.toHaveBeenCalled();
@@ -179,6 +201,39 @@ describe("ChatView", () => {
     expect(screen.getByText("購入を確かめられませんでした。")).toBeTruthy();
     // Web の料金や申し込みへの案内は出さない（設計判断 71）
     expect(screen.queryByText(/ブラウザ|Web/)).toBeNull();
+  });
+
+  it("3・6・12か月のプランがあれば選べ、選んだプランの内容を見せてから申し込む（設計判断 131）", async () => {
+    const onBuy = jest.fn();
+    await render(
+      <LockedChat
+        plans={[
+          { months: 1, price: "￥2,980" },
+          { months: 6, price: "￥14,280" },
+          { months: 12, price: "￥23,760" },
+        ]}
+        onBuy={onBuy}
+      />,
+    );
+    expect(screen.getByText(/6・12か月のプランも選べます/)).toBeTruthy();
+    await fireEvent.press(screen.getByText("有料会員になる（月額 ￥2,980）"));
+
+    // はじめは月額。選ぶと、そのプランの期間・総額・返金の決まりに切り替わる
+    expect(screen.getByRole("radio", { name: /1か月プラン/, checked: true })).toBeTruthy();
+    expect(screen.getByText("￥23,760（1か月あたり 1,980円）")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: /12か月プラン/ }));
+    expect(screen.getByRole("radio", { name: /12か月プラン/, checked: true })).toBeTruthy();
+    expect(
+      screen.getByText(
+        "12か月 ￥23,760（税込・1か月あたり 1,980円）。12か月分をまとめてお支払いいただき、解約するまで、12か月ごとに同じ額がかかります。",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText(/期間の途中で退会したときは、ご請求により/)).toBeTruthy();
+
+    await fireEvent.press(
+      screen.getByRole("button", { name: "この内容で申し込む（Google Play の購入へ）" }),
+    );
+    expect(onBuy).toHaveBeenCalledWith(12);
   });
 
   it("終了した本マッチングでは送れないことを伝え、入力欄を出さない", async () => {

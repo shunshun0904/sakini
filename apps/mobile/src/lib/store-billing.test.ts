@@ -1,4 +1,5 @@
 import { ApiError } from "@sakini/api-client";
+import { act, renderHook, waitFor } from "@testing-library/react-native";
 import * as iap from "expo-iap";
 import {
   buyMembership,
@@ -6,6 +7,7 @@ import {
   ownedSubscriptionProduct,
   prepareMembership,
   restoreMembership,
+  useMembershipPurchase,
   type StoreDeps,
   type StorePurchase,
 } from "./store-billing";
@@ -38,11 +40,14 @@ const ACCOUNT = {
   accountId: "0b6f4f0c-6b8f-4d5c-9b55-3c1f0f2b9a11",
 };
 
+const MONTHLY = { months: 1 as const, price: "￥2,980", offerToken: "offer-token" };
+const YEARLY = { months: 12 as const, price: "￥23,760", offerToken: "yearly-token" };
+
 function deps(overrides: Partial<StoreDeps> = {}): StoreDeps {
   return {
     platform: "android",
     connect: async () => true,
-    loadOffer: async () => ({ price: "￥2,980", offerToken: "offer-token" }),
+    loadOffers: async () => [MONTHLY, YEARLY],
     purchase: async ({ productId }) => ({ productId, purchaseToken: "tok-1", pending: false }),
     ownedPurchases: async () => [],
     openManagement: async () => undefined,
@@ -58,11 +63,10 @@ function api(subscribed = true) {
 }
 
 describe("アプリの有料会員の申し込み（Google Play。設計判断 106）", () => {
-  it("サーバーの商品と購入に付ける ID に、Google Play の料金を合わせて申し込みを出す", async () => {
+  it("サーバーの商品と購入に付ける ID に、Google Play のプランの料金を合わせて申し込みを出す", async () => {
     await expect(prepareMembership(api(), deps())).resolves.toEqual({
       ...ACCOUNT,
-      price: "￥2,980",
-      offerToken: "offer-token",
+      offers: [MONTHLY, YEARLY],
     });
   });
 
@@ -77,7 +81,7 @@ describe("アプリの有料会員の申し込み（Google Play。設計判断 1
       prepareMembership(api(), deps({ connect: async () => false })),
     ).resolves.toBeNull();
     await expect(
-      prepareMembership(api(), deps({ loadOffer: async () => null })),
+      prepareMembership(api(), deps({ loadOffers: async () => [] })),
     ).resolves.toBeNull();
   });
 
@@ -88,15 +92,14 @@ describe("アプリの有料会員の申し込み（Google Play。設計判断 1
       purchaseToken: "tok-1",
       pending: false,
     }));
-    const offer = { ...ACCOUNT, price: "￥2,980", offerToken: "offer-token" };
-
-    await expect(buyMembership(server, deps({ purchase }), offer)).resolves.toEqual({
+    // 選んだプラン（12か月）の案内で頼む
+    await expect(buyMembership(server, deps({ purchase }), ACCOUNT, YEARLY)).resolves.toEqual({
       kind: "subscribed",
     });
 
     expect(purchase).toHaveBeenCalledWith({
       productId: ACCOUNT.productId,
-      offerToken: "offer-token",
+      offerToken: "yearly-token",
       accountId: ACCOUNT.accountId,
     });
     expect(server.verifyGooglePlayPurchase).toHaveBeenCalledWith({
@@ -106,22 +109,50 @@ describe("アプリの有料会員の申し込み（Google Play。設計判断 1
   });
 
   it("やめた・支払いの手続き中・サーバーが断ったときを分けて返す", async () => {
-    const offer = { ...ACCOUNT, price: "￥2,980", offerToken: "offer-token" };
     await expect(
-      buyMembership(api(), deps({ purchase: async () => null }), offer),
+      buyMembership(api(), deps({ purchase: async () => null }), ACCOUNT, MONTHLY),
     ).resolves.toEqual({ kind: "cancelled" });
     const pending = deps({
       purchase: async () => ({ productId: ACCOUNT.productId, purchaseToken: "t", pending: true }),
     });
-    await expect(buyMembership(api(false), pending, offer)).resolves.toEqual({ kind: "pending" });
+    await expect(buyMembership(api(false), pending, ACCOUNT, MONTHLY)).resolves.toEqual({
+      kind: "pending",
+    });
     const refused = api();
     refused.verifyGooglePlayPurchase.mockRejectedValue(
       new ApiError("conflict", "すでに Web で有料会員です。", 409),
     );
-    await expect(buyMembership(refused, deps(), offer)).resolves.toEqual({
+    await expect(buyMembership(refused, deps(), ACCOUNT, MONTHLY)).resolves.toEqual({
       kind: "failed",
       message: "すでに Web で有料会員です。",
     });
+  });
+
+  it("鍵の画面では、はじめに月額を選び、選び直したプランで購入する（設計判断 131）", async () => {
+    const server = api();
+    const purchase = jest.fn(async () => ({
+      productId: ACCOUNT.productId,
+      purchaseToken: "tok-12",
+      pending: false,
+    }));
+    const onSubscribed = jest.fn();
+    const store = deps({ purchase });
+    // RNTL 14 の renderHook は非同期
+    const { result } = await renderHook(() =>
+      useMembershipPurchase(server, true, onSubscribed, store),
+    );
+    await waitFor(() => expect(result.current.offers).toEqual([MONTHLY, YEARLY]));
+    expect(result.current.selected).toEqual(MONTHLY);
+
+    await act(async () => result.current.select(12));
+    expect(result.current.selected).toEqual(YEARLY);
+    await act(async () => result.current.buy());
+    expect(purchase).toHaveBeenCalledWith({
+      productId: ACCOUNT.productId,
+      offerToken: "yearly-token",
+      accountId: ACCOUNT.accountId,
+    });
+    expect(onSubscribed).toHaveBeenCalledTimes(1);
   });
 
   it("確かめられていない購入を確かめ直す（ほかの商品は見ない。失敗しても例外にしない）", async () => {
@@ -155,75 +186,116 @@ describe("アプリの有料会員の申し込み（Google Play。設計判断 1
 });
 
 describe("expo-iap で Google Play を使う", () => {
-  it("月額の基本プラン（1-month）の、基本の案内（料金が1段だけ）を選び、その料金を出す", async () => {
-    // 使うところだけを書いた Google Play の商品（expo-iap の型の一部）
+  // 使うところだけを書いた Google Play の料金の段（expo-iap の型の一部）
+  const phase = (yen: number, period: string, currency = "JPY") => ({
+    formattedPrice: `￥${yen.toLocaleString("en-US")}`,
+    billingPeriod: period,
+    priceAmountMicros: String(yen * 1_000_000),
+    priceCurrencyCode: currency,
+  });
+  const mockProducts = (subscriptionOffers: unknown[]) => {
     const products = [
       {
         id: ACCOUNT.productId,
         platform: "android",
         type: "subs",
-        displayPrice: "￥0",
-        subscriptionOffers: [
-          {
-            basePlanIdAndroid: "12-months",
-            displayPrice: "￥23,760",
-            offerTokenAndroid: "yearly-offer",
-            pricingPhasesAndroid: { pricingPhaseList: [{ formattedPrice: "￥23,760" }] },
-          },
-          {
-            basePlanIdAndroid: "1-month",
-            displayPrice: "￥0",
-            offerTokenAndroid: "trial-offer",
-            pricingPhasesAndroid: {
-              pricingPhaseList: [{ formattedPrice: "無料" }, { formattedPrice: "￥2,980" }],
-            },
-          },
-          {
-            basePlanIdAndroid: "1-month",
-            displayPrice: "￥2,980",
-            offerTokenAndroid: "base-offer",
-            pricingPhasesAndroid: { pricingPhaseList: [{ formattedPrice: "￥2,980" }] },
-          },
-        ],
+        displayPrice: "￥2,980",
+        subscriptionOffers,
       },
     ];
     jest
       .mocked(iap.fetchProducts)
       .mockResolvedValue(products as unknown as Awaited<ReturnType<typeof iap.fetchProducts>>);
+  };
 
-    await expect(defaultStoreDeps().loadOffer(ACCOUNT.productId)).resolves.toEqual({
-      price: "￥2,980",
-      offerToken: "base-offer",
-    });
+  it("基本プランごとに、基本の案内（料金が1段だけ）を選び、その料金を出す（設計判断 131）", async () => {
+    mockProducts([
+      {
+        basePlanIdAndroid: "12-months",
+        displayPrice: "￥23,760",
+        offerTokenAndroid: "yearly-offer",
+        pricingPhasesAndroid: { pricingPhaseList: [phase(23760, "P1Y")] },
+      },
+      {
+        basePlanIdAndroid: "1-month",
+        displayPrice: "￥0",
+        offerTokenAndroid: "trial-offer",
+        pricingPhasesAndroid: {
+          pricingPhaseList: [{ ...phase(0, "P1M"), formattedPrice: "無料" }, phase(2980, "P1M")],
+        },
+      },
+      {
+        basePlanIdAndroid: "1-month",
+        displayPrice: "￥2,980",
+        offerTokenAndroid: "base-offer",
+        pricingPhasesAndroid: { pricingPhaseList: [phase(2980, "P1M")] },
+      },
+      {
+        basePlanIdAndroid: "3-months",
+        displayPrice: "￥8,040",
+        offerTokenAndroid: "quarterly-offer",
+        pricingPhasesAndroid: { pricingPhaseList: [phase(8040, "P3M")] },
+      },
+    ]);
+
+    // 期間の短い順に並べる
+    await expect(defaultStoreDeps().loadOffers(ACCOUNT.productId)).resolves.toEqual([
+      { months: 1, price: "￥2,980", offerToken: "base-offer" },
+      { months: 3, price: "￥8,040", offerToken: "quarterly-offer" },
+      { months: 12, price: "￥23,760", offerToken: "yearly-offer" },
+    ]);
     expect(iap.fetchProducts).toHaveBeenCalledWith({ skus: [ACCOUNT.productId], type: "subs" });
   });
 
-  it("月額の基本プランがなければ出さない（3・6・12か月の料金を月額として出さない。設計判断 131）", async () => {
-    const products = [
+  it("料金・期間・通貨が料金の一覧と違う基本プランと、知らない基本プランは出さない", async () => {
+    mockProducts([
+      // 税を足し忘れたなど、額が違う
       {
-        id: ACCOUNT.productId,
-        platform: "android",
-        type: "subs",
-        displayPrice: "￥8,040",
-        subscriptionOffers: [
-          {
-            basePlanIdAndroid: "3-months",
-            displayPrice: "￥8,040",
-            offerTokenAndroid: "quarterly-offer",
-            pricingPhasesAndroid: { pricingPhaseList: [{ formattedPrice: "￥8,040" }] },
-          },
-          {
-            displayPrice: "￥2,980",
-            offerTokenAndroid: "unknown-plan-offer",
-            pricingPhasesAndroid: { pricingPhaseList: [{ formattedPrice: "￥2,980" }] },
-          },
-        ],
+        basePlanIdAndroid: "1-month",
+        displayPrice: "￥2,709",
+        offerTokenAndroid: "wrong-amount",
+        pricingPhasesAndroid: { pricingPhaseList: [phase(2709, "P1M")] },
       },
-    ];
-    jest
-      .mocked(iap.fetchProducts)
-      .mockResolvedValue(products as unknown as Awaited<ReturnType<typeof iap.fetchProducts>>);
-    await expect(defaultStoreDeps().loadOffer(ACCOUNT.productId)).resolves.toBeNull();
+      // 期間が違う（6か月の ID に、3か月ごとの請求）
+      {
+        basePlanIdAndroid: "6-months",
+        displayPrice: "￥14,280",
+        offerTokenAndroid: "wrong-period",
+        pricingPhasesAndroid: { pricingPhaseList: [phase(14280, "P3M")] },
+      },
+      // 日本円でない
+      {
+        basePlanIdAndroid: "3-months",
+        displayPrice: "$54",
+        offerTokenAndroid: "wrong-currency",
+        pricingPhasesAndroid: { pricingPhaseList: [phase(8040, "P3M", "USD")] },
+      },
+      // 知らない ID と、ID のない案内
+      {
+        basePlanIdAndroid: "yearly",
+        displayPrice: "￥23,760",
+        offerTokenAndroid: "unknown-plan",
+        pricingPhasesAndroid: { pricingPhaseList: [phase(23760, "P1Y")] },
+      },
+      {
+        displayPrice: "￥2,980",
+        offerTokenAndroid: "no-plan-id",
+        pricingPhasesAndroid: { pricingPhaseList: [phase(2980, "P1M")] },
+      },
+      // 12か月は、毎年の請求なら出す
+      {
+        basePlanIdAndroid: "12-months",
+        displayPrice: "￥23,760",
+        offerTokenAndroid: "yearly-offer",
+        pricingPhasesAndroid: { pricingPhaseList: [phase(23760, "P1Y")] },
+      },
+    ]);
+    await expect(defaultStoreDeps().loadOffers(ACCOUNT.productId)).resolves.toEqual([
+      { months: 12, price: "￥23,760", offerToken: "yearly-offer" },
+    ]);
+
+    mockProducts([]);
+    await expect(defaultStoreDeps().loadOffers(ACCOUNT.productId)).resolves.toEqual([]);
   });
 
   it("購入に付ける ID と案内を渡して頼み、Google Play の知らせで結果を返す", async () => {

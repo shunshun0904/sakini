@@ -11,6 +11,7 @@
     "notify:messages": "uv run python -m sakini_worker.message_notifications",
     "billing:google-play": "uv run python -m sakini_worker.google_play",
     "notify:ops": "uv run python -m sakini_worker.ops_alerts",
+    "notify:renewals": "uv run python -m sakini_worker.renewal_reminders",
     "eval": "uv run python evals/conversation/run.py",
     "load:batch": "uv run python evals/load/batch_load.py"
   }

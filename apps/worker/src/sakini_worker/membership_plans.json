@@ -1,0 +1,26 @@
+{
+  "monthly_yen": 2980,
+  "refund_fee_yen": 1000,
+  "plans": [
+    {
+      "months": 1,
+      "total_yen": 2980,
+      "per_month_yen": 2980
+    },
+    {
+      "months": 3,
+      "total_yen": 8040,
+      "per_month_yen": 2680
+    },
+    {
+      "months": 6,
+      "total_yen": 14280,
+      "per_month_yen": 2380
+    },
+    {
+      "months": 12,
+      "total_yen": 23760,
+      "per_month_yen": 1980
+    }
+  ]
+}
