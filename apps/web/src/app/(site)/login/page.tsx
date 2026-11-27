@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
 import { EMAIL_CHANGE_TEXT, PATHS } from "@sakini/shared";
+import { PhaseBadge } from "@/components/phase-badge";
 import { PageTitle } from "@/components/ui/card";
 import { Alert } from "@/components/ui/alert";
 import { publicEnv } from "@/lib/env";
 import { safeNextPath } from "@/lib/redirect";
+import { getServicePhase } from "@/lib/service-phase";
 import { LoginForm } from "./login-form";
 
 export const metadata: Metadata = { title: "登録・ログイン" };
@@ -17,12 +19,13 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 export default async function LoginPage(props: PageProps<"/login">) {
-  const searchParams = await props.searchParams;
+  const [searchParams, phase] = await Promise.all([props.searchParams, getServicePhase()]);
   const next = safeNextPath(typeof searchParams.next === "string" ? searchParams.next : null);
   const errorKey = typeof searchParams.error === "string" ? searchParams.error : null;
 
   return (
     <div>
+      <PhaseBadge phase={phase} />
       <PageTitle
         title="登録・ログイン"
         lead="メールアドレスに届くリンクから、登録とログインができます。パスワードは不要です。"

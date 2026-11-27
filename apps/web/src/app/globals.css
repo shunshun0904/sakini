@@ -730,19 +730,32 @@
 ::view-transition-image-pair(.morph) {
   animation-name: via-blur;
 }
-/* 上のヘッダーと下のタブは動かさない（中身だけが入れ替わる） */
+/* 上のヘッダーと下のタブ、右上の段階の帯は動かさない（中身だけが入れ替わる） */
 ::view-transition-group(site-header),
-::view-transition-group(tab-bar) {
+::view-transition-group(tab-bar),
+::view-transition-group(phase-ribbon) {
   animation: none;
   z-index: 100;
 }
 ::view-transition-old(site-header),
-::view-transition-old(tab-bar) {
+::view-transition-old(tab-bar),
+::view-transition-old(phase-ribbon) {
   display: none;
 }
 ::view-transition-new(site-header),
-::view-transition-new(tab-bar) {
+::view-transition-new(tab-bar),
+::view-transition-new(phase-ribbon) {
   animation: none;
+}
+
+/*
+ * 事前登録・β版の帯（右上の角。components/phase-badge.tsx）がある画面では、狭い画面で、
+ * 上部の右のリンク（ログイン・ホームへ）を帯の下から外す。広い画面では、上部の中身が真ん中に寄るので重ならない
+ */
+@media (width < 40rem) {
+  :root:has([data-phase-ribbon]) [data-header-action] {
+    margin-inline-end: 2rem;
+  }
 }
 
 /* 印刷するときは、背景の光を出さない */

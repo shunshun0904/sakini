@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { PHASE_NOTICE_STORAGE_KEY } from "@sakini/shared";
 import {
   adminClient,
   completeMember,
@@ -12,12 +13,18 @@ import {
 
 /**
  * サービスの段階：事前登録（AIマッチングはまだ）→ 運営がβ版に切り替える（メールで知らせる）→ 全員無料。
+ * 事前登録・β版の間は、右上の帯と最初に1回だけのお知らせで段階を伝える（設計判断 140）。
  * メッセージの権利（β版は全員）は supabase/tests/database/service_phase.test.sql で確かめている。
  */
 
 const OPERATOR_EMAIL = "ops-e2e@example.com";
 const PRELAUNCH_FREE = "事前登録とβ版の期間中は、すべての機能が無料です";
 const BETA_FREE = "β版の期間中は、すべての機能が無料です";
+
+/** お知らせを見たときの段階（端末の localStorage。components/phase-notice.tsx） */
+function seenPhase(page: Page): Promise<string | null> {
+  return page.evaluate((key) => window.localStorage.getItem(key), PHASE_NOTICE_STORAGE_KEY);
+}
 
 /** SCREENSHOTS_DIR を付けて実行したときだけ、画面を撮る */
 async function snap(page: Page, name: string): Promise<void> {
@@ -45,15 +52,35 @@ test.describe("サービスの段階", () => {
     if (error) throw error;
     await completeMember(created.user.id, "はると", "male");
 
-    // 1. 未ログインのトップ：事前登録の案内
+    // 1. 未ログインのトップ：事前登録の案内。右上の帯と、最初に1回だけのお知らせ
     await page.goto("/");
+    const ribbon = page.locator("[data-phase-ribbon]");
+    await expect(ribbon).toHaveText("事前登録");
+    const notice = page.getByRole("dialog", { name: "いまは事前登録の期間です" });
+    await expect(notice).toContainText("β版の公開から、あなたのAIがお相手と話し始めます。");
+    await snap(page, "phase-00-notice-prelaunch");
+    await notice.getByRole("button", { name: "わかりました" }).click();
+    await expect(notice).toBeHidden();
+    expect(await seenPhase(page)).toBe("prelaunch");
+    // 帯がある画面では、狭い画面で上部の「ログイン」を帯の下から外す（右の端から、帯にかからない所まで離す）
+    const loginLink = await page
+      .getByRole("banner")
+      .getByRole("link", { name: "ログイン" })
+      .boundingBox();
+    const viewportWidth = page.viewportSize()?.width ?? 0;
+    expect(viewportWidth - ((loginLink?.x ?? 0) + (loginLink?.width ?? 0))).toBeGreaterThanOrEqual(
+      44,
+    );
     await expect(page.getByRole("link", { name: "無料で事前登録する" })).toBeVisible();
     await expect(page.getByRole("note", { name: PRELAUNCH_FREE })).toBeVisible();
     await snap(page, "phase-01-top-prelaunch");
 
     // 2. 事前登録の間のホーム：AIマッチングはβ版の公開から。待つ間にできることを案内する
+    // （お知らせは見たので、ログインとホームでは出ない。帯は出る）
     await loginWithEmail(page, email);
     await page.goto("/home");
+    await expect(ribbon).toHaveText("事前登録");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(
       page.getByRole("heading", { level: 1, name: "事前登録ありがとうございます" }),
     ).toBeVisible();
@@ -113,5 +140,20 @@ test.describe("サービスの段階", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "今夜もAIがお相手と話します" }),
     ).toBeVisible();
+
+    // 6. 段階が変わったので、β版のお知らせをもう一度1回だけ出す。帯は「β版」
+    await expect(ribbon).toHaveText("β版");
+    const betaNotice = page.getByRole("dialog", { name: "Sakini はβ版です" });
+    await expect(betaNotice).toContainText("画面や機能が変わることがあります。");
+    await snap(page, "phase-06-notice-beta");
+    await betaNotice.getByRole("button", { name: "わかりました" }).click();
+    await expect(betaNotice).toBeHidden();
+    expect(await seenPhase(page)).toBe("beta");
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { level: 1, name: "今夜もAIがお相手と話します" }),
+    ).toBeVisible();
+    await expect(ribbon).toHaveText("β版");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 });

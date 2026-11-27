@@ -31,11 +31,19 @@ export function SiteHeader({ signedIn }: { signedIn: boolean }) {
           <Logo />
         </Link>
         {signedIn ? (
-          <Link href={PATHS.home} className="text-sm font-bold text-brand dark:text-brand-strong">
+          <Link
+            href={PATHS.home}
+            data-header-action=""
+            className="text-sm font-bold text-brand dark:text-brand-strong"
+          >
             ホームへ
           </Link>
         ) : (
-          <Link href={PATHS.login} className="text-sm font-bold text-brand dark:text-brand-strong">
+          <Link
+            href={PATHS.login}
+            data-header-action=""
+            className="text-sm font-bold text-brand dark:text-brand-strong"
+          >
             ログイン
           </Link>
         )}

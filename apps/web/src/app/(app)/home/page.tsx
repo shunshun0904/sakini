@@ -17,6 +17,7 @@ import {
 import { AiOrb } from "@/components/ai-orb";
 import { LocationAutoRefresh } from "@/components/location-auto-refresh";
 import { LoginBonus } from "@/components/login-bonus";
+import { PhaseBadge } from "@/components/phase-badge";
 import { Avatar, NewMatchAvatar } from "@/components/avatar";
 import { ChatIcon, ChevronRightIcon, UserIcon } from "@/components/icons";
 import { ProfileCompletenessNudge } from "@/components/profile-completeness";
@@ -147,6 +148,7 @@ export default async function HomePage() {
 
   return (
     <div className="space-y-8">
+      <PhaseBadge phase={phase} />
       {locationResult.data ? (
         <LocationAutoRefresh updatedAt={locationResult.data.updated_at} />
       ) : null}

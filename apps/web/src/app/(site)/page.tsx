@@ -20,6 +20,7 @@ import {
   UserIcon,
 } from "@/components/icons";
 import { AiChatDemo } from "@/components/landing/ai-chat-demo";
+import { PhaseBadge } from "@/components/phase-badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { publicEnv } from "@/lib/env";
@@ -129,6 +130,7 @@ export default async function TopPage() {
 
   return (
     <div className="space-y-14">
+      <PhaseBadge phase={phase} />
       <section className="relative isolate -mx-4 -mt-6 overflow-hidden px-4 pb-2 pt-10 text-center">
         <div
           aria-hidden="true"

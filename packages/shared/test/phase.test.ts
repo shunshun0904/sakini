@@ -5,7 +5,9 @@ import {
   isFreePhase,
   isServicePhase,
   phaseAnnouncementKind,
+  phaseBadge,
   phaseChangeWarnings,
+  shouldShowPhaseNotice,
   toServicePhase,
 } from "../src/phase";
 
@@ -49,5 +51,26 @@ describe("サービスの段階", () => {
     expect(phaseChangeWarnings("live", "prelaunch")).toHaveLength(2);
     expect(phaseChangeWarnings("prelaunch", "beta")).toEqual([]);
     expect(phaseChangeWarnings("beta", "beta")).toEqual([]);
+  });
+
+  it("事前登録とβ版は、右上の帯とお知らせで段階を伝える（正式公開の後は出さない。設計判断 140）", () => {
+    expect(phaseBadge("prelaunch")).toMatchObject({
+      ribbon: "事前登録",
+      title: "いまは事前登録の期間です",
+    });
+    expect(phaseBadge("prelaunch")?.body).toContain(
+      "事前登録とβ版の期間中は、すべての機能が無料です。",
+    );
+    expect(phaseBadge("beta")).toMatchObject({ ribbon: "β版", title: "Sakini はβ版です" });
+    expect(phaseBadge("beta")?.body).toContain("β版の期間中は、すべての機能が無料です。");
+    expect(phaseBadge("live")).toBeNull();
+  });
+
+  it("お知らせは段階ごとに1回だけ出す（段階が変わったら、もう一度出す）", () => {
+    expect(shouldShowPhaseNotice("prelaunch", null)).toBe(true);
+    expect(shouldShowPhaseNotice("prelaunch", "prelaunch")).toBe(false);
+    expect(shouldShowPhaseNotice("beta", "prelaunch")).toBe(true);
+    expect(shouldShowPhaseNotice("beta", "beta")).toBe(false);
+    expect(shouldShowPhaseNotice("live", null)).toBe(false);
   });
 });

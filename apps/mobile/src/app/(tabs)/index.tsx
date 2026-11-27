@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator } from "react-native";
 import { HomeView } from "@/components/home-view";
 import { LoginBonusNotice } from "@/components/login-bonus";
+import { PhaseFrame } from "@/components/phase-badge";
 import { Brand, Button, Notice, Screen } from "@/components/ui";
 import { loadHome, type HomeData } from "@/lib/home";
 import { refreshLocationIfDue } from "@/lib/location";
@@ -42,6 +43,8 @@ export default function HomeScreen() {
   const registered = result?.status === "ready" && result.data.step.kind === "home";
   // 下のタブは、登録の手続きが済んだ人にだけ出す。メッセージのタブに未読の数を出す（設計判断 117）
   const unread = result?.status === "ready" ? (result.data.summary?.unread ?? 0) : 0;
+  // 事前登録・β版なら、右上の帯と最初に1回だけのお知らせを出す（設計判断 140）
+  const phase = result?.status === "ready" ? result.data.phase : null;
   useEffect(() => {
     if (result?.status !== "ready") return;
     setTabState({ visible: registered, unread });
@@ -95,53 +98,55 @@ export default function HomeScreen() {
   }
 
   return (
-    <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
-      <Brand />
-      {bonus ? (
-        <LoginBonusNotice
-          result={bonus}
-          onOpenDiscover={() => {
-            setBonus(null);
-            router.push("/discover");
-          }}
-        />
-      ) : null}
-      {result === null ? <ActivityIndicator color={colors.brand} /> : null}
-      {result?.status === "error" ? (
-        <>
-          <Notice tone="danger" title="読み込めませんでした">
-            電波の良いところで、もう一度お試しください。
-          </Notice>
-          <Button variant="secondary" onPress={() => void refresh()}>
-            読み込み直す
-          </Button>
-        </>
-      ) : null}
-      {result?.status === "missing" ? (
-        <>
-          <Notice tone="warn" title="アカウントの準備ができていません">
-            少し時間をおいてから、もう一度ログインしてください。
-          </Notice>
-          <Button variant="text" onPress={() => void signOut()}>
-            ログアウト
-          </Button>
-        </>
-      ) : null}
-      {result?.status === "ready" ? (
-        <HomeView
-          data={result.data}
-          onOpenPage={(page) => void openWebPage(config.webUrl, page)}
-          onOpenProposals={() => router.push("/proposals")}
-          onOpenMessages={() => router.push("/messages")}
-          onOpenSettings={() => router.push("/settings")}
-          onContinue={(screen) => router.push(screen)}
-          onReviewQuestionnaire={(step) =>
-            router.push({ pathname: "/onboarding/profile", params: { step } })
-          }
-          onOpenFeedback={() => router.push("/feedback")}
-          onSignOut={() => void signOut()}
-        />
-      ) : null}
-    </Screen>
+    <PhaseFrame phase={phase}>
+      <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
+        <Brand />
+        {bonus ? (
+          <LoginBonusNotice
+            result={bonus}
+            onOpenDiscover={() => {
+              setBonus(null);
+              router.push("/discover");
+            }}
+          />
+        ) : null}
+        {result === null ? <ActivityIndicator color={colors.brand} /> : null}
+        {result?.status === "error" ? (
+          <>
+            <Notice tone="danger" title="読み込めませんでした">
+              電波の良いところで、もう一度お試しください。
+            </Notice>
+            <Button variant="secondary" onPress={() => void refresh()}>
+              読み込み直す
+            </Button>
+          </>
+        ) : null}
+        {result?.status === "missing" ? (
+          <>
+            <Notice tone="warn" title="アカウントの準備ができていません">
+              少し時間をおいてから、もう一度ログインしてください。
+            </Notice>
+            <Button variant="text" onPress={() => void signOut()}>
+              ログアウト
+            </Button>
+          </>
+        ) : null}
+        {result?.status === "ready" ? (
+          <HomeView
+            data={result.data}
+            onOpenPage={(page) => void openWebPage(config.webUrl, page)}
+            onOpenProposals={() => router.push("/proposals")}
+            onOpenMessages={() => router.push("/messages")}
+            onOpenSettings={() => router.push("/settings")}
+            onContinue={(screen) => router.push(screen)}
+            onReviewQuestionnaire={(step) =>
+              router.push({ pathname: "/onboarding/profile", params: { step } })
+            }
+            onOpenFeedback={() => router.push("/feedback")}
+            onSignOut={() => void signOut()}
+          />
+        ) : null}
+      </Screen>
+    </PhaseFrame>
   );
 }
