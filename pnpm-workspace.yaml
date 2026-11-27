@@ -15,3 +15,10 @@ onlyBuiltDependencies:
   - esbuild
   - sharp
   - unrs-resolver
+
+# 依存パッケージの脆弱性（中）を、直った版に上げる（設計判断 128）。jest・Expo（@expo/fingerprint）・Sentry の
+# アプリ向けのプラグインが中で使う glob と minimatch で、最新の版でもまだ直っていない版を指している。
+# 使い方が大きく違う古い版（glob 7・minimatch 3）を使うものは変えない。上の側が直った版を使うようになったら外す
+overrides:
+  "glob@>=9.0.0 <14.0.2": ^14.0.2 # GHSA-3g3m-2fjr-6pw4
+  "minimatch@>=7.0.0 <11.0.1": ^11.0.1 # GHSA-g3hv-75wg-m249
