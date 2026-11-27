@@ -1,4 +1,6 @@
+import type { MembershipPlanMonths } from "@sakini/shared";
 import type Stripe from "stripe";
+import { planMonthsOfRecurring } from "@/lib/price";
 
 export type SubscriptionRow = {
   user_id: string;
@@ -8,11 +10,14 @@ export type SubscriptionRow = {
   status: string;
   current_period_end: string | null;
   cancel_at_period_end: boolean;
+  /** プランの期間（か月）。Price の間隔が 1・3・6・12 か月のどれでもなければ null（設計判断 131） */
+  plan_months: MembershipPlanMonths | null;
 };
 
 /**
  * Stripe の定期購読を subscriptions の行にする。
  * 期間の終わり（次の更新日）は、今の API では定期購読のアイテムが持つ。
+ * プランの期間は、アイテムの Price の間隔から出す（アイテムは1つ）
  */
 export function subscriptionRow(
   subscription: Stripe.Subscription,
@@ -31,6 +36,7 @@ export function subscriptionRow(
     status: subscription.status,
     current_period_end: periodEnd !== null ? new Date(periodEnd * 1000).toISOString() : null,
     cancel_at_period_end: subscription.cancel_at_period_end,
+    plan_months: planMonthsOfRecurring(subscription.items.data[0]?.price?.recurring),
   };
 }
 

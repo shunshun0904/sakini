@@ -2,10 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ComponentType, SVGProps } from "react";
 import {
+  MEMBERSHIP_LONG_PLANS_NOTE,
   MEMBERSHIP_PRICE_INLINE,
   MEMBERSHIP_PRICE_LABEL,
   PATHS,
   calculateAge,
+  isMembershipPlanMonths,
+  membershipPlanName,
   prefectureName,
   referralRewardKind,
   todayInJapan,
@@ -75,7 +78,11 @@ export default async function MyPage(props: PageProps<"/mypage">) {
     firstPhotoUrls(supabase, [user.id], { approvedOnly: false }),
     supabase.rpc("messaging_access"),
     // 有料会員の申し込みの手段（Web の Stripe か、アプリの Google Play か。設計判断 106）
-    supabase.from("subscriptions").select("provider").eq("user_id", user.id).maybeSingle(),
+    supabase
+      .from("subscriptions")
+      .select("provider, plan_months")
+      .eq("user_id", user.id)
+      .maybeSingle(),
     // 友だち紹介の状況は、読めなくてもマイページは出す
     loadReferralSummary(supabase, user.id).catch((error: unknown) => {
       console.error("[mypage] failed to load the referral summary", error);
@@ -86,6 +93,7 @@ export default async function MyPage(props: PageProps<"/mypage">) {
   ]);
   const access = accessResult.data?.[0];
   const viaGooglePlay = providerResult.data?.provider === "google_play";
+  const planMonths = providerResult.data?.plan_months;
   const name = profile.display_name ?? "あなた";
   const age = profile.birth_date ? calculateAge(profile.birth_date, todayInJapan()) : null;
   const paused = profile.status === "paused";
@@ -129,6 +137,7 @@ export default async function MyPage(props: PageProps<"/mypage">) {
             <p className="text-sm">
               <span className="mr-2 rounded-full bg-brand px-2.5 py-0.5 text-xs font-bold text-white">
                 有料会員
+                {isMembershipPlanMonths(planMonths) ? `（${membershipPlanName(planMonths)}）` : ""}
               </span>
               {access.current_period_end
                 ? access.cancel_at_period_end
@@ -165,6 +174,7 @@ export default async function MyPage(props: PageProps<"/mypage">) {
             <p className="text-sm">
               本マッチング後のメッセージを読む・送るには、有料会員への登録が必要です。AIマッチングと本マッチングは無料です。
               <span className="mt-1 block font-bold">{MEMBERSHIP_PRICE_LABEL}</span>
+              <span className="block text-muted">{MEMBERSHIP_LONG_PLANS_NOTE}</span>
             </p>
             <MembershipButton mode="checkout" label="有料会員になる" />
           </>

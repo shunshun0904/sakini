@@ -1,6 +1,6 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@sakini/shared";
+import { MEMBERSHIP_PLAN_MONTHS, type Database, type MembershipPlanMonths } from "@sakini/shared";
 import Stripe from "stripe";
 import { membershipPriceMismatch } from "@/lib/price";
 import { serverEnv } from "@/lib/server-env";
@@ -49,16 +49,33 @@ export function billingReady(): boolean {
   return getStripe() !== null && serverEnv.stripePriceId !== "";
 }
 
+/** プランの Price の ID（未設定なら空） */
+export function membershipPriceIdFor(months: MembershipPlanMonths): string {
+  return months === 1 ? serverEnv.stripePriceId : serverEnv.stripeLongPlanPriceIds[months];
+}
+
 /**
- * 申し込みに使う Price を Stripe から読み、画面に出している料金と同じかを確かめる。
+ * 申し込みの画面に出すプラン（設計判断 131）。月額の Price があれば、Price を入れたプランだけを出す。
+ * 決済がまだ準備中（月額の Price がない）ときは、すべてのプランの内容を見せる（申し込みは「準備中」で止まる）
+ */
+export function offeredMembershipPlanMonths(): MembershipPlanMonths[] {
+  if (!serverEnv.stripePriceId) return [...MEMBERSHIP_PLAN_MONTHS];
+  return MEMBERSHIP_PLAN_MONTHS.filter((months) => membershipPriceIdFor(months) !== "");
+}
+
+/**
+ * 申し込みに使う Price を Stripe から読み、画面に出しているそのプランの料金と同じかを確かめる。
  * 未設定・読めない・食い違うときは null を返す（申し込みを止める）。
  */
-export async function verifiedMembershipPriceId(stripe: Stripe): Promise<string | null> {
-  const priceId = serverEnv.stripePriceId;
+export async function verifiedMembershipPriceId(
+  stripe: Stripe,
+  months: MembershipPlanMonths = 1,
+): Promise<string | null> {
+  const priceId = membershipPriceIdFor(months);
   if (!priceId) return null;
   try {
     const price = await stripe.prices.retrieve(priceId);
-    const mismatch = membershipPriceMismatch(price);
+    const mismatch = membershipPriceMismatch(price, months);
     if (mismatch) {
       console.error(
         `[billing] the Stripe price ${priceId} does not match the displayed price: ${mismatch}`,

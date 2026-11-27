@@ -28,7 +28,9 @@ describe("段階を切り替えたときのお知らせ", () => {
     });
     expect(mail.subject).toBe("【Sakini】正式公開のお知らせ（18歳未満の方はご利用いただけません）");
     expect(mail.text).toMatch(/^こんにちは\n/);
-    expect(mail.text).toContain("有料会員（月額 2,980円・税込）");
+    expect(mail.text).toContain(
+      "有料会員（月額 2,980円・税込。3・6・12か月のプランは、1か月あたり 1,980円から）",
+    );
     expect(mail.text).toContain(`${SITE}/pricing`);
     expect(mail.text).not.toContain("今夜から");
   });

@@ -1,10 +1,10 @@
 import {
-  STRIPE_CHECKOUT_NOTE,
   billingCheckoutRequestSchema,
+  stripeCheckoutNote,
   type BillingSessionResponse,
 } from "@sakini/shared";
 import { requireRequestAuth } from "@/lib/auth";
-import { getStripe, verifiedMembershipPriceId } from "@/lib/billing";
+import { getStripe, membershipPriceIdFor, verifiedMembershipPriceId } from "@/lib/billing";
 import { checkoutBlock } from "@/lib/membership-checkout";
 import { freeMonthsForCheckout, reserveFreeMonths } from "@/lib/referral-rewards";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -15,9 +15,10 @@ import { safeNextPath } from "@/lib/redirect";
 import { serverEnv } from "@/lib/server-env";
 
 /**
- * POST /api/billing/checkout：有料会員（月額）の申し込み。Stripe Checkout の URL を返す。
+ * POST /api/billing/checkout：有料会員の申し込み。Stripe Checkout の URL を返す。
+ * プランは月額と3・6・12か月（months。省くと月額。設計判断 131）。
  * 女性は無料なので申し込めない。有料会員の状態は、支払いの後に Webhook で記録する。
- * Stripe の Price が画面の料金（月額 2,980円・税込み）と違えば、申し込みを止める。
+ * Stripe の Price が画面の料金（そのプランの期間と額・税込み）と違えば、申し込みを止める。
  * 友だち紹介の「1か月無料」が残っていれば、その分を無料期間にする（申し込みが完了したら使ったことにする）。
  * 事前登録・β版の間は、全員がすべての機能を無料で使えるので、申し込みを受け付けない。
  * 画面は、最終確認画面（/membership/confirm。設計判断 110）で申し込みの内容を見せてから、ここを呼ぶ。
@@ -31,8 +32,9 @@ export const POST = withErrorHandling(async (request: Request) => {
   const block = await checkoutBlock(supabase, user.id);
   if (block) throw new HttpError(block.code, block.message);
 
+  const months = body.months ?? 1;
   const stripe = getStripe();
-  if (!stripe || !serverEnv.stripePriceId) {
+  if (!stripe || !serverEnv.stripePriceId || !membershipPriceIdFor(months)) {
     throw new HttpError(
       "precondition_failed",
       "有料会員の申し込みは準備中です。しばらくしてからお試しください。",
@@ -45,7 +47,7 @@ export const POST = withErrorHandling(async (request: Request) => {
     .eq("user_id", user.id)
     .maybeSingle();
 
-  const priceId = await verifiedMembershipPriceId(stripe);
+  const priceId = await verifiedMembershipPriceId(stripe, months);
   if (!priceId) {
     throw new HttpError(
       "precondition_failed",
@@ -72,7 +74,7 @@ export const POST = withErrorHandling(async (request: Request) => {
     },
     locale: "ja",
     // 支払いを確定するボタンのそばに、自動で更新することと解約の方法を出す（最終確認画面の内容とそろえる）
-    custom_text: { submit: { message: STRIPE_CHECKOUT_NOTE } },
+    custom_text: { submit: { message: stripeCheckoutNote(months) } },
     success_url: back("success"),
     cancel_url: back("canceled"),
   });

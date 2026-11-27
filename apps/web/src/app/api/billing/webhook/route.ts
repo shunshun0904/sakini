@@ -100,6 +100,7 @@ async function saveSubscription(subscription: Stripe.Subscription, userId: strin
       status: row.status,
       current_period_end: row.current_period_end,
       cancel_at_period_end: row.cancel_at_period_end,
+      plan_months: row.plan_months,
     })
     .eq("subscription_id", row.subscription_id);
   if (error) throw error;

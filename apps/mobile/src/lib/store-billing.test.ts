@@ -155,7 +155,7 @@ describe("アプリの有料会員の申し込み（Google Play。設計判断 1
 });
 
 describe("expo-iap で Google Play を使う", () => {
-  it("基本のプラン（料金が1段だけ）の案内を選び、その料金を出す", async () => {
+  it("月額の基本プラン（1-month）の、基本の案内（料金が1段だけ）を選び、その料金を出す", async () => {
     // 使うところだけを書いた Google Play の商品（expo-iap の型の一部）
     const products = [
       {
@@ -165,6 +165,13 @@ describe("expo-iap で Google Play を使う", () => {
         displayPrice: "￥0",
         subscriptionOffers: [
           {
+            basePlanIdAndroid: "12-months",
+            displayPrice: "￥23,760",
+            offerTokenAndroid: "yearly-offer",
+            pricingPhasesAndroid: { pricingPhaseList: [{ formattedPrice: "￥23,760" }] },
+          },
+          {
+            basePlanIdAndroid: "1-month",
             displayPrice: "￥0",
             offerTokenAndroid: "trial-offer",
             pricingPhasesAndroid: {
@@ -172,6 +179,7 @@ describe("expo-iap で Google Play を使う", () => {
             },
           },
           {
+            basePlanIdAndroid: "1-month",
             displayPrice: "￥2,980",
             offerTokenAndroid: "base-offer",
             pricingPhasesAndroid: { pricingPhaseList: [{ formattedPrice: "￥2,980" }] },
@@ -188,6 +196,34 @@ describe("expo-iap で Google Play を使う", () => {
       offerToken: "base-offer",
     });
     expect(iap.fetchProducts).toHaveBeenCalledWith({ skus: [ACCOUNT.productId], type: "subs" });
+  });
+
+  it("月額の基本プランがなければ出さない（3・6・12か月の料金を月額として出さない。設計判断 131）", async () => {
+    const products = [
+      {
+        id: ACCOUNT.productId,
+        platform: "android",
+        type: "subs",
+        displayPrice: "￥8,040",
+        subscriptionOffers: [
+          {
+            basePlanIdAndroid: "3-months",
+            displayPrice: "￥8,040",
+            offerTokenAndroid: "quarterly-offer",
+            pricingPhasesAndroid: { pricingPhaseList: [{ formattedPrice: "￥8,040" }] },
+          },
+          {
+            displayPrice: "￥2,980",
+            offerTokenAndroid: "unknown-plan-offer",
+            pricingPhasesAndroid: { pricingPhaseList: [{ formattedPrice: "￥2,980" }] },
+          },
+        ],
+      },
+    ];
+    jest
+      .mocked(iap.fetchProducts)
+      .mockResolvedValue(products as unknown as Awaited<ReturnType<typeof iap.fetchProducts>>);
+    await expect(defaultStoreDeps().loadOffer(ACCOUNT.productId)).resolves.toBeNull();
   });
 
   it("購入に付ける ID と案内を渡して頼み、Google Play の知らせで結果を返す", async () => {

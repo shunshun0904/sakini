@@ -585,6 +585,7 @@ export type Database = {
         Row: {
           acknowledged: boolean;
           auto_renewing: boolean;
+          base_plan_id: string | null;
           created_at: string;
           expires_at: string | null;
           latest_order_id: string | null;
@@ -600,6 +601,7 @@ export type Database = {
         Insert: {
           acknowledged?: boolean;
           auto_renewing?: boolean;
+          base_plan_id?: string | null;
           created_at?: string;
           expires_at?: string | null;
           latest_order_id?: string | null;
@@ -614,6 +616,7 @@ export type Database = {
         Update: {
           acknowledged?: boolean;
           auto_renewing?: boolean;
+          base_plan_id?: string | null;
           created_at?: string;
           expires_at?: string | null;
           latest_order_id?: string | null;
@@ -1688,6 +1691,7 @@ export type Database = {
           created_at: string;
           current_period_end: string | null;
           customer_id: string | null;
+          plan_months: number | null;
           provider: string;
           status: string;
           subscription_id: string | null;
@@ -1700,6 +1704,7 @@ export type Database = {
           created_at?: string;
           current_period_end?: string | null;
           customer_id?: string | null;
+          plan_months?: number | null;
           provider?: string;
           status: string;
           subscription_id?: string | null;
@@ -1711,6 +1716,7 @@ export type Database = {
           created_at?: string;
           current_period_end?: string | null;
           customer_id?: string | null;
+          plan_months?: number | null;
           provider?: string;
           status?: string;
           subscription_id?: string | null;
@@ -2084,6 +2090,7 @@ export type Database = {
         }[];
       };
       google_play_account_id: { Args: { p_user_id: string }; Returns: string };
+      google_play_plan_months: { Args: { p_base_plan_id: string }; Returns: number };
       hidden_message_body: { Args: Record<PropertyKey, never>; Returns: string };
       is_operator: { Args: Record<PropertyKey, never>; Returns: boolean };
       issue_selfie_pose: { Args: Record<PropertyKey, never>; Returns: string };

@@ -28,6 +28,17 @@ test("トップから料金プランを開くと、二段階のマッチング�
   await expect(page.getByRole("heading", { name: "写真とプロフィール" })).toBeVisible();
   await expect(cells("料金")).toHaveText(["無料", "無料", /月額\s*2,980円\s*（税込）/]);
   await expect(page.getByText("月額 2,980円（税込）")).toBeVisible();
+  // 3・6・12か月のプラン（設計判断 131）：期間の分をまとめて払うと、1か月あたりが安くなる
+  const membership = page.getByRole("region", { name: /有料会員について/ });
+  for (const price of [
+    "3か月 8,040円（税込・1か月あたり 2,680円）",
+    "6か月 14,280円（税込・1か月あたり 2,380円）",
+    "12か月 23,760円（税込・1か月あたり 1,980円）",
+  ]) {
+    await expect(membership.getByText(price)).toBeVisible();
+  }
+  await expect(membership.getByText(/同じ期間で自動で更新します/)).toBeVisible();
+  await expect(membership.getByText(/事務手数料 1,000円/)).toBeVisible();
 
   // よくある質問は開いて読める
   await page.getByText("有料会員にならないと、マッチングできませんか？").click();
