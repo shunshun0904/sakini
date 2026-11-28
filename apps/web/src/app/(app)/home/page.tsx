@@ -3,6 +3,7 @@ import Link from "next/link";
 import {
   CONVERSATION_COUNT_TEXT,
   LIKENESS_REVIEW,
+  OUTSIDE_AREA_TEXT,
   PATHS,
   PENDING_LIMIT_TEXT,
   PRELAUNCH_INVITE_LEAD,
@@ -12,6 +13,8 @@ import {
   greetingFor,
   areaWithDistance,
   isInBetaLaunchArea,
+  isOutsideServiceArea,
+  outsideAreaNote,
   pendingLimitReached,
   prefectureName,
   proposalView,
@@ -103,17 +106,22 @@ export default async function HomePage() {
   const conversations = conversationResult.error ? null : (conversationResult.data ?? 0);
   // 事前登録の間は、AIマッチングはまだ始まらない（β版の公開から）
   const prelaunch = phase === "prelaunch";
-  // 事前登録の間は、友だちの招待をホームに出す（設計判断 143。読めなければ出さない）
-  const referral = prelaunch
-    ? await loadReferralSummary(supabase, user.id).catch((error: unknown) => {
-        console.error("[home] failed to load the referral summary", error);
-        return null;
-      })
-    : null;
+  // 提供エリアの外の人（事前登録の間に全国で登録し、β版を首都圏から始めたときなど）は、その地域で始めるまで
+  // AIマッチングの対象にならないので、準備中と伝える（設計判断 144）
+  const outsideArea = !prelaunch && isOutsideServiceArea(state.profile.prefecture, serviceArea);
+  // 事前登録の間と提供エリアの外の人には、友だちの招待をホームに出す（設計判断 143・144。読めなければ出さない）
+  const referral =
+    prelaunch || outsideArea
+      ? await loadReferralSummary(supabase, user.id).catch((error: unknown) => {
+          console.error("[home] failed to load the referral summary", error);
+          return null;
+        })
+      : null;
   // 返事待ちが上限に達したら、毎晩のAIの会話を止めているので案内する（設計判断 124）
   const pendingLimit = limitsResult.data?.max_pending_proposals ?? null;
   const atPendingLimit =
     !prelaunch &&
+    !outsideArea &&
     !paused &&
     pendingLimit !== null &&
     pendingLimitReached(fresh.length, pendingLimit);
@@ -122,6 +130,7 @@ export default async function HomePage() {
   const partnerArea = partnerAreaResult.data?.answer;
   const suggestWiderArea =
     !prelaunch &&
+    !outsideArea &&
     !paused &&
     fresh.length === 0 &&
     shouldSuggestWiderArea({
@@ -135,6 +144,16 @@ export default async function HomePage() {
       partnerAreaSavedAt: partnerAreaResult.data?.updated_at ?? null,
       serviceArea,
     });
+
+  const invite = referral ? (
+    <InviteCard
+      summary={referral}
+      myKind={referralRewardKind(state.profileRow.gender)}
+      aiBonusUntilLabel={referral.aiBonusUntil ? formatDate(referral.aiBonusUntil) : null}
+      phase={phase}
+      lead={PRELAUNCH_INVITE_LEAD}
+    />
+  ) : null;
 
   // 本人らしさの評価が低い人には、質問票の見直しを勧める（設計判断 92。読めなくてもホームは出す）
   const suggestReview =
@@ -176,7 +195,9 @@ export default async function HomePage() {
                 ? "AIが先に話しておきました"
                 : prelaunch
                   ? "事前登録ありがとうございます"
-                  : "今夜もAIがお相手と話します"
+                  : outsideArea
+                    ? OUTSIDE_AREA_TEXT.headline
+                    : "今夜もAIがお相手と話します"
             }
           />
         </h1>
@@ -196,13 +217,15 @@ export default async function HomePage() {
       ) : null}
 
       {/* その日に初めて開くと、さがすで選べる人数が1人分たまる（設計判断 123。付いたときだけ出す） */}
-      {!paused && !prelaunch ? <LoginBonus linkToDiscover /> : null}
+      {!paused && !prelaunch && !outsideArea ? <LoginBonus linkToDiscover /> : null}
 
       {paused ? (
         <Alert tone="warn" title="お相手探しはお休み中です">
           {prelaunch
             ? "再開すると、β版の公開からあなたのAIがお相手と話します。"
-            : "再開すると、今夜からあなたのAIがお相手と話します。"}
+            : outsideArea
+              ? OUTSIDE_AREA_TEXT.paused
+              : "再開すると、今夜からあなたのAIがお相手と話します。"}
           <Link href={PATHS.settings} className="underline">
             設定
           </Link>
@@ -265,15 +288,27 @@ export default async function HomePage() {
             emailNotifications={state.profileRow.email_notifications}
             prefecture={state.profile.prefecture}
           />
-          {referral ? (
-            <InviteCard
-              summary={referral}
-              myKind={referralRewardKind(state.profileRow.gender)}
-              aiBonusUntilLabel={referral.aiBonusUntil ? formatDate(referral.aiBonusUntil) : null}
-              phase={phase}
-              lead={PRELAUNCH_INVITE_LEAD}
-            />
-          ) : null}
+          {invite}
+        </>
+      ) : outsideArea ? (
+        <>
+          {paused ? null : (
+            <section
+              aria-labelledby="outside-area"
+              className="glass animate-rise rounded-[var(--radius-card)] px-6 py-6 text-center"
+            >
+              <h2 id="outside-area" className="text-balance font-bold [word-break:auto-phrase]">
+                {OUTSIDE_AREA_TEXT.title}
+              </h2>
+              <p className="mt-1 text-balance text-sm text-muted [word-break:auto-phrase]">
+                {outsideAreaNote(state.profile.prefecture, serviceArea)}
+                {state.profileRow.email_notifications
+                  ? "始まったら、メールでお知らせします。"
+                  : "始まったら、ここでお知らせします。"}
+              </p>
+            </section>
+          )}
+          {invite}
         </>
       ) : paused ? null : (
         <section className="glass ai-ring animate-rise overflow-hidden rounded-[var(--radius-card)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--color-glow-1)_14%,transparent),color-mix(in_srgb,var(--color-glow-3)_10%,transparent))] px-6 pb-6 pt-9 text-center">

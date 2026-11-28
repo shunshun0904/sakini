@@ -2,6 +2,8 @@ import {
   AGE_REJECT_REASON_MINOR,
   PATHS,
   adminReviewRequestSchema,
+  isOutsideServiceArea,
+  outsideAreaNote,
   type AdminReviewRequest,
   type OkResponse,
 } from "@sakini/shared";
@@ -14,6 +16,7 @@ import { sendMailSafely } from "@/lib/mailer";
 import { publicEnv } from "@/lib/env";
 import { removeIdDocumentImages } from "@/lib/id-documents";
 import { applyFreeMonthsAsCredit, referralParties } from "@/lib/referral-rewards";
+import { getServiceArea } from "@/lib/service-area";
 import { getServicePhase } from "@/lib/service-phase";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { recordOperatorAction } from "@/lib/audit";
@@ -57,13 +60,24 @@ async function reviewMail(
   if (body.decision === "approved") {
     // 事前登録の間は、AIマッチングはβ版の公開から始まる
     const prelaunch = (await getServicePhase()) === "prelaunch";
+    // 居住地が提供エリアの外なら、その地域で始めるまで待つ（設計判断 144。読めなければ、ふつうの文面）
+    let outside: string | null = null;
+    if (!prelaunch) {
+      const [{ data: profile }, serviceArea] = await Promise.all([
+        admin.from("profiles").select("prefecture").eq("user_id", userId).maybeSingle(),
+        getServiceArea(),
+      ]);
+      if (isOutsideServiceArea(profile?.prefecture, serviceArea)) {
+        outside = `${outsideAreaNote(profile?.prefecture, serviceArea)}始まったら、メールでお知らせします。`;
+      }
+    }
     return {
       subject: "【Sakini】年齢確認が完了しました",
       text: [
         "年齢確認が完了しました。",
         prelaunch
           ? "登録の手続きが済んでいれば、β版の公開の日からAIマッチングが始まります。β版を公開したら、メールでお知らせします。"
-          : "登録の手続きが済んでいれば、今夜からAIマッチングが始まります。",
+          : (outside ?? "登録の手続きが済んでいれば、今夜からAIマッチングが始まります。"),
         "",
         `${publicEnv.siteUrl}/home`,
       ].join("\n"),

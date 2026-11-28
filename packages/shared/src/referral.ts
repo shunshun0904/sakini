@@ -70,8 +70,8 @@ export function referralPhaseNote(kind: ReferralRewardKind, phase: ServicePhase)
 }
 
 /**
- * 事前登録の間に、招待を勧める一言（設計判断 143）。AIマッチングは、登録した人が集まった地域から始める
- * （β版は首都圏から。設計判断 142）
+ * 事前登録の間と、提供エリアの外の人に、招待を勧める一言（設計判断 143・144）。AIマッチングは、
+ * 登録した人が集まった地域から始める（β版は首都圏から。設計判断 142）
  */
 export const PRELAUNCH_INVITE_LEAD =
   "登録した人が集まった地域から、AIマッチングを始めます。友だちを招待して、一緒に始めませんか？";

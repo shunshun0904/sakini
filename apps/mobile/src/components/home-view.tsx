@@ -1,10 +1,13 @@
 import {
   CONVERSATION_COUNT_TEXT,
+  OUTSIDE_AREA_TEXT,
   PATHS,
   PENDING_LIMIT_TEXT,
   QUESTIONNAIRE_REVIEW_TEXT,
   betaLaunchAreaNote,
   isInBetaLaunchArea,
+  isOutsideServiceArea,
+  outsideAreaNote,
   pendingLimitReached,
   type AppWebPage,
 } from "@sakini/shared";
@@ -53,6 +56,8 @@ export function HomeView({
   const prelaunch = data.phase === "prelaunch";
   // β版は首都圏から（設計判断 142）。居住地がまだなら、首都圏として案内する
   const inLaunchArea = !data.prefecture || isInBetaLaunchArea(data.prefecture);
+  // 提供エリアの外の人は、その地域で始めるまで AIマッチングの対象にならない（設計判断 144）
+  const outsideArea = !prelaunch && isOutsideServiceArea(data.prefecture, data.serviceArea);
 
   return (
     <View style={styles.stack}>
@@ -109,7 +114,9 @@ export function HomeView({
         <Notice tone="warn" title="お相手探しはお休み中です">
           {prelaunch
             ? "再開すると、β版の公開からあなたのAIがお相手と話します。"
-            : "再開すると、今夜からあなたのAIがお相手と話します。"}
+            : outsideArea
+              ? OUTSIDE_AREA_TEXT.paused
+              : "再開すると、今夜からあなたのAIがお相手と話します。"}
           設定から再開できます。
         </Notice>
       ) : null}
@@ -128,10 +135,18 @@ export function HomeView({
         </Notice>
       ) : null}
 
+      {step.kind === "home" && outsideArea && !data.paused ? (
+        <Notice title={OUTSIDE_AREA_TEXT.title}>
+          {outsideAreaNote(data.prefecture, data.serviceArea)}
+          始まったら、お知らせします。
+        </Notice>
+      ) : null}
+
       {/* 返事待ちが上限に達して、毎晩のAIの会話を止めているとき（設計判断 124。Web のホームと同じ） */}
       {step.kind === "home" &&
       summary &&
       !prelaunch &&
+      !outsideArea &&
       !data.paused &&
       data.pendingLimit !== null &&
       pendingLimitReached(summary.awaitingYou, data.pendingLimit) ? (
@@ -144,6 +159,7 @@ export function HomeView({
       {step.kind === "home" &&
       summary &&
       !prelaunch &&
+      !outsideArea &&
       !data.paused &&
       summary.awaitingYou === 0 ? (
         <RiseIn delay={120}>
@@ -247,8 +263,9 @@ function headline(data: HomeData): string {
       if (data.summary && data.summary.awaitingYou > 0 && data.phase !== "prelaunch") {
         return "AIが先に話しておきました";
       }
-      return data.phase === "prelaunch"
-        ? "事前登録ありがとうございます"
+      if (data.phase === "prelaunch") return "事前登録ありがとうございます";
+      return isOutsideServiceArea(data.prefecture, data.serviceArea)
+        ? OUTSIDE_AREA_TEXT.headline
         : "今夜もAIがお相手と話します";
   }
 }

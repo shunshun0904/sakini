@@ -30,7 +30,9 @@ export function AreasForm({
       const result = await api.admin.updateAreas({
         prefectures: selected.filter(isPrefectureCode),
       });
-      setMessage(`保存しました。待機リストの ${result.notifiedWaitlistUsers} 人に通知しました。`);
+      setMessage(
+        `保存しました。待機リストの ${result.notifiedWaitlistUsers} 人と、新しく入った地域で利用中の ${result.notifiedMembers} 人に通知しました。`,
+      );
       router.refresh();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "保存できませんでした。");

@@ -108,6 +108,7 @@ describe("loadHome", () => {
         list_my_proposals: [proposal({})],
         list_my_matches: [match({})],
         my_conversation_count: 7,
+        get_service_area_prefectures: ["11", "12", "13", "14"],
       },
     );
     const home = await loadHome(supabase, "u1", NOW);
@@ -117,6 +118,7 @@ describe("loadHome", () => {
       step: { kind: "home" },
       phase: "beta",
       prefecture: "13",
+      serviceArea: ["11", "12", "13", "14"],
       paused: false,
       summary: { awaitingYou: 1, newMatches: 1, talks: 0, unread: 0 },
       suggestReview: false,

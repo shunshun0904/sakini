@@ -50,3 +50,40 @@ export function areaStepLead(serviceArea: readonly string[], phase: ServicePhase
   }
   return `全国どこにお住まいでもご利用いただけます。${usage}`;
 }
+
+/** 提供エリアの表示。β版を始める地域（1都3県）と同じなら「首都圏（東京・神奈川・埼玉・千葉）」 */
+export function serviceAreaLabel(serviceArea: readonly string[]): string {
+  const launch: readonly string[] = BETA_LAUNCH_AREA.prefectures;
+  const same =
+    serviceArea.length === launch.length && launch.every((code) => serviceArea.includes(code));
+  return same ? BETA_LAUNCH_AREA.label : formatServiceArea(serviceArea);
+}
+
+/**
+ * 居住地が提供エリアの外か（設計判断 144）。事前登録の間に全国で登録した人は、β版を首都圏から始めると、
+ * その地域を提供エリアに入れるまで、毎晩の AIマッチングとさがすの対象にならない。
+ * 居住地がまだの人と、提供エリアを読めない（空の）ときは外にしない
+ */
+export function isOutsideServiceArea(
+  prefecture: string | null | undefined,
+  serviceArea: readonly string[],
+): boolean {
+  return Boolean(prefecture) && serviceArea.length > 0 && !serviceArea.includes(prefecture ?? "");
+}
+
+/** 提供エリアの外の人への一文（ホームとメールで同じ。設計判断 144） */
+export function outsideAreaNote(
+  prefecture: string | null | undefined,
+  serviceArea: readonly string[],
+): string {
+  const name = prefectureName(prefecture) ?? "お住まいの地域";
+  return `いまは${serviceAreaLabel(serviceArea)}で、AIマッチングをしています。${name}では、登録した人が集まりしだい始めます。`;
+}
+
+/** 提供エリアの外の人のホームの文言（Web とアプリで同じ。設計判断 144） */
+export const OUTSIDE_AREA_TEXT = {
+  headline: "お住まいの地域の準備をしています",
+  title: "お住まいの地域は、まだ準備中です",
+  paused:
+    "再開すると、お住まいの地域でAIマッチングが始まったときから、あなたのAIがお相手と話します。",
+} as const;

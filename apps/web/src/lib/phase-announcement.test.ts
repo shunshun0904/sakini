@@ -19,6 +19,31 @@ describe("段階を切り替えたときのお知らせ", () => {
     expect(mail.text).toContain(`${SITE}/settings`);
   });
 
+  it("β版の公開：提供エリアの外の人には、その地域は人が集まりしだい始めると伝える（設計判断 144）", () => {
+    const metro = ["11", "12", "13", "14"];
+    const outside = phaseAnnouncementMail({
+      kind: "beta_started",
+      fromPrelaunch: true,
+      displayName: "ひより",
+      siteUrl: SITE,
+      prefecture: "27",
+      serviceArea: metro,
+    });
+    expect(outside.text).toContain(
+      "いまは首都圏（東京・神奈川・埼玉・千葉）で、AIマッチングをしています。大阪府では、登録した人が集まりしだい始めます。始まったら、メールでお知らせします。",
+    );
+    expect(outside.text).not.toContain("今夜から");
+    const inside = phaseAnnouncementMail({
+      kind: "beta_started",
+      fromPrelaunch: true,
+      displayName: "ひより",
+      siteUrl: SITE,
+      prefecture: "13",
+      serviceArea: metro,
+    });
+    expect(inside.text).toContain("今夜から、あなたのAIがお相手のAIと話し始めます");
+  });
+
   it("正式公開：本マッチング後のメッセージの料金を伝える", () => {
     const mail = phaseAnnouncementMail({
       kind: "launched",
