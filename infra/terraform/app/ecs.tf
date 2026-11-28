@@ -89,6 +89,13 @@ locals {
     var.expo_access_token_enabled ? ["EXPO_ACCESS_TOKEN"] : [],
     var.google_play_enabled ? ["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"] : [],
   )
+
+  # コンテナの根のファイルシステムを読み取り専用にする（設計判断 149）。入り込まれても、プログラムを書き換えたり
+  # 道具を置いたりしにくくする。書けるのは /tmp だけで、タスクの一時的な保存領域（Fargate の既定で 20 GiB。
+  # タスクが終わると消える）を付ける。持ち主はイメージの VOLUME（/tmp）で決めている（apps/*/Dockerfile）。
+  # ECS Exec は根に書けないと動かないので、enable_ecs_exec を true にした間だけ書けるようにする
+  readonly_root_filesystem = !var.enable_ecs_exec
+  tmp_mount_points         = [{ sourceVolume = "tmp", containerPath = "/tmp", readOnly = false }]
 }
 
 resource "aws_ecs_task_definition" "web" {
@@ -105,6 +112,11 @@ resource "aws_ecs_task_definition" "web" {
     cpu_architecture        = "X86_64"
   }
 
+  # /tmp に付ける一時的な保存領域（上の readonly_root_filesystem）
+  volume {
+    name = "tmp"
+  }
+
   container_definitions = jsonencode([{
     name      = "web"
     image     = local.image["web"]
@@ -115,8 +127,10 @@ resource "aws_ecs_task_definition" "web" {
       protocol      = "tcp"
       appProtocol   = "http"
     }]
-    environment = [for key, value in local.web_environment : { name = key, value = value }]
-    secrets     = [for key in local.web_secrets : { name = key, valueFrom = local.secret_refs[key] }]
+    readonlyRootFilesystem = local.readonly_root_filesystem
+    mountPoints            = local.tmp_mount_points
+    environment            = [for key, value in local.web_environment : { name = key, value = value }]
+    secrets                = [for key in local.web_secrets : { name = key, valueFrom = local.secret_refs[key] }]
     logConfiguration = {
       logDriver = "awslogs"
       options = {
@@ -143,6 +157,10 @@ resource "aws_ecs_task_definition" "worker" {
     cpu_architecture        = "X86_64"
   }
 
+  volume {
+    name = "tmp"
+  }
+
   container_definitions = jsonencode([{
     name      = "worker"
     image     = local.image["worker"]
@@ -153,8 +171,10 @@ resource "aws_ecs_task_definition" "worker" {
       protocol      = "tcp"
       appProtocol   = "http"
     }]
-    environment = [for key, value in local.worker_environment : { name = key, value = value }]
-    secrets     = [for key in local.worker_secrets : { name = key, valueFrom = local.secret_refs[key] }]
+    readonlyRootFilesystem = local.readonly_root_filesystem
+    mountPoints            = local.tmp_mount_points
+    environment            = [for key, value in local.worker_environment : { name = key, value = value }]
+    secrets                = [for key in local.worker_secrets : { name = key, valueFrom = local.secret_refs[key] }]
     # イメージに curl がないので、Python で /healthz を呼ぶ
     healthCheck = {
       command     = ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"]
@@ -189,13 +209,19 @@ resource "aws_ecs_task_definition" "batch" {
     cpu_architecture        = "X86_64"
   }
 
+  volume {
+    name = "tmp"
+  }
+
   container_definitions = jsonencode([{
-    name        = "batch"
-    image       = local.image["worker"]
-    essential   = true
-    command     = ["python", "-m", "sakini_worker.batch"]
-    environment = [for key, value in local.worker_environment : { name = key, value = value }]
-    secrets     = [for key in local.batch_secrets : { name = key, valueFrom = local.secret_refs[key] }]
+    name                   = "batch"
+    image                  = local.image["worker"]
+    essential              = true
+    command                = ["python", "-m", "sakini_worker.batch"]
+    readonlyRootFilesystem = local.readonly_root_filesystem
+    mountPoints            = local.tmp_mount_points
+    environment            = [for key, value in local.worker_environment : { name = key, value = value }]
+    secrets                = [for key in local.batch_secrets : { name = key, valueFrom = local.secret_refs[key] }]
     logConfiguration = {
       logDriver = "awslogs"
       options = {

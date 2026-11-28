@@ -209,13 +209,21 @@ resource "aws_ecs_task_definition" "backup" {
     cpu_architecture        = "X86_64"
   }
 
+  # 根は読み取り専用で、DB の写しの一時ファイルは /tmp に書く（設計判断 149。ecs.tf の readonly_root_filesystem）。
+  # 一時的な保存領域は Fargate の既定で 20 GiB。DB の写しがそれに近づいたら ephemeral_storage で増やす
+  volume {
+    name = "tmp"
+  }
+
   container_definitions = jsonencode([{
-    name        = "backup"
-    image       = local.image["worker"]
-    essential   = true
-    command     = ["python", "-m", "sakini_worker.backup"]
-    environment = [for key, value in local.backup_environment : { name = key, value = value }]
-    secrets     = [for key in local.backup_secrets : { name = key, valueFrom = local.secret_refs[key] }]
+    name                   = "backup"
+    image                  = local.image["worker"]
+    essential              = true
+    command                = ["python", "-m", "sakini_worker.backup"]
+    readonlyRootFilesystem = local.readonly_root_filesystem
+    mountPoints            = local.tmp_mount_points
+    environment            = [for key, value in local.backup_environment : { name = key, value = value }]
+    secrets                = [for key in local.backup_secrets : { name = key, valueFrom = local.secret_refs[key] }]
     logConfiguration = {
       logDriver = "awslogs"
       options = {

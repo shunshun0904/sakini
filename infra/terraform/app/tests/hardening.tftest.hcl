@@ -1,4 +1,5 @@
 # 手元の診断（設計判断 115）を受けた守り：ロードバランサーのアクセスの記録と、VPC の既定のセキュリティグループ。
+# 構成とリスクの資料から選んだ守り：コンテナの根のファイルシステムを読み取り専用にする（設計判断 149）。
 # AWS にはつながず、模擬のプロバイダーで、作られるものを確かめる（www_redirect.tftest.hcl と同じ模擬）
 mock_provider "aws" {
   mock_data "aws_iam_policy_document" {
@@ -24,6 +25,21 @@ mock_provider "aws" {
   override_data {
     target = data.aws_availability_zones.available
     values = { names = ["ap-northeast-1a", "ap-northeast-1c", "ap-northeast-1d"] }
+  }
+  # コンテナの定義（イメージの場所と秘密の ARN を含む）が計画の時点で決まるように、作るときに決まる値を与える
+  override_resource {
+    target          = aws_ecr_repository.app
+    override_during = plan
+    values = {
+      repository_url = "123456789012.dkr.ecr.ap-northeast-1.amazonaws.com/sakini/app"
+    }
+  }
+  override_resource {
+    target          = aws_secretsmanager_secret.app
+    override_during = plan
+    values = {
+      arn = "arn:aws:secretsmanager:ap-northeast-1:123456789012:secret:sakini/production/test-AbCdEf"
+    }
   }
   # ロードバランサーの受け口が形を確かめるので、証明書の ARN は形の正しい値にする
   override_resource {
@@ -87,5 +103,63 @@ run "alb_access_logs_off" {
   assert {
     condition     = length(aws_s3_bucket.alb_logs) == 0 && length(aws_s3_bucket_policy.alb_logs) == 0
     error_message = "記録を止めたのに、記録のバケットを作っている"
+  }
+}
+
+# コンテナの根のファイルシステムを読み取り専用にし、/tmp だけを書けるようにする（設計判断 149）
+run "readonly_root_filesystem" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for definitions in [
+        aws_ecs_task_definition.web.container_definitions,
+        aws_ecs_task_definition.worker.container_definitions,
+        aws_ecs_task_definition.batch.container_definitions,
+        aws_ecs_task_definition.backup[0].container_definitions,
+      ] : jsondecode(definitions)[0].readonlyRootFilesystem
+    ])
+    error_message = "コンテナの根のファイルシステムが読み取り専用になっていない"
+  }
+  assert {
+    condition = alltrue([
+      for definitions in [
+        aws_ecs_task_definition.web.container_definitions,
+        aws_ecs_task_definition.worker.container_definitions,
+        aws_ecs_task_definition.batch.container_definitions,
+        aws_ecs_task_definition.backup[0].container_definitions,
+      ] : jsondecode(definitions)[0].mountPoints == [{ sourceVolume = "tmp", containerPath = "/tmp", readOnly = false }]
+    ])
+    error_message = "/tmp に書ける領域を付けていない"
+  }
+  assert {
+    condition = alltrue([
+      for task in [
+        aws_ecs_task_definition.web,
+        aws_ecs_task_definition.worker,
+        aws_ecs_task_definition.batch,
+        aws_ecs_task_definition.backup[0],
+      ] : [for volume in task.volume : volume.name] == ["tmp"]
+    ])
+    error_message = "タスクに /tmp の一時的な保存領域（tmp）がない"
+  }
+}
+
+# ECS Exec は根に書けないと動かないので、使う間だけ書けるようにする
+run "readonly_root_filesystem_off_with_ecs_exec" {
+  command = plan
+
+  variables {
+    enable_ecs_exec = true
+  }
+
+  assert {
+    condition = !anytrue([
+      for definitions in [
+        aws_ecs_task_definition.web.container_definitions,
+        aws_ecs_task_definition.worker.container_definitions,
+      ] : jsondecode(definitions)[0].readonlyRootFilesystem
+    ])
+    error_message = "ECS Exec を使う間も、根が読み取り専用のまま（コンテナに入れない）"
   }
 }
