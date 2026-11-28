@@ -62,6 +62,30 @@ jobs:
           uv export --frozen --format requirements-txt --no-emit-project > "$RUNNER_TEMP/worker-requirements.txt"
           uvx pip-audit==2.10.1 -r "$RUNNER_TEMP/worker-requirements.txt" --disable-pip --progress-spinner off
 
+  # 鍵の紛れ込みの検査（設計判断 148）。個人のプランの非公開のリポジトリでは GitHub のシークレットスキャンが
+  # 使えないので、push と PR のたびに履歴をすべて調べ、見つかったら落とす。見つかったら、その鍵を作り直して
+  # 入れ替える（履歴からは消えない。docs/incident-response.md）
+  secrets:
+    name: 鍵の紛れ込みの検査（gitleaks）
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # 手元の scripts/security/run.sh secrets と同じ版。イメージは中身の要約（digest）で固定する
+      GITLEAKS_IMAGE: zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # コンテナは root で動き、取り出したリポジトリはランナーの利用者のものなので、safe.directory を渡す。
+      # 見つけたものは、ファイル・行・コミット・指紋（Fingerprint）をログに出し、値は伏せる（-v と --redact）。
+      # 作り直して差し替えた鍵は、指紋を .gitleaksignore に書くと落ちなくなる
+      - name: Git の履歴を調べる（.gitleaks.toml の決まり）
+        run: |
+          docker run --rm -v "$PWD":/repo:ro \
+            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            "$GITLEAKS_IMAGE" git /repo --config /repo/.gitleaks.toml --no-banner --redact -v
+
   mobile:
     name: アプリ（Expo）の iOS・Android のバンドルを作る
     runs-on: ubuntu-24.04

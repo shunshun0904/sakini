@@ -5,6 +5,8 @@ Notion #49「自分でできる診断を行う」（設計判断 87）と、Noti
 
 - 2026-11-25：認証・権限・入力・通信・記録を、コードとローカルの DB で確かめた。崩れないよう、確かめたことの多くをテストにした
 - 2026-11-26：手元の Supabase と Web に向けて、機械の診断をいつでも流せる道具（`scripts/security/`）を入れ、流した
+- 2026-11-28：CI で、鍵の紛れ込みを push と PR のたびに調べるようにした。漏えいのときの手順を `docs/incident-response.md`
+  にまとめた（設計判断 148）
 
 ## コードと DB の確かめ（2026-11-25）
 
@@ -76,7 +78,8 @@ Docker Desktop（Mac・Windows）では `host.docker.internal:3000` を見ます
 - 直せるものは直す。直さないものは、理由を書いて受け入れた指摘の一覧に足す（`scripts/security/checkov-accepted.txt`、
   `scripts/security/zap-accepted.txt`）。一覧にあって当たらなくなった行は、流したときに知らせる
 - gitleaks の取り違えは、値がテストの仮のものだと確かめてから、`.gitleaks.toml` で、その形だけを除く
-- 本物の鍵が見つかったら、その鍵を作り直して差し替える（`docs/deployment.md` の 3.4。履歴からは消えないため）
+- 本物の鍵が見つかったら、その鍵を作り直して差し替え、指紋を `.gitleaksignore` に書く（`docs/incident-response.md` の 8.。
+  履歴からは消えないため）
 
 ## ここでは確かめていないもの
 
@@ -93,14 +96,16 @@ Docker Desktop（Mac・Windows）では `host.docker.internal:3000` を見ます
 シークレットスキャン・プッシュ保護が使えません（有料の組織のプランが要る）。そのため CodeQL のワークフローは外しました。
 公開に戻すときは、`.github/workflows/codeql.yml` と `.github/codeql/codeql-config.yml` を git の履歴から戻します。
 
-| 守り                   | 中身                                                                        | 置き場・設定                                                                       |
-| ---------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| 依存パッケージの脆弱性 | CI の検査（設計判断 68）と、Dependabot の知らせと修正の PR                  | `.github/workflows/ci.yml`、`.github/dependabot.yml`、リポジトリの設定（オーナー） |
-| 秘密を入れない         | 秘密の値は Secrets Manager と GitHub の変数・Secrets に置き、コミットしない | `.gitignore`（`.env`・`.env.*`・`*.tfvars`・`*.tfstate` など）                     |
+| 守り                   | 中身                                                                                                    | 置き場・設定                                                                       |
+| ---------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| 依存パッケージの脆弱性 | CI の検査（設計判断 68）と、Dependabot の知らせと修正の PR                                              | `.github/workflows/ci.yml`、`.github/dependabot.yml`、リポジトリの設定（オーナー） |
+| 秘密を入れない         | 秘密の値は Secrets Manager と GitHub の変数・Secrets に置き、コミットしない                             | `.gitignore`（`.env`・`.env.*`・`*.tfvars`・`*.tfstate` など）                     |
+| 鍵の紛れ込み           | CI の「鍵の紛れ込みの検査（gitleaks）」が、push と PR のたびに Git の履歴をすべて調べる（設計判断 148） | `.github/workflows/ci.yml`、`.gitleaks.toml`                                       |
 
 **オーナー**：GitHub のリポジトリの Settings → Code security（または Advanced Security）で、Dependency graph、
 Dependabot alerts、Dependabot security updates をオンにします（はじめはオフ。`docs/deployment.md` の 8.）。
 
-シークレットスキャンがないので、キーやトークンをコミットしてしまったときは自分で気づく必要があります。
-`scripts/security/run.sh secrets` で、Git の履歴を調べられます（gitleaks）。気づいたら、そのキーを
-作り直して差し替えます（`docs/deployment.md` の 3.4。リポジトリの履歴からは消えないため）。
+シークレットスキャンの代わりに、CI で gitleaks を流します（設計判断 148。手元の `scripts/security/run.sh secrets` と同じ版）。
+見つけると落ち、ログにファイル・行・コミット・指紋が出ます（値は伏せる）。検査は push の後に動くので、見つかった時点で、
+その鍵はもう GitHub に上がっています。見つかったら、その鍵を作り直して差し替え、指紋を `.gitleaksignore` に書きます
+（`docs/incident-response.md` の 8.。リポジトリの履歴からは消えないため）。
