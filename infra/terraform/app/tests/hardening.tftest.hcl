@@ -1,5 +1,6 @@
 # 手元の診断（設計判断 115）を受けた守り：ロードバランサーのアクセスの記録と、VPC の既定のセキュリティグループ。
-# 構成とリスクの資料から選んだ守り：コンテナの根のファイルシステムを読み取り専用にする（設計判断 149）。
+# 構成とリスクの資料から選んだ守り：コンテナの根のファイルシステムを読み取り専用にする（設計判断 149）、
+# 管理画面の入口を絞る（設計判断 150）、Supabase の secret キーを部品ごとに分ける（設計判断 152）。
 # AWS にはつながず、模擬のプロバイダーで、作られるものを確かめる（www_redirect.tftest.hcl と同じ模擬）
 mock_provider "aws" {
   mock_data "aws_iam_policy_document" {
@@ -65,6 +66,29 @@ variables {
   supabase_url     = "https://example.supabase.co"
   mail_operator_to = "ops@example.jp"
   redirect_www     = false
+}
+
+# Supabase の secret キーの3つの入れ物だけは、どれを使っているかを見分けられるよう、別々の ARN にする
+override_resource {
+  target          = aws_secretsmanager_secret.app["supabase_secret_key"]
+  override_during = plan
+  values = {
+    arn = "arn:aws:secretsmanager:ap-northeast-1:123456789012:secret:sakini/production/supabase-secret-key-AbCdEf"
+  }
+}
+override_resource {
+  target          = aws_secretsmanager_secret.app["supabase_secret_key_worker"]
+  override_during = plan
+  values = {
+    arn = "arn:aws:secretsmanager:ap-northeast-1:123456789012:secret:sakini/production/supabase-secret-key-worker-AbCdEf"
+  }
+}
+override_resource {
+  target          = aws_secretsmanager_secret.app["supabase_secret_key_backup"]
+  override_during = plan
+  values = {
+    arn = "arn:aws:secretsmanager:ap-northeast-1:123456789012:secret:sakini/production/supabase-secret-key-backup-AbCdEf"
+  }
 }
 
 run "alb_access_logs_on" {
@@ -236,4 +260,87 @@ run "admin_cidrs_must_be_ipv4" {
   }
 
   expect_failures = [var.admin_allowed_cidrs]
+}
+
+# Supabase の secret キー（設計判断 152）：分ける前は、どの部品も画面と同じ鍵を使う。入れ物は先に作っておく
+# （値を入れてから分けるため）
+run "supabase_secret_keys_shared_until_separated" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for key in ["supabase_secret_key", "supabase_secret_key_worker", "supabase_secret_key_backup"] :
+      contains(keys(aws_secretsmanager_secret.app), key)
+    ])
+    error_message = "ワーカー用とバックアップ用の secret キーの入れ物を、先に作っていない"
+  }
+  assert {
+    condition = alltrue([
+      for definitions in [
+        aws_ecs_task_definition.web.container_definitions,
+        aws_ecs_task_definition.worker.container_definitions,
+        aws_ecs_task_definition.batch.container_definitions,
+        aws_ecs_task_definition.backup[0].container_definitions,
+        ] : one([
+          for secret in jsondecode(definitions)[0].secrets : secret.valueFrom if secret.name == "SUPABASE_SECRET_KEY"
+      ]) == aws_secretsmanager_secret.app["supabase_secret_key"].arn
+    ])
+    error_message = "分ける前なのに、画面と違う鍵（まだ値のない入れ物）を使う部品がある"
+  }
+}
+
+# 分けたら、画面・ワーカーと日次バッチ・バックアップが、それぞれの鍵だけを読む
+run "supabase_secret_keys_separated" {
+  command = plan
+
+  variables {
+    separate_supabase_secret_keys = true
+  }
+
+  assert {
+    condition = one([
+      for secret in jsondecode(aws_ecs_task_definition.web.container_definitions)[0].secrets : secret.valueFrom if secret.name == "SUPABASE_SECRET_KEY"
+    ]) == aws_secretsmanager_secret.app["supabase_secret_key"].arn
+    error_message = "画面が、画面用の鍵を使っていない"
+  }
+  assert {
+    condition = alltrue([
+      for definitions in [
+        aws_ecs_task_definition.worker.container_definitions,
+        aws_ecs_task_definition.batch.container_definitions,
+        ] : one([
+          for secret in jsondecode(definitions)[0].secrets : secret.valueFrom if secret.name == "SUPABASE_SECRET_KEY"
+      ]) == aws_secretsmanager_secret.app["supabase_secret_key_worker"].arn
+    ])
+    error_message = "ワーカーと日次バッチが、ワーカー用の鍵を使っていない"
+  }
+  assert {
+    condition = one([
+      for secret in jsondecode(aws_ecs_task_definition.backup[0].container_definitions)[0].secrets : secret.valueFrom if secret.name == "SUPABASE_SECRET_KEY"
+    ]) == aws_secretsmanager_secret.app["supabase_secret_key_backup"].arn
+    error_message = "バックアップが、バックアップ用の鍵を使っていない"
+  }
+  # 実行のロールは、自分の部品の鍵しか読めない
+  assert {
+    condition = (
+      contains(data.aws_iam_policy_document.execution_secrets["web"].statement[0].resources, aws_secretsmanager_secret.app["supabase_secret_key"].arn)
+      && !contains(data.aws_iam_policy_document.execution_secrets["web"].statement[0].resources, aws_secretsmanager_secret.app["supabase_secret_key_worker"].arn)
+      && !contains(data.aws_iam_policy_document.execution_secrets["web"].statement[0].resources, aws_secretsmanager_secret.app["supabase_secret_key_backup"].arn)
+    )
+    error_message = "画面の実行のロールが、ほかの部品の鍵を読める"
+  }
+  assert {
+    condition = (
+      contains(data.aws_iam_policy_document.execution_secrets["worker"].statement[0].resources, aws_secretsmanager_secret.app["supabase_secret_key_worker"].arn)
+      && !contains(data.aws_iam_policy_document.execution_secrets["worker"].statement[0].resources, aws_secretsmanager_secret.app["supabase_secret_key"].arn)
+    )
+    error_message = "ワーカーの実行のロールが、画面の鍵を読める（または自分の鍵を読めない）"
+  }
+  assert {
+    condition = (
+      contains(data.aws_iam_policy_document.execution_secrets["backup"].statement[0].resources, aws_secretsmanager_secret.app["supabase_secret_key_backup"].arn)
+      && !contains(data.aws_iam_policy_document.execution_secrets["backup"].statement[0].resources, aws_secretsmanager_secret.app["supabase_secret_key"].arn)
+    )
+    error_message = "バックアップの実行のロールが、画面の鍵を読める（または自分の鍵を読めない）"
+  }
 }

@@ -21,20 +21,21 @@ locals {
   # 実行のロールごとに読ませる秘密
   execution_secrets = {
     # Google Play の API の鍵は、使うときだけ（設計判断 106）
+    # Supabase の secret キーは、部品ごとの鍵だけを読める（ecs.tf の supabase_secret_key_of。設計判断 152）
     web = concat(
-      ["supabase_secret_key", "worker_shared_secret", "mail_smtp_url", "stripe_secret_key", "stripe_webhook_secret", "account_signal_secret"],
+      [local.supabase_secret_key_of.web, "worker_shared_secret", "mail_smtp_url", "stripe_secret_key", "stripe_webhook_secret", "account_signal_secret"],
       var.google_play_enabled ? ["google_play_service_account"] : [],
     )
     # ワーカーの内部API と日次バッチは同じロール（Stripe のキーは読めない）。
     # Expo のアクセストークン（設計判断 102）と Google Play の API の鍵（設計判断 106）は、作ったときだけ
     worker = concat(
-      ["supabase_secret_key", "worker_shared_secret", "anthropic_api_key", "mail_smtp_url"],
+      [local.supabase_secret_key_of.worker, "worker_shared_secret", "anthropic_api_key", "mail_smtp_url"],
       var.expo_access_token_enabled ? ["expo_access_token"] : [],
       var.google_play_enabled ? ["google_play_service_account"] : [],
     )
     # 毎晩のバックアップ（DB の接続先を読めるのはここだけ）
     backup = [
-      "supabase_secret_key",
+      local.supabase_secret_key_of.backup,
       "database_url",
     ]
   }

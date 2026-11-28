@@ -275,6 +275,12 @@ variable "google_play_enabled" {
   default     = false
 }
 
+variable "separate_supabase_secret_keys" {
+  description = "ワーカーと日次バッチ、毎晩のバックアップに、画面とは別の Supabase の secret キーを使う（設計判断 152）。先に秘密 supabase-secret-key-worker と supabase-secret-key-backup に値を入れてから true にする（docs/deployment.md の 3.2）"
+  type        = bool
+  default     = false
+}
+
 variable "google_play_product_id" {
   description = "Google Play の定期購入の商品の ID（Play Console で作る。秘密ではない）"
   type        = string

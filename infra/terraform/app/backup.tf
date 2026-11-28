@@ -223,7 +223,7 @@ resource "aws_ecs_task_definition" "backup" {
     readonlyRootFilesystem = local.readonly_root_filesystem
     mountPoints            = local.tmp_mount_points
     environment            = [for key, value in local.backup_environment : { name = key, value = value }]
-    secrets                = [for key in local.backup_secrets : { name = key, valueFrom = local.secret_refs[key] }]
+    secrets                = [for key in local.backup_secrets : { name = key, valueFrom = local.task_secret_refs.backup[key] }]
     logConfiguration = {
       logDriver = "awslogs"
       options = {

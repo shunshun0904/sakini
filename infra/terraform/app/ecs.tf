@@ -33,6 +33,19 @@ locals {
     GOOGLE_PLAY_SERVICE_ACCOUNT_JSON = try(aws_secretsmanager_secret.app["google_play_service_account"].arn, null)
   }
 
+  # Supabase の secret キーは、部品ごとに分ける（設計判断 152）。分けるまでは、どれも画面と同じ鍵を使う。
+  # 日次バッチは、ワーカーと同じ鍵（実行のロールも同じ）
+  supabase_secret_key_of = {
+    web    = "supabase_secret_key"
+    worker = var.separate_supabase_secret_keys ? "supabase_secret_key_worker" : "supabase_secret_key"
+    backup = var.separate_supabase_secret_keys ? "supabase_secret_key_backup" : "supabase_secret_key"
+  }
+  # 部品ごとの秘密の参照（SUPABASE_SECRET_KEY だけが部品で違う）
+  task_secret_refs = {
+    for task, key in local.supabase_secret_key_of :
+    task => merge(local.secret_refs, { SUPABASE_SECRET_KEY = aws_secretsmanager_secret.app[key].arn })
+  }
+
   # 画面：NEXT_PUBLIC_ の値はイメージを作るときに入れる（.github/workflows/deploy-aws.yml）
   web_environment = {
     WORKER_URL       = "http://worker:8080"
@@ -130,7 +143,7 @@ resource "aws_ecs_task_definition" "web" {
     readonlyRootFilesystem = local.readonly_root_filesystem
     mountPoints            = local.tmp_mount_points
     environment            = [for key, value in local.web_environment : { name = key, value = value }]
-    secrets                = [for key in local.web_secrets : { name = key, valueFrom = local.secret_refs[key] }]
+    secrets                = [for key in local.web_secrets : { name = key, valueFrom = local.task_secret_refs.web[key] }]
     logConfiguration = {
       logDriver = "awslogs"
       options = {
@@ -174,7 +187,7 @@ resource "aws_ecs_task_definition" "worker" {
     readonlyRootFilesystem = local.readonly_root_filesystem
     mountPoints            = local.tmp_mount_points
     environment            = [for key, value in local.worker_environment : { name = key, value = value }]
-    secrets                = [for key in local.worker_secrets : { name = key, valueFrom = local.secret_refs[key] }]
+    secrets                = [for key in local.worker_secrets : { name = key, valueFrom = local.task_secret_refs.worker[key] }]
     # イメージに curl がないので、Python で /healthz を呼ぶ
     healthCheck = {
       command     = ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"]
@@ -221,7 +234,7 @@ resource "aws_ecs_task_definition" "batch" {
     readonlyRootFilesystem = local.readonly_root_filesystem
     mountPoints            = local.tmp_mount_points
     environment            = [for key, value in local.worker_environment : { name = key, value = value }]
-    secrets                = [for key in local.batch_secrets : { name = key, valueFrom = local.secret_refs[key] }]
+    secrets                = [for key in local.batch_secrets : { name = key, valueFrom = local.task_secret_refs.worker[key] }]
     logConfiguration = {
       logDriver = "awslogs"
       options = {

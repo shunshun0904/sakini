@@ -83,16 +83,16 @@ CLI の版が違うときは `--help` で確かめてから実行してくださ
 
 リポジトリには入れません（`.env`・`.env.local`・`terraform.tfvars`・`backend.hcl`・Terraform の状態は git の対象外）。
 
-| 値                                                       | 置く場所                                                         | 作り方                                                   |
-| -------------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------- |
-| Supabase の secret キー                                  | Secrets Manager `sakini/production/supabase-secret-key`          | Supabase のダッシュボード（Project Settings → API Keys） |
-| `WORKER_SHARED_SECRET`                                   | Secrets Manager `sakini/production/worker-shared-secret`         | `openssl rand -hex 32`                                   |
-| `ANTHROPIC_API_KEY`                                      | Secrets Manager `sakini/production/anthropic-api-key`            | Claude Console で発行                                    |
-| Supabase の DB の接続先（`DATABASE_URL`）                | Secrets Manager `sakini/production/database-url`                 | ダッシュボードの「Connect」の Session pooler（10.1）     |
-| SES の SMTP の接続先（`MAIL_SMTP_URL`）                  | Secrets Manager `sakini/production/mail-smtp-url`、Supabase Auth | 下の「メール（Amazon SES）」                             |
-| Stripe のシークレットキー・Webhook の署名シークレット    | Secrets Manager `stripe-secret-key`・`stripe-webhook-secret`     | Stripe のダッシュボード（開発はテストモード）            |
-| 公開してよい値（Supabase の URL・publishable キー など） | GitHub のリポジトリの変数（画面のイメージを作るときに入れる）    | 下の「GitHub の変数」                                    |
-| 秘密でない設定（ドメイン・運営の宛先・Price の ID など） | `infra/terraform/app/terraform.tfvars`（手元だけ）               | `terraform.tfvars.example` を写す                        |
+| 値                                                                                      | 置く場所                                                                                                            | 作り方                                                   |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Supabase の secret キー（画面・ワーカーと日次バッチ・バックアップで別々。設計判断 152） | Secrets Manager `sakini/production/supabase-secret-key`・`supabase-secret-key-worker`・`supabase-secret-key-backup` | Supabase のダッシュボード（Project Settings → API Keys） |
+| `WORKER_SHARED_SECRET`                                                                  | Secrets Manager `sakini/production/worker-shared-secret`                                                            | `openssl rand -hex 32`                                   |
+| `ANTHROPIC_API_KEY`                                                                     | Secrets Manager `sakini/production/anthropic-api-key`                                                               | Claude Console で発行                                    |
+| Supabase の DB の接続先（`DATABASE_URL`）                                               | Secrets Manager `sakini/production/database-url`                                                                    | ダッシュボードの「Connect」の Session pooler（10.1）     |
+| SES の SMTP の接続先（`MAIL_SMTP_URL`）                                                 | Secrets Manager `sakini/production/mail-smtp-url`、Supabase Auth                                                    | 下の「メール（Amazon SES）」                             |
+| Stripe のシークレットキー・Webhook の署名シークレット                                   | Secrets Manager `stripe-secret-key`・`stripe-webhook-secret`                                                        | Stripe のダッシュボード（開発はテストモード）            |
+| 公開してよい値（Supabase の URL・publishable キー など）                                | GitHub のリポジトリの変数（画面のイメージを作るときに入れる）                                                       | 下の「GitHub の変数」                                    |
+| 秘密でない設定（ドメイン・運営の宛先・Price の ID など）                                | `infra/terraform/app/terraform.tfvars`（手元だけ）                                                                  | `terraform.tfvars.example` を写す                        |
 
 ## 2. Supabase
 
@@ -343,7 +343,7 @@ admin_allowed_cidrs = ["203.0.113.10/32"] # 今の IP は、家のネットワ�
 値はコマンドの引数にもシェルの履歴にも残さないよう、標準入力から渡します。
 
 ```bash
-for name in supabase-secret-key worker-shared-secret anthropic-api-key mail-smtp-url stripe-secret-key stripe-webhook-secret database-url account-signal-secret; do
+for name in supabase-secret-key supabase-secret-key-worker supabase-secret-key-backup worker-shared-secret anthropic-api-key mail-smtp-url stripe-secret-key stripe-webhook-secret database-url account-signal-secret; do
   read -rs -p "$name: " value && echo
   printf '%s' "$value" | aws secretsmanager put-secret-value --region ap-northeast-1 \
     --secret-id "sakini/production/$name" --secret-string file:///dev/stdin >/dev/null
@@ -351,6 +351,10 @@ done
 unset value
 ```
 
+- `supabase-secret-key`（画面）・`supabase-secret-key-worker`（ワーカーと日次バッチ）・`supabase-secret-key-backup`（毎晩のバックアップ）は、
+  Supabase のダッシュボードの Project Settings → API Keys で、secret キーを部品ごとに別に作った値（名前は `web`・`worker`・`backup` など。
+  設計判断 152）。部品ごとに分けると、どれかから漏れたときに、その鍵だけを作り直せばよい（Supabase も部品ごとに分けるよう勧めている）。
+  `terraform.tfvars` の `separate_supabase_secret_keys = true`（`terraform.tfvars.example` のとおり）で、部品ごとの鍵を使う
 - `worker-shared-secret` と `account-signal-secret` は、それぞれ `openssl rand -hex 32` で作った値。
   `account-signal-secret` は端末と通信元を鍵付きのハッシュにする鍵（設計判断 100）。変えると、それまでの記録と
   照らし合わせられなくなるので、一度入れたら変えない
@@ -358,6 +362,25 @@ unset value
 - `database-url` は Supabase の DB の接続先（Session pooler。パスワード入り）。毎晩のバックアップだけが読む（10.1）
 - 値を変えたら、ECS のタスクを入れ替える（3.7 のワークフローか、`aws ecs update-service --force-new-deployment`）。動いているタスクは古い値のまま
 - 漏れたときの差し替えの順番と、鍵ごとの作り直し方は `docs/incident-response.md` の 2.
+
+#### Supabase の secret キーを部品ごとに分ける（今の本番を切り替えるとき。設計判断 152）
+
+`separate_supabase_secret_keys` を書いていない本番は、画面・ワーカー・日次バッチ・バックアップが同じ鍵（`supabase-secret-key`）を
+使っています。次の順で分けます（Secrets Manager の入れ物が2つ増え、月 約 $0.8）。
+
+1. この版で `terraform apply` すると、空の入れ物 `supabase-secret-key-worker` と `supabase-secret-key-backup` ができる
+   （まだどの部品も使わない）
+2. Supabase のダッシュボードの Project Settings → API Keys で、secret キーを2つ作る（名前は `worker` と `backup`）
+3. 2つの値を入れる（上の入れ方で、`for name in supabase-secret-key-worker supabase-secret-key-backup; do` にする）
+4. `terraform.tfvars` に `separate_supabase_secret_keys = true` を書いて `terraform plan` し、変わるのがワーカー・日次バッチ・
+   バックアップのタスクの定義と、実行のロールの読める秘密だけであることを確かめてから `terraform apply`。ワーカーは新しい鍵の
+   タスクに入れ替わる。日次バッチと定期のタスクは、次に動くときから新しい鍵を使う
+5. 確かめる：ワーカーのタスクが動いている（ECS のコンソールの `worker` サービスの「実行中のタスク」が1）。バックアップを手で1回
+   動かして成功する（10.1 の 4.）。翌朝、日次バッチのログ（ロググループ `/sakini/production/batch`）にエラーがない
+6. 今の鍵（ダッシュボードの一覧の、前からある secret キー）は、画面と運営のスクリプトだけが使う。どの鍵がどの部品のものかを、
+   ダッシュボードの一覧で見分けられるように控えておく
+
+戻すときは、`separate_supabase_secret_keys` を消して `terraform apply` します（どの部品も画面の鍵に戻る）。
 
 ### 3.5 メール（Amazon SES）
 
@@ -1253,7 +1276,7 @@ DB と写真は、次の2つで守ります。どちらにも、年齢確認の�
 3. **Supabase のプロジェクトを失った**（消した・アカウントを失った）：AWS の写しから、新しいプロジェクトに戻す
    1. 新しいプロジェクト（東京）を作り、組織が Pro であることを確かめる
    2. 写しの `db/<日付>/manifest.json` の `latest_migration` までのマイグレーションを当てる（2. の `db push`。リポジトリをその版に合わせる。違うと restore が止まる）
-   3. Secrets Manager の `supabase-secret-key` と `database-url` を新しいプロジェクトの値にし、`terraform.tfvars` の `supabase_url` を変えて `terraform apply`
+   3. Secrets Manager の `supabase-secret-key`・`supabase-secret-key-worker`・`supabase-secret-key-backup`（新しいプロジェクトで部品ごとに作る）と `database-url` を新しいプロジェクトの値にし、`terraform.tfvars` の `supabase_url` を変えて `terraform apply`
    4. 戻すタスクを動かす（10.1 の 4. の `run-task` に、コマンドを替える指定を足す）。ログの最後の JSON に、表ごとの行数の違い（`mismatches`）と、
       出し直しをお願いする審査の数が出る。戻す先にすでに利用者がいると、何も変えずに止まる。
       写真の一部が戻らなかった（`photos_failed`）ときは、`restore` に `--photos-only` を足してもう一度流す（何度流してもよい）
