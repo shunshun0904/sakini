@@ -294,6 +294,7 @@ unset value
 - `mail-smtp-url` は次の「メール（Amazon SES）」で作る。Stripe の2つは「4. Stripe」で作る（まだなら仮の値を入れ、後で入れ直す）
 - `database-url` は Supabase の DB の接続先（Session pooler。パスワード入り）。毎晩のバックアップだけが読む（10.1）
 - 値を変えたら、ECS のタスクを入れ替える（3.7 のワークフローか、`aws ecs update-service --force-new-deployment`）。動いているタスクは古い値のまま
+- 漏れたときの差し替えの順番と、鍵ごとの作り直し方は `docs/incident-response.md` の 2.
 
 ### 3.5 メール（Amazon SES）
 
@@ -1025,6 +1026,11 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
 - 運営者の操作の記録（設計判断 85）：管理画面の「操作の記録」に、運営が身分証・メッセージなどを見たことと、
   審査や利用停止などの操作が新しい順に出る（利用者IDを押すと、その人への操作だけになる）。記録は追記だけで消せない。
   運営のスクリプトでメールアドレスを変えたときも残る
+- 漏えい・乗っ取りの疑い（設計判断 148）：`docs/incident-response.md` の順に、記録を始める・止める・残す・調べる・
+  報告する・知らせる・直す。報告の期限は知った時から数える（個人データは、速報がおおむね3〜5日以内、確報が30日以内。
+  出す先は本社の所在地を管轄する総合通信局等）
+- 年齢確認の書類の残り（設計判断 148）：月に1回、`docs/incident-response.md` の 9. の SQL を流し、審査の済んだ書類と
+  自撮りが残っていないかを確かめる
 - 公開後に追う指標：管理画面の「概要」に、設計書の6つの指標（年齢確認完了率・1人あたり提案数・本人承認率・マッチ数・往復率・1人あたりLLM費用）を出す。
   期間は直近7日（LLM費用は直近30日の会話のトークン数から計算した目安）
 - 利用状況の推移（設計判断 91）：「概要」の「推移（直近8週）」に、週ごとの新規登録・年齢確認・AIマッチング・本マッチング・
@@ -1060,6 +1066,7 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
   **オーナー**：GitHub のリポジトリの Settings → Code security（または Advanced Security）で、Dependabot alerts と
   Dependabot security updates を有効にする（脆弱性の知らせと、その修正の PR が届くようになる）
 - コードスキャン：リポジトリを非公開にしたため、CodeQL とシークレットスキャンは使えず、外した（設計判断 112。`docs/security-self-check.md`）。
+  代わりに、CI の「鍵の紛れ込みの検査（gitleaks）」が Git の履歴を調べる。落ちたら `docs/incident-response.md` の 8.（設計判断 148）。
   GitHub Actions の CI は、非公開のリポジトリでは月 $12 分の無料枠（GitHub Free）を使い、支払い方法がないと使い切ったところで止まる。
   **オーナー**：使った量が 90%・100% になるとメールが届く。止まったら、GitHub の Billing で使った量と予算を確かめる
 - 回数制限：API ごとの上限は `apps/web/src/lib/rate-limit.ts`。超えると 429 と「操作が続いたため…」の文言を返す。

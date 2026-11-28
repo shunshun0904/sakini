@@ -21,7 +21,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 HERE="$ROOT/scripts/security"
 OUT="$ROOT/reports/security/$(date +%Y%m%d-%H%M%S)"
 WEB_URL="http://127.0.0.1:3000"
-GITLEAKS_IMAGE="zricethezav/gitleaks:v8.30.1"
+# CI（.github/workflows/ci.yml の secrets）と同じ版。中身の要約（digest）で固定する
+GITLEAKS_IMAGE="zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f"
 ZAP_IMAGE="zaproxy/zap-stable:2.17.0"
 CHECKOV_VERSION="3.4.11"
 
@@ -48,8 +49,10 @@ step_secrets() {
   if [ "$(git -C "$ROOT" rev-parse --is-shallow-repository)" = "true" ]; then
     echo "（注意）浅いクローンなので、履歴の一部だけを調べます（全部は git fetch --unshallow のあと）"
   fi
-  docker run --rm -v "$ROOT":/repo:ro -v "$OUT":/out "$GITLEAKS_IMAGE" git /repo \
-    --config /repo/.gitleaks.toml --no-banner --redact \
+  # コンテナは root で動くので、リポジトリの持ち主が違っても読めるよう safe.directory を渡す（CI と同じ）
+  docker run --rm -v "$ROOT":/repo:ro -v "$OUT":/out \
+    -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+    "$GITLEAKS_IMAGE" git /repo --config /repo/.gitleaks.toml --no-banner --redact \
     --report-format json --report-path /out/secrets.json > "$OUT/secrets.log" 2>&1
   local code=$?
   tail -n 2 "$OUT/secrets.log"
