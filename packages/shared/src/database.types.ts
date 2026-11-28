@@ -1102,6 +1102,8 @@ export type Database = {
           prefecture: string | null;
           push_notifications: boolean;
           questionnaire_completed_at: string | null;
+          research_participation: boolean;
+          research_participation_changed_at: string | null;
           reverification_requested_at: string | null;
           seeking_gender: Database["public"]["Enums"]["gender"] | null;
           status: Database["public"]["Enums"]["profile_status"];
@@ -1127,6 +1129,8 @@ export type Database = {
           prefecture?: string | null;
           push_notifications?: boolean;
           questionnaire_completed_at?: string | null;
+          research_participation?: boolean;
+          research_participation_changed_at?: string | null;
           reverification_requested_at?: string | null;
           seeking_gender?: Database["public"]["Enums"]["gender"] | null;
           status?: Database["public"]["Enums"]["profile_status"];
@@ -1151,6 +1155,8 @@ export type Database = {
           prefecture?: string | null;
           push_notifications?: boolean;
           questionnaire_completed_at?: string | null;
+          research_participation?: boolean;
+          research_participation_changed_at?: string | null;
           reverification_requested_at?: string | null;
           seeking_gender?: Database["public"]["Enums"]["gender"] | null;
           status?: Database["public"]["Enums"]["profile_status"];

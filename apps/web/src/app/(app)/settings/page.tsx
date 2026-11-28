@@ -4,6 +4,7 @@ import {
   EMAIL_CHANGE_TEXT,
   PATHS,
   PROFILE_STATUS_LABELS,
+  RESEARCH_TEXT,
   cancellableMembership,
   isInServiceFlow,
   withdrawalOptions,
@@ -15,6 +16,7 @@ import { requirePageAccess } from "@/lib/onboarding";
 import { DeleteAccount } from "./delete-account";
 import { EmailChange } from "./email-change";
 import { LocationSettings } from "./location-settings";
+import { ResearchSetting } from "./research-setting";
 import { SettingsToggles } from "./settings-toggles";
 
 export const metadata: Metadata = { title: "設定" };
@@ -106,6 +108,11 @@ export default async function SettingsPage() {
           canPause={canPause}
           discoverable={profile.discoverable}
         />
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-lg font-bold">{RESEARCH_TEXT.sectionTitle}</h2>
+        <ResearchSetting initial={profile.research_participation} />
       </section>
 
       <section className="space-y-2">

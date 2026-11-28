@@ -26,6 +26,7 @@ describe("createAppApi", () => {
             emailNotifications: false,
             pushNotifications: true,
             discoverable: true,
+            researchParticipation: true,
             status: "active",
           }),
           { status: 200 },
@@ -39,6 +40,7 @@ describe("createAppApi", () => {
       emailNotifications: false,
       pushNotifications: true,
       discoverable: true,
+      researchParticipation: true,
       status: "active",
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);

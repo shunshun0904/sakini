@@ -3,6 +3,7 @@ import { ApiError } from "@sakini/api-client";
 import {
   EMAIL_CHANGE_TEXT,
   PATHS,
+  RESEARCH_TEXT,
   WITHDRAWAL_CHOICE_TEXT,
   type SettingsResponse,
 } from "@sakini/shared";
@@ -16,6 +17,7 @@ const active: SettingsData = {
   emailNotifications: true,
   pushNotifications: true,
   discoverable: true,
+  researchParticipation: true,
   canPause: true,
   inService: true,
   blocked: false,
@@ -35,11 +37,13 @@ async function renderSettings(
         pushNotifications?: boolean;
         agentPaused?: boolean;
         discoverable?: boolean;
+        researchParticipation?: boolean;
       }) =>
         ({
           emailNotifications: body.emailNotifications ?? data.emailNotifications,
           pushNotifications: body.pushNotifications ?? data.pushNotifications,
           discoverable: body.discoverable ?? data.discoverable,
+          researchParticipation: body.researchParticipation ?? data.researchParticipation,
           status:
             body.agentPaused === undefined ? data.status : body.agentPaused ? "paused" : "active",
         }) satisfies SettingsResponse,
@@ -177,6 +181,33 @@ describe("SettingsView", () => {
     await fireEvent(screen.getByRole("switch", { name: "メール通知" }), "valueChange", false);
     expect(screen.getByRole("switch", { name: "メール通知" }).props.value).toBe(true);
     expect(screen.getByText("回数が多すぎます。しばらくしてからお試しください。")).toBeTruthy();
+  });
+
+  it("研究・分析への協力を切り替えると保存し、プライバシーポリシーをアプリ用の表示で開ける（設計判断 147）", async () => {
+    const { onUpdate, onOpenPage } = await renderSettings(active);
+    const toggle = () => screen.getByRole("switch", { name: RESEARCH_TEXT.settingLabel });
+    expect(toggle().props.value).toBe(true);
+    await fireEvent(toggle(), "valueChange", false);
+    expect(onUpdate).toHaveBeenCalledWith({ researchParticipation: false });
+    expect(toggle().props.value).toBe(false);
+    await fireEvent.press(screen.getByRole("link", { name: RESEARCH_TEXT.policyLink }));
+    expect(onOpenPage).toHaveBeenLastCalledWith(PATHS.privacy);
+  });
+
+  it("研究・分析への協力を保存できなければ元に戻し、その節に理由を出す", async () => {
+    const onUpdate = jest.fn(async () => {
+      throw new ApiError("rate_limited", "回数が多すぎます。しばらくしてからお試しください。", 429);
+    });
+    await renderSettings(active, { onUpdate });
+    await fireEvent(
+      screen.getByRole("switch", { name: RESEARCH_TEXT.settingLabel }),
+      "valueChange",
+      false,
+    );
+    expect(screen.getByRole("switch", { name: RESEARCH_TEXT.settingLabel }).props.value).toBe(true);
+    expect(screen.getAllByText("回数が多すぎます。しばらくしてからお試しください。")).toHaveLength(
+      1,
+    );
   });
 
   it("登録の途中は、お休みを切り替えられず、プロフィールの案内も出さない", async () => {

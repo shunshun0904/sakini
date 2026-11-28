@@ -16,11 +16,11 @@ import {
  * 書き出してある。ここの定義と同じかを確かめる（ずれていると架空の利用者の回答が今の質問票と合わない）。
  *   書き出し直し：UPDATE_TEST_AGENTS_EXPORT=1 pnpm --filter @sakini/shared exec vitest run test/test-agents.test.ts
  *   ただし本番に当てたマイグレーションは書き換えず、新しいマイグレーションで関数を作り直して、target をそれにする
- *   （いまは 20261128120000_test_agent_definitions.sql。設計判断 146 で質問票の説明を変えたため）
+ *   （いまは 20261128140000_test_agent_terms_version.sql。設計判断 147 で規約の版を上げたため）
  */
 const target = fileURLToPath(
   new URL(
-    "../../../supabase/migrations/20261128120000_test_agent_definitions.sql",
+    "../../../supabase/migrations/20261128140000_test_agent_terms_version.sql",
     import.meta.url,
   ),
 );

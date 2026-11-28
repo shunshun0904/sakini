@@ -8,7 +8,8 @@ import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { api } from "@/lib/api-client";
 
-function Toggle({
+/** 設定の切り替えの1行（研究・分析への協力の設定でも使う） */
+export function Toggle({
   label,
   description,
   checked,
