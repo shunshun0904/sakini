@@ -42,11 +42,15 @@ reset role;
 update public.service_settings set value = '"unknown"' where key = 'service_phase';
 select is(public.service_phase(), 'live', '知らない値のときは、料金ありとして扱う');
 
--- 利用者は段階を書き換えられない（行が見えないので、書き換えても何も変わらない）
+-- 利用者は段階を書き換えられない（service_settings を書く権限がない。設計判断 152）
 update public.service_settings set value = '"live"' where key = 'service_phase';
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"d1000000-0000-0000-0000-000000000001","role":"authenticated"}';
-update public.service_settings set value = '"beta"' where key = 'service_phase';
+select throws_ok(
+  $$ update public.service_settings set value = '"beta"' where key = 'service_phase' $$,
+  '42501', null,
+  '利用者は service_settings を書き換えられない'
+);
 reset role;
 select is(public.service_phase(), 'live', '利用者はサービスの段階を変えられない');
 

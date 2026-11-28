@@ -24,7 +24,8 @@ describe("回数制限（設計判断 67）", () => {
       if (route.startsWith("admin/") || route in EXEMPT) return false;
       const source = readFileSync(path.join(API_DIR, route, "route.ts"), "utf8");
       const writes = /export const (POST|PUT|PATCH|DELETE)\b/.test(source);
-      return writes && !source.includes("enforceRateLimit(");
+      // ログインした人は本人の回数（enforceRateLimit）、ログインしていない人は IP の回数（enforceIpRateLimit）
+      return writes && !/enforce(Ip)?RateLimit\(/.test(source);
     });
     expect(missing).toEqual([]);
   });

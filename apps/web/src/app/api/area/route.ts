@@ -19,7 +19,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, areaRequestSchema);
-  await enforceRateLimit("area", user.id);
+  await enforceRateLimit(supabase, "area");
 
   const before = await loadOnboardingState(supabase, user.id);
   if (!before) throw new HttpError("not_found");

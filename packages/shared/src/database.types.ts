@@ -1992,6 +1992,7 @@ export type Database = {
           user_id: string;
         }[];
       };
+      consume_my_rate_limit: { Args: { p_name: string }; Returns: boolean };
       consume_rate_limit: {
         Args: { p_key: string; p_limit: number; p_window_seconds: number };
         Returns: boolean;

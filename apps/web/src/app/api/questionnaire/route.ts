@@ -25,7 +25,7 @@ type ProfileUpdate = Database["public"]["Tables"]["profiles"]["Update"];
  */
 export const PUT = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
-  await enforceRateLimit("questionnaire", user.id);
+  await enforceRateLimit(supabase, "questionnaire");
   const body = await parseJsonBody(request, questionnaireSaveRequestSchema);
 
   const state = await loadOnboardingState(supabase, user.id);

@@ -11,7 +11,7 @@ import { enforceRateLimit } from "@/lib/rate-limit";
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, feedbackRequestSchema);
-  await enforceRateLimit("feedback", user.id);
+  await enforceRateLimit(supabase, "feedback");
 
   const { error } =
     body.source === "home"

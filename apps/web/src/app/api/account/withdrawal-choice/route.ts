@@ -10,9 +10,9 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
  * 利用者は表を直接書けない（数をふくらませないよう、回数制限をかけてサーバーだけが書く）
  */
 export const POST = withErrorHandling(async (request: Request) => {
-  const { user } = await requireRequestAuth(request);
+  const { supabase } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, withdrawalChoiceRequestSchema);
-  await enforceRateLimit("withdrawalChoice", user.id);
+  await enforceRateLimit(supabase, "withdrawalChoice");
 
   const admin = createSupabaseAdminClient();
   const { error } = await admin.from("withdrawal_choices").insert({ choice: body.choice });

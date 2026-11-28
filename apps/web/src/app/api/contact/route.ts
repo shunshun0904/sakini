@@ -7,7 +7,7 @@ import {
 import { assertSameOrigin, getRequestAuth } from "@/lib/auth";
 import { clientIp, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { sendMail } from "@/lib/mailer";
-import { enforceRateLimit } from "@/lib/rate-limit";
+import { enforceIpRateLimit } from "@/lib/rate-limit";
 import { serverEnv } from "@/lib/server-env";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -17,7 +17,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
  */
 export const POST = withErrorHandling(async (request: Request) => {
   assertSameOrigin(request);
-  await enforceRateLimit("contact", clientIp(request));
+  await enforceIpRateLimit("contact", clientIp(request));
   const body = await parseJsonBody(request, contactRequestSchema);
   const auth = await getRequestAuth(request);
 

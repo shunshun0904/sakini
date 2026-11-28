@@ -29,7 +29,7 @@ select results_eq(
     where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
     order by 1$$,
   $$values ('age_verification_retry'), ('app_requirements'), ('block_user'), ('can_message'),
-           ('claim_discover_bonus'), ('claim_referral'), ('create_pick'), ('current_site_notice'), ('discover_status'),
+           ('claim_discover_bonus'), ('claim_referral'), ('consume_my_rate_limit'), ('create_pick'), ('current_site_notice'), ('discover_status'),
            ('end_match'), ('get_match_detail'), ('get_proposal_counterpart'),
            ('get_service_area_prefectures'), ('issue_selfie_pose'), ('list_my_matches'),
            ('list_my_picks'), ('list_my_proposals'), ('mark_match_read'), ('messaging_access'),
@@ -59,6 +59,20 @@ select is(
   (select count(*)::int from pg_tables where schemaname = 'public' and not rowsecurity),
   0,
   'public のテーブルは、すべて RLS が有効'
+);
+
+select is(
+  (select count(*)::int from pg_policies
+   where schemaname in ('public', 'storage')
+     and (coalesce(qual, '') like '%is_operator%' or coalesce(with_check, '') like '%is_operator%')),
+  0,
+  '運営者の印（is_operator）で読み書きできる RLS のポリシーはない（運営の読み書きは管理画面のサーバーだけ。トークンが盗まれても、WAF と操作の記録を通らずに読み書きできない。設計判断 152）'
+);
+
+select ok(
+  not has_any_column_privilege('authenticated', 'public.service_settings', 'SELECT, INSERT, UPDATE, REFERENCES')
+    and not has_table_privilege('authenticated', 'public.service_settings', 'DELETE, TRUNCATE'),
+  'ログインした人には、service_settings の権限がない（列ごとの権限も。公開してよい値は関数が返す）'
 );
 
 select is(

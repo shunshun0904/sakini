@@ -14,10 +14,10 @@ const idSchema = z.uuid();
  */
 export const POST = withErrorHandling(
   async (request: NextRequest, ctx: RouteContext<"/api/matches/[id]/end">) => {
-    const { user, supabase } = await requireRequestAuth(request);
+    const { supabase } = await requireRequestAuth(request);
     const { id } = await ctx.params;
     if (!idSchema.safeParse(id).success) throw new HttpError("not_found");
-    await enforceRateLimit("endMatch", user.id);
+    await enforceRateLimit(supabase, "endMatch");
 
     const { error } = await supabase.rpc("end_match", { p_match_id: id });
     if (error) {

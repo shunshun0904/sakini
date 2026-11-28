@@ -12,7 +12,8 @@ import { isReservationActive, summarizeReferrals, trialDaysFor } from "@/lib/ref
 import { ENTITLED_STATUSES } from "@/lib/subscription-row";
 
 /**
- * 友だち紹介の「1か月無料」を Stripe に適用する（サーバーだけで使う。service role のクライアントを渡す）。
+ * 友だち紹介の「1か月無料」を Stripe に適用する（サーバーだけで使う。書き込む関数には service role のクライアントを渡す。
+ * 本人の特典を読むだけの freeMonthsForCheckout は、本人のクライアントで読める（RLS。設計判断 152））。
  *   有料会員中：Stripe の残高に1か月分の値引きを入れる（次の請求から差し引かれる）
  *   有料会員でない：申し込みの画面（Checkout）の無料期間にする。画面を作ったら予約し、完了したら使ったことにする
  */
@@ -20,8 +21,8 @@ type Admin = SupabaseClient<Database>;
 
 type PendingReward = { id: string; reserved_at: string | null };
 
-async function pendingFreeMonths(admin: Admin, userId: string, now: Date) {
-  const { data, error } = await admin
+async function pendingFreeMonths(client: Admin, userId: string, now: Date) {
+  const { data, error } = await client
     .from("referral_rewards")
     .select("id, reserved_at")
     .eq("user_id", userId)
@@ -34,11 +35,11 @@ async function pendingFreeMonths(admin: Admin, userId: string, now: Date) {
 
 /** 申し込みで使う特典と、無料期間（日） */
 export async function freeMonthsForCheckout(
-  admin: Admin,
+  client: Admin,
   userId: string,
   now: Date = new Date(),
 ): Promise<{ ids: string[]; trialDays: number }> {
-  const rewards = await pendingFreeMonths(admin, userId, now);
+  const rewards = await pendingFreeMonths(client, userId, now);
   return { ids: rewards.map((r) => r.id), trialDays: trialDaysFor(rewards.length) };
 }
 

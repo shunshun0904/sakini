@@ -17,7 +17,7 @@ import { callWorker } from "@/lib/worker";
  */
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
-  await enforceRateLimit("agentGenerate", user.id);
+  await enforceRateLimit(supabase, "agentGenerate");
 
   const state = await loadOnboardingState(supabase, user.id);
   if (!state) throw new HttpError("not_found");

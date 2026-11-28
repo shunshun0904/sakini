@@ -11,8 +11,8 @@ import { getServicePhase } from "@/lib/service-phase";
  * 数えるのは DB 関数 claim_discover_bonus（本人（auth.uid()）の分だけを扱う）。事前登録のあいだは付けない
  */
 export const POST = withErrorHandling(async (request: Request) => {
-  const { user, supabase } = await requireRequestAuth(request);
-  await enforceRateLimit("discoverBonus", user.id);
+  const { supabase } = await requireRequestAuth(request);
+  await enforceRateLimit(supabase, "discoverBonus");
   if ((await getServicePhase()) === "prelaunch") {
     return jsonResponse<DiscoverBonusResponse>({ granted: false, bonusPicks: 0, maxBonusPicks: 0 });
   }

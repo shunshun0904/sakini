@@ -8,7 +8,7 @@ import { callWorker } from "@/lib/worker";
 /** POST /api/agent/preview：テスト相手とのサンプル会話を生成する（保存しない） */
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
-  await enforceRateLimit("agentPreview", user.id);
+  await enforceRateLimit(supabase, "agentPreview");
 
   const state = await loadOnboardingState(supabase, user.id);
   if (!state) throw new HttpError("not_found");

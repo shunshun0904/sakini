@@ -181,8 +181,8 @@ select throws_ok($$ select * from public.list_test_matching_candidates() $$, '42
                  '利用者は挙動テストの候補を読めない');
 select throws_ok($$ select public.find_user_id_by_email('tm-real@example.com') $$, '42501', null,
                  '利用者はメールアドレスから人を探せない');
-select is_empty($$ select 1 from public.service_settings where key = 'test_matching' $$,
-                '利用者は挙動テストの設定を読めない');
+select throws_ok($$ select 1 from public.service_settings where key = 'test_matching' $$, '42501', null,
+                 '利用者は挙動テストの設定を読めない');
 reset role;
 
 -- -----------------------------------------------------------------------------

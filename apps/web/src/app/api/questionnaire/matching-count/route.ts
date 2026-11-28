@@ -22,7 +22,7 @@ const FILTER_QUESTIONS = ["gender", "seeking_gender", "partner_age_range"];
  */
 export const GET = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
-  await enforceRateLimit("matchingCount", user.id);
+  await enforceRateLimit(supabase, "matchingCount");
 
   const { data: rows, error } = await supabase
     .from("questionnaire_answers")

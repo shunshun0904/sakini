@@ -23,7 +23,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
  */
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
-  await enforceRateLimit("ageVerification", user.id);
+  await enforceRateLimit(supabase, "ageVerification");
   const body = await parseJsonBody(request, ageVerificationRequestSchema);
 
   const state = await loadOnboardingState(supabase, user.id);

@@ -12,8 +12,8 @@ import { enforceRateLimit } from "@/lib/rate-limit";
  * 紹介文は、AI がまとめた人物像の冒頭だけ（本人が書いた自己紹介そのものは返さない）。
  */
 export const GET = withErrorHandling(async (request: Request) => {
-  const { user, supabase } = await requireRequestAuth(request);
+  const { supabase } = await requireRequestAuth(request);
   const query = parseSearchParams(request, discoverQuerySchema);
-  await enforceRateLimit("discover", user.id);
+  await enforceRateLimit(supabase, "discover");
   return jsonResponse<DiscoverResponse>(await loadDiscover(supabase, query));
 });

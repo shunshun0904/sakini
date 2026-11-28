@@ -24,7 +24,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase, via } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, consentRequestSchema);
-  await enforceRateLimit("consent", user.id);
+  await enforceRateLimit(supabase, "consent");
 
   let referral: ReferralClaimResult | null = null;
   const inviteCode = normalizeReferralCode(body.inviteCode);
