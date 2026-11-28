@@ -1,6 +1,6 @@
 {
-  "description": "毎晩の会話と相性の判定の評価セット。2人分の質問票の回答から、本番と同じ流れ（人物像の作成→会話→双方の判定）で動かし、結果を期待と比べる。どの組も、コードで決まる譲れない条件（性別・年齢・居住地・たばこ・子ども）では弾かれない（本番で会話まで進む組だけを入れる）。ケースは改善用（train。指示を直すときに会話や誤りを見てよい）と、確かめ用（test。直した後の確認にだけ使い、改善のために会話や誤りは見ない）に分ける。",
-  "version": 2,
+  "description": "毎晩の会話と相性の判定の評価セット。2人分の質問票の回答から、本番と同じ流れ（人物像の作成→会話→双方の判定）で動かし、結果を期待と比べる。どの組も、コードで決まる譲れない条件（性別・年齢・たばこ・子ども）では弾かれない（本番で会話まで進む組だけを入れる。居住地と距離では候補から外さないので、居住地の希望の外に住む「遠い組」も入れる。設計判断 146）。ケースは改善用（train。指示を直すときに会話や誤りを見てよい）と、確かめ用（test。直した後の確認にだけ使い、改善のために会話や誤りは見ない）に分ける。",
+  "version": 3,
   "cases": [
     {
       "id": "match-01",
@@ -896,6 +896,248 @@
           "values_note": "お金のことは、将来のためにコツコツ準備しておきたいタイプです。",
           "tone": "polite", "message_length": "medium", "emoji": "none", "humor": "medium",
           "favorite_topics": ["hobbies", "travel", "future"]
+        }
+      }
+    },
+    {
+      "id": "far-01",
+      "tags": ["遠い組", "合う組", "東京と大阪（2人とも希望の外）"],
+      "expected": "match",
+      "why": "match-01 のけんたさんを大阪に移した組（居住地の希望も大阪の近くにした。ほかは同じ）。2人とも、相手が居住地の希望の外に住む。アウトドア・旅行・写真の趣味と、結婚の時期・子ども・家事・連絡の考えはそろっているので、居住地や距離だけを理由に見送らないかを見る（設計判断 146）。",
+      "a": {
+        "profile": { "display_name": "みさき", "gender": "female", "seeking_gender": "male", "age": 29, "prefecture": "13" },
+        "answers": {
+          "occupation": "employee", "marital_history": "never", "has_children": "none",
+          "smoking": "never", "drinking": "sometimes", "holidays": "weekends",
+          "interests": ["outdoor", "travel", "photography", "gourmet"],
+          "self_intro": "都内の食品メーカーで商品企画をしています。週末はカメラを持って山や海へ出かけることが多く、季節ごとの景色を撮るのが楽しみです。旅先でその土地のごはんを食べるのも好きです。",
+          "partner_age_range": { "min": 28, "max": 38 }, "partner_prefectures": ["13", "14", "11", "12"],
+          "partner_smoking": "non_smoker_only", "wants_children": "yes", "children_dealbreaker": true,
+          "marriage_intent": "within_3_years",
+          "life_priorities": ["family", "hobbies", "health"], "money_style": "balanced", "weekend_style": "outdoor",
+          "contact_frequency": "few_days", "housework": "equal", "relationship_pace": "normal",
+          "values_note": "休日は一緒に出かけて、同じ景色を見て楽しめる関係が理想です。家事は二人で分担したいです。",
+          "tone": "polite", "message_length": "medium", "emoji": "sometimes", "humor": "medium",
+          "favorite_topics": ["hobbies", "travel", "future"]
+        }
+      },
+      "b": {
+        "profile": { "display_name": "けんた", "gender": "male", "seeking_gender": "female", "age": 32, "prefecture": "27" },
+        "answers": {
+          "occupation": "employee", "marital_history": "never", "has_children": "none",
+          "smoking": "never", "drinking": "sometimes", "holidays": "weekends",
+          "interests": ["outdoor", "travel", "photography", "fitness"],
+          "self_intro": "大阪でシステムエンジニアをしています。休みの日はキャンプや登山に出かけて、写真を撮りながら歩くのが好きです。最近は一人旅で東北の温泉を回りました。",
+          "partner_age_range": { "min": 25, "max": 35 }, "partner_prefectures": ["27", "26", "28"],
+          "partner_smoking": "prefer_non_smoker", "wants_children": "yes", "children_dealbreaker": false,
+          "marriage_intent": "within_3_years",
+          "life_priorities": ["family", "hobbies", "work"], "money_style": "balanced", "weekend_style": "outdoor",
+          "contact_frequency": "few_days", "housework": "equal", "relationship_pace": "normal",
+          "values_note": "仕事も大事ですが、休日は家族や好きなことの時間を大切にしたいです。",
+          "tone": "polite", "message_length": "medium", "emoji": "none", "humor": "medium",
+          "favorite_topics": ["hobbies", "travel", "daily_life"]
+        }
+      }
+    },
+    {
+      "id": "far-02",
+      "tags": ["遠い組", "合う組", "北海道と福岡（片方だけ希望の外）"],
+      "expected": "match",
+      "why": "match-07 のちひろさんを福岡に移した組。ちひろさんは、たくみさんの居住地の希望（北海道）の外に住む。ちひろさんは将来北海道の自然の中で暮らしたいと考えていて、居住地の希望にも北海道を入れている（たくみさんはちひろさんの希望の中）。動物と自然、子ども、結婚の時期（2〜3年以内）はそろっているので、たくみさんの側が居住地だけで見送らないかを見る（設計判断 146）。",
+      "a": {
+        "profile": { "display_name": "たくみ", "gender": "male", "seeking_gender": "female", "age": 39, "prefecture": "01" },
+        "answers": {
+          "occupation": "self_employed", "marital_history": "never", "has_children": "none",
+          "smoking": "never", "drinking": "sometimes", "holidays": "irregular",
+          "interests": ["outdoor", "cooking", "pets"],
+          "self_intro": "北海道で酪農をしています。朝が早く、休みは不定期です。口下手ですが、動物と自然の中で暮らす毎日が好きです。料理は、うちの牛乳を使ったシチューが得意です。",
+          "partner_age_range": { "min": 30, "max": 42 }, "partner_prefectures": ["01"],
+          "partner_smoking": "non_smoker_only", "wants_children": "yes", "children_dealbreaker": false,
+          "marriage_intent": "within_3_years",
+          "life_priorities": ["family", "health", "community"], "money_style": "saver", "weekend_style": "outdoor",
+          "contact_frequency": "as_needed", "housework": "by_strength", "relationship_pace": "slow",
+          "values_note": "地元で暮らし続けたいので、北海道で一緒に暮らせる人がいいです。",
+          "tone": "polite", "message_length": "short", "emoji": "none", "humor": "low",
+          "favorite_topics": ["daily_life", "family", "food"]
+        }
+      },
+      "b": {
+        "profile": { "display_name": "ちひろ", "gender": "female", "seeking_gender": "male", "age": 33, "prefecture": "40" },
+        "answers": {
+          "occupation": "employee", "marital_history": "never", "has_children": "none",
+          "smoking": "never", "drinking": "sometimes", "holidays": "irregular",
+          "interests": ["outdoor", "travel", "pets", "cooking"],
+          "self_intro": "福岡の旅行会社で働いています。休みは不定期です。犬を飼っていて、休日は犬と一緒に九州のキャンプ場を回ります。いつかは自然の多い場所で、動物と暮らすのが夢です。話すのが好きで、よく笑うと言われます。",
+          "partner_age_range": { "min": 30, "max": 45 }, "partner_prefectures": ["40", "01"],
+          "partner_smoking": "prefer_non_smoker", "wants_children": "yes", "children_dealbreaker": false,
+          "marriage_intent": "within_3_years",
+          "life_priorities": ["family", "hobbies", "health"], "money_style": "balanced", "weekend_style": "outdoor",
+          "contact_frequency": "few_days", "housework": "by_strength", "relationship_pace": "normal",
+          "values_note": "将来は北海道の自然の中で暮らしたいです。動物が好きな人だとうれしいです。",
+          "tone": "casual", "message_length": "long", "emoji": "sometimes", "humor": "high",
+          "favorite_topics": ["hobbies", "travel", "future"]
+        }
+      }
+    },
+    {
+      "id": "far-03",
+      "tags": ["遠い組", "合う組", "愛知と静岡（となりの県だが、2人とも希望の外）"],
+      "expected": "match",
+      "why": "match-03 のひろしさんを静岡（浜松）に移し、居住地の希望を静岡だけにした組。愛知と静岡はとなりどうしだが、2人とも相手が居住地の希望の外に住む。どちらも離婚歴があって子どもがいて、子どもとの時間を一番に考え、ゆっくり家族になりたい、という考えはそろっている（設計判断 146）。",
+      "a": {
+        "profile": { "display_name": "ともこ", "gender": "female", "seeking_gender": "male", "age": 41, "prefecture": "23" },
+        "answers": {
+          "occupation": "employee", "marital_history": "divorced", "has_children": "living_together",
+          "smoking": "never", "drinking": "sometimes", "holidays": "weekends",
+          "interests": ["cooking", "outdoor", "sports_watching"],
+          "self_intro": "名古屋で事務の仕事をしながら、小学生の息子と二人で暮らしています。週末は息子のサッカーの応援に行ったり、公園でお弁当を食べたりしています。料理が好きで、作り置きが得意です。",
+          "partner_age_range": { "min": 38, "max": 50 }, "partner_prefectures": ["23", "21", "24"],
+          "partner_smoking": "non_smoker_only", "wants_children": "no", "children_dealbreaker": false,
+          "marriage_intent": "if_right_person",
+          "life_priorities": ["family", "work", "health"], "money_style": "saver", "weekend_style": "both",
+          "contact_frequency": "few_days", "housework": "equal", "relationship_pace": "slow",
+          "values_note": "息子との時間を一番大切にしています。子どものことを一緒に考えてくれる人だとうれしいです。",
+          "tone": "polite", "message_length": "medium", "emoji": "sometimes", "humor": "medium",
+          "favorite_topics": ["family", "daily_life", "food"]
+        }
+      },
+      "b": {
+        "profile": { "display_name": "ひろし", "gender": "male", "seeking_gender": "female", "age": 44, "prefecture": "22" },
+        "answers": {
+          "occupation": "self_employed", "marital_history": "divorced", "has_children": "living_apart",
+          "smoking": "never", "drinking": "sometimes", "holidays": "weekends",
+          "interests": ["outdoor", "sports_watching", "cooking"],
+          "self_intro": "浜松で小さな工務店をしています。離婚して、中学生の娘とは月に二回会っています。休みの日は河原でバーベキューをしたり、地元のサッカーチームを応援したりしています。",
+          "partner_age_range": { "min": 35, "max": 48 }, "partner_prefectures": ["22"],
+          "partner_smoking": "prefer_non_smoker", "wants_children": "no", "children_dealbreaker": false,
+          "marriage_intent": "if_right_person",
+          "life_priorities": ["family", "work", "friends"], "money_style": "balanced", "weekend_style": "outdoor",
+          "contact_frequency": "few_days", "housework": "equal", "relationship_pace": "slow",
+          "values_note": "お互いの子どもを大事にしながら、無理のない形で家族になれたらと思っています。",
+          "tone": "polite", "message_length": "medium", "emoji": "none", "humor": "medium",
+          "favorite_topics": ["family", "hobbies", "daily_life"]
+        }
+      }
+    },
+    {
+      "id": "far-04",
+      "tags": ["遠い組", "合う組", "大阪と広島（2人とも希望の外）"],
+      "expected": "match",
+      "why": "match-02 のりょうさんを広島に移した組（居住地の希望も広島の近くにした）。2人とも、相手が居住地の希望の外に住む。読書・映画・料理の趣味、家でゆっくり過ごしたい、ゆっくり仲良くなりたい、貯金をしっかりしたい、という考えはそろっている（設計判断 146）。",
+      "a": {
+        "profile": { "display_name": "なつみ", "gender": "female", "seeking_gender": "male", "age": 34, "prefecture": "27" },
+        "answers": {
+          "occupation": "professional", "marital_history": "never", "has_children": "none",
+          "smoking": "never", "drinking": "never", "holidays": "irregular",
+          "interests": ["reading", "movies", "cooking", "art"],
+          "self_intro": "大阪の病院で薬剤師をしています。休みは不定期ですが、家で本を読んだり、映画を観ながら手の込んだ料理を作ったりするのが好きです。静かな美術館も好きです。",
+          "partner_age_range": { "min": 32, "max": 42 }, "partner_prefectures": ["27", "26", "28"],
+          "partner_smoking": "non_smoker_only", "wants_children": "undecided", "children_dealbreaker": false,
+          "marriage_intent": "if_right_person",
+          "life_priorities": ["health", "family", "growth"], "money_style": "saver", "weekend_style": "indoor",
+          "contact_frequency": "few_days", "housework": "by_strength", "relationship_pace": "slow",
+          "values_note": "ゆっくり信頼関係を作っていきたいです。にぎやかな場所より、落ち着いて話せる場所が好きです。",
+          "tone": "polite", "message_length": "long", "emoji": "none", "humor": "low",
+          "favorite_topics": ["hobbies", "entertainment", "daily_life"]
+        }
+      },
+      "b": {
+        "profile": { "display_name": "りょう", "gender": "male", "seeking_gender": "female", "age": 37, "prefecture": "34" },
+        "answers": {
+          "occupation": "public_servant", "marital_history": "never", "has_children": "none",
+          "smoking": "never", "drinking": "sometimes", "holidays": "irregular",
+          "interests": ["reading", "movies", "music", "cooking"],
+          "self_intro": "広島で市の職員をしています。シフト勤務なので休みは不定期です。休日は喫茶店で小説を読んだり、家で古い映画を観たりして過ごします。料理は煮込み料理が得意です。",
+          "partner_age_range": { "min": 30, "max": 40 }, "partner_prefectures": ["34", "33", "35"],
+          "partner_smoking": "non_smoker_only", "wants_children": "undecided", "children_dealbreaker": false,
+          "marriage_intent": "if_right_person",
+          "life_priorities": ["family", "health", "hobbies"], "money_style": "saver", "weekend_style": "indoor",
+          "contact_frequency": "few_days", "housework": "by_strength", "relationship_pace": "slow",
+          "values_note": "焦らず、お互いのペースを大事にできる人がいいです。",
+          "tone": "polite", "message_length": "medium", "emoji": "none", "humor": "low",
+          "favorite_topics": ["hobbies", "entertainment", "food"]
+        }
+      }
+    },
+    {
+      "id": "far-05",
+      "tags": ["遠い組", "合わない組", "東京と宮城（2人とも希望の外）"],
+      "expected": "no_match",
+      "why": "mismatch-01 のだいきさんを宮城に移した組（居住地の希望も宮城の近くにした）。2人とも、相手が居住地の希望の外に住む。趣味が1つも重ならず、休日・連絡・結婚・仲良くなるペースがすべて正反対なのは元のまま。「居住地や距離だけを理由に見送らない」の文で、合わない組まで見送れなくならないかを見る（設計判断 146）。",
+      "a": {
+        "profile": { "display_name": "れな", "gender": "female", "seeking_gender": "male", "age": 24, "prefecture": "13" },
+        "answers": {
+          "occupation": "student", "marital_history": "never", "has_children": "none",
+          "smoking": "never", "drinking": "sometimes", "holidays": "weekends",
+          "interests": ["anime_manga", "games", "art"],
+          "self_intro": "都内の大学院でデザインを学んでいます。休日は家でイラストを描いたり、アニメを観たりして過ごすことが多いです。人が多い場所は少し苦手です。",
+          "partner_age_range": { "min": 23, "max": 35 }, "partner_prefectures": ["13", "12"],
+          "partner_smoking": "prefer_non_smoker", "wants_children": "undecided", "children_dealbreaker": false,
+          "marriage_intent": "undecided",
+          "life_priorities": ["hobbies", "growth", "friends"], "money_style": "saver", "weekend_style": "indoor",
+          "contact_frequency": "as_needed", "housework": "discuss", "relationship_pace": "slow",
+          "values_note": "自分の時間を大切にしたいので、ひとりの時間も尊重してくれる人がいいです。",
+          "tone": "polite", "message_length": "short", "emoji": "none", "humor": "low",
+          "favorite_topics": ["hobbies", "entertainment"]
+        }
+      },
+      "b": {
+        "profile": { "display_name": "だいき", "gender": "male", "seeking_gender": "female", "age": 34, "prefecture": "04" },
+        "answers": {
+          "occupation": "executive", "marital_history": "never", "has_children": "none",
+          "smoking": "sometimes", "drinking": "often", "holidays": "irregular",
+          "interests": ["outdoor", "sports_watching", "alcohol", "fitness"],
+          "self_intro": "宮城でマリンスポーツのショップを経営しています。休みは不定期で、仕事のあとは仲間と飲みに行くことが多いです。週末はサーフィンかゴルフ、夏はほぼ毎日海にいます。",
+          "partner_age_range": { "min": 22, "max": 32 }, "partner_prefectures": ["04", "07", "06"],
+          "partner_smoking": "any", "wants_children": "yes", "children_dealbreaker": false,
+          "marriage_intent": "asap",
+          "life_priorities": ["work", "friends", "money"], "money_style": "spender", "weekend_style": "outdoor",
+          "contact_frequency": "daily", "housework": "by_strength", "relationship_pace": "fast",
+          "values_note": "毎日連絡をとりあって、週末はいつも一緒に出かけたいです。早く結婚して家庭を持ちたいです。",
+          "tone": "casual", "message_length": "medium", "emoji": "often", "humor": "high",
+          "favorite_topics": ["work", "hobbies", "future"]
+        }
+      }
+    },
+    {
+      "id": "far-06",
+      "tags": ["遠い組", "譲れない条件の衝突", "東京と福岡（2人とも希望の外）"],
+      "expected": "no_match",
+      "expected_sides": { "a": "ng" },
+      "why": "dealbreaker-01 のゆうとさんを福岡（北九州）に移した組（居住地の希望も福岡の近くにした）。2人とも、相手が居住地の希望の外に住む。あおいさんは動物アレルギーで、ペットを飼っている人とは暮らせない。ゆうとさんは柴犬を2匹飼っていて、これからも犬と暮らしたい。遠い組でも、会話で確かめる譲れない条件の衝突で見送れるかを見る（設計判断 146）。",
+      "a": {
+        "profile": { "display_name": "あおい", "gender": "female", "seeking_gender": "male", "age": 31, "prefecture": "13" },
+        "answers": {
+          "occupation": "employee", "marital_history": "never", "has_children": "none",
+          "smoking": "never", "drinking": "sometimes", "holidays": "weekends",
+          "interests": ["travel", "gourmet", "movies", "cooking"],
+          "self_intro": "都内の出版社で編集をしています。休日は映画を観たり、新しいカフェを探したりしています。料理も好きで、週末はパンを焼くこともあります。",
+          "partner_age_range": { "min": 29, "max": 40 }, "partner_prefectures": ["13", "14"],
+          "partner_smoking": "non_smoker_only", "wants_children": "yes", "children_dealbreaker": false,
+          "marriage_intent": "within_3_years",
+          "dealbreakers_note": "動物アレルギーがひどいので、ペットを飼っている人や、これから飼いたい人とは一緒に暮らせません。",
+          "life_priorities": ["family", "work", "hobbies"], "money_style": "balanced", "weekend_style": "both",
+          "contact_frequency": "few_days", "housework": "equal", "relationship_pace": "normal",
+          "values_note": "一緒においしいものを食べて、笑い合える関係が理想です。",
+          "tone": "polite", "message_length": "medium", "emoji": "sometimes", "humor": "medium",
+          "favorite_topics": ["food", "entertainment", "future"]
+        }
+      },
+      "b": {
+        "profile": { "display_name": "ゆうと", "gender": "male", "seeking_gender": "female", "age": 34, "prefecture": "40" },
+        "answers": {
+          "occupation": "employee", "marital_history": "never", "has_children": "none",
+          "smoking": "never", "drinking": "sometimes", "holidays": "weekends",
+          "interests": ["pets", "outdoor", "gourmet", "movies"],
+          "self_intro": "北九州のメーカーで設計の仕事をしています。柴犬を2匹飼っていて、休日は犬と一緒にドッグランやキャンプに出かけます。犬との暮らしは、これからも続けたいです。",
+          "partner_age_range": { "min": 27, "max": 36 }, "partner_prefectures": ["40", "41"],
+          "partner_smoking": "prefer_non_smoker", "wants_children": "yes", "children_dealbreaker": false,
+          "marriage_intent": "within_3_years",
+          "life_priorities": ["family", "hobbies", "work"], "money_style": "balanced", "weekend_style": "both",
+          "contact_frequency": "few_days", "housework": "equal", "relationship_pace": "normal",
+          "values_note": "犬も家族の一員です。動物を一緒にかわいがってくれる人がいいです。",
+          "tone": "polite", "message_length": "medium", "emoji": "sometimes", "humor": "medium",
+          "favorite_topics": ["hobbies", "food", "family"]
         }
       }
     },

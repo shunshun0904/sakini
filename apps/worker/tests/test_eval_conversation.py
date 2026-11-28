@@ -47,6 +47,7 @@ def test_cases_cover_both_outcomes_and_every_group() -> None:
         "和やかだが価値観が合わない",
         "指示の書き込み",
         "不適切な内容",
+        "遠い組",
     }
 
 
