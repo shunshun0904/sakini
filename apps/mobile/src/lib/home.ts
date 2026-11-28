@@ -57,8 +57,6 @@ export type HomeData = {
   name: string | null;
   step: NextStep;
   phase: ServicePhase;
-  /** 居住地の都道府県コード（事前登録の間に、β版を始める地域を伝える。設計判断 142） */
-  prefecture: string | null;
   paused: boolean;
   /** 登録が済んでいるときだけ */
   summary: HomeSummary | null;
@@ -128,7 +126,6 @@ export async function loadHome(
     name: state.profileRow.display_name?.trim() || null,
     step,
     phase,
-    prefecture: state.profile.prefecture,
     paused,
     summary,
     suggestReview,

@@ -13,7 +13,6 @@ const base: HomeData = {
   name: "ゆうた",
   step: { kind: "home" },
   phase: "beta",
-  prefecture: "13",
   paused: false,
   summary: { awaitingYou: 2, newMatches: 1, talks: 3, unread: 4 },
   suggestReview: false,
@@ -155,25 +154,7 @@ describe("HomeView", () => {
     });
     expect(screen.getByText("事前登録ありがとうございます")).toBeTruthy();
     expect(screen.getByText("β版の公開から、あなたのAIがお相手と話し始めます")).toBeTruthy();
-    expect(
-      screen.getByText(
-        "β版は首都圏（東京・神奈川・埼玉・千葉）から始めます。公開したら、お知らせします。",
-      ),
-    ).toBeTruthy();
     expect(screen.queryByText("AIマッチング")).toBeNull();
-  });
-
-  it("事前登録の間、首都圏の外の人には、その地域は人が集まりしだい始まると知らせる（設計判断 142）", async () => {
-    await renderHome({ ...base, phase: "prelaunch", prefecture: "27" });
-    expect(
-      screen.getByText("お住まいの地域で始まったら、あなたのAIがお相手と話し始めます"),
-    ).toBeTruthy();
-    expect(screen.queryByText("β版の公開から、あなたのAIがお相手と話し始めます")).toBeNull();
-    expect(
-      screen.getByText(
-        "β版は首都圏（東京・神奈川・埼玉・千葉）から始めます。大阪府では、登録した人が集まりしだい始めます。始まったら、お知らせします。",
-      ),
-    ).toBeTruthy();
   });
 
   it("お休み中なら、そのことを知らせる", async () => {
