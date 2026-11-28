@@ -362,13 +362,16 @@ export const settingsUpdateRequestSchema = z
     agentPaused: z.boolean().optional(),
     /** さがすに出るか（設計判断 122。オフにすると、自分もさがすを使えない） */
     discoverable: z.boolean().optional(),
+    /** 研究・分析への協力（設計判断 147。既定はオン） */
+    researchParticipation: z.boolean().optional(),
   })
   .refine(
     (v) =>
       v.emailNotifications !== undefined ||
       v.pushNotifications !== undefined ||
       v.agentPaused !== undefined ||
-      v.discoverable !== undefined,
+      v.discoverable !== undefined ||
+      v.researchParticipation !== undefined,
     { error: "変更する項目がありません" },
   );
 export type SettingsUpdateRequest = z.infer<typeof settingsUpdateRequestSchema>;
@@ -377,6 +380,7 @@ export const settingsResponseSchema = z.object({
   emailNotifications: z.boolean(),
   pushNotifications: z.boolean(),
   discoverable: z.boolean(),
+  researchParticipation: z.boolean(),
   status: z.string(),
 });
 export type SettingsResponse = z.infer<typeof settingsResponseSchema>;

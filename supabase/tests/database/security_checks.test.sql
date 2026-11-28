@@ -51,8 +51,8 @@ select is(
    where grantee = 'authenticated' and table_schema = 'public' and table_name = 'profiles'
      and privilege_type = 'UPDATE'),
   array['discoverable', 'display_name', 'email_notifications', 'gender', 'push_notifications',
-        'seeking_gender'],
-  '利用者が自分で書き換えられるプロフィールの列は、この6つだけ（通知の設定と、さがすに出るか（設計判断 122）を含む。状態・年齢確認・本人確認のやり直しなどはサーバーだけ）'
+        'research_participation', 'seeking_gender'],
+  '利用者が自分で書き換えられるプロフィールの列は、この7つだけ（通知の設定と、さがすに出るか（設計判断 122）、研究・分析への協力（設計判断 147）を含む。状態・年齢確認・本人確認のやり直し・研究・分析への協力を切り替えた日時などはサーバーだけ）'
 );
 
 select is(

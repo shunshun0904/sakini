@@ -31,6 +31,7 @@ export * from "./profile-completeness";
 export * from "./proposals";
 export * from "./referral";
 export * from "./report";
+export * from "./research";
 export * from "./questionnaire/definition";
 export * from "./questionnaire/flow";
 export * from "./questionnaire/intro";

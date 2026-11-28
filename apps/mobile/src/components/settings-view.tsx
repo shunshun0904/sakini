@@ -6,6 +6,7 @@ import {
   EMAIL_CHANGE_TEXT,
   PATHS,
   PROFILE_STATUS_LABELS,
+  RESEARCH_TEXT,
   WITHDRAWAL_CHOICE_TEXT,
   WITHDRAWAL_REASONS,
   needsWithdrawalChoice,
@@ -104,9 +105,11 @@ export function SettingsView({
   const [notify, setNotify] = useState(data.emailNotifications);
   const [push, setPush] = useState(data.pushNotifications);
   const [listed, setListed] = useState(data.discoverable);
+  const [research, setResearch] = useState(data.researchParticipation);
   const [status, setStatus] = useState(data.status);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // 保存できなかったときの文言は、切り替えた行のある節に出す（研究・分析は別の節。設計判断 147）
+  const [error, setError] = useState<{ research: boolean; message: string } | null>(null);
   const paused = status === "paused";
   // 退会の手前の画面に並べる選択肢（設計判断 125。Web の設定と同じ条件）
   const withdrawal = withdrawalOptions({
@@ -123,10 +126,11 @@ export function SettingsView({
 
   async function update(body: SettingsUpdateRequest) {
     // 押した直後に表示を切り替え、保存に失敗したら元に戻す
-    const previous = { notify, push, listed, status };
+    const previous = { notify, push, listed, research, status };
     if (body.emailNotifications !== undefined) setNotify(body.emailNotifications);
     if (body.pushNotifications !== undefined) setPush(body.pushNotifications);
     if (body.discoverable !== undefined) setListed(body.discoverable);
+    if (body.researchParticipation !== undefined) setResearch(body.researchParticipation);
     if (body.agentPaused !== undefined) setStatus(body.agentPaused ? "paused" : "active");
     setBusy(true);
     setError(null);
@@ -135,13 +139,18 @@ export function SettingsView({
       setNotify(result.emailNotifications);
       setPush(result.pushNotifications);
       setListed(result.discoverable);
+      setResearch(result.researchParticipation);
       setStatus((current) => toStatus(result.status, current));
     } catch (e) {
       setNotify(previous.notify);
       setPush(previous.push);
       setListed(previous.listed);
+      setResearch(previous.research);
       setStatus(previous.status);
-      setError(messageOf(e, "保存できませんでした。"));
+      setError({
+        research: body.researchParticipation !== undefined,
+        message: messageOf(e, "保存できませんでした。"),
+      });
     } finally {
       setBusy(false);
     }
@@ -218,7 +227,26 @@ export function SettingsView({
               onValueChange={(value) => void update({ discoverable: value })}
             />
           </Card>
-          {error ? <Notice tone="danger">{error}</Notice> : null}
+          {error && !error.research ? <Notice tone="danger">{error.message}</Notice> : null}
+        </View>
+      )}
+
+      {data.blocked ? null : (
+        <View style={styles.section}>
+          <SectionTitle>{RESEARCH_TEXT.sectionTitle}</SectionTitle>
+          <Card>
+            <SwitchRow
+              label={RESEARCH_TEXT.settingLabel}
+              description={RESEARCH_TEXT.settingDescription}
+              value={research}
+              disabled={busy}
+              onValueChange={(value) => void update({ researchParticipation: value })}
+            />
+            <View style={styles.divider} />
+            <LinkRow label={RESEARCH_TEXT.policyLink} onPress={() => onOpenPage(PATHS.privacy)} />
+          </Card>
+          <Muted>{RESEARCH_TEXT.settingNote}</Muted>
+          {error?.research ? <Notice tone="danger">{error.message}</Notice> : null}
         </View>
       )}
 

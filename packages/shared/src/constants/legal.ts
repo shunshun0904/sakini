@@ -2,7 +2,7 @@
  * 利用規約・プライバシーポリシーのバージョン。改定したら値を変える。
  * profiles.terms_version と一致しない利用者には同意画面を出し直す。
  */
-export const TERMS_VERSION = "2026-11-29";
+export const TERMS_VERSION = "2026-11-30";
 
 /** 利用できる年齢の下限（出会い系サイト規制法により18歳未満は利用不可） */
 export const MINIMUM_AGE = 18;
@@ -28,7 +28,8 @@ export const CONSENT_ITEMS = [
   {
     id: "privacy",
     label: "プライバシーポリシーに同意する",
-    description: "個人情報の取り扱いと、外部送信に関する公表を含みます。",
+    description:
+      "個人情報の取り扱い（研究・分析への利用を含みます。設定でいつでも断れます）と、外部送信に関する公表を含みます。",
   },
   {
     id: "ai_proxy_conversation",
