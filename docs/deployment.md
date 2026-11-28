@@ -118,10 +118,17 @@ Free には自動のバックアップがなく、1週間使われないとプ�
 git pull
 pnpm exec supabase login                                    # ブラウザが開くので、Supabase のアカウントで許可する
 pnpm exec supabase link --project-ref <プロジェクトの ref>
+pnpm exec supabase migration list --remote      # 本番に当たっているものと、手元の一覧を比べる
 pnpm exec supabase db push --remote --dry-run   # 適用されるマイグレーションを確認する（まだ何も変わらない）
 pnpm exec supabase db push --remote
+pnpm exec supabase migration list --remote      # 当てたあと、手元と本番がそろったことを確かめる
 ```
 
+- 試す環境（ステージング）は作らず、当てる前後の確かめで手作業の誤りを防ぎます（設計判断 151）。CI は毎回、すべてのマイグレーションを
+  空の DB に当てて、RLS のテストと守りの検査を流しています
+  - 当てる前：前の晩のバックアップがあることを確かめる（S3 の `db/<日付>/`。「定期のタスクが失敗しました」のメールが来ていない）。
+    `--dry-run` に出たマイグレーションが、当てると決めたもの（PR や手順に書いた名前と順番）と同じであることを確かめ、違えば当てずに止める
+  - 当てたあと：`migration list --remote` で、手元（Local）と本番（Remote）の列がそろったことを確かめ、下の Advisors を見る
 - DB のパスワードは、ふつうは要りません。CLI 3.x は、パスワードを渡さないと、`login` した権限で一時的なログイン用のロールを作って本番の DB につなぎます。それができないと言われたときだけ、ダッシュボードのデータベースの設定（`https://supabase.com/dashboard/project/<プロジェクトの ref>/settings/database`）の「Reset database password」でパスワードを作り直し、`-p` で渡します（リポジトリやチャットには書かない）
 - Supabase CLI 3.x の `db push` は、何も付けないとローカルの DB が対象です。本番には `--remote` を付けます
 - DB に直接つなげる IP を絞ったあと（下の「DB・API キー・組織の守り」）は、`db push` の前に、作業するパソコン（CloudShell なら CloudShell）の IP を許可に足し、終わったら外します
@@ -144,8 +151,10 @@ git clone --depth 1 https://github.com/shunshun0904/sakini.git
 cd sakini
 npx --yes supabase@3.3.0 login --no-browser      # 出たリンクを自分のブラウザで開き、表示された確認コードを貼る
 npx --yes supabase@3.3.0 link --project-ref <プロジェクトの ref>
+npx --yes supabase@3.3.0 migration list --remote
 npx --yes supabase@3.3.0 db push --remote --dry-run
 npx --yes supabase@3.3.0 db push --remote
+npx --yes supabase@3.3.0 migration list --remote
 npx --yes supabase@3.3.0 logout                  # 終わったらログアウトし、cd .. && rm -rf sakini で消す
 ```
 
@@ -209,9 +218,43 @@ Free プランで 2026-06-03 以降に作ったプロジェクトは、Supabase 
 
 ### 3.1 はじめに用意するもの
 
-- AWS のアカウント。ふだんの操作にルートユーザーは使わず（ルートユーザーには MFA を付ける）、IAM Identity Center などの管理者で操作する
+- AWS のアカウント。ふだんの操作にルートユーザーは使わず（ルートユーザーには MFA を付ける）、IAM Identity Center などの管理者で操作する。
+  ふだんは見るだけの権限で入り、管理者の権限は作業のときだけ使う（下の「ふだんの権限と管理者の権限」）
 - 本番のドメインと、それを置く Route 53 のホストゾーン（ゾーンの ID を控える）。用意の仕方は次の「ドメインを用意する」
 - 手元に Terraform（1.10 以降）と AWS CLI v2。`aws sts get-caller-identity` で、使うアカウントに入れていることを確かめる
+
+**ふだんの権限と管理者の権限（設計判断 151）**
+
+パソコンやログインを乗っ取られたときに届く範囲を小さくするため、IAM Identity Center の許可セット（Permission sets）を2つ使い分けます。
+
+1. ルートユーザーと、Identity Center の利用者に MFA が付いているかを確かめる（Identity Center の Settings → Authentication で、
+   サインインのたびに MFA を求める設定にする）
+2. **見るだけ（ふだん）**：許可セットを作り、AWS の管理ポリシー `ViewOnlyAccess` を付ける（資源の一覧と設定を見るための権限で、
+   `ReadOnlyAccess` より狭く、S3 のファイルの中身は読めない）。見たい画面が見られなければ、その画面の読み取りの権限だけを足す
+3. **管理者（作業のときだけ）**：今の管理者の許可セットの「Session duration」を1時間にする。`terraform plan`・`apply`、秘密の値の入れ直し、
+   設定の変更は、こちらで入る
+4. 両方の許可セットに、次のインラインポリシーを付け、東京（`ap-northeast-1`）と `us-east-1`（請求・IAM などの全体のサービスが使う）の
+   外では何もできないようにする。Identity Center の地域（コンソールの右上）がこの2つでないときは、その地域も足す
+   （足さないと、管理者でも Identity Center の設定を変えられなくなる）。ルートユーザーには効かないので、ルートの MFA が大事
+5. 自分の利用者に2つの許可セットを割り当て、ふだんはアクセスポータルで見るだけの方を選ぶ。CLI は `aws configure sso` で
+   プロファイルを2つ作り、作業のときだけ管理者のプロファイルを使う
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DenyOutsideUsedRegions",
+      "Effect": "Deny",
+      "Action": "*",
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": { "aws:RequestedRegion": ["ap-northeast-1", "us-east-1"] }
+      }
+    }
+  ]
+}
+```
 
 **ドメインを用意する（設計判断 111）**
 
@@ -258,7 +301,27 @@ terraform apply plan.tfplan
 - ロードバランサー（HTTPS。TLS 1.2 以上、HTTP は HTTPS へ転送、形のおかしいヘッダーは捨てる）と ACM の証明書、ドメインの A レコード。
   `www.<ドメイン>` の A レコードと、www からドメインへの転送（`redirect_www`）。
   アクセスの記録は S3 に残し、ほかのログと同じ日数（`log_retention_days`）で消す（`alb_access_logs`。設計判断 115）
-- WAF（同じ IP から5分間に3000回まで、悪い評判の IP、よくある攻撃、既知の悪い入力。ログは CloudWatch Logs に、Cookie と Authorization は伏せて残す）
+- WAF（同じ IP から5分間に3000回まで、悪い評判の IP、よくある攻撃、既知の悪い入力。ログは CloudWatch Logs に、Cookie と Authorization は伏せて残す）。
+  管理画面（`/admin`・`/api/admin`・`/operator`）は、決めた国と IP からだけ開ける（下の「管理画面を開ける場所」。設計判断 150）
+
+**管理画面を開ける場所（設計判断 150）**
+
+運営者のメールと二要素認証のコードを盗まれても、決めた場所の外からは管理画面に入れないようにします。既定は日本からだけです
+（`admin_allowed_countries = ["JP"]`）。家や事務所の IP が固定なら、`terraform.tfvars` に次のように書いて `terraform apply` すると、
+日本から、かつその IP からだけになります。IP は個人の情報なので、`terraform.tfvars`（コミットしない）の外に書きません。
+
+```hcl
+admin_allowed_cidrs = ["203.0.113.10/32"] # 今の IP は、家のネットワークから https://checkip.amazonaws.com を開くとわかる
+```
+
+- 書いた IP の外（スマートフォンの回線など）からは、管理画面が開けません。止めると 403 を返し、WAF のログ
+  （`aws-waf-logs-sakini-production`）に `admin-restrict` が出ます。利用者の画面には影響しません
+- IP が変わったときや、別の場所から開くときは、`terraform.tfvars` を直して `terraform apply` します（数分で効く）。急ぐときは
+  AWS のコンソールの WAF → IP sets → `sakini-production-admin-allowed` に今の IP を足し、あとで `terraform.tfvars` にも書きます
+  （書かないと、次の `apply` で消えます）
+- 海外から開くときは、その国を `admin_allowed_countries` に足します（IP を書いているなら、その場所の IP も足す）。
+  どちらも空にすると、絞り込みを止めます（`admin_allowed_countries = []`。戻すのを忘れない）
+- 日本の中継（VPN など）を使われると国の絞り込みはすり抜けられるので、二要素認証と操作の記録はそのまま守りの中心です
 - ECR（画面とワーカーのイメージ。載せたときに脆弱性を調べる。`main` 以外のタグは上書きできない）
 - ECS（画面1つ〜4つ・ワーカーの内部API 1つ・日次バッチのタスク定義）、Service Connect、CPU による画面の数の増減
 - EventBridge Scheduler（毎晩21時、日本時間。`batch_schedule` で変える）と、未読のメッセージのメール通知（10分ごと。`message_notifications_schedule`）、
@@ -1065,6 +1128,8 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
 - 依存パッケージ（設計判断 68）：CI の「依存パッケージの脆弱性の検査」が、JavaScript は重大・高の脆弱性、Python は知られた脆弱性で落ちる。
   上げて直すのが基本で、直せないときは理由を書いて見送る（pip-audit は `--ignore-vuln`）。Dependabot は毎週月曜に更新の PR を作る
   （`.github/dependabot.yml`。メジャーの更新と、Expo・React の版は手で上げる）。
+  **セキュリティの更新は、重大・高の知らせ（Dependabot の知らせ。Next.js を含む）が届いてから3日以内に当てる**（設計判断 151）。
+  修正の PR の CI が通ったらマージしてデプロイし、すぐに直らないときは、影響のある画面や API を止めるかを決める。
   中の重さ以下は CI では落ちないが、jest などの中で使われる古い版で、上の側の最新の版でも直っていないときは、
   `pnpm-workspace.yaml` の `overrides` で直った版にする（設計判断 128）。足したら `pnpm install` で lockfile を作り直し、
   `pnpm audit` と、そのパッケージを使うもの（テスト・アプリのバンドルなど）を確かめる。上の側が直った版を使うようになったら外す
@@ -1089,7 +1154,7 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
 | NAT ゲートウェイ                                          | $46           | 1時間 $0.062、通信 1GB $0.062                                                                         |
 | ロードバランサー                                          | $18           | 1時間 $0.0243、使用量は 1LCU・1時間 $0.008                                                            |
 | 公開 IPv4（ロードバランサー2つ・NAT 1つ）                 | $11           | 1つ1時間 $0.005                                                                                       |
-| WAF                                                       | $9〜10        | ACL $5、ルール4つ×$1、100万リクエスト $0.60                                                           |
+| WAF                                                       | $10〜11       | ACL $5、ルール5つ×$1、100万リクエスト $0.60（2027年2月1日から料金の形が変わる）                       |
 | GuardDuty                                                 | $1〜6         | 使った量で変わる。操作の記録100万件 $4.72、通信と DNS の記録 1GB $1.18                                |
 | Secrets Manager                                           | $3.2〜4.0     | 1つ月 $0.40 × 8つ（アプリのプッシュ通知と Google Play の課金を使うと10）                              |
 | CloudWatch Logs                                           | $1〜3         | 使った量で変わる。取り込み 1GB $0.76、保存 1GB 月 $0.033                                              |
@@ -1099,11 +1164,11 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
 | 運営への通知（1時間ごとのタスク）                         | $0.4          | 1回1分×1日24回                                                                                        |
 | ロードバランサーのアクセスの記録（S3）                    | $0〜1         | S3 に送る料金はかからず、置く分だけ。数百人なら保存は 1GB ほどの見込み                                |
 | その他（Route 53・ECR・SES・CloudTrail の保存・アラーム） | $1〜3         | SES は1,000通 $0.10、ホストゾーンは月 $0.50                                                           |
-| **AWS の合計**                                            | **$139〜153** | 1ドル159円で約2.2〜2.4万円                                                                            |
+| **AWS の合計**                                            | **$140〜154** | 1ドル159円で約2.2〜2.4万円                                                                            |
 | Supabase Pro                                              | $25           | 計算資源 $10 分の枠が付き、いちばん小さい Micro が賄える。利用者（MAU）10万人・DB 8GB・通信250GB まで |
 | Claude API（Haiku 5.5）                                   | $15〜31       | 下を参照                                                                                              |
 | Sentry                                                    | $0            | 無料の Developer プラン（1人・エラーは月5,000件まで）                                                 |
-| **全体**                                                  | **$179〜209** | 約2.8〜3.3万円。Stripe は決済ごとの手数料だけ                                                         |
+| **全体**                                                  | **$180〜210** | 約2.9〜3.3万円。Stripe は決済ごとの手数料だけ                                                         |
 
 - インターネットへの送信は、月100GBまでの無料枠に収まる見込み（超えた分は 1GB $0.114）
 - Claude：評価（v3）の実測で1会話 $0.0033（判定込み）。1人1晩3会話まで、1会話に2人なので、100人で月 約 $15。

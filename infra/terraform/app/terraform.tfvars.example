@@ -46,3 +46,9 @@ stripe_price_id  = "price_..."
 # 異常と費用の通知（既定は mail_operator_to に、月の予算 $200）
 # alert_email        = "alerts@example.jp"
 # monthly_budget_usd = 200
+
+# 管理画面（/admin・/api/admin・/operator）を開ける場所（設計判断 150。docs/deployment.md の 3.3）。既定は日本からだけ。
+# 家や事務所の固定の IP を書くと、日本から、かつその IP からだけになる（IP は個人の情報なので、このファイルの外に書かない）
+# admin_allowed_cidrs = ["203.0.113.10/32"]
+# 海外から開くときは、その国を足す（IP も書いているなら、その場所の IP も足す）
+# admin_allowed_countries = ["JP", "US"]

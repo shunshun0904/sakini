@@ -163,3 +163,77 @@ run "readonly_root_filesystem_off_with_ecs_exec" {
     error_message = "ECS Exec を使う間も、根が読み取り専用のまま（コンテナに入れない）"
   }
 }
+
+# 管理画面（/admin・/api/admin・/operator）は、既定で日本からだけ開ける（設計判断 150）
+run "admin_restrict_japan_only" {
+  command = plan
+
+  assert {
+    condition     = contains([for rule in aws_wafv2_web_acl.web.rule : rule.name], "admin-restrict")
+    error_message = "管理画面の入口を絞るルールがない"
+  }
+  assert {
+    condition     = one([for rule in aws_wafv2_web_acl.web.rule : rule if rule.name == "admin-restrict"]).statement[0].and_statement[0].statement[0].regex_match_statement[0].regex_string == "^/(admin|api/admin|operator)(/|$)"
+    error_message = "絞る道が、運営の画面・API・二要素認証の画面になっていない"
+  }
+  assert {
+    condition     = one([for rule in aws_wafv2_web_acl.web.rule : rule if rule.name == "admin-restrict"]).statement[0].and_statement[0].statement[1].not_statement[0].statement[0].geo_match_statement[0].country_codes == tolist(["JP"])
+    error_message = "既定で、日本の外からの管理画面を止めていない"
+  }
+  assert {
+    condition     = length(aws_wafv2_ip_set.admin) == 0
+    error_message = "IP を書いていないのに、IP の一覧を作っている"
+  }
+}
+
+# IP を書いたときは、日本からで、かつその IP からだけ開ける
+run "admin_restrict_japan_and_ip" {
+  command = plan
+
+  variables {
+    admin_allowed_cidrs = ["203.0.113.10/32"]
+  }
+
+  # ルールが参照する IP の一覧の ARN を、計画の時点で決める
+  override_resource {
+    target          = aws_wafv2_ip_set.admin
+    override_during = plan
+    values = {
+      arn = "arn:aws:wafv2:ap-northeast-1:123456789012:regional/ipset/sakini-production-admin-allowed/00000000-0000-0000-0000-000000000000"
+    }
+  }
+
+  assert {
+    condition     = aws_wafv2_ip_set.admin[0].addresses == toset(["203.0.113.10/32"])
+    error_message = "書いた IP が、IP の一覧に入っていない"
+  }
+  assert {
+    condition     = length(one([for rule in aws_wafv2_web_acl.web.rule : rule if rule.name == "admin-restrict"]).statement[0].and_statement[0].statement[1].or_statement[0].statement) == 2
+    error_message = "国と IP のどちらかに外れたら止める形になっていない"
+  }
+}
+
+# 国も IP も空にすると、ルールを作らない（海外から急いで開くときの逃げ道）
+run "admin_restrict_off" {
+  command = plan
+
+  variables {
+    admin_allowed_countries = []
+  }
+
+  assert {
+    condition     = !contains([for rule in aws_wafv2_web_acl.web.rule : rule.name], "admin-restrict")
+    error_message = "国も IP も空なのに、管理画面を絞るルールがある"
+  }
+}
+
+# ロードバランサーは IPv4 だけで受けるので、IPv6 の範囲は受け付けない
+run "admin_cidrs_must_be_ipv4" {
+  command = plan
+
+  variables {
+    admin_allowed_cidrs = ["2001:db8::/32"]
+  }
+
+  expect_failures = [var.admin_allowed_cidrs]
+}

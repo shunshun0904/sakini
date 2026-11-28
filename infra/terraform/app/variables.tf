@@ -396,6 +396,29 @@ variable "waf_log_all_requests" {
   default     = false
 }
 
+variable "admin_allowed_countries" {
+  description = "管理画面（/admin・/api/admin・/operator）を開ける国（ISO 3166-1 の2文字。設計判断 150）。空にすると国では絞らない"
+  type        = list(string)
+  default     = ["JP"]
+
+  validation {
+    condition     = alltrue([for code in var.admin_allowed_countries : can(regex("^[A-Z]{2}$", code))])
+    error_message = "国は ISO 3166-1 の2文字の大文字で書く（例：JP）。"
+  }
+}
+
+variable "admin_allowed_cidrs" {
+  description = "管理画面を開ける IPv4 の範囲（例：203.0.113.10/32。設計判断 150）。空にすると IP では絞らない。オーナーの家などの IP なので、terraform.tfvars にだけ書き、コミットしない"
+  type        = list(string)
+  default     = []
+
+  validation {
+    # ロードバランサーは IPv4 だけで受ける。cidrnetmask は IPv4 の範囲でないと失敗する
+    condition     = alltrue([for cidr in var.admin_allowed_cidrs : can(cidrnetmask(cidr))])
+    error_message = "IPv4 の範囲で書く（例：203.0.113.10/32）。"
+  }
+}
+
 variable "alb_idle_timeout" {
   description = "ロードバランサーが応答を待つ秒数。管理画面のサービスの段階の切り替え（お知らせのメール、最大300秒）に合わせる"
   type        = number
