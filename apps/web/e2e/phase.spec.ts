@@ -93,8 +93,14 @@ test.describe("サービスの段階", () => {
     ).toBeVisible();
     // 居住地は東京都（首都圏）なので、β版の公開の日から始まる
     await expect(page.getByText(`${METRO_START}公開したら`)).toBeVisible();
-    await expect(page.getByRole("link", { name: /あなたのAIのサンプル会話を見る/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: /友だちを招待する/ })).toBeVisible();
+    // 招待とシェアを前に出す（設計判断 143）：招待のカードをホームに置き、招待リンクをそのまま送れる
+    await expect(
+      page.getByRole("link", { name: /あなたのAIのサンプル会話をシェアする/ }),
+    ).toBeVisible();
+    const invite = page.getByRole("region", { name: "友だちを招待" });
+    await expect(invite).toContainText("登録した人が集まった地域から、AIマッチングを始めます。");
+    await expect(invite.getByText(/^[A-HJ-NP-Z2-9]{8}$/)).toBeVisible();
+    await expect(invite.getByRole("button", { name: "友だちに送る" })).toBeVisible();
     await snap(page, "phase-02-home-prelaunch");
 
     // 3. 料金プラン：料金は「正式公開後」として見せ、申し込みは受け付けない

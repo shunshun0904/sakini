@@ -109,8 +109,11 @@ export function AgentPanel({
         />
       </Card>
 
-      <section className="space-y-3">
-        <h2 className="text-lg font-bold">サンプル会話</h2>
+      {/* ホームと審査待ちの画面から「#sample」で移る（画像にしてシェアする。設計判断 143） */}
+      <section id="sample" aria-labelledby="sample-heading" className="scroll-mt-20 space-y-3">
+        <h2 id="sample-heading" className="text-lg font-bold">
+          サンプル会話
+        </h2>
         {preview ? (
           <Card className="space-y-3">
             <p className="text-sm text-muted">

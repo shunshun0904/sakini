@@ -5,6 +5,7 @@ import {
   LIKENESS_REVIEW,
   PATHS,
   PENDING_LIMIT_TEXT,
+  PRELAUNCH_INVITE_LEAD,
   QUESTIONNAIRE_REVIEW_TEXT,
   betaLaunchAreaNote,
   compatibilityPercent,
@@ -14,6 +15,7 @@ import {
   pendingLimitReached,
   prefectureName,
   proposalView,
+  referralRewardKind,
   shouldSuggestQuestionnaireReview,
 } from "@sakini/shared";
 import { AiOrb } from "@/components/ai-orb";
@@ -21,16 +23,18 @@ import { LocationAutoRefresh } from "@/components/location-auto-refresh";
 import { LoginBonus } from "@/components/login-bonus";
 import { PhaseBadge } from "@/components/phase-badge";
 import { Avatar, NewMatchAvatar } from "@/components/avatar";
-import { ChatIcon, ChevronRightIcon, UserIcon } from "@/components/icons";
+import { ChatIcon, ChevronRightIcon } from "@/components/icons";
+import { InviteCard } from "@/components/invite-card";
 import { ProfileCompletenessNudge } from "@/components/profile-completeness";
 import { ProposalCard } from "@/components/proposal-card";
 import { Alert } from "@/components/ui/alert";
-import { formatChatListTime } from "@/lib/format";
+import { formatChatListTime, formatDate } from "@/lib/format";
 import { interestLabels, toReasons } from "@/lib/interests";
 import { requirePageAccess } from "@/lib/onboarding";
 import { NO_AI_MATCH_DAYS, shouldSuggestWiderArea } from "@/lib/partner-area-nudge";
 import { firstPhotoUrls } from "@/lib/photos";
 import { loadProfileCompleteness } from "@/lib/profile-completeness";
+import { loadReferralSummary } from "@/lib/referral-rewards";
 import { getServiceArea } from "@/lib/service-area";
 import { getServicePhase } from "@/lib/service-phase";
 
@@ -99,6 +103,13 @@ export default async function HomePage() {
   const conversations = conversationResult.error ? null : (conversationResult.data ?? 0);
   // 事前登録の間は、AIマッチングはまだ始まらない（β版の公開から）
   const prelaunch = phase === "prelaunch";
+  // 事前登録の間は、友だちの招待をホームに出す（設計判断 143。読めなければ出さない）
+  const referral = prelaunch
+    ? await loadReferralSummary(supabase, user.id).catch((error: unknown) => {
+        console.error("[home] failed to load the referral summary", error);
+        return null;
+      })
+    : null;
   // 返事待ちが上限に達したら、毎晩のAIの会話を止めているので案内する（設計判断 124）
   const pendingLimit = limitsResult.data?.max_pending_proposals ?? null;
   const atPendingLimit =
@@ -249,10 +260,21 @@ export default async function HomePage() {
           </ul>
         </section>
       ) : prelaunch ? (
-        <PrelaunchCard
-          emailNotifications={state.profileRow.email_notifications}
-          prefecture={state.profile.prefecture}
-        />
+        <>
+          <PrelaunchCard
+            emailNotifications={state.profileRow.email_notifications}
+            prefecture={state.profile.prefecture}
+          />
+          {referral ? (
+            <InviteCard
+              summary={referral}
+              myKind={referralRewardKind(state.profileRow.gender)}
+              aiBonusUntilLabel={referral.aiBonusUntil ? formatDate(referral.aiBonusUntil) : null}
+              phase={phase}
+              lead={PRELAUNCH_INVITE_LEAD}
+            />
+          ) : null}
+        </>
       ) : paused ? null : (
         <section className="glass ai-ring animate-rise overflow-hidden rounded-[var(--radius-card)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--color-glow-1)_14%,transparent),color-mix(in_srgb,var(--color-glow-3)_10%,transparent))] px-6 pb-6 pt-9 text-center">
           <AiOrb />
@@ -382,18 +404,13 @@ function PrelaunchCard({
   // 首都圏の外の人は、β版の公開の日ではなく、その地域で始まったときに話し始める（知らせる）
   const inLaunchArea = !prefecture || isInBetaLaunchArea(prefecture);
   const when = inLaunchArea ? "公開したら" : "始まったら";
+  // 友だちの招待は、このすぐ下のカードで送れる（設計判断 143）
   const links = [
     {
-      href: PATHS.agent,
+      href: `${PATHS.agent}#sample`,
       icon: ChatIcon,
-      label: "あなたのAIのサンプル会話を見る",
-      note: "会話を画像にして、SNSでシェアすることもできます",
-    },
-    {
-      href: `${PATHS.mypage}#invite`,
-      icon: UserIcon,
-      label: "友だちを招待する",
-      note: "招待した友だちが登録すると、あなたと友だちの両方に特典があります",
+      label: "あなたのAIのサンプル会話をシェアする",
+      note: "サンプル会話を画像にして、SNSで紹介できます",
     },
   ];
   return (

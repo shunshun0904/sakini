@@ -11,12 +11,16 @@ import {
 } from "@sakini/shared";
 import { Button } from "@/components/ui/button";
 
-/** マイページの「友だちを招待」：招待リンクのコピーと共有、紹介と特典の状況 */
+/**
+ * 「友だちを招待」：招待リンクのコピーと共有、紹介と特典の状況。マイページのほか、事前登録の間のホームと、
+ * 年齢確認の審査を待つ画面にも出す（設計判断 143）
+ */
 export function InviteCard({
   summary,
   myKind,
   aiBonusUntilLabel,
   phase,
+  lead,
 }: {
   summary: ReferralSummary;
   /** 自分が受け取る特典の種類（女性は AIの会話、それ以外は1か月無料） */
@@ -24,6 +28,8 @@ export function InviteCard({
   aiBonusUntilLabel: string | null;
   /** サービスの段階（β版までは特典の使い方の補足を出す） */
   phase: ServicePhase;
+  /** 置いた場面に合わせて、説明の前に添える一言 */
+  lead?: string;
 }) {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +67,7 @@ export function InviteCard({
         <h2 id="invite" className="font-bold">
           友だちを招待
         </h2>
+        {lead ? <p className="mt-1 text-sm font-bold">{lead}</p> : null}
         <p className="mt-1 text-sm text-muted">
           招待リンクから友だちが登録し、年齢確認が済むと、あなたと友だちの両方に特典があります。
         </p>
