@@ -118,7 +118,8 @@ export function aiReaction(question: Question, value: AnswerValue | undefined): 
     }
     case "prefectures": {
       if (!Array.isArray(value)) return null;
-      return `${value.length}つの都道府県から、お相手を探します。`;
+      // 居住地は候補から外す条件にしない。近い人を優先するだけ（設計判断 146）
+      return `${value.length}つの都道府県の人を優先して紹介します。`;
     }
     case "boolean":
       return question.hardConstraint ? "お相手を探すときに使います。" : "覚えておきます。";
@@ -219,7 +220,6 @@ export type MatchingCountFilter = {
   /** 生年月日の範囲（両端を含む。YYYY-MM-DD） */
   bornFrom: string;
   bornTo: string;
-  prefectures: string[];
 };
 
 function shiftYears(isoDate: string, years: number): Date {
@@ -246,20 +246,20 @@ export function birthDateRangeForAges(
   return { bornFrom: isoOf(bornFrom), bornTo: isoOf(bornTo) };
 }
 
-/** 保存した回答から、条件に合う人を数える条件を作る（性別・希望する性別・年齢・居住地がそろったとき） */
+/**
+ * 保存した回答から、条件に合う人を数える条件を作る（性別・希望する性別・年齢がそろったとき）。
+ * 居住地では絞らない（候補から外す条件にしない。設計判断 146）
+ */
 export function matchingCountFilter(answers: Answers, today: string): MatchingCountFilter | null {
   const seeking = answers.seeking_gender;
   const gender = answers.gender;
   const range = answers.partner_age_range;
-  const prefectures = answers.partner_prefectures;
   if (seeking !== "female" && seeking !== "male") return null;
   if (typeof gender !== "string" || gender === "") return null;
   if (typeof range !== "object" || range === null || Array.isArray(range)) return null;
-  if (!Array.isArray(prefectures) || prefectures.length === 0) return null;
   return {
     gender: seeking,
     seekingGender: gender,
     ...birthDateRangeForAges(range.min, range.max, today),
-    prefectures: prefectures.filter((p): p is string => typeof p === "string"),
   };
 }

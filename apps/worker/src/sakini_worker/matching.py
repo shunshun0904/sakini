@@ -1,12 +1,15 @@
 """候補ペアの選定（設計書「候補選定のルール」）。
 
   1. 性別と希望する相手の性別が双方向で一致する
-  2. 年齢と地域が互いの希望範囲に入る（位置情報を使う2人は「○km以内」の条件にも入る。設計判断 118）
+  2. 年齢が互いの希望範囲に入る
   3. 譲れない条件（喫煙、子どもの希望など）が衝突しない
   4. ブロック関係にある組と、過去に会話した組を除く
   5. 残った組を質問票の一致度で並べ、1人あたりK件まで選ぶ
 
-さがす（設計判断 122）の一覧の候補も、同じ条件（距離の条件だけは使わない）で選ぶ（rank_partners）。
+居住地と距離（お相手の居住地の希望・位置情報の「○km以内」。設計判断 118）では外さない。互いの希望に
+入る組（近い組）は、並べるときに一致度へ NEAR_BONUS を足して先にする（設計判断 146）。
+さがす（設計判断 122）の一覧の候補も、同じ条件で選ぶ（rank_partners。近さは居住地だけで見て、
+距離は使わない）。
 DB を使わない純粋な関数にして、テストで確かめる。
 """
 
@@ -18,7 +21,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from sakini_worker.compatibility import is_compatible
+from sakini_worker.compatibility import area_preferred, is_compatible
 from sakini_worker.location import Cell, within_max_distance
 from sakini_worker.services import age_on
 
@@ -64,7 +67,10 @@ class Candidate:
         )
 
     def within_distance(self, other: Candidate) -> bool:
-        """互いの距離の条件に入るか（どちらかの場所が分からなければ、距離では外さない）。"""
+        """互いの距離の希望に入るか（どちらかの場所が分からなければ、入るとみなす）。
+
+        近い組を先にするのに使う（設計判断 146）
+        """
         return within_max_distance(
             self.location, self.max_distance_km, other.location, other.max_distance_km
         )
@@ -143,6 +149,11 @@ class SelectedPair:
     score: float
 
 
+# 互いの居住地の希望（位置情報を使う2人は距離の希望も）に入る組へ、並べるときに足す一致度
+# （設計判断 146）。一致度の差がこれより小さければ、近い組を先にする。遠い組を外すことはしない
+NEAR_BONUS = 0.1
+
+
 def _compatible_pairs(
     people: list[Candidate],
     facts: list[dict[str, Any]],
@@ -152,57 +163,42 @@ def _compatible_pairs(
 ) -> Iterator[tuple[int, int, int]]:
     """互いの条件に合う組（番号の小さい方, 大きい方, 並びの値）を返す。people は user_id の順。
 
-    並びの値は 10000 − 一致度×10000（小さいほど一致度が高い）。
-    組み合わせは人数の2乗で増える（負荷試験。docs/deployment.md の 8.）ので、
-    結果を変えずに次で減らす。
-      * 性別と希望する相手の性別が合わない組は、まとめて飛ばす（one_way_conflicts と同じ規則）
-      * 希望する居住地がある人は、そこに住む相手とだけ組み合わせる（同じ規則）
-    最後は is_compatible（と、use_distance のときは距離の条件）で確かめるので、返す組は、
-    すべての組を調べたときと同じになる。
+    並びの値は 20000 − (一致度 + 近さの上乗せ)×10000（小さいほど先）。近さの上乗せは、互いの
+    居住地の希望に入り、use_distance のときは互いの距離の希望にも入る組に NEAR_BONUS を足す。
+    居住地と距離では外さない（設計判断 146）。
+    組み合わせは人数の2乗で増える（負荷試験。docs/deployment.md の 8.）ので、性別と希望する
+    相手の性別が合わない組は、まとめて飛ばす（one_way_conflicts と同じ規則）。最後は
+    is_compatible で確かめるので、返す組は、すべての組を調べたときと同じになる。
     """
-    # 性別と希望する相手の性別の組ごとに、居住地で分ける（中の番号は user_id の順）
-    groups: dict[tuple[Any, Any], dict[Any, list[int]]] = {}
+    # 性別と希望する相手の性別の組ごとに分ける（中の番号は user_id の順）
+    groups: dict[tuple[Any, Any], list[int]] = {}
     for i, c in enumerate(people):
-        groups.setdefault((c.gender, c.seeking_gender), {}).setdefault(c.prefecture, []).append(i)
+        groups.setdefault((c.gender, c.seeking_gender), []).append(i)
 
     def accepts(seeking: Any, gender: Any) -> bool:
         # 希望する相手の性別か、相手の性別が分からなければ、衝突にしない（one_way_conflicts と同じ）
         return not seeking or not gender or seeking == gender
-
-    def wanted_places(i: int) -> set[Any] | None:
-        # 希望する居住地（なければ None）。居住地の分からない相手は衝突にしないので含める
-        wanted = facts[i].get("prefectures")
-        if not isinstance(wanted, list) or not wanted:
-            return None
-        return {place for place in wanted if isinstance(place, str)} | {None, ""}
 
     keys = list(groups)
     for gi, key_a in enumerate(keys):
         for key_b in keys[gi:]:
             if not (accepts(key_a[1], key_b[0]) and accepts(key_b[1], key_a[0])):
                 continue
-            places_b = groups[key_b]
-            everyone_b = [j for members in places_b.values() for j in members]
             same_group = key_a == key_b
-            for members_a in groups[key_a].values():
-                for i in members_a:
-                    places = wanted_places(i)
-                    others = (
-                        everyone_b
-                        if places is None
-                        else [j for place in places for j in places_b.get(place, ())]
-                    )
-                    for j in others:
-                        if same_group and j <= i:
-                            continue  # 同じ組どうしは、番号の小さい方から1回だけ調べる
-                        x, y = (i, j) if i < j else (j, i)
-                        if (people[x].user_id, people[y].user_id) in excluded:
-                            continue
-                        if not is_compatible(facts[x], facts[y]):
-                            continue
-                        if use_distance and not people[x].within_distance(people[y]):
-                            continue
-                        yield x, y, 10000 - round(_score(features[x], features[y]) * 10000)
+            for i in groups[key_a]:
+                for j in groups[key_b]:
+                    if same_group and j <= i:
+                        continue  # 同じ組どうしは、番号の小さい方から1回だけ調べる
+                    x, y = (i, j) if i < j else (j, i)
+                    if (people[x].user_id, people[y].user_id) in excluded:
+                        continue
+                    if not is_compatible(facts[x], facts[y]):
+                        continue
+                    near = area_preferred(facts[x], facts[y]) and area_preferred(facts[y], facts[x])
+                    if near and use_distance:
+                        near = people[x].within_distance(people[y])
+                    score = _score(features[x], features[y]) + (NEAR_BONUS if near else 0.0)
+                    yield x, y, 20000 - round(score * 10000)
 
 
 def select_pairs(
@@ -250,8 +246,9 @@ def rank_partners(
     """さがすの一覧の候補（設計判断 122）。1人ごとに、互いの条件に合う人を、
     一致度の高い順に limit 人まで選ぶ。
 
-    select_pairs と同じ条件（性別・年齢・地域・譲れない条件・ブロックと会話済みの組を除く）で
-    選ぶ。距離の条件は使わない（一覧に出るかどうかから、お相手の位置を割り出せないように）。
+    select_pairs と同じ条件（性別・年齢・譲れない条件・ブロックと会話済みの組を除く）で選び、
+    互いの居住地の希望に入る人を少し先にする（設計判断 146）。距離は使わない（一覧に出るかどうかや
+    並び順から、お相手の位置を割り出せないように）。
     同じ一致度なら user_id の順。合う人がいない人も、空の一覧として含める
     （画面で「準備中」にしない）。
     """

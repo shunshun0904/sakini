@@ -112,7 +112,7 @@ describe("1問ずつ進める質問票（設計判断 136）", () => {
       "28〜40歳の方を探します。",
     );
     expect(aiReaction(q("partner_prefectures"), ["13", "14"])).toBe(
-      "2つの都道府県から、お相手を探します。",
+      "2つの都道府県の人を優先して紹介します。",
     );
     expect(aiReaction(q("occupation"), "")).toBeNull();
     expect(aiReaction(q("occupation"), "unknown")).toBeNull();
@@ -159,7 +159,7 @@ describe("条件に合う人を数える条件（設計判断 136）", () => {
     });
   });
 
-  it("性別・希望する性別・年齢・居住地がそろったときだけ作る", () => {
+  it("性別・希望する性別・年齢がそろったときだけ作り、居住地では絞らない（設計判断 146）", () => {
     expect(matchingCountFilter({}, "2026-11-27")).toBeNull();
     expect(
       matchingCountFilter(
@@ -187,7 +187,6 @@ describe("条件に合う人を数える条件（設計判断 136）", () => {
       seekingGender: "male",
       bornFrom: "1990-11-28",
       bornTo: "2001-11-27",
-      prefectures: ["13", "14"],
     });
   });
 });

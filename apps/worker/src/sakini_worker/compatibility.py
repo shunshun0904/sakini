@@ -3,8 +3,10 @@
 候補選定（日次バッチ）と、会話エンジン（仮の mock と Claude の simple）の
 判定で使う。設計書「候補選定のルール」：
   * 性別と希望する相手の性別が双方向で一致する
-  * 年齢と地域が互いの希望範囲に入る
+  * 年齢が互いの希望範囲に入る
   * 譲れない条件（喫煙、子どもの希望など）が衝突しない
+居住地（お相手の居住地の希望）は、候補から外す条件にしない。近い人を優先する並び順と、
+AI に伝える希望にだけ使う（area_preferred。設計判断 146）
 """
 
 from collections.abc import Mapping
@@ -19,8 +21,24 @@ def _mapping(d: Any) -> Mapping[str, Any]:
     return d if isinstance(d, Mapping) else _EMPTY
 
 
+def area_preferred(me: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
+    """other の居住地が、me の「お相手の居住地」の希望に入るか（設計判断 146）。
+
+    希望がない・居住地が分からないときは入るとみなす。候補から外すことには使わない
+    """
+    me, other = _mapping(me), _mapping(other)
+    prefectures = me.get("prefectures")
+    other_pref = other.get("prefecture")
+    if not isinstance(prefectures, list) or not prefectures or not other_pref:
+        return True
+    return other_pref in prefectures
+
+
 def one_way_conflicts(me: Mapping[str, Any], other: Mapping[str, Any]) -> list[str]:
-    """me の譲れない条件から見た other との衝突（理由の文言）を返す。"""
+    """me の譲れない条件から見た other との衝突（理由の文言）を返す。
+
+    居住地は衝突にしない（設計判断 146）
+    """
     me, other = _mapping(me), _mapping(other)
     reasons: list[str] = []
 
@@ -34,16 +52,6 @@ def one_way_conflicts(me: Mapping[str, Any], other: Mapping[str, Any]) -> list[s
         low, high = age_range.get("min"), age_range.get("max")
         if isinstance(low, int) and isinstance(high, int) and not (low <= other_age <= high):
             reasons.append("希望する年齢の範囲に入らない")
-
-    prefectures = me.get("prefectures")
-    other_pref = other.get("prefecture")
-    if (
-        isinstance(prefectures, list)
-        and prefectures
-        and other_pref
-        and other_pref not in prefectures
-    ):
-        reasons.append("希望する居住地に入らない")
 
     if me.get("partner_smoking") == "non_smoker_only" and other.get("smoking") not in (
         None,

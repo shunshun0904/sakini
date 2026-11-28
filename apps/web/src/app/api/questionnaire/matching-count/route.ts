@@ -11,12 +11,12 @@ import { enforceRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 /** 数えるのに使う設問（本人が保存した回答だけを読む） */
-const FILTER_QUESTIONS = ["gender", "seeking_gender", "partner_age_range", "partner_prefectures"];
+const FILTER_QUESTIONS = ["gender", "seeking_gender", "partner_age_range"];
 
 /**
- * GET /api/questionnaire/matching-count：本人が保存した条件（性別・年齢・居住地）に合う人数（設計判断 136）。
+ * GET /api/questionnaire/matching-count：本人が保存した条件（性別・年齢）に合う人数（設計判断 136）。
  *   数えるのは、年齢確認が済んで使っている人（利用中）のうち、本人の希望する性別で、本人の性別を希望していて、
- *   希望する年齢と居住地に入る人。審査用のアカウントと本人は数えない。
+ *   希望する年齢に入る人。居住地では絞らない（候補から外す条件にしない。設計判断 146）。審査用のアカウントと本人は数えない。
  *   ほかの利用者は RLS で見えないので service role で数えるが、返すのは人数だけで、
  *   下限（MATCHING_COUNT_MIN）より少なければ null にする（細かい条件で人を絞り込めないように）
  */
@@ -34,7 +34,7 @@ export const GET = withErrorHandling(async (request: Request) => {
     (rows ?? []).map((row) => [row.question_id, row.answer]),
   ) as Answers;
   const filter = matchingCountFilter(answers, todayInJapan());
-  if (!filter || filter.prefectures.length === 0) {
+  if (!filter) {
     return jsonResponse<MatchingCountResponse>({ count: null });
   }
 
@@ -53,7 +53,6 @@ export const GET = withErrorHandling(async (request: Request) => {
     .eq("seeking_gender", filter.seekingGender as "female" | "male" | "other")
     .gte("birth_date", filter.bornFrom)
     .lte("birth_date", filter.bornTo)
-    .in("prefecture", filter.prefectures)
     .neq("user_id", user.id);
   const excluded = (reviewRows ?? []).map((row) => row.user_id);
   if (excluded.length > 0) query = query.not("user_id", "in", `(${excluded.join(",")})`);

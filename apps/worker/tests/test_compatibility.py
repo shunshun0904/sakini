@@ -1,6 +1,7 @@
 import pytest
 
 from sakini_worker.compatibility import (
+    area_preferred,
     conflicts,
     is_compatible,
     one_way_conflicts,
@@ -45,11 +46,20 @@ def test_gender_must_match_both_ways() -> None:
     assert "希望する相手の性別と合わない" in from_other
 
 
-def test_age_and_area_ranges() -> None:
+def test_age_range_conflicts_but_area_does_not() -> None:
     other = {**OTHER, "age": 45, "prefecture": "11"}
     from_me, _ = conflicts(ME, other)
     assert "希望する年齢の範囲に入らない" in from_me
-    assert "希望する居住地に入らない" in from_me
+    # 居住地は候補から外す条件にしない（設計判断 146）
+    assert is_compatible(ME, {**OTHER, "prefecture": "11"})
+
+
+def test_area_preferred_is_used_only_to_rank_near_people_first() -> None:
+    assert area_preferred(ME, OTHER)
+    assert not area_preferred(ME, {**OTHER, "prefecture": "11"})
+    # 希望がない・居住地が分からないときは、入るとみなす
+    assert area_preferred({**ME, "prefectures": []}, {**OTHER, "prefecture": "11"})
+    assert area_preferred(ME, {**OTHER, "prefecture": None})
 
 
 def test_smoking_dealbreaker() -> None:
@@ -80,6 +90,11 @@ def test_a_satisfied_smoking_preference_counts_as_verified() -> None:
     assert "partner_smoking" not in verified_constraints(me, {**OTHER, "smoking": "sometimes"})
 
 
+def test_a_partner_outside_the_wished_area_is_not_verified() -> None:
+    # 衝突にはしないが、確かめ済み（希望に入る）にもしない（設計判断 146）
+    assert "prefectures" not in verified_constraints(ME, {**OTHER, "prefecture": "11"})
+
+
 def test_constraints_without_the_other_side_facts_are_not_verified() -> None:
     unknown = {**OTHER, "age": None, "prefecture": None, "smoking": None, "wants_children": None}
     assert verified_constraints(ME, unknown) == set()
@@ -89,7 +104,6 @@ def test_constraints_without_the_other_side_facts_are_not_verified() -> None:
     ("other", "key"),
     [
         ({**OTHER, "age": 45}, "age_range"),
-        ({**OTHER, "prefecture": "11"}, "prefectures"),
         ({**OTHER, "smoking": "often"}, "partner_smoking"),
         ({**OTHER, "wants_children": "no"}, "children"),
     ],

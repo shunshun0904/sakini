@@ -3,6 +3,7 @@ import {
   LOCATION_RETENTION_DAYS,
   MAX_DISTANCE_OPTIONS,
   locationConsentPoints,
+  LOCATION_DISTANCE_TEXT,
   maxDistanceLabel,
   type LocationStatus,
 } from "@sakini/shared";
@@ -105,9 +106,7 @@ export function LocationSection({
     return (
       <Card>
         <View style={styles.stack}>
-          <Muted>
-            使うと、お相手の条件に「○km以内」を選べるようになり、AIマッチングの提案にお相手との距離の目安が出ます。使わなくても、お住まいの都道府県でお相手を探します。
-          </Muted>
+          <Muted>{LOCATION_DISTANCE_TEXT.intro}</Muted>
           {explaining ? (
             <View style={styles.consent}>
               <Text style={styles.consentTitle}>位置情報を使う前に</Text>
@@ -155,10 +154,8 @@ export function LocationSection({
           </Notice>
         ) : null}
         <View accessibilityRole="radiogroup" style={styles.options}>
-          <Text style={styles.legend}>お相手との距離</Text>
-          <Muted>
-            位置情報を使っているお相手は、この距離の中から選びます。使っていないお相手は、お住まいの都道府県の条件で選びます。
-          </Muted>
+          <Text style={styles.legend}>{LOCATION_DISTANCE_TEXT.legend}</Text>
+          <Muted>{LOCATION_DISTANCE_TEXT.help}</Muted>
           {[null, ...MAX_DISTANCE_OPTIONS].map((km) => (
             <RadioRow
               key={km ?? "any"}

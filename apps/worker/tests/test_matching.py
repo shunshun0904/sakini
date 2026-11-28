@@ -4,8 +4,9 @@ import random
 from datetime import date
 from typing import Any
 
-from sakini_worker.compatibility import is_compatible
+from sakini_worker.compatibility import area_preferred, is_compatible
 from sakini_worker.matching import (
+    NEAR_BONUS,
     Candidate,
     compatibility_score,
     pair_key,
@@ -47,27 +48,51 @@ def test_hard_constraints_must_not_conflict_either_way() -> None:
     a = woman("a", hard_constraints={"partner_smoking": "non_smoker_only"})
     smoker = man("smoker", hard_constraints={"smoking": "often"})
     too_old = man("old", birth_date="1970-01-01")
-    far = man("far", prefecture="27")
     wants_none = man(
         "nokids", hard_constraints={"wants_children": "no", "children_dealbreaker": True}
     )
     ok = man("ok")
-    everyone = [a, smoker, too_old, far, wants_none, ok]
+    everyone = [a, smoker, too_old, wants_none, ok]
     pairs = select_pairs(everyone, set(), quota(*everyone), TODAY)
     assert ids(pairs) == {("a", "ok")}
 
 
-def test_people_using_location_are_paired_only_within_each_others_distance() -> None:
-    # 東京駅のマスで「30km以内」の a（設計判断 118）
+def test_people_living_outside_the_wished_area_are_still_paired() -> None:
+    # 居住地は候補から外す条件にしない（設計判断 146）。a の希望は東京都・神奈川県で、far は大阪府
+    a = woman("a")
+    far = man("far", prefecture="27")
+    pairs = select_pairs([a, far], set(), quota(a, far), TODAY)
+    assert ids(pairs) == {("a", "far")}
+
+
+def test_near_people_come_first_when_they_fit_about_as_well() -> None:
+    # 一致度が同じなら、互いの居住地の希望に入る組を先にする（設計判断 146）
+    a = woman("a")
+    far = man("a-far", prefecture="27")  # user_id の順なら先だが、遠い
+    near = man("near")
+    pairs = select_pairs([a, far, near], set(), {"a": 1, "a-far": 1, "near": 1}, TODAY)
+    assert ids(pairs) == {("a", "near")}
+    # 一致度の差が上乗せより大きければ、遠くても一致度の高い組を先にする
+    hobby = man("near-games", style={"interests": ["games"]})  # 趣味が違う（一致度 0.6）
+    pairs = select_pairs([a, far, hobby], set(), {"a": 1, "a-far": 1, "near-games": 1}, TODAY)
+    assert ids(pairs) == {("a", "a-far")}
+
+
+def test_people_using_location_are_not_excluded_by_distance_but_near_ones_come_first() -> None:
+    # 東京駅のマスで「30km以内」の a（設計判断 118・146）
     a = woman("a", cell_lat=1784, cell_lng=5590, max_distance_km=30)
     near = man("near", cell_lat=1773, cell_lng=5584)  # 横浜駅のマス（約28km）
     far = man("far", prefecture="14", cell_lat=1765, cell_lng=5582)  # 鎌倉駅のマス（約46km）
-    unknown = man("unknown")  # 位置情報を使っていない人は、距離では外さない（居住地の条件で選ぶ）
-    # 相手の条件（10km以内）にも入る必要がある
+    unknown = man("unknown")  # 位置情報を使っていない人は、距離では遠いとみなさない
+    # 相手の希望（10km以内）の外
     picky = man("picky", cell_lat=1773, cell_lng=5584, max_distance_km=10)
     everyone = [a, near, far, unknown, picky]
-    pairs = select_pairs(everyone, set(), quota(*everyone), TODAY)
+    # 枠が2つなら、互いの距離の希望に入る2人を先にする
+    pairs = select_pairs(everyone, set(), {**quota(*everyone), "a": 2}, TODAY)
     assert ids(pairs) == {("a", "near"), ("a", "unknown")}
+    # 枠があれば、距離の希望の外の人も外さない
+    pairs = select_pairs(everyone, set(), {**quota(*everyone), "a": 4}, TODAY)
+    assert ids(pairs) == {("a", "near"), ("a", "unknown"), ("a", "far"), ("a", "picky")}
 
 
 def test_distance_does_not_matter_without_a_condition() -> None:
@@ -159,23 +184,27 @@ def _select_by_checking_every_pair(
     remaining_quota: dict[str, int],
     today: date,
 ) -> list[tuple[str, str, float]]:
-    """以前の select_pairs（すべての組を調べる）。結果を比べるためだけに残す。"""
+    """以前の select_pairs（すべての組を調べる）。結果を比べるためだけに残す。
+
+    居住地と距離では外さず、互いの希望に入る組に NEAR_BONUS を足して並べる（設計判断 146）
+    """
     pool = sorted(candidates, key=lambda c: c.user_id)
     facts = {c.user_id: c.facts(today) for c in pool}
-    scored: list[tuple[float, Candidate, Candidate]] = []
+    scored: list[tuple[float, float, Candidate, Candidate]] = []
     for i, a in enumerate(pool):
         for b in pool[i + 1 :]:
             if pair_key(a.user_id, b.user_id) in excluded:
                 continue
-            if not is_compatible(facts[a.user_id], facts[b.user_id]):
+            fa, fb = facts[a.user_id], facts[b.user_id]
+            if not is_compatible(fa, fb):
                 continue
-            if not a.within_distance(b):
-                continue
-            scored.append((_score_as_before(a, b), a, b))
-    scored.sort(key=lambda p: (-p[0], p[1].user_id, p[2].user_id))
+            near = area_preferred(fa, fb) and area_preferred(fb, fa) and a.within_distance(b)
+            score = _score_as_before(a, b)
+            scored.append((round(score + (NEAR_BONUS if near else 0.0), 4), score, a, b))
+    scored.sort(key=lambda p: (-p[0], p[2].user_id, p[3].user_id))
     quota = {c.user_id: max(0, int(remaining_quota.get(c.user_id, 0))) for c in pool}
     selected: list[tuple[str, str, float]] = []
-    for score, a, b in scored:
+    for _, score, a, b in scored:
         if quota[a.user_id] > 0 and quota[b.user_id] > 0:
             selected.append((a.user_id, b.user_id, score))
             quota[a.user_id] -= 1
@@ -282,9 +311,12 @@ def _rank_by_checking_every_pair(
         for y in people[i + 1 :]:
             if pair_key(x.user_id, y.user_id) in excluded:
                 continue
-            if not is_compatible(facts[x.user_id], facts[y.user_id]):
+            fx, fy = facts[x.user_id], facts[y.user_id]
+            if not is_compatible(fx, fy):
                 continue
-            score = compatibility_score(x, y)
+            # さがすは居住地だけで近さを見る（距離は使わない。設計判断 146）
+            near = area_preferred(fx, fy) and area_preferred(fy, fx)
+            score = round(compatibility_score(x, y) + (NEAR_BONUS if near else 0.0), 4)
             ranked[x.user_id].append((-score, y.user_id))
             ranked[y.user_id].append((-score, x.user_id))
     return {user: [other for _, other in sorted(rows)[:limit]] for user, rows in ranked.items()}

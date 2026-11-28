@@ -649,8 +649,10 @@ test.describe("見送る・通報を「問題なし」で閉じる", () => {
   });
 });
 
-test.describe("お相手の地域を広げる案内", () => {
-  test("しばらくAIマッチングがない人には、ホームで地域を広げる案内を出す", async ({ page }) => {
+test.describe("お相手の居住地は、近い人を優先するだけ（設計判断 146）", () => {
+  test("しばらくAIマッチングがなくても地域を広げる案内は出さず、質問票では優先すると伝える", async ({
+    page,
+  }) => {
     const member = await prepareMember("れん", "1990-06-06", "male");
     const admin = adminClient();
     try {
@@ -667,32 +669,26 @@ test.describe("お相手の地域を広げる案内", () => {
       });
       if (error) throw error;
 
+      // 居住地では候補から外さないので、地域を広げる案内は出さない
       await loginWithEmail(page, member.email);
       await page.goto("/home");
-      await expect(page.getByText("お相手の地域を広げてみませんか？")).toBeVisible();
-      await snap(page, "m3-14-widen-area", { full: false });
+      await expect(page.getByRole("heading", { name: /今夜もAIがお相手と話します/ })).toBeVisible();
+      await expect(page.getByText("お相手の地域を広げてみませんか？")).toHaveCount(0);
 
-      // 押すと、質問票の居住地の質問に直接移る
-      await page.getByRole("link", { name: "お相手の地域を広げる" }).click();
-      await expect(page).toHaveURL(/\/onboarding\/profile\?step=partner-area$/);
+      // 質問票の居住地の設問は、近い人を優先する意味だと伝える
+      await page.goto("/onboarding/profile?step=partner-area");
       await expect(page.getByRole("heading", { name: "希望条件" })).toBeVisible();
       const partnerArea = page.getByRole("group", { name: /^お相手の居住地/ });
       await expect(partnerArea.getByRole("button", { name: "東京都だけ" })).toHaveAttribute(
         "aria-pressed",
         "true",
       );
-      await expect(partnerArea.getByRole("button", { name: "となりまで" })).toBeInViewport();
+      await expect(
+        page.getByText(
+          "ここに住んでいる人を優先して紹介します。遠くても、ほかの相性がよければ紹介します。",
+        ),
+      ).toBeVisible();
       await snap(page, "m3-15-partner-area", { full: false });
-
-      // 居住地の設定を保存した直後は、効果が出るまで案内しない
-      await admin
-        .from("questionnaire_answers")
-        .update({ answer: ["11", "12", "13", "14", "19"] })
-        .eq("user_id", member.id)
-        .eq("question_id", "partner_prefectures");
-      await page.goto("/home");
-      await expect(page.getByRole("heading", { name: /今夜もAIがお相手と話します/ })).toBeVisible();
-      await expect(page.getByText("お相手の地域を広げてみませんか？")).toHaveCount(0);
     } finally {
       await admin.from("profiles").update({ status: "paused" }).eq("user_id", member.id);
     }

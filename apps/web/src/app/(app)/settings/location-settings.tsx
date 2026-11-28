@@ -9,6 +9,7 @@ import {
   MAX_DISTANCE_OPTIONS,
   PATHS,
   locationConsentPoints,
+  LOCATION_DISTANCE_TEXT,
   maxDistanceLabel,
   type LocationStatus,
 } from "@sakini/shared";
@@ -89,10 +90,7 @@ export function LocationSettings({ initial }: { initial: LocationStatus }) {
   if (!status.enabled) {
     return (
       <Card className="space-y-3 text-sm">
-        <p className="leading-relaxed text-muted">
-          使うと、お相手の条件に「○km以内」を選べるようになり、AIマッチングの提案にお相手との距離の目安が出ます。
-          使わなくても、お住まいの都道府県でお相手を探します。
-        </p>
+        <p className="leading-relaxed text-muted">{LOCATION_DISTANCE_TEXT.intro}</p>
         {explaining ? (
           <div className="space-y-3 rounded-xl border border-line p-4">
             <p className="font-bold">位置情報を使う前に</p>
@@ -154,10 +152,7 @@ export function LocationSettings({ initial }: { initial: LocationStatus }) {
           日で消えます。すぐに消すときは、下の「位置情報を使うのをやめる」を押してください。
         </Alert>
       ) : null}
-      <ChoiceFieldset
-        legend="お相手との距離"
-        help="位置情報を使っているお相手は、この距離の中から選びます。使っていないお相手は、お住まいの都道府県の条件で選びます。"
-      >
+      <ChoiceFieldset legend={LOCATION_DISTANCE_TEXT.legend} help={LOCATION_DISTANCE_TEXT.help}>
         {[null, ...MAX_DISTANCE_OPTIONS].map((km) => (
           <ChoiceOption
             key={km ?? "any"}
