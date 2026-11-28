@@ -638,14 +638,21 @@ def test_picks_create_sessions_beyond_the_nightly_quota(repo: FakeBatchRepositor
     assert {(p["user_id"], p["counterpart_id"]) for p in repo.proposals} >= {("a", "c"), ("c", "a")}
 
 
-def test_picks_ignore_the_distance_condition(repo: FakeBatchRepository) -> None:
-    # a は東京駅のマスで「10km以内」、far は大阪駅のマス。毎晩の組み合わせには入らないが、選べば話す
+def test_distance_does_not_exclude_a_partner(repo: FakeBatchRepository) -> None:
+    # a は東京駅のマスで「10km以内」、far は大阪駅のマス。距離では外さない（設計判断 146）
     repo.add_candidate("a", cell_lat=1784, cell_lng=5590, max_distance_km=10)
-    add_man(repo, "far", cell_lat=1735, cell_lng=5419)
+    add_man(repo, "far", cell_lat=1735, cell_lng=5419, prefecture="27")
     batch, _, _ = make_batch(repo)
-    assert batch.run().created_sessions == 0
+    assert batch.run().created_sessions == 1
+    assert repo.session_between("a", "far") is not None
 
+
+def test_picks_ignore_the_distance_and_area(repo: FakeBatchRepository) -> None:
+    # 選んだお相手とも、距離と居住地にかかわらず話す（設計判断 122・146）
+    repo.add_candidate("a", cell_lat=1784, cell_lng=5590, max_distance_km=10)
+    add_man(repo, "far", cell_lat=1735, cell_lng=5419, prefecture="27")
     repo.add_pick("a", "far")
+    batch, _, _ = make_batch(repo)
     report = batch.run()
 
     assert report.picked_sessions == 1

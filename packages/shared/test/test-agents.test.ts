@@ -15,10 +15,14 @@ import {
  * マイグレーションの private.test_agent_definitions() に、質問票・都道府県・となり・地方・規約の版を
  * 書き出してある。ここの定義と同じかを確かめる（ずれていると架空の利用者の回答が今の質問票と合わない）。
  *   書き出し直し：UPDATE_TEST_AGENTS_EXPORT=1 pnpm --filter @sakini/shared exec vitest run test/test-agents.test.ts
- *   ただし本番に当てたマイグレーションは書き換えず、新しいマイグレーションで関数を作り直す
+ *   ただし本番に当てたマイグレーションは書き換えず、新しいマイグレーションで関数を作り直して、target をそれにする
+ *   （いまは 20261128120000_test_agent_definitions.sql。設計判断 146 で質問票の説明を変えたため）
  */
 const target = fileURLToPath(
-  new URL("../../../supabase/migrations/20261127220000_test_agents.sql", import.meta.url),
+  new URL(
+    "../../../supabase/migrations/20261128120000_test_agent_definitions.sql",
+    import.meta.url,
+  ),
 );
 const BLOCK = /(\$definitions\$\n)([\s\S]*?)(\n\$definitions\$)/;
 

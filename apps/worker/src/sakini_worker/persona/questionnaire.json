@@ -312,7 +312,7 @@
           "id": "partner_prefectures",
           "type": "prefectures",
           "label": "お相手の居住地",
-          "help": "お相手が住んでいる都道府県です。広げるほど、お相手の候補が増えます。",
+          "help": "ここに住んでいる人を優先して紹介します。遠くても、ほかの相性がよければ紹介します。",
           "required": true,
           "hardConstraint": true
         },

@@ -29,11 +29,9 @@ import { Alert } from "@/components/ui/alert";
 import { formatChatListTime, formatDate } from "@/lib/format";
 import { interestLabels, toReasons } from "@/lib/interests";
 import { requirePageAccess } from "@/lib/onboarding";
-import { NO_AI_MATCH_DAYS, shouldSuggestWiderArea } from "@/lib/partner-area-nudge";
 import { firstPhotoUrls } from "@/lib/photos";
 import { loadProfileCompleteness } from "@/lib/profile-completeness";
 import { loadReferralSummary } from "@/lib/referral-rewards";
-import { getServiceArea } from "@/lib/service-area";
 import { getServicePhase } from "@/lib/service-phase";
 
 export const metadata: Metadata = { title: "ホーム" };
@@ -45,9 +43,7 @@ export default async function HomePage() {
     proposalsResult,
     matchesResult,
     completeness,
-    partnerAreaResult,
     likenessResult,
-    serviceArea,
     phase,
     locationResult,
     limitsResult,
@@ -56,14 +52,7 @@ export default async function HomePage() {
     supabase.rpc("list_my_proposals"),
     supabase.rpc("list_my_matches"),
     loadProfileCompleteness(supabase, user.id),
-    supabase
-      .from("questionnaire_answers")
-      .select("answer, updated_at")
-      .eq("user_id", user.id)
-      .eq("question_id", "partner_prefectures")
-      .maybeSingle(),
     supabase.rpc("my_recent_likeness_ratings", { p_limit: LIKENESS_REVIEW.recent }),
-    getServiceArea(),
     getServicePhase(),
     // 位置情報を使っているか（最後に更新した日時だけ読める。設計判断 118）
     supabase.from("user_locations").select("updated_at").eq("user_id", user.id).maybeSingle(),
@@ -115,24 +104,6 @@ export default async function HomePage() {
     !paused &&
     pendingLimit !== null &&
     pendingLimitReached(fresh.length, pendingLimit);
-
-  // しばらくAIマッチングがない人には、お相手の地域を広げる案内を出す
-  const partnerArea = partnerAreaResult.data?.answer;
-  const suggestWiderArea =
-    !prelaunch &&
-    !paused &&
-    fresh.length === 0 &&
-    shouldSuggestWiderArea({
-      now: new Date(),
-      eligibleSince: [
-        state.profileRow.age_verified_at,
-        state.profileRow.questionnaire_completed_at,
-      ],
-      aiMatchedAt: (proposalsResult.data ?? []).map((p) => p.created_at),
-      partnerPrefectures: Array.isArray(partnerArea) ? (partnerArea as string[]) : [],
-      partnerAreaSavedAt: partnerAreaResult.data?.updated_at ?? null,
-      serviceArea,
-    });
 
   // 本人らしさの評価が低い人には、質問票の見直しを勧める（設計判断 92。読めなくてもホームは出す）
   const suggestReview =
@@ -205,19 +176,6 @@ export default async function HomePage() {
             設定
           </Link>
           から再開できます。
-        </Alert>
-      ) : null}
-
-      {suggestWiderArea ? (
-        <Alert title="お相手の地域を広げてみませんか？">
-          この{NO_AI_MATCH_DAYS}
-          日間、新しいAIマッチングがありませんでした。お相手の居住地を「となり」や「同じ地方」まで広げると、お相手の候補が増えます。
-          <Link
-            href={`${PATHS.profile}?step=partner-area`}
-            className="mt-2 block font-bold text-brand-strong underline"
-          >
-            お相手の地域を広げる
-          </Link>
         </Alert>
       ) : null}
 

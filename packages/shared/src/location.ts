@@ -121,9 +121,20 @@ export function areaWithDistance(
   return parts.length > 0 ? parts.join("・") : undefined;
 }
 
-/** お相手の条件「○km以内」に選べる距離（km）。選ばなければ、こだわらない */
+/**
+ * 「○km以内」の希望に選べる距離（km）。選ばなければ、こだわらない。
+ * この中のお相手を優先するだけで、遠いお相手を候補から外すことはしない（設計判断 146）
+ */
 export const MAX_DISTANCE_OPTIONS = [10, 30, 50, 100] as const;
 export type MaxDistanceKm = (typeof MAX_DISTANCE_OPTIONS)[number];
+
+/** 位置情報の設定の文言（Web とアプリで同じ。設計判断 118・146） */
+export const LOCATION_DISTANCE_TEXT = {
+  intro:
+    "使うと、近いお相手を優先する「○km以内」の希望を選べるようになり、AIマッチングの提案にお相手との距離の目安が出ます。",
+  legend: "お相手との距離の希望",
+  help: "位置情報を使っているお相手のうち、この距離の中の人を優先して紹介します。遠いお相手を外すことはしません。",
+} as const;
 
 export function maxDistanceLabel(km: number | null): string {
   return km === null ? "こだわらない" : `${km}km以内`;
@@ -141,7 +152,7 @@ export function locationConsentPoints(platform: "web" | "app"): { title: string;
   return [
     {
       title: "使い道",
-      body: `お相手の条件「○km以内」と、AIマッチングの提案に出る、お相手との距離の目安（${bands}）に使います。`,
+      body: `近いお相手を優先する「○km以内」の希望と、AIマッチングの提案に出る、お相手との距離の目安（${bands}）に使います。`,
     },
     {
       title: "取るもの",

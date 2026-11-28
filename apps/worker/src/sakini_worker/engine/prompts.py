@@ -17,6 +17,8 @@
       （設計判断 101・103。判定の基準は v1 と同じ）
   v4  今の本番。v3 に、勧誘の前ぶれ（solicitation_sign。運営に知らせるだけで NG にしない）を足した
       （設計判断 104・105）
+  v1〜v4 では、お相手が居住地の希望の外に住んでいるとき、居住地を譲れない条件に入れず、「希望」として
+  伝えて、居住地や距離だけを理由に見送らないよう書き足す（設計判断 146。希望に入る組の指示は変わらない）
 
 会話の指示にも版がある（設定の agent_prompt。AGENT_PROMPT_VERSIONS）。
   v0  以前の指示
@@ -28,7 +30,7 @@
 from collections.abc import Mapping
 from typing import Any
 
-from sakini_worker.compatibility import verified_constraints
+from sakini_worker.compatibility import area_preferred, verified_constraints
 from sakini_worker.engine.base import PersonaInput
 from sakini_worker.persona.questions import option_label, option_labels
 from sakini_worker.prefectures import prefecture_label
@@ -371,11 +373,10 @@ def _constraint_lines_v1(
     age_range = hard.get("age_range")
     if isinstance(age_range, Mapping) and "min" in age_range and "max" in age_range:
         put("age_range", f"- お相手の年齢：{age_range['min']}〜{age_range['max']}歳")
-    if prefectures := hard.get("prefectures"):
-        put(
-            "prefectures",
-            f"- お相手の居住地：{'・'.join(prefecture_label(p) for p in prefectures)}",
-        )
+    # 居住地は譲れない条件にしない（設計判断 146）。希望に入るときだけ、確かめ済みとして伝える。
+    # 希望の外に住むお相手のときは _area_preference_lines で「希望」として伝える
+    if (prefectures := hard.get("prefectures")) and "prefectures" in verified_keys:
+        verified.append(f"- お相手の居住地：{'・'.join(prefecture_label(p) for p in prefectures)}")
     smoking = hard.get("partner_smoking")
     if smoking in ("non_smoker_only", "prefer_non_smoker"):
         put("partner_smoking", f"- お相手のたばこ：{option_label('partner_smoking', smoking)}")
@@ -389,6 +390,23 @@ def _constraint_lines_v1(
     if note := hard.get("dealbreakers_note"):
         to_check.append(f"- その他：{escape_tags(str(note))}")
     return verified, to_check
+
+
+def _area_preference_lines(
+    name: str, counterpart_name: str, hard: Mapping[str, Any], other_hard: Mapping[str, Any]
+) -> list[str]:
+    """お相手が居住地の希望の外に住んでいるときの「希望」の節（設計判断 146）。希望に入るときは空。"""
+    prefectures = hard.get("prefectures")
+    if not prefectures or area_preferred(hard, other_hard):
+        return []
+    wished = "・".join(prefecture_label(p) for p in prefectures)
+    return [
+        "",
+        f"## {name}さんの希望（譲れない条件ではない）",
+        f"- お相手の居住地は、できれば：{wished}（{counterpart_name}さんは、ここに住んでいない）",
+        "- 居住地や距離が希望と違うことだけを理由に、減点したり見送ったりしない。"
+        "遠くても、ほかの相性がよければ会ってみたいと考える",
+    ]
 
 
 def judge_system_prompt_v1(me: PersonaInput, other: PersonaInput, threshold: float) -> str:
@@ -414,6 +432,9 @@ def judge_system_prompt_v1(me: PersonaInput, other: PersonaInput, threshold: flo
             "",
             "### 会話で確かめること",
             *(to_check or ["- 特になし"]),
+            *_area_preference_lines(
+                name, counterpart_name, me.hard_constraints or {}, other.hard_constraints or {}
+            ),
             "",
             "## 判定の基準",
             "- 確かめ済みの条件は、会話で触れていなくても減点しない。"
