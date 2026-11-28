@@ -1,6 +1,7 @@
 import { Card, PageTitle } from "@/components/ui/card";
 import { requireOperatorPage } from "@/lib/admin-page";
 import {
+  AD_AREA,
   BETA_READINESS,
   summarizeReadiness,
   type GenderCounts,
@@ -131,8 +132,8 @@ function AreaRow({
 }
 
 /**
- * β版の達成度：β版を始める目安（首都圏で年齢確認まで済んだ人 200人・うち女性4割。目標300人）に、
- * どこまで近づいたかと、地域・性別ごとの人数（設計判断 138・142）。事前登録の集客を見るための画面
+ * β版の達成度：β版を始める目安（全国で年齢確認まで済んだ人 300人・うち女性4割）に、どこまで近づいたかと、
+ * 地域・性別ごとの人数（設計判断 138・145）。広告の配信先（はじめは首都圏）の人数も並べる。事前登録の集客を見るための画面
  */
 export default async function BetaReadinessPage() {
   const { admin } = await requireOperatorPage();
@@ -150,15 +151,15 @@ export default async function BetaReadinessPage() {
     ),
   ]);
   const summary = summarizeReadiness(profiles, new Set(review.map((r) => r.user_id)));
-  const { area, minimum, target, femaleSharePercent } = BETA_READINESS;
-  const verified = summary.launchArea.verified;
-  const nationwide = summary.counts.verified;
+  const { minimum, femaleSharePercent } = BETA_READINESS;
+  const verified = summary.counts.verified;
+  const adVerified = summary.adArea.verified;
 
   return (
     <div className="space-y-6">
       <PageTitle
         title="β版の達成度"
-        lead={`${area.label}で年齢確認まで済んだ人が${number(minimum)}人、うち女性が${femaleSharePercent}%になったら、β版を始める目安です（目標は${number(target)}人）。β版は${area.name}から始め、ほかの地域は待機にして、人が集まった地域から広げます。退会・利用停止の人と、審査用・挙動テスト用のアカウントは数えません。`}
+        lead={`全国で年齢確認まで済んだ人が${number(minimum)}人、うち女性が${femaleSharePercent}%になったら、β版を全国で始める目安です。広告は、はじめは${AD_AREA.label}だけに出すので、その人数も並べます。退会・利用停止の人と、審査用・挙動テスト用のアカウントは数えません。`}
       />
 
       <Card className="space-y-4">
@@ -172,17 +173,12 @@ export default async function BetaReadinessPage() {
         </div>
         <div className="space-y-2">
           <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
-            <span>{area.name}で年齢確認まで済んだ人</span>
+            <span>年齢確認まで済んだ人</span>
             <span className="tabular-nums">
-              <strong className="text-lg">{number(verified.total)}</strong> / {number(minimum)}
-              人（目標 {number(target)}人）
+              <strong className="text-lg">{number(verified.total)}</strong> / {number(minimum)}人
             </span>
           </div>
-          <Meter
-            label={`${area.name}で年齢確認まで済んだ人`}
-            value={verified.total}
-            max={minimum}
-          />
+          <Meter label="年齢確認まで済んだ人" value={verified.total} max={minimum} />
           {summary.remainingToMinimum > 0 ? (
             <p className="text-xs text-muted">あと{number(summary.remainingToMinimum)}人です。</p>
           ) : null}
@@ -208,16 +204,16 @@ export default async function BetaReadinessPage() {
           ) : null}
         </div>
         <p className="border-t border-line pt-3 text-sm text-muted">
-          全国では、年齢確認まで済んだ人が
-          <strong className="mx-1 tabular-nums text-ink">{number(nationwide.total)}人</strong>
-          （うち女性 {share(nationwide)}）です。
+          広告の配信先の{AD_AREA.name}では、年齢確認まで済んだ人が
+          <strong className="mx-1 tabular-nums text-ink">{number(adVerified.total)}人</strong>
+          （うち女性 {share(adVerified)}）です。
         </p>
       </Card>
 
       <Card className="space-y-3">
         <h2 className="font-bold">登録から年齢確認まで</h2>
-        <StageTable counts={summary.launchArea} area={area.label} />
         <StageTable counts={summary.counts} area="全国" />
+        <StageTable counts={summary.adArea} area={`${AD_AREA.label}・広告の配信先`} />
         <p className="text-xs text-muted">
           性別をまだ答えていない人は「未回答」に入ります。質問票の途中で止まっている人が多ければ、質問票の案内を、
           年齢確認の前で止まっている人が多ければ、年齢確認の案内を見直します。
@@ -258,7 +254,11 @@ export default async function BetaReadinessPage() {
             </tr>
           </thead>
           <tbody>
-            <AreaRow name={`${area.name}（1都3県）`} counts={summary.launchArea} strong />
+            <AreaRow
+              name={`${AD_AREA.name}（1都3県・広告の配信先）`}
+              counts={summary.adArea}
+              strong
+            />
             {summary.regions.flatMap((region) => [
               <AreaRow key={region.code} name={region.name} counts={region.counts} strong />,
               ...region.prefectures.map((prefecture) => (

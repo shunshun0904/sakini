@@ -61,10 +61,6 @@ describe("サービスの段階", () => {
     expect(phaseBadge("prelaunch")?.body).toContain(
       "事前登録とβ版の期間中は、すべての機能が無料です。",
     );
-    // β版は首都圏から（設計判断 142）
-    expect(phaseBadge("prelaunch")?.body).toContain(
-      "β版は首都圏（東京・神奈川・埼玉・千葉）から始めます。ほかの地域は、登録した人が集まった地域から順に始めます。",
-    );
     expect(phaseBadge("beta")).toMatchObject({ ribbon: "β版", title: "Sakini はβ版です" });
     expect(phaseBadge("beta")?.body).toContain("β版の期間中は、すべての機能が無料です。");
     expect(phaseBadge("live")).toBeNull();

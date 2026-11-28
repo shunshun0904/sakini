@@ -1,5 +1,3 @@
-import { BETA_LAUNCH_AREA_TEXT } from "./beta-area";
-
 /**
  * サービスの段階（Web・Expo・ワーカーで共通）。運営が管理画面で切り替える。
  *   prelaunch：事前登録。登録・あなたのAIの作成・サンプル会話・シェア・友だちの招待はできるが、AIマッチングはまだ
@@ -99,12 +97,7 @@ export function phaseBadge(phase: ServicePhase): PhaseBadge | null {
     return {
       ribbon: "事前登録",
       title: "いまは事前登録の期間です",
-      body: [
-        "β版の公開から、あなたのAIがお相手と話し始めます。",
-        // β版は首都圏から（設計判断 142）
-        `${BETA_LAUNCH_AREA_TEXT.start}${BETA_LAUNCH_AREA_TEXT.others}`,
-        `${free}。`,
-      ],
+      body: ["β版の公開から、あなたのAIがお相手と話し始めます。", `${free}。`],
     };
   }
   if (phase === "beta") {

@@ -7,11 +7,9 @@ import {
   PENDING_LIMIT_TEXT,
   PRELAUNCH_INVITE_LEAD,
   QUESTIONNAIRE_REVIEW_TEXT,
-  betaLaunchAreaNote,
   compatibilityPercent,
   greetingFor,
   areaWithDistance,
-  isInBetaLaunchArea,
   pendingLimitReached,
   prefectureName,
   proposalView,
@@ -261,10 +259,7 @@ export default async function HomePage() {
         </section>
       ) : prelaunch ? (
         <>
-          <PrelaunchCard
-            emailNotifications={state.profileRow.email_notifications}
-            prefecture={state.profile.prefecture}
-          />
+          <PrelaunchCard emailNotifications={state.profileRow.email_notifications} />
           {referral ? (
             <InviteCard
               summary={referral}
@@ -393,17 +388,8 @@ function GlowAi({ text }: { text: string }) {
   );
 }
 
-/** 事前登録の間のホーム：β版の公開を待つ間にできること。β版は首都圏から（設計判断 142） */
-function PrelaunchCard({
-  emailNotifications,
-  prefecture,
-}: {
-  emailNotifications: boolean;
-  prefecture: string | null;
-}) {
-  // 首都圏の外の人は、β版の公開の日ではなく、その地域で始まったときに話し始める（知らせる）
-  const inLaunchArea = !prefecture || isInBetaLaunchArea(prefecture);
-  const when = inLaunchArea ? "公開したら" : "始まったら";
+/** 事前登録の間のホーム：β版の公開を待つ間にできること */
+function PrelaunchCard({ emailNotifications }: { emailNotifications: boolean }) {
   // 友だちの招待は、このすぐ下のカードで送れる（設計判断 143）
   const links = [
     {
@@ -421,15 +407,12 @@ function PrelaunchCard({
       <div className="text-center">
         <AiOrb />
         <h2 id="prelaunch" className="mt-7 text-balance font-bold [word-break:auto-phrase]">
-          {inLaunchArea
-            ? "β版の公開から、あなたのAIがお相手と話し始めます"
-            : "お住まいの地域で始まったら、あなたのAIがお相手と話し始めます"}
+          β版の公開から、あなたのAIがお相手と話し始めます
         </h2>
         <p className="mt-1 text-balance text-sm text-muted [word-break:auto-phrase]">
-          {betaLaunchAreaNote(prefecture)}
           {emailNotifications
-            ? `${when}、メールでお知らせします。`
-            : `${when}、ここでお知らせします。`}
+            ? "公開したら、メールでお知らせします。"
+            : "公開したら、ここでお知らせします。"}
           事前登録とβ版の期間中は、すべての機能が無料です。
         </p>
       </div>

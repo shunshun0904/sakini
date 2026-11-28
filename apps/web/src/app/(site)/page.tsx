@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import {
-  BETA_LAUNCH_AREA_TEXT,
   MEMBERSHIP_MONTHLY_YEN,
   MINIMUM_AGE,
   PATHS,
@@ -179,7 +178,7 @@ export default async function TopPage() {
           </ButtonLink>
           <p className="text-sm text-muted">
             {phase === "prelaunch"
-              ? `${BETA_LAUNCH_AREA_TEXT.start}いま登録すると、公開の日から、あなたのAIがお相手と話し始めます。${BETA_LAUNCH_AREA_TEXT.others}`
+              ? "いま登録すると、β版の公開の日から、あなたのAIがお相手と話し始めます。"
               : "登録したら、あとはAIマッチングを待つだけです。"}
           </p>
           {googlePlayPackage ? (
@@ -336,25 +335,14 @@ export default async function TopPage() {
       <section aria-labelledby="area" className="space-y-3">
         <SectionTitle id="area">提供エリア</SectionTitle>
         <div className="reveal space-y-3">
-          {phase === "prelaunch" && isNationwide(area) ? (
-            // 事前登録は全国で受け、β版は首都圏から始める（設計判断 142）
-            <Card>
-              <p className="font-bold">事前登録は全国で受け付けています</p>
-              <p className="mt-1 text-sm text-muted">
-                {BETA_LAUNCH_AREA_TEXT.start}
-                {BETA_LAUNCH_AREA_TEXT.others}
-              </p>
-            </Card>
-          ) : (
-            <Card>
-              <p className="font-bold">{formatServiceArea(area)}</p>
-              <p className="mt-1 text-sm text-muted">
-                {isNationwide(area)
-                  ? "全国どこにお住まいでもご利用いただけます。"
-                  : "エリア外にお住まいの方は、待機リストで受け付けています。提供を始めたらメールでお知らせします。"}
-              </p>
-            </Card>
-          )}
+          <Card>
+            <p className="font-bold">{formatServiceArea(area)}</p>
+            <p className="mt-1 text-sm text-muted">
+              {isNationwide(area)
+                ? "全国どこにお住まいでもご利用いただけます。"
+                : "エリア外にお住まいの方は、待機リストで受け付けています。提供を始めたらメールでお知らせします。"}
+            </p>
+          </Card>
           <ButtonLink href={PATHS.login} variant="secondary">
             登録・ログイン
           </ButtonLink>
