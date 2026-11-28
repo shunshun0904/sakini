@@ -1,9 +1,9 @@
 import {
   PREFECTURES,
-  formatServiceArea,
-  isNationwide,
+  areaStepLead,
   isPrefectureCode,
   type PrefectureCode,
+  type ServicePhase,
 } from "@sakini/shared";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -18,10 +18,13 @@ const OPTIONS = PREFECTURES.map((p) => ({ value: p.code, label: p.name }));
 export function AreaView({
   initial,
   serviceArea,
+  phase = null,
   onSubmit,
 }: {
   initial: string | null;
   serviceArea: readonly string[];
+  /** サービスの段階（事前登録の間は、β版を始める地域を伝える。設計判断 142）。読めなければ null */
+  phase?: ServicePhase | null;
   /** 保存する。うまくいけば null（画面は呼ぶ側が移す）、だめなら理由の文言 */
   onSubmit: (prefecture: PrefectureCode) => Promise<string | null>;
 }) {
@@ -43,14 +46,7 @@ export function AreaView({
   return (
     <View style={styles.stack}>
       <OnboardingSteps current="area" />
-      <Title
-        title="お住まいの都道府県"
-        lead={
-          isNationwide(serviceArea)
-            ? "全国どこにお住まいでもご利用いただけます。お住まいの都道府県は、お相手に表示し、お相手探しの条件にも使います。"
-            : `現在の提供エリアは${formatServiceArea(serviceArea)}です。エリア外の方は待機リストでお待ちいただき、提供を始めたらメールでお知らせします。`
-        }
-      />
+      <Title title="お住まいの都道府県" lead={areaStepLead(serviceArea, phase)} />
       <Field label="都道府県">
         <SelectField
           label="都道府県"

@@ -116,6 +116,7 @@ describe("loadHome", () => {
       name: "ゆうた",
       step: { kind: "home" },
       phase: "beta",
+      prefecture: "13",
       paused: false,
       summary: { awaitingYou: 1, newMatches: 1, talks: 0, unread: 0 },
       suggestReview: false,

@@ -3,18 +3,24 @@ import {
   AGE_RETRY_BLOCKED_TEXT,
   AGE_STEP_TEXT,
   PATHS,
+  PRELAUNCH_INVITE_LEAD,
   REVERIFICATION_TEXT,
   isReverificationRequested,
   documentTypeLabel,
   isSelfiePose,
   needsAgeVerificationSubmission,
+  referralRewardKind,
   resolveNextPath,
 } from "@sakini/shared";
+import { InviteCard } from "@/components/invite-card";
 import { OnboardingSteps } from "@/components/onboarding-steps";
 import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, PageTitle } from "@/components/ui/card";
+import { formatDate } from "@/lib/format";
 import { requirePageAccess } from "@/lib/onboarding";
+import { loadReferralSummary } from "@/lib/referral-rewards";
+import { getServicePhase } from "@/lib/service-phase";
 import { AgeVerificationForm } from "./age-verification-form";
 
 export const metadata: Metadata = { title: "年齢確認" };
@@ -101,6 +107,18 @@ export default async function AgeVerificationPage() {
   const next = resolveNextPath(state);
   const reverify = isReverificationRequested(state.profile);
   const approved = state.profile.age_verified_at !== null && !reverify;
+  // 登録を終えて審査を待つ間は、友だちの招待とサンプル会話のシェアを勧める（設計判断 143。
+  // 招待は読めなければ出さない）
+  const waiting = !approved && !reverify && next === PATHS.age;
+  const [phase, referral] = waiting
+    ? await Promise.all([
+        getServicePhase(),
+        loadReferralSummary(supabase, user.id).catch((error: unknown) => {
+          console.error("[age] failed to load the referral summary", error);
+          return null;
+        }),
+      ])
+    : [null, null];
 
   return (
     <div className="space-y-6">
@@ -142,6 +160,24 @@ export default async function AgeVerificationPage() {
       ) : null}
       {next !== PATHS.age ? (
         <ButtonLink href={next}>{next === PATHS.home ? "ホームへ" : "次へ進む"}</ButtonLink>
+      ) : waiting ? (
+        <section aria-labelledby="while-waiting" className="space-y-4">
+          <h2 id="while-waiting" className="text-lg font-bold">
+            審査を待つ間に
+          </h2>
+          {referral && phase ? (
+            <InviteCard
+              summary={referral}
+              myKind={referralRewardKind(state.profileRow.gender)}
+              aiBonusUntilLabel={referral.aiBonusUntil ? formatDate(referral.aiBonusUntil) : null}
+              phase={phase}
+              lead={phase === "prelaunch" ? PRELAUNCH_INVITE_LEAD : undefined}
+            />
+          ) : null}
+          <ButtonLink href={`${PATHS.agent}#sample`} variant="secondary">
+            あなたのAIのサンプル会話をシェアする
+          </ButtonLink>
+        </section>
       ) : (
         <ButtonLink href={PATHS.agent} variant="secondary">
           あなたのAIを確認する

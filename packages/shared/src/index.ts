@@ -6,6 +6,7 @@ export * from "./app-view";
 export * from "./attribution";
 export * from "./api/errors";
 export * from "./api/schemas";
+export * from "./beta-area";
 export * from "./billing";
 export * from "./captcha";
 export * from "./constants/labels";

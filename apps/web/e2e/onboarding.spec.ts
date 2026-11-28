@@ -259,6 +259,12 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await expect(page).toHaveURL(/\/onboarding\/age$/);
     await expect(page.getByRole("heading", { name: "年齢確認の審査中です" })).toBeVisible();
     await expect(page.getByText(/あなたのAIの準備はできています/)).toBeVisible();
+    // 審査を待つ間に、友だちの招待とサンプル会話のシェアを勧める（設計判断 143）
+    const waiting = page.getByRole("region", { name: "審査を待つ間に" });
+    await expect(waiting.getByRole("region", { name: "友だちを招待" })).toBeVisible();
+    await expect(
+      waiting.getByRole("link", { name: "あなたのAIのサンプル会話をシェアする" }),
+    ).toHaveAttribute("href", "/onboarding/agent#sample");
     await page.goto("/home");
     await expect(page).toHaveURL(/\/onboarding\/age$/);
 

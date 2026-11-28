@@ -23,7 +23,7 @@ function many(n: number, over: Partial<ReadinessProfile>): ReadinessProfile[] {
   return Array.from({ length: n }, () => person(over));
 }
 
-describe("β版の達成度の集計（設計判断 138）", () => {
+describe("β版の達成度の集計（設計判断 138・142）", () => {
   it("登録・質問票まで・年齢確認までを、性別ごとに数える（未回答は合計にだけ入る）", () => {
     const summary = summarizeReadiness(
       [
@@ -84,8 +84,10 @@ describe("β版の達成度の集計（設計判断 138）", () => {
     expect(femaleNeededFor(0, 0, 40)).toBe(0);
   });
 
-  it("1,000人・女性4割で目安に届く（どちらかが欠けると届かない）", () => {
+  it("首都圏で200人・女性4割で目安に届く（どちらかが欠けると届かない）", () => {
     const { minimum, femaleSharePercent } = BETA_READINESS;
+    expect(minimum).toBe(200);
+    // person() の居住地は東京都（首都圏）
     const women = (minimum * femaleSharePercent) / 100;
     const ready = summarizeReadiness(
       [...many(women, { gender: "female" }), ...many(minimum - women, { gender: "male" })],
@@ -107,6 +109,31 @@ describe("β版の達成度の集計（設計判断 138）", () => {
 
     const fewPeople = summarizeReadiness(many(minimum - 1, { gender: "female" }), new Set());
     expect(fewPeople).toMatchObject({ ready: false, remainingToMinimum: 1 });
+  });
+
+  it("首都圏の外の人は、全国の人数には入るが、目安には数えない", () => {
+    const { minimum } = BETA_READINESS;
+    const osaka = many(minimum, { prefecture: "27", gender: "female" });
+    const gunma = many(10, { prefecture: "10", gender: "female" }); // 関東だが1都3県ではない
+    const metro = [
+      person({ prefecture: "11", gender: "male" }),
+      person({ prefecture: "12" }),
+      person({ prefecture: "14", gender: "male" }),
+    ];
+    const summary = summarizeReadiness([...osaka, ...gunma, ...metro], new Set());
+    expect(summary.counts.verified.total).toBe(minimum + 13);
+    expect(summary.launchArea.verified).toEqual({
+      female: 1,
+      male: 2,
+      other: 0,
+      unknown: 0,
+      total: 3,
+    });
+    expect(summary).toMatchObject({
+      ready: false,
+      remainingToMinimum: minimum - 3,
+      femaleSharePercent: 33.3,
+    });
   });
 
   it("年齢確認まで済んだ人がいなければ、女性の割合は出さない", () => {
