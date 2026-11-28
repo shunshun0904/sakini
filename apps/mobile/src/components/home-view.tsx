@@ -3,6 +3,8 @@ import {
   PATHS,
   PENDING_LIMIT_TEXT,
   QUESTIONNAIRE_REVIEW_TEXT,
+  betaLaunchAreaNote,
+  isInBetaLaunchArea,
   pendingLimitReached,
   type AppWebPage,
 } from "@sakini/shared";
@@ -49,6 +51,8 @@ export function HomeView({
   const styles = useStyles();
   const { step, summary } = data;
   const prelaunch = data.phase === "prelaunch";
+  // β版は首都圏から（設計判断 142）。居住地がまだなら、首都圏として案内する
+  const inLaunchArea = !data.prefecture || isInBetaLaunchArea(data.prefecture);
 
   return (
     <View style={styles.stack}>
@@ -110,9 +114,17 @@ export function HomeView({
         </Notice>
       ) : null}
 
+      {/* β版は首都圏から（設計判断 142）。首都圏の外の人には、その地域で始まったら知らせる */}
       {step.kind === "home" && prelaunch ? (
-        <Notice title="β版の公開から、あなたのAIがお相手と話し始めます">
-          公開したら、お知らせします。
+        <Notice
+          title={
+            inLaunchArea
+              ? "β版の公開から、あなたのAIがお相手と話し始めます"
+              : "お住まいの地域で始まったら、あなたのAIがお相手と話し始めます"
+          }
+        >
+          {betaLaunchAreaNote(data.prefecture)}
+          {inLaunchArea ? "公開したら、お知らせします。" : "始まったら、お知らせします。"}
         </Notice>
       ) : null}
 

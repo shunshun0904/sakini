@@ -20,6 +20,8 @@ import {
 const OPERATOR_EMAIL = "ops-e2e@example.com";
 const PRELAUNCH_FREE = "事前登録とβ版の期間中は、すべての機能が無料です";
 const BETA_FREE = "β版の期間中は、すべての機能が無料です";
+/** β版を始める地域（設計判断 142） */
+const METRO_START = "β版は首都圏（東京・神奈川・埼玉・千葉）から始めます。";
 
 /** お知らせを見たときの段階（端末の localStorage。components/phase-notice.tsx） */
 function seenPhase(page: Page): Promise<string | null> {
@@ -58,6 +60,8 @@ test.describe("サービスの段階", () => {
     await expect(ribbon).toHaveText("事前登録");
     const notice = page.getByRole("dialog", { name: "いまは事前登録の期間です" });
     await expect(notice).toContainText("β版の公開から、あなたのAIがお相手と話し始めます。");
+    // β版は首都圏から（設計判断 142）
+    await expect(notice).toContainText(METRO_START);
     await snap(page, "phase-00-notice-prelaunch");
     await notice.getByRole("button", { name: "わかりました" }).click();
     await expect(notice).toBeHidden();
@@ -87,6 +91,8 @@ test.describe("サービスの段階", () => {
     await expect(
       page.getByRole("heading", { name: "β版の公開から、あなたのAIがお相手と話し始めます" }),
     ).toBeVisible();
+    // 居住地は東京都（首都圏）なので、β版の公開の日から始まる
+    await expect(page.getByText(`${METRO_START}公開したら`)).toBeVisible();
     await expect(page.getByRole("link", { name: /あなたのAIのサンプル会話を見る/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /友だちを招待する/ })).toBeVisible();
     await snap(page, "phase-02-home-prelaunch");

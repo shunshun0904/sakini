@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ComponentType, SVGProps } from "react";
 import {
+  BETA_LAUNCH_AREA_TEXT,
   MEMBERSHIP_LONG_PLANS_NOTE,
   MEMBERSHIP_MONTHLY_YEN,
   MEMBERSHIP_PLANS,
@@ -99,7 +100,11 @@ const FREE_PHASE_FAQ: Record<"prelaunch" | "beta", Faq[]> = {
   prelaunch: [
     {
       q: "事前登録とは何ですか？",
-      a: "β版の公開の前に、登録とあなたのAIの準備を済ませておけます。β版を公開したら、その日からあなたのAIがお相手と話し始めます。",
+      a: `β版の公開の前に、登録とあなたのAIの準備を済ませておけます。${BETA_LAUNCH_AREA_TEXT.start}公開したら、その日からあなたのAIがお相手と話し始めます。`,
+    },
+    {
+      q: "首都圏の外に住んでいても、事前登録できますか？",
+      a: `はい。事前登録は全国で受け付けています。${BETA_LAUNCH_AREA_TEXT.others}お住まいの地域で始まったら、メールでお知らせします。`,
     },
   ],
   beta: [],

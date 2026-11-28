@@ -6,9 +6,11 @@ import {
   PATHS,
   PENDING_LIMIT_TEXT,
   QUESTIONNAIRE_REVIEW_TEXT,
+  betaLaunchAreaNote,
   compatibilityPercent,
   greetingFor,
   areaWithDistance,
+  isInBetaLaunchArea,
   pendingLimitReached,
   prefectureName,
   proposalView,
@@ -247,7 +249,10 @@ export default async function HomePage() {
           </ul>
         </section>
       ) : prelaunch ? (
-        <PrelaunchCard emailNotifications={state.profileRow.email_notifications} />
+        <PrelaunchCard
+          emailNotifications={state.profileRow.email_notifications}
+          prefecture={state.profile.prefecture}
+        />
       ) : paused ? null : (
         <section className="glass ai-ring animate-rise overflow-hidden rounded-[var(--radius-card)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--color-glow-1)_14%,transparent),color-mix(in_srgb,var(--color-glow-3)_10%,transparent))] px-6 pb-6 pt-9 text-center">
           <AiOrb />
@@ -366,8 +371,17 @@ function GlowAi({ text }: { text: string }) {
   );
 }
 
-/** 事前登録の間のホーム：β版の公開を待つ間にできること */
-function PrelaunchCard({ emailNotifications }: { emailNotifications: boolean }) {
+/** 事前登録の間のホーム：β版の公開を待つ間にできること。β版は首都圏から（設計判断 142） */
+function PrelaunchCard({
+  emailNotifications,
+  prefecture,
+}: {
+  emailNotifications: boolean;
+  prefecture: string | null;
+}) {
+  // 首都圏の外の人は、β版の公開の日ではなく、その地域で始まったときに話し始める（知らせる）
+  const inLaunchArea = !prefecture || isInBetaLaunchArea(prefecture);
+  const when = inLaunchArea ? "公開したら" : "始まったら";
   const links = [
     {
       href: PATHS.agent,
@@ -390,12 +404,15 @@ function PrelaunchCard({ emailNotifications }: { emailNotifications: boolean }) 
       <div className="text-center">
         <AiOrb />
         <h2 id="prelaunch" className="mt-7 text-balance font-bold [word-break:auto-phrase]">
-          β版の公開から、あなたのAIがお相手と話し始めます
+          {inLaunchArea
+            ? "β版の公開から、あなたのAIがお相手と話し始めます"
+            : "お住まいの地域で始まったら、あなたのAIがお相手と話し始めます"}
         </h2>
         <p className="mt-1 text-balance text-sm text-muted [word-break:auto-phrase]">
+          {betaLaunchAreaNote(prefecture)}
           {emailNotifications
-            ? "公開したら、メールでお知らせします。"
-            : "公開したら、ここでお知らせします。"}
+            ? `${when}、メールでお知らせします。`
+            : `${when}、ここでお知らせします。`}
           事前登録とβ版の期間中は、すべての機能が無料です。
         </p>
       </div>
