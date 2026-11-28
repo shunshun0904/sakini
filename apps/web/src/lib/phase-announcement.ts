@@ -3,16 +3,12 @@ import {
   MEMBERSHIP_PRICE_INLINE,
   MINOR_PROHIBITED_NOTICE,
   PATHS,
-  isOutsideServiceArea,
-  outsideAreaNote,
   type PhaseAnnouncementKind,
 } from "@sakini/shared";
 
 /**
  * 段階を切り替えたときに、登録している利用者へ送るお知らせのメール。
  * fromPrelaunch は、事前登録から（AIマッチングがこれから始まる）の切り替えかどうか。
- * 居住地が提供エリアの外の人には、今夜からではなく、その地域は人が集まりしだい始めると書く
- * （β版は首都圏から。設計判断 142・144）。
  * サービスの宣伝に当たるので、件名に18歳未満は利用できないことを書く（出会い系サイト規制法 第10条）。
  */
 export function phaseAnnouncementMail({
@@ -20,23 +16,16 @@ export function phaseAnnouncementMail({
   fromPrelaunch,
   displayName,
   siteUrl,
-  prefecture = null,
-  serviceArea = [],
 }: {
   kind: PhaseAnnouncementKind;
   fromPrelaunch: boolean;
   displayName: string;
   siteUrl: string;
-  /** 受け取る人の居住地の都道府県コード */
-  prefecture?: string | null;
-  /** いまの提供エリアの都道府県コード */
-  serviceArea?: readonly string[];
 }): { subject: string; text: string } {
   const greeting = displayName ? `${displayName}さん` : "こんにちは";
   const footer = ["", `メールの通知は設定から止められます：${siteUrl}${PATHS.settings}`];
-  const startsTonight = isOutsideServiceArea(prefecture, serviceArea)
-    ? `${outsideAreaNote(prefecture, serviceArea)}始まったら、メールでお知らせします。`
-    : "今夜から、あなたのAIがお相手のAIと話し始めます。AIマッチングしたら、メールでお知らせします。";
+  const startsTonight =
+    "今夜から、あなたのAIがお相手のAIと話し始めます。AIマッチングしたら、メールでお知らせします。";
 
   if (kind === "beta_started") {
     return {

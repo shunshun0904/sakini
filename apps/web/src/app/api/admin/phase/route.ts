@@ -9,7 +9,6 @@ import { publicEnv } from "@/lib/env";
 import { jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { notifyAllUsers } from "@/lib/notifications";
 import { phaseAnnouncementMail } from "@/lib/phase-announcement";
-import { getServiceArea } from "@/lib/service-area";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { recordOperatorAction } from "@/lib/audit";
 
@@ -36,17 +35,13 @@ export const PUT = withErrorHandling(async (request: Request) => {
   const previous = toServicePhase(data);
 
   const kind = body.notify ? phaseAnnouncementKind(previous, body.phase) : null;
-  // 提供エリアの外の人には、その地域は準備中と書く（β版は首都圏から。設計判断 144）
-  const serviceArea = kind ? await getServiceArea() : [];
   const notifiedUsers = kind
-    ? await notifyAllUsers(admin, ({ displayName, prefecture }) =>
+    ? await notifyAllUsers(admin, ({ displayName }) =>
         phaseAnnouncementMail({
           kind,
           fromPrelaunch: previous === "prelaunch",
           displayName,
           siteUrl: publicEnv.siteUrl,
-          prefecture,
-          serviceArea,
         }),
       )
     : 0;

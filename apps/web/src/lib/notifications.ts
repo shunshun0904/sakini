@@ -4,8 +4,7 @@ import type { Database } from "@sakini/shared";
 import { redactError } from "@sakini/shared";
 import { sendMailSafely } from "@/lib/mailer";
 
-/** 送る相手。prefecture は居住地の都道府県コード（提供エリアの外の人に文面を分ける。設計判断 144） */
-type Recipient = { userId: string; email: string; displayName: string; prefecture: string | null };
+type Recipient = { userId: string; email: string; displayName: string };
 type Compose = (recipient: Recipient) => { subject: string; text: string };
 /**
  * 送る相手。ふだんはメールの通知をオンにした人だけ。
@@ -38,7 +37,7 @@ export async function notifyUsers(
   for (let from = 0; from < userIds.length; from += ID_CHUNK_SIZE) {
     let query = admin
       .from("profiles")
-      .select("user_id, display_name, prefecture")
+      .select("user_id, display_name")
       .in("user_id", userIds.slice(from, from + ID_CHUNK_SIZE))
       .in("status", ["active", "paused"]);
     if (!includeOptedOut) query = query.eq("email_notifications", true);
@@ -56,15 +55,9 @@ export async function notifyUsers(
       console.error("[notify] failed to load emails", redactError(emailError));
       return 0;
     }
-    const byId = new Map(profiles.map((p) => [p.user_id, p]));
+    const names = new Map(profiles.map((p) => [p.user_id, p.display_name ?? ""]));
     for (const { user_id, email } of emails ?? []) {
-      const profile = byId.get(user_id);
-      queue.push({
-        userId: user_id,
-        email,
-        displayName: profile?.display_name ?? "",
-        prefecture: profile?.prefecture ?? null,
-      });
+      queue.push({ userId: user_id, email, displayName: names.get(user_id) ?? "" });
     }
   }
   let sent = 0;

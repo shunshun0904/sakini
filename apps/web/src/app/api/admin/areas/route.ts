@@ -4,24 +4,17 @@ import {
   prefectureName,
   type AdminAreasResponse,
 } from "@sakini/shared";
-import { areaStartedMail } from "@/lib/area-mail";
 import { requireOperator } from "@/lib/auth";
 import { publicEnv } from "@/lib/env";
 import { jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { sendMailSafely } from "@/lib/mailer";
-import { ID_CHUNK_SIZE, notifyUsers } from "@/lib/notifications";
-import { getServicePhase } from "@/lib/service-phase";
+import { ID_CHUNK_SIZE } from "@/lib/notifications";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { recordOperatorAction } from "@/lib/audit";
-
-/** 利用中の人を読むときに、1回に読む行数（Supabase の API が1回に返す行の上限） */
-const PAGE_SIZE = 1000;
 
 /**
  * PUT /api/admin/areas：提供エリアを更新し、新たに対象になった待機リストの利用者へ通知する。
  * 通知した利用者は onboarding に戻し、年齢確認から手続きを再開できるようにする。
- * 新しく入った地域で、すでに利用中・お休み中の人（事前登録の間に全国で登録した人など）にも、
- * AIマッチングを始めたことを知らせる（メールの通知がオンの人だけ。事前登録の間は送らない。設計判断 144）。
  */
 export const PUT = withErrorHandling(async (request: Request) => {
   const { user: operator } = await requireOperator(request);
@@ -29,15 +22,6 @@ export const PUT = withErrorHandling(async (request: Request) => {
   const prefectures = [...body.prefectures].sort();
 
   const admin = createSupabaseAdminClient();
-  // 前の提供エリア（新しく入った地域を知るため）
-  const { data: before, error: beforeError } = await admin
-    .from("service_settings")
-    .select("value")
-    .eq("key", "service_area_prefectures")
-    .maybeSingle();
-  if (beforeError) throw beforeError;
-  const previous = Array.isArray(before?.value) ? (before.value as string[]) : [];
-
   const { error: updateError } = await admin
     .from("service_settings")
     .update({ value: prefectures, updated_by: operator.id })
@@ -80,42 +64,11 @@ export const PUT = withErrorHandling(async (request: Request) => {
     }
   }
 
-  // 新しく入った地域で、すでに利用中・お休み中の人に知らせる（設計判断 144）
-  const added = prefectures.filter((code) => !previous.includes(code));
-  let notifiedMembers = 0;
-  if (added.length > 0 && (await getServicePhase()) !== "prelaunch") {
-    const members: string[] = [];
-    for (let from = 0; ; from += PAGE_SIZE) {
-      const { data, error: membersError } = await admin
-        .from("profiles")
-        .select("user_id")
-        .in("status", ["active", "paused"])
-        .in("prefecture", added)
-        .order("user_id")
-        .range(from, from + PAGE_SIZE - 1);
-      if (membersError) throw membersError;
-      members.push(...(data ?? []).map((row) => row.user_id));
-      if (!data || data.length < PAGE_SIZE) break;
-    }
-    notifiedMembers = await notifyUsers(admin, members, ({ displayName, prefecture }) =>
-      areaStartedMail({
-        displayName,
-        prefecture,
-        serviceArea: prefectures,
-        siteUrl: publicEnv.siteUrl,
-      }),
-    );
-  }
-
   await recordOperatorAction(admin, operator.id, {
     action: "change_service_area",
     targetType: "service_setting",
     targetId: "service_area_prefectures",
-    detail: { prefectures, notifiedWaitlistUsers: notified, notifiedMembers },
+    detail: { prefectures, notifiedWaitlistUsers: notified },
   });
-  return jsonResponse<AdminAreasResponse>({
-    prefectures,
-    notifiedWaitlistUsers: notified,
-    notifiedMembers,
-  });
+  return jsonResponse<AdminAreasResponse>({ prefectures, notifiedWaitlistUsers: notified });
 });

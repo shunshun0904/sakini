@@ -712,8 +712,6 @@ export type AdminAreasRequest = z.infer<typeof adminAreasRequestSchema>;
 export const adminAreasResponseSchema = z.object({
   prefectures: z.array(z.string()),
   notifiedWaitlistUsers: z.number().int(),
-  /** 新しく入った地域で、すでに利用中・お休み中の人に知らせた数（設計判断 144） */
-  notifiedMembers: z.number().int(),
 });
 export type AdminAreasResponse = z.infer<typeof adminAreasResponseSchema>;
 

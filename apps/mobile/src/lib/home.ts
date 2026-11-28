@@ -8,7 +8,6 @@ import {
   type ServicePhase,
 } from "@sakini/shared";
 import { describeNextStep, loadOnboardingState, type NextStep } from "./onboarding";
-import { loadServiceArea } from "./registration";
 import type { AppSupabase } from "./supabase";
 
 type Functions = Database["public"]["Functions"];
@@ -60,8 +59,6 @@ export type HomeData = {
   phase: ServicePhase;
   /** 居住地の都道府県コード（事前登録の間に、β版を始める地域を伝える。設計判断 142） */
   prefecture: string | null;
-  /** 提供エリアの都道府県コード（外の人には、その地域は準備中と伝える。設計判断 144） */
-  serviceArea: string[];
   paused: boolean;
   /** 登録が済んでいるときだけ */
   summary: HomeSummary | null;
@@ -85,10 +82,9 @@ export async function loadHome(
   userId: string,
   now: Date = new Date(),
 ): Promise<HomeData | null> {
-  const [state, phaseResult, serviceArea] = await Promise.all([
+  const [state, phaseResult] = await Promise.all([
     loadOnboardingState(supabase, userId),
     supabase.rpc("service_phase"),
-    loadServiceArea(supabase),
   ]);
   if (!state) return null;
   // 読めないときは、Web と同じく「正式公開」として扱う
@@ -133,7 +129,6 @@ export async function loadHome(
     step,
     phase,
     prefecture: state.profile.prefecture,
-    serviceArea,
     paused,
     summary,
     suggestReview,

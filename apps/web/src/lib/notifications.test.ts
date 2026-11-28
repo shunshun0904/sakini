@@ -29,10 +29,7 @@ function fakeAdmin(chunks: string[][], rpcSizes: number[] = []) {
         },
         eq: () => chain,
         then: (resolve: (value: unknown) => void) =>
-          resolve({
-            data: ids.map((id) => ({ user_id: id, display_name: "x", prefecture: "13" })),
-            error: null,
-          }),
+          resolve({ data: ids.map((id) => ({ user_id: id, display_name: "x" })), error: null }),
       };
       return chain;
     },

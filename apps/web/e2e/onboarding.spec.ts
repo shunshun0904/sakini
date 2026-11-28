@@ -11,7 +11,6 @@ import {
 import {
   adminClient,
   choose,
-  completeMember,
   completeOperatorMfa,
   ensureOperator,
   findUserId,
@@ -366,9 +365,7 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
       await operator.getByLabel("大阪府", { exact: true }).check();
       await operator.getByRole("button", { name: "提供エリアを保存する" }).click();
       await expect(
-        operator.getByText(
-          /保存しました。待機リストの \d+ 人と、新しく入った地域で利用中の \d+ 人に通知しました。/,
-        ),
+        operator.getByText(/保存しました。待機リストの \d+ 人に通知しました。/),
       ).toBeVisible();
       await operatorContext.close();
 
@@ -377,58 +374,6 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
       await expect(page).toHaveURL(/\/onboarding\/profile$/);
     } finally {
       // 後片付け：提供エリアを全国に戻す
-      await setServiceArea(PREFECTURE_CODES);
-    }
-  });
-
-  test("提供エリアの外で利用中の人には、その地域は準備中と伝え、エリアが広がるとメールで知らせる（設計判断 144）", async ({
-    page,
-    browser,
-  }) => {
-    // 事前登録の間に全国で登録した人が、β版で提供エリアを絞ったあとに外になった場合
-    const email = uniqueEmail("outside-area");
-    const { data: created, error } = await adminClient().auth.admin.createUser({
-      email,
-      email_confirm: true,
-    });
-    if (error) throw error;
-    await completeMember(created.user.id, "そうた", "male");
-    const { error: moveError } = await adminClient()
-      .from("profiles")
-      .update({ prefecture: "27" })
-      .eq("user_id", created.user.id);
-    if (moveError) throw moveError;
-    await setServiceArea(PREFECTURE_CODES.filter((code) => code !== "27"));
-    try {
-      await loginWithEmail(page, email);
-      await page.goto("/home");
-      await expect(
-        page.getByRole("heading", { level: 1, name: "お住まいの地域の準備をしています" }),
-      ).toBeVisible();
-      const notice = page.getByRole("region", { name: "お住まいの地域は、まだ準備中です" });
-      await expect(notice).toContainText("大阪府では、登録した人が集まりしだい始めます。");
-      await expect(page.getByText("あなたのAIが、毎晩お相手と話してみます")).toHaveCount(0);
-      // その地域で人が集まるように、友だちの招待を勧める
-      await expect(page.getByRole("region", { name: "友だちを招待" })).toBeVisible();
-
-      // 運営が大阪府を加えると、利用中の人にもメールで知らせ、ホームはふだんの表示に戻る
-      const operatorContext = await browser.newContext();
-      const operator = await operatorContext.newPage();
-      await loginAsOperator(operator);
-      await operator.goto("/admin/areas");
-      await operator.getByLabel("大阪府", { exact: true }).check();
-      await operator.getByRole("button", { name: "提供エリアを保存する" }).click();
-      await expect(
-        operator.getByText(/新しく入った地域で利用中の [1-9]\d* 人に通知しました。/),
-      ).toBeVisible();
-      await operatorContext.close();
-
-      await waitForMail(email, "お住まいの地域でAIマッチングを始めました");
-      await page.reload();
-      await expect(
-        page.getByRole("heading", { level: 1, name: "今夜もAIがお相手と話します" }),
-      ).toBeVisible();
-    } finally {
       await setServiceArea(PREFECTURE_CODES);
     }
   });
