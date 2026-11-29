@@ -179,6 +179,12 @@ class DailyMatchingBatch:
         # 古い位置情報は、段階によらず毎晩消す（最後の更新から90日。設計判断 118）
         report.purged_locations = repo.purge_stale_locations()
 
+        # 質問票を直したのに、あなたのAIが古いままの人は、作り直す（会話の前に）。
+        # すぐの作り直しは1日3回までなので、超えた分はここで反映する。
+        # 事前登録の間も、挙動テストの晩も作り直す
+        # （設計判断 153。それまでは、事前登録の間と挙動テストの晩は作り直さなかった）
+        report.refreshed_personas = self._refresh_stale_personas()
+
         # 事前登録のあいだは、AIマッチングを始めない（β版から始める）。ただし挙動テストがオンなら、
         # 架空の利用者とテスト用アカウントのあいだだけで動かす（本物の利用者とは組まない。
         # 設計判断 141）
@@ -196,12 +202,6 @@ class DailyMatchingBatch:
             self._settings.batch_max_attempts,
         )
         report.expired_proposals = repo.expire_proposals()
-
-        # 質問票を直したのに、あなたのAIが古いままの人は、会話の前に作り直す
-        # （挙動テストの晩は、本物の利用者の分まで作り直さない。テスト用アカウントは、
-        # 質問票を保存したときに作り直される）
-        if not test_only:
-            report.refreshed_personas = self._refresh_stale_personas()
 
         rows = (
             repo.list_test_matching_candidates() if test_only else repo.list_matching_candidates()

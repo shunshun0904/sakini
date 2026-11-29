@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { ApiError } from "@sakini/api-client";
 import {
+  AGENT_LIMIT_TEXT,
   AGENT_START_TEXT,
   PATHS,
   personaStyleLabels,
@@ -194,6 +195,8 @@ export function AgentPanel({
         <Button type="button" variant="ghost" onClick={generate} loading={generating}>
           質問票の内容で作り直す
         </Button>
+        {/* 作り直しとサンプル会話は1日3回まで（設計判断 153） */}
+        <p className="text-center text-xs text-muted">{AGENT_LIMIT_TEXT.note}</p>
       </div>
     </div>
   );

@@ -2,13 +2,14 @@ import { isInServiceFlow, type AgentRefreshResponse, type Persona } from "@sakin
 import { requireRequestAuth } from "@/lib/auth";
 import { HttpError, jsonResponse, withErrorHandling } from "@/lib/http";
 import { loadOnboardingState } from "@/lib/onboarding";
-import { enforceRateLimit } from "@/lib/rate-limit";
+import { consumeRateLimit } from "@/lib/rate-limit";
 import { callWorker } from "@/lib/worker";
 
 /**
  * POST /api/agent/refresh：質問票の編集を終えたときに呼ぶ。
  * 回答があなたのAI（ペルソナ）より新しければ、ワーカーで作り直す（変わっていなければ何もしない）。
- * 途中で閉じた人の分は、日次バッチが会話の前にまとめて作り直す。
+ * すぐの作り直しは1日3回まで（設計判断 153）。上限に当たったときと、途中で閉じた人の分は、
+ * 夜の処理（日次バッチ）がまとめて作り直す（上限に当たったときは deferred を返し、画面がそう伝える）。
  */
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
@@ -34,7 +35,9 @@ export const POST = withErrorHandling(async (request: Request) => {
   if (error) throw error;
   if (!stalePersona) return jsonResponse<AgentRefreshResponse>({ refreshed: false });
 
-  await enforceRateLimit(supabase, "agentGenerate");
+  if (!(await consumeRateLimit(supabase, "agentGenerate"))) {
+    return jsonResponse<AgentRefreshResponse>({ refreshed: false, deferred: true });
+  }
   await callWorker<{ persona: Persona }>("/internal/persona/generate", { user_id: user.id });
   return jsonResponse<AgentRefreshResponse>({ refreshed: true });
 });

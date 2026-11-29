@@ -14,6 +14,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
  */
 export const USER_RATE_LIMITS = [
   "ageVerification",
+  "agentCreate",
   "agentGenerate",
   "agentPreview",
   "questionnaire",
@@ -42,17 +43,29 @@ export const USER_RATE_LIMITS = [
 
 export type UserRateLimit = (typeof USER_RATE_LIMITS)[number];
 
-/** ログインした人の回数制限。supabase は本人のクライアント（requireRequestAuth が返すもの） */
-export async function enforceRateLimit(
+/**
+ * ログインした人の回数を1つ数え、上限の中なら true を返す（上限に当たったら false。DB が上限に当たった人を数える）。
+ * supabase は本人のクライアント（requireRequestAuth が返すもの）
+ */
+export async function consumeRateLimit(
   supabase: SupabaseClient<Database>,
   name: UserRateLimit,
-): Promise<void> {
+): Promise<boolean> {
   const { data, error } = await supabase.rpc("consume_my_rate_limit", { p_name: name });
   if (error) {
     console.error("[rate-limit] failed", error);
     throw new HttpError("internal_error");
   }
-  if (data === false) throw new HttpError("rate_limited");
+  return data !== false;
+}
+
+/** ログインした人の回数制限。上限に当たったら 429（message を渡すと、その文言を利用者に出す） */
+export async function enforceRateLimit(
+  supabase: SupabaseClient<Database>,
+  name: UserRateLimit,
+  message?: string,
+): Promise<void> {
+  if (!(await consumeRateLimit(supabase, name))) throw new HttpError("rate_limited", message);
 }
 
 /**

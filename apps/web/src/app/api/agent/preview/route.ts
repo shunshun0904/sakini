@@ -1,14 +1,14 @@
-import type { AgentPreviewResponse } from "@sakini/shared";
+import { AGENT_LIMIT_TEXT, type AgentPreviewResponse } from "@sakini/shared";
 import { requireRequestAuth } from "@/lib/auth";
 import { HttpError, jsonResponse, withErrorHandling } from "@/lib/http";
 import { loadOnboardingState } from "@/lib/onboarding";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { callWorker } from "@/lib/worker";
 
-/** POST /api/agent/preview：テスト相手とのサンプル会話を生成する（保存しない） */
+/** POST /api/agent/preview：テスト相手とのサンプル会話を生成する（保存しない）。1日3回まで（設計判断 153） */
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
-  await enforceRateLimit(supabase, "agentPreview");
+  await enforceRateLimit(supabase, "agentPreview", AGENT_LIMIT_TEXT.previewLimited);
 
   const state = await loadOnboardingState(supabase, user.id);
   if (!state) throw new HttpError("not_found");

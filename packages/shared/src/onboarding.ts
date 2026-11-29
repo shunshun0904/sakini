@@ -145,6 +145,27 @@ export const AGENT_START_TEXT = {
 } as const;
 
 /**
+ * あなたのAIのすぐの作り直し（初めて作るときも含む）と、サンプル会話の上限（24時間あたり。設計判断 153）。
+ * どちらも Claude を呼ぶので、費用が積み上がらないようにする。数えるのは DB の決まり（private.rate_limit_rules の
+ * agentGenerate・agentPreview）で、ここの数は画面の文言に使う（そろっているかは apps/web の security-checks.test.ts が
+ * 確かめる）。作り直しが上限を超えても、直した質問票は夜の処理（毎晩1回）であなたのAIに反映する
+ */
+export const AGENT_DAILY_LIMITS = { regenerate: 3, preview: 3 } as const;
+
+export const AGENT_LIMIT_TEXT = {
+  /** あなたのAIの画面の、作り直しとサンプル会話のボタンのそば */
+  note: `すぐの作り直しとサンプル会話は、それぞれ1日${AGENT_DAILY_LIMITS.regenerate}回までです（24時間で数えます）。それより多く質問票を直したときは、夜の処理（毎晩1回）であなたのAIに反映します。`,
+  /** 質問票を直す画面 */
+  editNote: `すぐの作り直しは1日${AGENT_DAILY_LIMITS.regenerate}回までです。それより多く直したときは、夜の処理（毎晩1回）で反映します。`,
+  /** 「質問票の内容で作り直す」が上限に当たったとき */
+  regenerateLimited: `あなたのAIをすぐ作り直せるのは1日${AGENT_DAILY_LIMITS.regenerate}回までです。質問票を直した内容は、夜の処理（毎晩1回）であなたのAIに反映します。`,
+  /** 質問票の編集を終えたが、作り直しが上限に当たって夜に回ったとき */
+  deferred: `直した内容は保存しました。あなたのAIをすぐ作り直せるのは1日${AGENT_DAILY_LIMITS.regenerate}回までなので、夜の処理（毎晩1回）で反映します。`,
+  /** サンプル会話が上限に当たったとき */
+  previewLimited: `サンプル会話は1日${AGENT_DAILY_LIMITS.preview}回までです。時間をおいてお試しください。`,
+} as const;
+
+/**
  * 画面ごとのアクセス条件（設計書「画面一覧」のアクセス条件列）。
  * 条件を満たさないときは resolveNextPath の画面へ移す。
  */

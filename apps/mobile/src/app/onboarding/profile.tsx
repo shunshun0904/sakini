@@ -1,7 +1,7 @@
 import { ApiError } from "@sakini/api-client";
-import { PATHS } from "@sakini/shared";
+import { AGENT_LIMIT_TEXT, PATHS } from "@sakini/shared";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Linking } from "react-native";
+import { Alert, Linking } from "react-native";
 import { QuestionnaireView, type SaveResult } from "@/components/questionnaire-view";
 import { RegistrationFrame } from "@/components/registration-frame";
 import { chooseFromLibrary, takePhoto } from "@/lib/images";
@@ -44,15 +44,25 @@ export default function ProfileScreen() {
 
   async function finish(alreadyCompleted: boolean, next: string) {
     if (alreadyCompleted) {
+      const goBack = () => {
+        if (router.canGoBack()) router.back();
+        else router.replace("/");
+      };
       // 直したときは、あなたのAIを作り直す（変わっていなければ何もしない）。
-      // 失敗しても、日次バッチが会話の前に作り直すので、画面は先へ進める
+      // 失敗しても、日次バッチが会話の前に作り直すので、画面は先へ進める。
+      // すぐの作り直しが1日の上限に当たったときは、夜の処理で反映することを伝えてから戻る（設計判断 153）
       try {
-        await api.refreshAgent();
+        const result = await api.refreshAgent();
+        if (result.deferred) {
+          Alert.alert("あなたのAIへの反映", AGENT_LIMIT_TEXT.deferred, [
+            { text: "OK", onPress: goBack },
+          ]);
+          return;
+        }
       } catch {
         // 日次バッチに任せる
       }
-      if (router.canGoBack()) router.back();
-      else router.replace("/");
+      goBack();
       return;
     }
     router.replace(next === PATHS.profile ? "/" : routeAfterStep(next));

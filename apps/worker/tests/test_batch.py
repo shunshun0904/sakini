@@ -359,14 +359,31 @@ def test_persona_refresh_respects_the_limit(repo: FakeBatchRepository) -> None:
     assert batch.run().refreshed_personas == 2
 
 
-def test_no_persona_refresh_during_prelaunch(repo: FakeBatchRepository) -> None:
+def test_stale_personas_are_refreshed_during_prelaunch_too(repo: FakeBatchRepository) -> None:
+    # すぐの作り直しは1日3回までなので、超えた分は事前登録の間も毎晩反映する（設計判断 153）
     repo.add_user("a")
     repo.stale_personas = ["a"]
     repo.settings["service_phase"] = "prelaunch"
     batch, _, _ = make_batch(repo, persona_generator=TemplatePersonaGenerator())
 
-    assert batch.run().refreshed_personas == 0
-    assert repo.personas == []
+    report = batch.run()
+
+    assert report.refreshed_personas == 1
+    assert [p["user_id"] for p in repo.personas] == ["a"]
+    assert report.created_sessions == 0  # AIマッチングはまだ始めない
+
+
+def test_stale_personas_are_refreshed_on_test_nights_too(repo: FakeBatchRepository) -> None:
+    repo.add_user("a")
+    repo.stale_personas = ["a"]
+    repo.settings["service_phase"] = "prelaunch"
+    repo.settings["test_matching"] = True
+    batch, _, _ = make_batch(repo, persona_generator=TemplatePersonaGenerator())
+
+    report = batch.run()
+
+    assert report.test_only
+    assert report.refreshed_personas == 1
 
 
 def test_no_ai_matching_during_prelaunch(repo: FakeBatchRepository) -> None:

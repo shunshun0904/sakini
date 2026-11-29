@@ -170,6 +170,8 @@ export type AgentGenerateResponse = z.infer<typeof agentGenerateResponseSchema>;
 export const agentRefreshResponseSchema = z.object({
   /** 作り直したか（質問票が変わっていなければ false） */
   refreshed: z.boolean(),
+  /** すぐの作り直しが1日の上限に当たり、夜の処理に回したとき true（設計判断 153。AGENT_LIMIT_TEXT.deferred を出す） */
+  deferred: z.boolean().optional(),
 });
 export type AgentRefreshResponse = z.infer<typeof agentRefreshResponseSchema>;
 

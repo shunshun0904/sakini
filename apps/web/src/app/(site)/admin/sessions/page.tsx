@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { todayInJapan } from "@sakini/shared";
+import { AGENT_DAILY_LIMITS, todayInJapan } from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
 import { Card, PageTitle } from "@/components/ui/card";
 import { requireOperatorPage } from "@/lib/admin-page";
@@ -25,6 +25,12 @@ const KIND_LABELS: Record<string, string> = {
   unknown: "内訳なし（記録する前の会話）",
 };
 
+/** 1日の上限がある操作（設計判断 153）。上限に当たった人の数を出す */
+const LIMIT_LABELS: Record<string, string> = {
+  agentGenerate: `あなたのAIのすぐの作り直し（1日${AGENT_DAILY_LIMITS.regenerate}回まで）`,
+  agentPreview: `サンプル会話（1日${AGENT_DAILY_LIMITS.preview}回まで）`,
+};
+
 function percent(value: number | null): string {
   return value === null ? "—" : `${Math.round(value * 100)}%`;
 }
@@ -36,8 +42,8 @@ export default async function SessionsPage(props: PageProps<"/admin/sessions">) 
   const requested = typeof params.date === "string" ? params.date : "";
   const date = DATE_PATTERN.test(requested) ? requested : todayInJapan();
 
-  const [summaryResult, sessionsResult, limitResult, kindsResult, countsResult] = await Promise.all(
-    [
+  const [summaryResult, sessionsResult, limitResult, kindsResult, countsResult, denialsResult] =
+    await Promise.all([
       admin.rpc("batch_daily_summary", { p_days: SUMMARY_DAYS }),
       admin
         .from("agent_sessions")
@@ -54,12 +60,14 @@ export default async function SessionsPage(props: PageProps<"/admin/sessions">) 
         .select("day, active_users")
         .order("day", { ascending: false })
         .limit(SUMMARY_DAYS + 1),
-    ],
-  );
+      admin.rpc("admin_rate_limit_denials", { p_days: SUMMARY_DAYS }),
+    ]);
   if (summaryResult.error) throw summaryResult.error;
   if (sessionsResult.error) throw sessionsResult.error;
   if (kindsResult.error) throw kindsResult.error;
   if (countsResult.error) throw countsResult.error;
+  if (denialsResult.error) throw denialsResult.error;
+  const denials = new Map((denialsResult.data ?? []).map((d) => [d.name, d]));
 
   const days = summaryResult.data ?? [];
   const activeUsers = new Map((countsResult.data ?? []).map((d) => [d.day, d.active_users]));
@@ -132,8 +140,41 @@ export default async function SessionsPage(props: PageProps<"/admin/sessions">) 
             </table>
           ) : null}
           <p className="text-xs text-muted">
-            日次バッチの会話の分です。あなたのAIを作る費用（登録と質問票の直し）は入りません。
+            日次バッチの会話の分です。あなたのAIを作る費用（登録と質問票の直し）と、サンプル会話の費用は入りません
+            （すぐの作り直しは1人1日{AGENT_DAILY_LIMITS.regenerate}回、サンプル会話は
+            {AGENT_DAILY_LIMITS.preview}回まで。設計判断 153）。
             1人あたりは、費用を利用中の人（年齢確認済み）の日ごとの数の平均で割った目安です。
+          </p>
+        </Card>
+      </section>
+
+      <section className="space-y-2" aria-label={`直近${SUMMARY_DAYS}日に上限に当たった人`}>
+        <h2 className="text-lg font-bold">直近{SUMMARY_DAYS}日に上限に当たった人</h2>
+        <Card className="space-y-3 py-4 text-sm">
+          <table className="w-full text-left">
+            <caption className="sr-only">1日の上限に当たった人の数</caption>
+            <thead className="text-xs text-muted">
+              <tr>
+                <th className="py-1 pr-3 font-normal">操作</th>
+                <th className="py-1 pr-3 font-normal">人数</th>
+                <th className="py-1 font-normal">のべ日数</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(LIMIT_LABELS).map(([name, label]) => (
+                <tr key={name} className="border-t border-line">
+                  <th scope="row" className="py-1 pr-3 font-normal">
+                    {label}
+                  </th>
+                  <td className="py-1 pr-3">{denials.get(name)?.users ?? 0}人</td>
+                  <td className="py-1">{denials.get(name)?.user_days ?? 0}日</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="text-xs text-muted">
+            上限に当たった人は、1日1回だけ数えます（同じ日に何度当たっても1）。作り直しの回数を有料で足すかを
+            決める材料です。作り直しが上限に当たっても、直した質問票は夜の処理であなたのAIに反映します。
           </p>
         </Card>
       </section>

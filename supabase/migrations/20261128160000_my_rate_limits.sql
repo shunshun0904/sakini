@@ -7,6 +7,12 @@
 -- ほかの人の回数にも、上限にも触れない。決まりにない名前は数えないので、行を際限なく増やすこともできない。
 -- 数える名前（「名前:利用者の ID」）はこれまでと同じなので、切り替えても、それまでの回数を引き継ぐ。
 -- ログインしていない人の回数制限（お問い合わせ。IP で数える）は、これまでどおりサーバーが secret キーで数える
+--
+-- あなたのAIのすぐの作り直し（初めて作るときも含む）とサンプル会話は、どちらも Claude を呼ぶので、24時間に3回までにする
+-- （オーナーの判断 2026-11-29。設計判断 153）。作り直しが上限を超えても、直した質問票は毎晩の処理であなたのAIに反映する。
+-- 初めて作るときは、作れたときだけ1日3回の分に数える（Claude が止まって失敗が続いても、登録が1日止まらないように。
+-- 試す回数は agentCreate で、これまでと同じ1時間に10回まで）
+-- 上限に当たった人は private.rate_limit_denials に1日1行だけ残し、運営の画面で数を見る（有料で回数を足すかを決める材料）
 -- =============================================================================
 
 create table private.rate_limit_rules (
@@ -20,8 +26,9 @@ comment on table private.rate_limit_rules is
 
 insert into private.rate_limit_rules (name, max_count, window_seconds, description) values
   ('ageVerification', 5, 3600, '年齢確認の書類の提出'),
-  ('agentGenerate', 10, 3600, 'あなたのAIを作る・作り直す'),
-  ('agentPreview', 20, 3600, 'あなたのAIの話し方の試し'),
+  ('agentCreate', 10, 3600, 'あなたのAIを初めて作るのを試す回数（失敗も数える。作れた分は agentGenerate にも数える。設計判断 153）'),
+  ('agentGenerate', 3, 86400, 'あなたのAIを作る・作り直す（初めて作るときも含めて24時間に3回まで。超えた分は、直した質問票を毎晩の処理で反映する。設計判断 153）'),
+  ('agentPreview', 3, 86400, 'あなたのAIのサンプル会話（24時間に3回まで。設計判断 153）'),
   ('questionnaire', 120, 3600, '質問票の回答の保存'),
   ('matchingCount', 60, 3600, '質問票の途中で出す、条件に合う人数（段の切り替えのたび。設計判断 136）'),
   ('report', 10, 3600, '通報'),
@@ -45,6 +52,16 @@ insert into private.rate_limit_rules (name, max_count, window_seconds, descripti
   ('googlePlayPurchase', 30, 3600, 'Google Play の課金（購入に付ける ID と、購入の確かめ。設計判断 106）'),
   ('billingPortal', 20, 3600, 'Stripe の管理の画面を作る');
 
+-- 上限に当たった人（名前・利用者・日本時間の日ごとに1行。退会すると消える）
+create table private.rate_limit_denials (
+  name text not null,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  denied_on date not null,
+  primary key (name, user_id, denied_on)
+);
+comment on table private.rate_limit_denials is
+  '回数制限の上限に当たった人。名前・利用者・日本時間の日ごとに1行。180日より前の行は、次に上限に当たった人がいたときに消す（設計判断 153）';
+
 create or replace function public.consume_my_rate_limit(p_name text)
 returns boolean
 language plpgsql
@@ -54,6 +71,8 @@ as $$
 declare
   v_user uuid := auth.uid();
   v_rule private.rate_limit_rules%rowtype;
+  v_allowed boolean;
+  v_today date := (now() at time zone 'Asia/Tokyo')::date;
 begin
   if v_user is null then
     raise exception 'login required' using errcode = '42501';
@@ -64,10 +83,38 @@ begin
     raise exception 'unknown rate limit: %', p_name using errcode = '22023';
   end if;
 
-  return public.consume_rate_limit(p_name || ':' || v_user::text, v_rule.max_count, v_rule.window_seconds);
+  v_allowed := public.consume_rate_limit(p_name || ':' || v_user::text, v_rule.max_count, v_rule.window_seconds);
+  if not v_allowed then
+    -- 退会した直後で、まだ期限の切れていないトークンなら、利用者の行がないので残さない
+    insert into private.rate_limit_denials (name, user_id, denied_on)
+    select p_name, v_user, v_today
+    where exists (select 1 from auth.users u where u.id = v_user)
+    on conflict do nothing;
+    delete from private.rate_limit_denials where denied_on < v_today - 180;
+  end if;
+  return v_allowed;
 end;
 $$;
 comment on function public.consume_my_rate_limit(text) is
   'ログインした本人の回数を1つ数え、決まり（private.rate_limit_rules）の上限の中なら true を返す。数える名前は auth.uid() から作る（設計判断 152）';
 revoke all on function public.consume_my_rate_limit(text) from public, anon, authenticated;
 grant execute on function public.consume_my_rate_limit(text) to authenticated;
+
+-- 運営の画面：直近 p_days 日（日本時間）に上限に当たった人の数（名前ごと。設計判断 153）
+create or replace function public.admin_rate_limit_denials(p_days integer default 30)
+returns table (name text, users integer, user_days integer)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select d.name, count(distinct d.user_id)::integer, count(*)::integer
+  from private.rate_limit_denials d
+  where d.denied_on > (now() at time zone 'Asia/Tokyo')::date - least(greatest(coalesce(p_days, 30), 1), 180)
+  group by d.name
+  order by d.name;
+$$;
+comment on function public.admin_rate_limit_denials(integer) is
+  '直近の日に回数制限の上限に当たった人の数と、のべ日数（運営の画面。設計判断 153）';
+revoke all on function public.admin_rate_limit_denials(integer) from public, anon, authenticated;
+grant execute on function public.admin_rate_limit_denials(integer) to service_role;

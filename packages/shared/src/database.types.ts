@@ -1845,6 +1845,14 @@ export type Database = {
           verified_users: number;
         }[];
       };
+      admin_rate_limit_denials: {
+        Args: { p_days?: number };
+        Returns: {
+          name: string;
+          user_days: number;
+          users: number;
+        }[];
+      };
       admin_release_referral: { Args: { p_invitee: string }; Returns: string };
       admin_shared_signals: {
         Args: { p_days?: number };

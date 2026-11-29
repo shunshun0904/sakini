@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { AGENT_DAILY_LIMITS } from "@sakini/shared";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -112,15 +113,20 @@ describe("secret キーを使う所（設計判断 152）", () => {
 
 describe("回数制限の決まり（設計判断 152）", () => {
   // 本人の回数制限の名前は、DB の決まり（private.rate_limit_rules）にあるものだけ。ないと DB が数えずにエラーを返す
+  // 名前 → 上限と窓（秒）。マイグレーションの名前の順に読み、あとの insert で上書きする
+  // （上限を update で変えるマイグレーションを足したら、ここでも読む）
   const MIGRATIONS = fileURLToPath(new URL("../../../supabase/migrations", import.meta.url));
-  const rules = new Set(
+  const rules = new Map(
     readdirSync(MIGRATIONS)
       .filter((file) => file.endsWith(".sql"))
+      .sort()
       .flatMap((file) => {
         const sql = readFileSync(path.join(MIGRATIONS, file), "utf8");
         return [...sql.matchAll(/insert into private\.rate_limit_rules[^;]*;/g)].flatMap((insert) =>
-          [...insert[0].matchAll(/\(\s*'([a-zA-Z]+)',\s*\d+,\s*\d+,/g)].flatMap((row) =>
-            row[1] ? [row[1]] : [],
+          [...insert[0].matchAll(/\(\s*'([a-zA-Z]+)',\s*(\d+),\s*(\d+),/g)].flatMap((row) =>
+            row[1]
+              ? [[row[1], { max: Number(row[2]), windowSeconds: Number(row[3]) }] as const]
+              : [],
           ),
         );
       }),
@@ -144,5 +150,18 @@ describe("回数制限の決まり（設計判断 152）", () => {
 
   it.each(names)("%s は DB の決まりにある", (name) => {
     expect(rules.has(name)).toBe(true);
+  });
+
+  // 画面とアプリの案内（「1日3回まで」）と、DB の上限がずれない（設計判断 153）
+  it("あなたのAIのすぐの作り直しとサンプル会話の上限は、案内の回数（AGENT_DAILY_LIMITS）と同じ", () => {
+    const DAY = 24 * 60 * 60;
+    expect(rules.get("agentGenerate")).toEqual({
+      max: AGENT_DAILY_LIMITS.regenerate,
+      windowSeconds: DAY,
+    });
+    expect(rules.get("agentPreview")).toEqual({
+      max: AGENT_DAILY_LIMITS.preview,
+      windowSeconds: DAY,
+    });
   });
 });

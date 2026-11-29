@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { AGENT_LIMIT_TEXT, TERMS_VERSION } from "@sakini/shared";
 import sharp from "sharp";
 import {
   SAMPLE_ANSWERS,
@@ -133,6 +134,139 @@ test("質問票を直すと、編集を終えたときに、あなたのAIを作
   const again = await page.request.post("/api/agent/refresh", { data: {} });
   expect(await again.json()).toEqual({ refreshed: false });
   expect(await versions()).toBe(2);
+});
+
+test("あなたのAIのすぐの作り直しは1日3回まで：超えたら保存だけして、夜の処理で反映すると伝える（設計判断 153）", async ({
+  page,
+}) => {
+  const email = uniqueEmail("e2e-refresh-limit");
+  const { data: created, error } = await adminClient().auth.admin.createUser({
+    email,
+    email_confirm: true,
+  });
+  if (error) throw error;
+  const userId = created.user.id;
+  await completeMember(userId, "みずき", "female");
+  const admin = adminClient();
+  const versions = async () => {
+    const { count } = await admin
+      .from("agent_personas")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId);
+    return count ?? 0;
+  };
+  expect(await versions()).toBe(1);
+
+  // 今日の3回を使い切った状態にする（本人の回数と同じ「名前:利用者の ID」で数える）
+  for (let i = 0; i < 3; i++) {
+    const { data, error: limitError } = await admin.rpc("consume_rate_limit", {
+      p_key: `agentGenerate:${userId}`,
+      p_limit: 3,
+      p_window_seconds: 24 * 60 * 60,
+    });
+    if (limitError) throw limitError;
+    expect(data).toBe(true);
+  }
+
+  // 質問票の回答を直す（あなたのAIより新しくなる）
+  const { error: answerError } = await admin.from("questionnaire_answers").upsert(
+    Object.entries({
+      ...SAMPLE_ANSWERS,
+      display_name: "みずき",
+      gender: "female",
+      seeking_gender: "male",
+    }).map(([question_id, answer]) => ({ user_id: userId, question_id, answer })),
+  );
+  if (answerError) throw answerError;
+
+  // 編集を終えても、すぐには作り直さず、夜の処理で反映すると伝える
+  await loginWithEmail(page, email);
+  await page.goto("/onboarding/profile?step=photos");
+  await expect(page.getByText(AGENT_LIMIT_TEXT.editNote)).toBeVisible();
+  await page.getByRole("button", { name: "保存して戻る" }).click();
+  await expect(page.getByText(AGENT_LIMIT_TEXT.deferred)).toBeVisible();
+  expect(await versions()).toBe(1);
+  await page.getByRole("button", { name: "わかりました" }).click();
+  await expect(page).not.toHaveURL(/\/onboarding\/profile/);
+
+  // 「質問票の内容で作り直す」も、上限の理由を伝えて止める
+  const generate = await page.request.post("/api/agent/generate", { data: {} });
+  expect(generate.status()).toBe(429);
+  expect((await generate.json()).error.message).toBe(AGENT_LIMIT_TEXT.regenerateLimited);
+  expect(await versions()).toBe(1);
+
+  // 上限に当たった人として数える（有料で回数を足すかを決める材料。運営の画面に出す）
+  const { data: denials, error: denialError } = await admin.rpc("admin_rate_limit_denials", {
+    p_days: 30,
+  });
+  if (denialError) throw denialError;
+  const rows = (denials ?? []) as { name: string; users: number }[];
+  expect(rows.find((row) => row.name === "agentGenerate")?.users ?? 0).toBeGreaterThan(0);
+});
+
+test("初めてあなたのAIを作るときは、作れた分だけを1日3回に数える（失敗が続いても登録が止まらない。設計判断 153）", async ({
+  page,
+}) => {
+  const email = uniqueEmail("e2e-first-agent");
+  const { data: created, error } = await adminClient().auth.admin.createUser({
+    email,
+    email_confirm: true,
+  });
+  if (error) throw error;
+  const userId = created.user.id;
+  const admin = adminClient();
+
+  // 質問票まで済み、あなたのAIはまだない（登録の手続きの途中）
+  const now = new Date().toISOString();
+  const { error: profileError } = await admin
+    .from("profiles")
+    .update({
+      display_name: "はるき",
+      gender: "male",
+      seeking_gender: "female",
+      birth_date: "1994-04-04",
+      prefecture: "13",
+      status: "onboarding",
+      consented_at: now,
+      terms_version: TERMS_VERSION,
+      questionnaire_completed_at: now,
+    })
+    .eq("user_id", userId);
+  if (profileError) throw profileError;
+  const { error: answerError } = await admin.from("questionnaire_answers").upsert(
+    Object.entries({
+      ...SAMPLE_ANSWERS,
+      display_name: "はるき",
+      gender: "male",
+      seeking_gender: "female",
+    }).map(([question_id, answer]) => ({ user_id: userId, question_id, answer })),
+  );
+  if (answerError) throw answerError;
+
+  // 初めて作るのに3回失敗した（Claude が止まっていたなど）ことにする：試す回数だけが増え、1日3回の分は減らない
+  for (let i = 0; i < 3; i++) {
+    const { error: limitError } = await admin.rpc("consume_rate_limit", {
+      p_key: `agentCreate:${userId}`,
+      p_limit: 10,
+      p_window_seconds: 60 * 60,
+    });
+    if (limitError) throw limitError;
+  }
+
+  await loginWithEmail(page, email);
+  const generate = () => page.request.post("/api/agent/generate", { data: {} });
+  // 初めて作れた1回と、作り直し2回で、1日3回
+  expect((await generate()).status()).toBe(200);
+  expect((await generate()).status()).toBe(200);
+  expect((await generate()).status()).toBe(200);
+  const over = await generate();
+  expect(over.status()).toBe(429);
+  expect((await over.json()).error.message).toBe(AGENT_LIMIT_TEXT.regenerateLimited);
+  const { count } = await admin
+    .from("agent_personas")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId);
+  expect(count).toBe(3);
 });
 
 test("運営が写真を承認すると、お相手に見せる前に位置情報（EXIF）が消える", async ({ page }) => {
