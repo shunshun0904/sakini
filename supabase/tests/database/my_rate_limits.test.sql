@@ -11,6 +11,8 @@ from (values
   ('7e000000-0000-0000-0000-000000000001', 'my-limit-1@example.com'),
   ('7e000000-0000-0000-0000-000000000002', 'my-limit-2@example.com')
 ) as u(id, email);
+-- 上限に当たった人の数は全員の分を数えるので、ほかのテスト（E2E など）が残した行は、このテストの中だけ消す
+delete from private.rate_limit_denials;
 
 -- -----------------------------------------------------------------------------
 -- 決まり：画面のサーバーが使う名前が、すべてある（apps/web/src/lib/rate-limit.ts の USER_RATE_LIMITS と同じ）
