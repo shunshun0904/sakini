@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     "playwright-report/**",
     "test-results/**",
+    // 企業サイトは agent_dynamics のリポジトリから写したまま出す（設計判断 154。scripts/sync-corporate-site.mjs）
+    "public/corporate/**",
   ]),
 ]);
 

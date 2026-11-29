@@ -518,6 +518,43 @@ Android アプリを Google Play で公開したら、Web のトップ（一番�
 
 - やめるときは、EAS の `GOOGLE_SERVICES_JSON` を消してアプリを作り直し、配り終えてから `NEXT_PUBLIC_APP_ANALYTICS_ENABLED` を外す
 
+### 3.14 企業サイト（株式会社 Agent Dynamics。設計判断 154）
+
+運営会社の企業サイトを、サキニと同じロードバランサーと画面のタスクで、別のホスト名（例：`corp.<ドメイン>`）から出します。
+ロードバランサーもタスクも増やさないので、毎月決まってかかる費用は変わりません。増えるのは、企業サイトへのアクセスの分の
+ロードバランサーと WAF の従量の費用だけです（ACM の証明書と、ロードバランサーへのエイリアスのレコードの問い合わせは無料）。
+
+中身は agent_dynamics のリポジトリ（`public/`）から写して、画面のイメージに入れます（`apps/web/public/corporate`）。
+写すのは一番上の階層のファイルだけで、下の階層（`classic/` の案など）は写しません。Next.js が末尾の `/` を外して
+転送するので、`/classic/` の中の相対のリンクが崩れるためです。
+
+1. 中身を写す（企業サイトを直したときも同じ）。写したら、プルリクエストでこのリポジトリに入れる
+
+   ```bash
+   pnpm --filter @sakini/web corporate:sync ../agent_dynamics   # agent_dynamics のリポジトリの場所
+   ```
+
+   `apps/web/public/corporate` が置き換わり、出してよいファイルの一覧（`apps/web/src/lib/corporate-files.ts`）も
+   作り直されます。HTML に埋め込みのスクリプトやスタイル（`<script>` の中身・`<style>`・`style=`）があると、
+   企業サイトの CSP に合わないので、テスト（`corporate-site.test.ts`）が落ちます
+
+2. デプロイする（3.7）。この時点では `CORPORATE_HOST` が空なので、企業サイトはまだ出ません
+3. `terraform.tfvars` に `corporate_domain = "corp.<ドメイン>"`（`domain_name` の下の階層）を書き、3.3 と同じく
+   plan・apply する。作られるもの（`infra/terraform/app/corporate.tf`）：
+   - 企業サイトの証明書と、その確認のレコード（本番の証明書とは別。HTTPS の受け口に足し、ホスト名で選ばせる）
+   - 企業サイトのホスト名の A レコード（ロードバランサーへのエイリアス。証明書を受け口に付けてから作る）
+   - 画面のタスクの `CORPORATE_HOST`（タスク定義が新しくなり、画面のタスクが入れ替わる）
+4. 確かめる
+   - `terraform output corporate_url` の URL を開くと、企業サイトが出る（ブラウザの鍵のマークで、証明書の名前が企業サイトのホスト名）
+   - `https://<企業サイトのホスト名>/login` のようなサキニの画面は 404 になる
+   - `https://<ドメイン>/corporate/index.html` は 404 になる（サキニのホスト名では、企業サイトのファイルを出さない）
+
+- 企業サイトのホスト名で出すのは、一覧にあるファイルだけです（`/` は `index.html`）。サキニの画面・API・Cookie は
+  使いません。CSP は企業サイト用で、読み込み先は自分のファイルと Google Fonts だけです（`apps/web/src/lib/corporate-site.ts`）
+- ファイルは画面のサーバーが読んで返します（`apps/web/src/proxy.ts`）。standalone の Next.js では、proxy の書き換え
+  （rewrite）の行き先が外のサイトとして扱われ、`public` のファイルに届かないためです
+- やめるときは、`corporate_domain` を消して apply します（証明書とレコードが消え、`CORPORATE_HOST` が空になる）
+
 ## 4. Stripe（有料会員の決済）
 
 女性以外のマッチング後のメッセージは、有料会員です。プランは月額と3・6・12か月（設計判断 131）で、決済は Stripe で受けます。

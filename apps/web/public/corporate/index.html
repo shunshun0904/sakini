@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>株式会社 Agent Dynamics</title>
+  <meta name="description" content="株式会社 Agent Dynamics は、AIエージェントとデータで、人の判断を先回りして支えるプロダクトをつくる会社です。">
+  <meta name="theme-color" content="#050b08">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=EB+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Shippori+Mincho:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="logo" href="#top" aria-label="Agent Dynamics トップへ">
+        <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--brand)"/><circle cx="11" cy="16" r="4.2" fill="#fff"/><circle cx="21" cy="16" r="4.2" fill="none" stroke="#fff" stroke-width="2.4"/></svg>
+        <span>Agent Dynamics</span>
+      </a>
+      <nav class="nav-links" aria-label="メイン">
+        <a href="#products">Products</a>
+        <a href="#about">About</a>
+        <a href="#company">Company</a>
+        <a href="founder.html">Founder</a>
+        <a class="btn btn-sm" href="#contact">Contact</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <canvas id="sim" aria-hidden="true"></canvas>
+      <div class="hero-fade" aria-hidden="true"></div>
+      <div class="wrap hero-inner">
+        <p class="eyebrow"><span class="dot"></span>Multi-agent systems · Data · Simulation</p>
+        <h1>Agents that talk first,<br><em class="grad">so people decide better.</em></h1>
+        <p class="lead">エージェントが増え、つながり、学び合うほど、できることは加速度的に広がる。<br class="pc">株式会社 Agent Dynamics は、その力を人の判断のためにつかうプロダクトをつくっています。</p>
+        <div class="cta">
+          <a class="btn" href="#products">プロダクトを見る</a>
+          <a class="btn btn-ghost" href="#contact">お問い合わせ →</a>
+        </div>
+      </div>
+      <aside class="hud" aria-hidden="true">
+        <div class="hud-head"><span class="live"></span>LIVE SIMULATION</div>
+        <dl>
+          <div><dt>generation</dt><dd id="hud-gen">01</dd></div>
+          <div><dt>agents</dt><dd id="hud-agents">002</dd></div>
+          <div><dt>links</dt><dd id="hud-links">0000</dd></div>
+          <div><dt>messages</dt><dd id="hud-msgs">0</dd></div>
+          <div><dt>division rate /s</dt><dd id="hud-rate">0.80</dd></div>
+        </dl>
+        <canvas id="hud-plot"></canvas>
+        <p class="hud-eq">N(t) = N<sub>0</sub> · 2<sup>t/T</sup></p>
+      </aside>
+      <a class="scroll-hint" href="#products" aria-label="下へ">scroll</a>
+    </section>
+
+    <section id="products" class="section">
+      <div class="wrap">
+        <p class="kicker">Products &amp; Services</p>
+        <h2>つくっているもの・できること</h2>
+        <div class="cards">
+          <article class="card reveal">
+            <div class="card-top">
+              <span class="badge badge-soon">β版 準備中</span>
+              <span class="mono">Matching</span>
+            </div>
+            <h3>Sakini <span class="ja">サキニ</span></h3>
+            <p class="card-tag">出会う前に、AIどうしが話しておく。</p>
+            <p>利用者それぞれのAIエージェントが先に会話し、双方が「相性あり」と判定した相手だけを提案する、次世代のマッチングサービスです。</p>
+            <ul class="facts">
+              <li>AIエージェントによる事前の対話</li>
+              <li>本人確認と年齢確認を前提にした安全設計</li>
+              <li>Web・Android</li>
+            </ul>
+            <span class="card-link muted">公開準備中</span>
+          </article>
+
+          <article class="card reveal">
+            <div class="card-top">
+              <span class="badge badge-live">公開中</span>
+              <span class="mono">Sports data</span>
+            </div>
+            <h3>Japan Football Data</h3>
+            <p class="card-tag">欧州でプレーする日本人選手のスタッツを、網羅的に。</p>
+            <p>欧州各国のリーグでプレーする日本人サッカー選手の成績を、毎日更新して公開するデータサイトです。選手・リーグ・試合・ランキング・移籍の経路まで、日本語・英語・インドネシア語・中国語の4言語で読めます。</p>
+            <ul class="facts">
+              <li>毎日自動で更新</li>
+              <li>日本語・英語・インドネシア語・中国語</li>
+              <li>ブラウザの言語に合わせて自動で切り替え</li>
+            </ul>
+            <a class="card-link" href="https://japan-football-data.com/" target="_blank" rel="noopener">japan-football-data.com ↗</a>
+          </article>
+          <article class="card reveal card-wide">
+            <div class="card-top">
+              <span class="badge badge-live">受付中</span>
+              <span class="mono">Services</span>
+            </div>
+            <h3>AI &amp; Data Consulting <span class="ja">受託開発</span></h3>
+            <p class="card-tag">データサイエンスとAIで、現場の仕事を軽くする。</p>
+            <p>データサイエンスやAIを活用した業務改善・業務支援のシステムを、課題の整理から設計・開発・運用まで一貫してお引き受けします。自社プロダクトで培ったAIエージェントとデータ基盤の知見を、お客さまの業務に生かします。</p>
+            <ul class="facts facts-row">
+              <li>業務データの分析と可視化</li>
+              <li>AIエージェント・生成AIの業務への導入</li>
+              <li>予測モデルと自動化の仕組みづくり</li>
+            </ul>
+            <a class="card-link" href="#contact">ご相談はこちら →</a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="band" aria-label="考え方">
+      <div class="wrap band-inner">
+        <svg class="curve reveal-plain" viewBox="0 0 600 300" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+          <defs><linearGradient id="cg" x1="0" x2="1"><stop offset="0" stop-color="#0e7c76"/><stop offset="1" stop-color="#3fd68f"/></linearGradient></defs>
+          <g class="curve-grid"><path d="M0 75H600M0 150H600M0 225H600M150 0V300M300 0V300M450 0V300"/></g>
+          <path class="curve-line" d="M0 296 C 200 294, 330 280, 420 230 S 540 90, 600 4" fill="none" stroke="url(#cg)" stroke-width="3"/>
+          <circle class="curve-dot" cx="600" cy="4" r="6"/>
+        </svg>
+        <div class="band-text reveal">
+          <p class="kicker">Dynamics</p>
+          <h2>一つの対話が、<br>次の対話を生む。</h2>
+          <p class="lead">エージェントどうしの会話、毎日たまっていくデータ、そこから生まれる新しいプロダクト。小さな仕組みを積み重ね、複利のように速く、大きく育てていきます。</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="about" class="section section-alt">
+      <div class="wrap about">
+        <div>
+          <p class="kicker">About</p>
+          <h2>小さく速く、<br>確かなものを。</h2>
+        </div>
+        <div class="values">
+          <div class="value reveal">
+            <span class="num mono">01</span>
+            <h3>Agent-first</h3>
+            <p>人が手間をかける前に、AIエージェントが下調べと対話を済ませておく。そんな体験を設計します。</p>
+          </div>
+          <div class="value reveal">
+            <span class="num mono">02</span>
+            <h3>Data you can trust</h3>
+            <p>出典のはっきりしたデータを、誰でも読める形で。自動化した仕組みで、毎日正確に届けます。</p>
+          </div>
+          <div class="value reveal">
+            <span class="num mono">03</span>
+            <h3>Safety by design</h3>
+            <p>法令の届出、本人確認、プライバシーを、後付けではなく最初から作りに入れます。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="company" class="section">
+      <div class="wrap narrow">
+        <p class="kicker">Company</p>
+        <h2>会社概要</h2>
+        <dl class="table">
+          <div><dt>商号</dt><dd>株式会社 Agent Dynamics（英文：Agent Dynamics, Inc.）</dd></div>
+          <div><dt>設立</dt><dd>2027年2月（予定）</dd></div>
+          <div><dt>資本金</dt><dd>200万円</dd></div>
+          <div><dt>代表者</dt><dd>代表取締役・Founder　中村 俊　<a class="inline-link" href="founder.html">プロフィール →</a></dd></div>
+          <div><dt>所在地</dt><dd>東京都江東区東雲1-1-16 リッジ豊洲406</dd></div>
+          <div><dt>事業内容</dt><dd>AIエージェントを用いたマッチングサービスの企画・開発・運営<br>スポーツデータサイトの企画・開発・運営<br>データサイエンス・AIを活用した業務改善・業務支援に関わる受託開発</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section id="contact" class="section contact">
+      <div class="wrap narrow center">
+        <h2>Let’s talk.</h2>
+        <p class="lead">受託開発のご相談、取材・提携・採用などのお問い合わせは、メールでお気軽にどうぞ。</p>
+        <a class="btn btn-lg" href="mailto:contact@example.com">contact@example.com</a>
+        <p class="note"><span class="tbd">要確認</span> 連絡先のメールアドレスは仮です。</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <span>© 2026 株式会社 Agent Dynamics</span>
+      <span class="footer-links"><a href="#products">Products</a><a href="#company">Company</a><a href="founder.html">Founder</a><a href="#contact">Contact</a></span>
+    </div>
+  </footer>
+  <script src="sim.js" defer></script>
+</body>
+</html>
