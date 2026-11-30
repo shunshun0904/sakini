@@ -36,7 +36,7 @@ from sakini_worker.compatibility import is_compatible
 from sakini_worker.config import Settings, get_settings
 from sakini_worker.engine import ConversationEngine, EngineConfig, PersonaInput, SessionResult
 from sakini_worker.engine.base import CONCERN_CATEGORIES, CONCERN_LABELS, NOTIFY_ONLY_CONCERNS
-from sakini_worker.llm_errors import is_api_unavailable
+from sakini_worker.llm_errors import is_api_unavailable, is_spend_limit_reached
 from sakini_worker.matching import Candidate, pair_key, rank_partners, select_pairs
 from sakini_worker.notify import Notifier
 from sakini_worker.persona import PersonaGenerator
@@ -108,6 +108,8 @@ class BatchReport:
     api_unavailable: int = 0
     deferred_for_api: int = 0
     persona_refresh_unavailable: int = 0  # Claude API が使えず作り直せなかった、あなたのAI
+    # そのうち、月の支払い上限に当たったもの（翌月1日まで止まる。設計判断 154）
+    api_spend_limit_reached: bool = False
     tokens_used: int = 0
     token_limit: int | None = None
     notified_users: int = 0
@@ -124,6 +126,7 @@ class _Outcome:
     proposals: tuple[dict[str, Any], ...] = ()
     matched: bool = False
     concerns: tuple[str, ...] = ()  # 判定の AI が見つけた不適切な内容の種類（1件ずつ）
+    spend_limit: bool = False  # unavailable のうち、月の支払い上限に当たった（設計判断 154）
 
 
 def total_tokens(usage: Mapping[str, Any]) -> int:
@@ -164,6 +167,7 @@ class DailyMatchingBatch:
         self._now = now or (lambda: datetime.now(JST))
         self._persona_generator = persona_generator
         self._persona_refresh_unavailable = 0
+        self._persona_refresh_spend_limit = False
         self._push = push
 
     # ------------------------------------------------------------------ 全体
@@ -292,6 +296,8 @@ class DailyMatchingBatch:
         if test_only:
             self._answer_as_test_agents(run_date, report)
         report.persona_refresh_unavailable = self._persona_refresh_unavailable
+        if self._persona_refresh_spend_limit:
+            report.api_spend_limit_reached = True
         self._alert_operator_if_needed(report)
         self._alert_api_unavailable(report)
         self._alert_flags(report)
@@ -430,6 +436,8 @@ class DailyMatchingBatch:
                 if is_api_unavailable(exc):
                     unavailable_in_a_row += 1
                     self._persona_refresh_unavailable += 1
+                    if is_spend_limit_reached(exc):
+                        self._persona_refresh_spend_limit = True
                     logger.warning(
                         "persona of %s not refreshed: Claude API unavailable (%s)",
                         user_id,
@@ -593,6 +601,8 @@ class DailyMatchingBatch:
             report.failed += 1
         elif outcome.kind == "unavailable":
             report.api_unavailable += 1
+            if outcome.spend_limit:
+                report.api_spend_limit_reached = True
 
     def _run_one(
         self,
@@ -639,7 +649,7 @@ class DailyMatchingBatch:
                     f"api_unavailable: {type(exc).__name__}",
                     attempt=attempt - 1,
                 )
-                return _Outcome("unavailable")
+                return _Outcome("unavailable", spend_limit=is_spend_limit_reached(exc))
             logger.exception("session %s failed (attempt %s)", session["id"], attempt)
             give_up = attempt >= self._settings.batch_max_attempts
             repo.release_session(
@@ -757,24 +767,44 @@ class DailyMatchingBatch:
                 logger.exception("failed to delete unregistered push tokens")
 
     def _alert_api_unavailable(self, report: BatchReport) -> None:
-        """Claude API が使えなかったら、運営に知らせる（設計判断 86）。"""
+        """Claude API が使えなかったら、運営に知らせる（設計判断 86）。
+
+        月の支払い上限に当たったときは、翌月1日まで止まるので、件名と案内を分ける（設計判断 154）。
+        """
         to = self._settings.mail_operator_to
         unavailable = (
             report.api_unavailable + report.deferred_for_api + report.persona_refresh_unavailable
         )
         if not to or unavailable == 0:
             return
-        text = (
-            f"日次バッチ（{report.run_date}）で、Claude API が使えませんでした。\n\n"
+        counts = (
             f"使えずに翌日へ戻した会話：{report.api_unavailable}件\n"
             f"続けて使えなかったため、始めずに翌日へ回した会話：{report.deferred_for_api}件\n"
             f"作り直せなかったあなたのAI：{report.persona_refresh_unavailable}人\n"
             f"会話エンジン：{report.engine}\n\n"
             "回した会話は、次の日次バッチで、試した回数を増やさずにやり直します。\n"
-            "Anthropic の稼働状況（https://status.claude.com）と、API キー・残高（クレジット）を"
-            "確かめてください。"
         )
-        self._notifier.send(to, "【Sakini運営】Claude API が使えず、会話を翌日に回しました", text)
+        if report.api_spend_limit_reached:
+            subject = "【Sakini運営】Claude API の月の支払い上限に達し、会話を翌日に回しました"
+            text = (
+                f"日次バッチ（{report.run_date}）で、Claude API の月の支払い上限"
+                "（利用の段階ごとに Anthropic が決める上限）に達しました。\n"
+                "上限が上がらない限り、翌月1日 9:00（日本時間）まで、Claude API を使う機能"
+                "（毎晩の会話、あなたのAIの作成、サンプル会話など）がすべて止まります。\n\n"
+                + counts
+                + "Claude Console の Limits（https://platform.claude.com/usage/limits）で、"
+                "いまの段階と月の上限を確かめてください。段階は利用の実績で自動で上がります。"
+                "急ぐときは、同じ画面から Anthropic に相談できます。"
+            )
+        else:
+            subject = "【Sakini運営】Claude API が使えず、会話を翌日に回しました"
+            text = (
+                f"日次バッチ（{report.run_date}）で、Claude API が使えませんでした。\n\n"
+                + counts
+                + "Anthropic の稼働状況（https://status.claude.com）と、"
+                "API キー・残高（クレジット）を確かめてください。"
+            )
+        self._notifier.send(to, subject, text)
 
     def _alert_flags(self, report: BatchReport) -> None:
         """判定の AI が、会話に出るべきでない内容を見つけたら、運営に知らせる（設計判断 101）。

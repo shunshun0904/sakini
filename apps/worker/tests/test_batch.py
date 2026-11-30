@@ -18,6 +18,32 @@ from sakini_worker.push import PushMessage, PushResult, PushSender
 from .fakes import FakeBatchRepository
 
 NOW = datetime(2026, 11, 24, 21, 0, tzinfo=JST)
+API_REQUEST = httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+
+
+def spend_limit_error() -> anthropic.EnforcedSpendLimitReachedError:
+    """段階ごとの月の支払い上限に当たったときの 429（設計判断 154）。"""
+    body = {
+        "type": "error",
+        "error": {
+            "type": "rate_limit_error",
+            "message": "monthly spend limit reached",
+            "details": {"error_code": "enforced_spend_limit_reached"},
+        },
+    }
+    return anthropic.EnforcedSpendLimitReachedError(
+        "spend limit", response=httpx.Response(429, request=API_REQUEST), body=body
+    )
+
+
+class SpendLimitedPersonaGenerator:
+    """月の支払い上限に当たって、あなたのAIを作れない生成器。"""
+
+    name = "spend-limited"
+    version = "1.0.0"
+
+    def generate(self, profile: object, answers: object) -> object:
+        raise spend_limit_error()
 
 
 class ScriptedEngine:
@@ -34,6 +60,7 @@ class ScriptedEngine:
         unsafe: set[frozenset[str]] | None = None,
         api_down: bool = False,
         judgments: dict[frozenset[str], tuple[Judgment, Judgment]] | None = None,
+        api_error: anthropic.APIError | None = None,
     ) -> None:
         self.decisions = decisions or {}
         self.judgments = judgments or {}
@@ -41,15 +68,16 @@ class ScriptedEngine:
         self.fail = fail or set()
         self.unsafe = unsafe or set()
         self.api_down = api_down
+        self.api_error = api_error  # api_down のときに起きる例外（既定は接続できない）
         self.calls: list[tuple[PersonaInput, PersonaInput, EngineConfig]] = []
 
     def run(self, a: PersonaInput, b: PersonaInput, cfg: EngineConfig) -> SessionResult:
         self.calls.append((a, b, cfg))
         key = frozenset((a.user_id, b.user_id))
         if self.api_down:
-            # Claude API に接続できない（LangGraph の中で起きても、元の例外が残る）
-            raise RuntimeError("graph failed") from anthropic.APIConnectionError(
-                request=httpx.Request("POST", "https://api.anthropic.com/v1/messages")
+            # Claude API が使えない（LangGraph の中で起きても、元の例外が残る）
+            raise RuntimeError("graph failed") from (
+                self.api_error or anthropic.APIConnectionError(request=API_REQUEST)
             )
         if key in self.fail:
             raise RuntimeError("LLM is unavailable")
@@ -596,6 +624,8 @@ def test_api_outage_defers_conversations_without_using_attempts(repo: FakeBatchR
     assert alerts[0][0] == "ops@example.com"
     assert "使えずに翌日へ戻した会話：2件" in alerts[0][2]
     assert "始めずに翌日へ回した会話：7件" in alerts[0][2]
+    assert not report.api_spend_limit_reached
+    assert not [m for m in notifier.sent if "月の支払い上限" in m[1]]
 
     # 翌日に API が戻れば、ふだんどおり会話する
     engine.api_down = False
@@ -613,6 +643,45 @@ def test_ordinary_failures_still_use_attempts(repo: FakeBatchRepository) -> None
     assert (report.retry_later, report.api_unavailable) == (1, 0)
     assert repo.session_between("a", "b")["attempt"] == 1
     assert not [m for m in notifier.sent if "Claude API が使えず" in m[1]]
+
+
+def test_spend_limit_is_reported_with_its_own_subject(repo: FakeBatchRepository) -> None:
+    """月の支払い上限に当たったら、翌月1日まで止まるので、件名と案内を分けて知らせる
+    （設計判断 154）。会話は、ほかの使えないときと同じく、試した回数に数えずに翌日へ回す。"""
+    repo.add_candidate("a")
+    add_man(repo, "b")
+    engine = ScriptedEngine(api_down=True, api_error=spend_limit_error())
+    batch, _, notifier = make_batch(repo, engine)
+
+    report = batch.run()
+
+    assert report.api_unavailable == 1
+    assert report.api_spend_limit_reached
+    session = repo.session_between("a", "b")
+    assert (session["status"], session.get("attempt") or 0) == ("queued", 0)
+    alerts = [m for m in notifier.sent if "月の支払い上限" in m[1]]
+    assert len(alerts) == 1
+    assert alerts[0][0] == "ops@example.com"
+    assert "翌月1日 9:00（日本時間）まで" in alerts[0][2]
+    assert "https://platform.claude.com/usage/limits" in alerts[0][2]
+    assert "使えずに翌日へ戻した会話：1件" in alerts[0][2]
+    # ふつうの「使えず」のメールは、重ねて送らない
+    assert not [m for m in notifier.sent if "Claude API が使えず" in m[1]]
+
+
+def test_spend_limit_while_refreshing_personas_is_reported(repo: FakeBatchRepository) -> None:
+    """あなたのAIの作り直しで上限に当たったときも、同じ件名で知らせる（設計判断 154）。"""
+    repo.add_user("a")
+    repo.stale_personas = ["a"]
+    batch, _, notifier = make_batch(repo, persona_generator=SpendLimitedPersonaGenerator())
+
+    report = batch.run()
+
+    assert (report.refreshed_personas, report.persona_refresh_unavailable) == (0, 1)
+    assert report.api_spend_limit_reached
+    alerts = [m for m in notifier.sent if "月の支払い上限" in m[1]]
+    assert len(alerts) == 1
+    assert "作り直せなかったあなたのAI：1人" in alerts[0][2]
 
 
 # ------------------------------------------------------------------ さがす（設計判断 122）
