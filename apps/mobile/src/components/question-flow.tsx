@@ -93,7 +93,7 @@ export function QuestionFlow({
   const busy = useRef(false);
   const countAsked = useRef(false);
   const stepIndex = current?.stepIndex ?? 0;
-  const backdrop = backdropName(answers, stepIndex);
+  const backdrop = backdropName(answers, flowIndex);
   useScreenBackdrop(backdropSource(backdrop));
 
   // 希望条件を答え終えたら、保存した条件に合う人数を1回だけ聞く（少なければ出さない）

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { useState } from "react";
+import { BACKDROPS } from "@sakini/shared";
 import { backdropSource } from "@/lib/backdrops";
 import { Button, Screen, useScreenBackdrop } from "./ui";
 
@@ -33,5 +34,11 @@ describe("画面の背景の写真（設計判断 136）", () => {
     expect(backdropSource("male-2")).not.toBeNull();
     expect(backdropSource("male-3")).toBeNull();
     expect(backdropSource(null)).toBeNull();
+  });
+
+  it("共有の BACKDROPS の名前には、すべてアプリの画像がある（足し忘れを防ぐ）", () => {
+    for (const name of [...BACKDROPS.female, ...BACKDROPS.male]) {
+      expect(backdropSource(name)).not.toBeNull();
+    }
   });
 });

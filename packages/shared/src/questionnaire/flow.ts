@@ -181,25 +181,44 @@ export const SELF_INTRO_DRAFT_HINT =
 
 /**
  * 背景の写真（架空の人物。オーナーの判断。設計判断 136）。
- * Canva の AI 画像生成で作った画像を、ぼかした版だけ置く。お相手に希望する性別で選び、その他・未回答なら出さない
+ * Canva の AI 画像生成で作った画像を、ぼかした版だけ置く。お相手に希望する性別で選び、その他・未回答なら出さない。
+ * 服装・髪型・場所・全身か上半身かを変えた男女8枚ずつに作り直す（女性は8枚そろった。男性は Canva の無料の回数が
+ * 月に数枚のため、前の2枚のまま。作れた分から入れ替える）。
+ * 足すときは、Web の public/backdrops とアプリの assets/backdrops に同じ画像を置き、アプリの lib/backdrops.ts にも足す
  */
 export const BACKDROPS = {
-  female: ["female-1", "female-2", "female-3"],
+  female: [
+    "female-1",
+    "female-2",
+    "female-3",
+    "female-4",
+    "female-5",
+    "female-6",
+    "female-7",
+    "female-8",
+  ],
   male: ["male-1", "male-2"],
 } as const;
 
 export type BackdropKind = keyof typeof BACKDROPS;
 
+/** 背景の写真を替える間隔（何問ごとか。オーナーの判断 2026-11-28。31問で8回替わる） */
+export const BACKDROP_EVERY = 4;
+
 /** 背景の写真の表示（実在の人物・利用者ではないことを、見える大きさで書く） */
 export const BACKDROP_NOTE =
   "背景の写真は、AIで作ったイメージです（実在の人物・利用者ではありません）。";
 
-/** 背景の写真の名前（段ごとに替える）。出さないときは null */
-export function backdropName(answers: Answers, stepIndex: number): string | null {
+/**
+ * 背景の写真の名前（1問ずつ並べた順の位置 flowIndex で、4問ごとに替える。一周したら最初に戻る）。
+ * 出さないときは null
+ */
+export function backdropName(answers: Answers, flowIndex: number): string | null {
   const seeking = answers.seeking_gender;
   if (seeking !== "female" && seeking !== "male") return null;
   const names = BACKDROPS[seeking];
-  return names[Math.abs(stepIndex) % names.length] ?? null;
+  const slot = Math.floor(Math.max(0, flowIndex) / BACKDROP_EVERY);
+  return names[slot % names.length] ?? null;
 }
 
 /** 条件に合う人数を出す下限（少ないときは出さない。細かい条件で人を絞り込めないように） */

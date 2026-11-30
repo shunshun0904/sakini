@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ALL_QUESTIONS,
   BACKDROPS,
+  BACKDROP_EVERY,
   MATCHING_COUNT_MIN,
   QUESTION_FLOW,
   advancesOnSelect,
@@ -136,12 +137,25 @@ describe("1問ずつ進める質問票（設計判断 136）", () => {
     );
   });
 
-  it("背景の写真は、お相手に希望する性別で選び、段ごとに替える。その他・未回答なら出さない", () => {
+  it("背景の写真は、お相手に希望する性別で選び、4問ごとに替える。その他・未回答なら出さない", () => {
+    expect(BACKDROP_EVERY).toBe(4);
     expect(backdropName({}, 0)).toBeNull();
     expect(backdropName({ seeking_gender: "other" }, 0)).toBeNull();
-    expect(backdropName({ seeking_gender: "female" }, 0)).toBe(BACKDROPS.female[0]);
-    expect(backdropName({ seeking_gender: "female" }, 4)).toBe(BACKDROPS.female[1]);
-    expect(backdropName({ seeking_gender: "male" }, 3)).toBe(BACKDROPS.male[1]);
+    const female = { seeking_gender: "female" };
+    // 1〜4問目は1枚目、5〜8問目は2枚目
+    expect(backdropName(female, 0)).toBe(BACKDROPS.female[0]);
+    expect(backdropName(female, 3)).toBe(BACKDROPS.female[0]);
+    expect(backdropName(female, 4)).toBe(BACKDROPS.female[1]);
+    // 一周したら最初に戻る
+    expect(backdropName(female, BACKDROP_EVERY * BACKDROPS.female.length)).toBe(
+      BACKDROPS.female[0],
+    );
+    expect(backdropName({ seeking_gender: "male" }, 7)).toBe(BACKDROPS.male[1]);
+    expect(backdropName({ seeking_gender: "male" }, 8)).toBe(BACKDROPS.male[0]);
+    // 31問を通すと、替わる回数の分だけ（画像が足りれば）違う画像を見られる
+    const seen = new Set(QUESTION_FLOW.map((_, i) => backdropName(female, i)));
+    const slots = Math.ceil(QUESTION_FLOW.length / BACKDROP_EVERY);
+    expect(seen.size).toBe(Math.min(BACKDROPS.female.length, slots));
   });
 
   it("条件に合う人数は、下限より少なければ出さない", () => {

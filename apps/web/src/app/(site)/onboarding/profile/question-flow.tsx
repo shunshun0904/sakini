@@ -203,7 +203,7 @@ export function QuestionFlow({
     onMove(flowIndex - 1);
   }
 
-  const backdrop = backdropName(answers, current.stepIndex);
+  const backdrop = backdropName(answers, flowIndex);
 
   return (
     <div className="space-y-5">
