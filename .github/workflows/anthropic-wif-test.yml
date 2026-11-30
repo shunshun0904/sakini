@@ -46,6 +46,11 @@ on:
         type: choice
         options: [v2, v0, v1]
         default: v2
+      agent_thinking:
+        description: eval で、会話の発言で考えるか（off＝今の本番。low・medium は考える量。考えた分は出力として請求される）
+        type: choice
+        options: ["off", low, medium]
+        default: "off"
       run_id:
         description: report で読む、過去の eval の実行番号（Actions の URL の runs/ の後ろの数字）
         type: string
@@ -163,6 +168,7 @@ jobs:
           VARIANT: ${{ inputs.variant }}
           JUDGE_PROMPT: ${{ inputs.judge_prompt }}
           AGENT_PROMPT: ${{ inputs.agent_prompt }}
+          AGENT_THINKING: ${{ inputs.agent_thinking }}
           SPLIT: ${{ inputs.split }}
         run: |
           if ! [[ "$REPS" =~ ^[1-5]$ ]]; then
@@ -170,7 +176,7 @@ jobs:
             exit 2
           fi
           args=(--reps "$REPS" --variant "$VARIANT" --judge-prompt "$JUDGE_PROMPT")
-          args+=(--agent-prompt "$AGENT_PROMPT")
+          args+=(--agent-prompt "$AGENT_PROMPT" --agent-thinking "$AGENT_THINKING")
           if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
           if [ "$SPLIT" != "all" ]; then args+=(--split "$SPLIT"); fi
           uv run python evals/conversation/run.py "${args[@]}"

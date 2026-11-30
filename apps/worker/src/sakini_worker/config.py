@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     # 効くので、オーナーの判断で切り替えた。設計判断 96）。以前の指示に戻すときは AGENT_PROMPT=v0。
     # v1 は評価のうえ本番に入れなかった
     agent_prompt: Literal["v0", "v1", "v2"] = Field(default="v2")
+    # 会話の発言で考えるか（Haiku 5.5 の adaptive thinking と、考える量 effort）。
+    # off が今の本番で、発言は考えずに返す。low・medium は評価で比べるための設定
+    # （オーナーの判断で、発言だけを評価で測る。2026-11-30）。
+    # 考えた分は出力として請求され、毎晩のトークン上限にも数える
+    agent_thinking: Literal["off", "low", "medium"] = Field(default="off")
 
     # 日次バッチ
     batch_concurrency: int = Field(default=4)  # 同時に走らせる会話の数

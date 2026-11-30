@@ -922,6 +922,11 @@ def main() -> int:
         choices=AGENT_PROMPT_VERSIONS,
         help="会話の指示の版（既定は本番の設定。engine/prompts.py）",
     )
+    parser.add_argument(
+        "--agent-thinking",
+        choices=("off", "low", "medium"),
+        help="会話の発言で考えるか（既定は本番の設定＝off。low・medium は考える量）",
+    )
     parser.add_argument("--reps", type=int, default=1, help="1件を何回実行するか")
     parser.add_argument("--cases", help="実行するケースの id（カンマ区切り。既定はすべて）")
     parser.add_argument(
@@ -964,6 +969,8 @@ def main() -> int:
         overrides["judge_prompt"] = args.judge_prompt
     if args.agent_prompt:
         overrides["agent_prompt"] = args.agent_prompt
+    if args.agent_thinking:
+        overrides["agent_thinking"] = args.agent_thinking
     settings = Settings(**overrides)
     fake = args.engine in ("check-fake-claude", "check-wrong-model")
     if fake:
@@ -1004,6 +1011,7 @@ def main() -> int:
             },
             "judge_prompt": settings.judge_prompt,
             "agent_prompt": settings.agent_prompt,
+            "agent_thinking": settings.agent_thinking,
             "max_turns": args.max_turns,
             "threshold": args.threshold,
             "git_sha": git_sha(),
