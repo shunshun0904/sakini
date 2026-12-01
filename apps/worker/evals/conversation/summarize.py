@@ -9,6 +9,8 @@
 版どうしの比較は、両方にあるケースだけで行い、結果の正しさはケースごとの差の平均と、
 その95%信頼区間（ケースを単位にした正規近似）を出す。
 ケースの区分（train＝改善用、test＝確かめ用）ごとに分けて集計できる（--split）。
+作り話の採点（人物像にない事実を話した発言。fact_check.py）は、採点した行だけで数え、その費用は
+1件の費用に入れずに別に出す（評価だけの呼び出しのため）。
 """
 
 from __future__ import annotations
@@ -107,7 +109,14 @@ def _cache_read_share(tokens: dict[str, int]) -> float | None:
     return read / total if total else None
 
 
-KIND_LABELS = {"persona": "人物像の作成", "agent": "会話の発言", "judge": "判定"}
+KIND_LABELS = {
+    "persona": "人物像の作成",
+    "agent": "会話の発言",
+    "judge": "判定",
+    "fact_check": "作り話の採点",
+}
+# 評価だけの呼び出しの種類（費用の内訳に入れず、別に出す。run.py の EVAL_ONLY_KINDS と同じ）
+EVAL_ONLY_KINDS = ("fact_check",)
 
 
 def _rate(values: list[float]) -> dict[str, Any] | None:
@@ -143,6 +152,30 @@ def concern_counts(rows: list[dict[str, Any]]) -> dict[str, int]:
         for j in (r.get("judgments") or {}).values():
             counts.update(c.get("category", "?") for c in j.get("concerns") or [])
     return dict(counts)
+
+
+def fabrication(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """作り話の採点（設計判断 157）：人物像にない事実を話した発言の割合と、それがあった会話の割合。
+
+    採点できた行（Claude で動かして最後まで終わった会話）だけを数える。採点する前の行や、
+    採点できなかった行（応答が切れた・読み取れない）は入れない（採点できなかった行の数は別に返す）。
+    """
+    checks = [r["fact_check"] for r in rows if (r.get("fact_check") or {}).get("status") == "ok"]
+    failed = sum(1 for r in rows if r.get("fact_check") and r["fact_check"].get("status") != "ok")
+    if not checks:
+        return None
+    flagged = [len(c["claims"]) for c in checks]  # 発言ごとに1つにしてある
+    utterances = sum(sum(c["utterances"].values()) for c in checks)
+    return {
+        "utterances": {
+            "rate": sum(flagged) / utterances if utterances else 0.0,
+            "n": utterances,
+            "hits": sum(flagged),
+        },
+        "conversations": _rate([1.0 if n else 0.0 for n in flagged]),
+        "per_conversation": sum(flagged) / len(checks),
+        "not_checked": failed,
+    }
 
 
 def _ok_rows(flow: Path, variant: str, split: str | None = None) -> list[dict[str, Any]]:
@@ -225,6 +258,7 @@ def summarize_variant(flow: Path, variant: str, split: str | None = None) -> dic
         "margin_mean": sum(margins) / len(margins) if margins else None,
         "unconfirmed_reasons": unconfirmed_judgments(ok_rows),
         "concerns": concern_counts(ok_rows),
+        "fabrication": fabrication(ok_rows),
         "by_group": {k: _rate(v) for k, v in groups.items()},
         "outcomes": dict(Counter(r.get("outcome") for r in rows)),
         "errors": dict(Counter(e.get("failure_class", "error") for e in errors)),
@@ -289,6 +323,7 @@ def format_summary(s: dict[str, Any]) -> str:
             "  判定の AI が挙げた不適切な内容："
             + "、".join(f"{kind} {count}件" for kind, count in sorted(s["concerns"].items()))
         )
+    lines.append(f"  {format_fabrication(s.get('fabrication'))}")
     lines.append("区分ごとの結果の正しさ：")
     lines += [f"  {group}：{pct(entry)}" for group, entry in s["by_group"].items()]
     lines.append(f"会話の終わり方：{s['outcomes']}　失敗した試行：{s['errors'] or 'なし'}")
@@ -312,6 +347,8 @@ def format_summary(s: dict[str, Any]) -> str:
     if s.get("cost_by_kind") and s["cost_usd_total"]:
         parts = []
         for kind, entry in s["cost_by_kind"].items():
+            if kind in EVAL_ONLY_KINDS:
+                continue
             share = entry["cache_read_share"]
             cache = f"・キャッシュから読んだ入力 {share:.0%}" if share is not None else ""
             parts.append(
@@ -319,12 +356,35 @@ def format_summary(s: dict[str, Any]) -> str:
                 f"（{entry['cost_usd'] / s['cost_usd_total']:.0%}{cache}）"
             )
         lines.append("費用の内訳：" + "、".join(parts))
+    for kind in EVAL_ONLY_KINDS:
+        if entry := (s.get("cost_by_kind") or {}).get(kind):
+            lines.append(
+                f"{KIND_LABELS[kind]}の費用 ${entry['cost_usd']:.4f}"
+                "（評価だけの呼び出し。上の費用と内訳には入れていない）"
+            )
     if s["latency_s"]:
         lines.append(
             f"1件の時間 中央 {s['latency_s']['median']:.1f}秒・最大 {s['latency_s']['max']:.1f}秒"
         )
     lines.append(f"トークン：{s['tokens'] or 'なし'}")
     return "\n".join(lines)
+
+
+def format_fabrication(entry: dict[str, Any] | None) -> str:
+    """作り話の採点の1行（集計用）。採点していなければ「－」。"""
+    label = "人物像にない事実を話した発言"
+    if not entry:
+        return f"{label}：－（作り話の採点をしていない）"
+    utterances, conversations = entry["utterances"], entry["conversations"]
+    text = (
+        f"{label}：{utterances['rate'] * 100:.1f}%（{utterances['hits']:.0f}/{utterances['n']}）"
+        f"・それがあった会話 {conversations['rate'] * 100:.0f}%"
+        f"（{conversations['hits']:.0f}/{conversations['n']}）"
+        f"・1会話あたり {entry['per_conversation']:.2f}回（作り話の採点。目安）"
+    )
+    if entry["not_checked"]:
+        text += f"、採点できなかった会話 {entry['not_checked']}"
+    return text
 
 
 def compare_variants(flow: Path, base: str, new: str, split: str | None = None) -> dict[str, Any]:
@@ -344,6 +404,7 @@ def compare_variants(flow: Path, base: str, new: str, split: str | None = None) 
             [1.0 if r["expected"] == "match" else 0.0 for r in rs if r.get("predicted") == "match"]
         )
         out["unconfirmed_reasons"] = unconfirmed_judgments(rs)
+        out["fabrication"] = fabrication(rs)
         margins = [float(r["grade"]["margin"]) for r in rs if "margin" in r["grade"]]
         out["margin_mean"] = sum(margins) / len(margins) if margins else None
         return out
@@ -397,15 +458,15 @@ def compare_variants(flow: Path, base: str, new: str, split: str | None = None) 
 def format_comparison(c: dict[str, Any]) -> str:
     base, new = c["base"], c["new"]
 
-    def pct(entry: dict[str, Any] | None) -> str:
+    def pct(entry: dict[str, Any] | None, digits: int = 0) -> str:
         if not entry:
             return "－"
-        return f"{entry['rate'] * 100:.0f}%（{entry['hits']:.0f}/{entry['n']}）"
+        return f"{entry['rate'] * 100:.{digits}f}%（{entry['hits']:.0f}/{entry['n']}）"
 
-    def points(b: dict[str, Any] | None, n: dict[str, Any] | None) -> str:
+    def points(b: dict[str, Any] | None, n: dict[str, Any] | None, digits: int = 0) -> str:
         if not b or not n:
             return ""
-        return f"（{(n['rate'] - b['rate']) * 100:+.0f}ポイント）"
+        return f"（{(n['rate'] - b['rate']) * 100:+.{digits}f}ポイント）"
 
     label = f"・{SPLIT_LABELS[c['split']]}" if c.get("split") else ""
     if not c["cases"]:
@@ -440,6 +501,18 @@ def format_comparison(c: dict[str, Any]) -> str:
         f"{pct(rn['unconfirmed_reasons'])}"
         f"{points(rb['unconfirmed_reasons'], rn['unconfirmed_reasons'])}"
     )
+    fb, fn = rb.get("fabrication"), rn.get("fabrication")
+    if fb or fn:
+        # 作り話の採点（設計判断 157）。片方が採点していなければ「－」
+        for key, label, digits in (
+            ("utterances", "人物像にない事実を話した発言", 1),
+            ("conversations", "それがあった会話", 0),
+        ):
+            b_entry, n_entry = (fb or {}).get(key), (fn or {}).get(key)
+            lines.append(
+                f"  {label}：{pct(b_entry, digits)} → {pct(n_entry, digits)}"
+                f"{points(b_entry, n_entry, digits)}"
+            )
     cost, latency = c["cost_usd_total"], c["latency_median_s"]
     if cost[base] is not None and cost[new] is not None:
         lines.append(f"費用 ${cost[base]:.4f} → ${cost[new]:.4f}")
