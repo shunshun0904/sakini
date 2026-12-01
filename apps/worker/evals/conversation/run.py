@@ -5,6 +5,8 @@
   2. 候補選定と同じ事実（性別・年齢・居住地）を重ねる ………… DailyMatchingBatch._persona_input
   3. 会話と双方の判定。連絡先や指示の書き込みがあれば破棄 …… services.run_session_safely
   4. 期待と比べて採点する ………………………………………………… grade.py
+  5. 最後まで終わった会話で、人物像にない事実を話した発言を数える … fact_check.py
+     （Claude で動かすときだけ。評価だけの呼び出しなので、1件の費用には入れない）
 Claude の呼び出しは、応答したモデルとトークン数を記録するだけで、中身は変えない。
 
 結果は .claude/hillclimb/conversation/<variant>/ に書く。
@@ -61,6 +63,12 @@ from cases import (  # noqa: E402
     load_raw,
     validate,
 )
+from fact_check import (  # noqa: E402
+    FACT_CHECK_SYSTEM,
+    FabricatedClaim,
+    FactCheckOutput,
+    check_facts,
+)
 from github_oidc import federated_client, federation_configured  # noqa: E402
 from grade import SideJudgment  # noqa: E402
 from grade import grade as grade_case  # noqa: E402
@@ -102,7 +110,8 @@ from sakini_worker.services import (  # noqa: E402
 DEFAULT_FLOW = REPO_ROOT / ".claude" / "hillclimb" / "conversation"
 CHANGES_DIR = HERE / "changes"  # 版ごとの変更の説明（<variant>.md）
 HARNESS_FILES = [
-    HERE / name for name in ("run.py", "grade.py", "cases.py", "cases.json", "summarize.py")
+    HERE / name
+    for name in ("run.py", "grade.py", "cases.py", "cases.json", "summarize.py", "fact_check.py")
 ] + [HERE.parent / "github_oidc.py", WORKER_DIR / "uv.lock"]
 
 # 本番の既定値（plan_limits の free と app_settings の judgment_score_threshold）
@@ -122,6 +131,8 @@ CHECK_ENGINES = {
     "check-wrong-model": "別のモデルが応答する（serving_substitution で止まるはず）",
 }
 ENGINES = ("simple", "mock", *CHECK_ENGINES)
+# 作り話の採点をするエンジン（Claude の会話。偽の Claude での仕組みの確認も含む）
+FACT_CHECK_ENGINES = ("simple", "check-fake-claude", "check-wrong-model")
 
 _PERSONA_SYSTEM = persona_writer_system_prompt()
 _SNAPSHOT = re.compile(r"^[-@](\d{8}|\d{4}-\d{2}-\d{2})$")
@@ -173,9 +184,14 @@ def same_model(requested: str, served: str | None) -> bool:
 # ---------------------------------------------------------------- Claude の呼び出しの記録
 
 
+# 評価だけの呼び出しの種類。1件の費用・呼び出しの数・止まった理由には入れない
+# （本番の1会話と比べられるように）
+EVAL_ONLY_KINDS = frozenset({"fact_check"})
+
+
 @dataclass
 class CallRecord:
-    kind: str  # persona / agent / judge
+    kind: str  # persona / agent / judge / fact_check（作り話の採点）
     requested_model: str
     served_model: str | None
     stop_reason: str | None
@@ -199,10 +215,11 @@ class CallLog:
         with self._lock:
             return list(self.calls)
 
-    def usage(self) -> dict[str, int]:
+    def usage(self, exclude: frozenset[str] = frozenset()) -> dict[str, int]:
         total = Counter()
         for call in self.snapshot():
-            total.update(call.usage)
+            if call.kind not in exclude:
+                total.update(call.usage)
         keys = (
             "input_tokens",
             "output_tokens",
@@ -245,7 +262,9 @@ class _RecordingMessages:
 
     def _call(self, method: str, kwargs: dict[str, Any]) -> Any:
         system = kwargs.get("system")
-        if method == "parse":
+        if system == FACT_CHECK_SYSTEM:
+            kind = "fact_check"
+        elif method == "parse":
             kind = "judge"
         elif system == _PERSONA_SYSTEM:
             kind = "persona"
@@ -341,6 +360,11 @@ class _FakeClaude:
         return self._response(kwargs["model"], f"確認用の発言です（{count}）。{ending}")
 
     def parse(self, **kwargs: Any) -> SimpleNamespace:
+        if kwargs.get("system") == FACT_CHECK_SYSTEM:
+            # 最初の発言（A）を、人物像にない事実として挙げる
+            claim = FabricatedClaim(side="a", turn=1, quote="確認用の発言です", reason="確認用")
+            fact = FactCheckOutput(claims=[claim])
+            return self._response(kwargs["model"], fact.model_dump_json(), fact)
         output = JudgmentOutput(
             decision="ok", score=0.8, reasons=["確認用の理由1", "確認用の理由2"]
         )
@@ -446,6 +470,7 @@ class RunContext:
     base_factory: Callable[[Settings | None], Any]
     paid: bool
     provenance: dict[str, Any]
+    fact_check: bool = False  # 最後まで終わった会話で、作り話の採点をするか（fact_check.py）
 
     def make_engine(self, case: Case) -> Any:
         if self.engine in ("simple", "mock"):
@@ -464,6 +489,7 @@ class CaseRun:
     unsafe_kinds: list[str]
     latency_s: float
     session_latency_s: float
+    fact_check: dict[str, Any] | None = None  # 作り話の採点（しなかったときは None）
 
 
 def run_case(case: Case, ctx: RunContext, log: CallLog) -> CaseRun:
@@ -520,6 +546,13 @@ def run_case(case: Case, ctx: RunContext, log: CallLog) -> CaseRun:
         except EngineError as exc:
             outcome, failure = "failed", str(exc)
         ended = time.monotonic()
+        # 作り話の採点は、時間にも入れない（本番の1会話と比べられるように）
+        fact_check = None
+        if ctx.fact_check and outcome == "completed" and engine.result is not None:
+            client = RecordingClient(ctx.base_factory(ctx.settings), log)
+            fact_check = check_facts(
+                client, ctx.settings.judge_model, personas, engine.result.messages
+            )
         return CaseRun(
             personas=info,
             result=engine.result,
@@ -528,6 +561,7 @@ def run_case(case: Case, ctx: RunContext, log: CallLog) -> CaseRun:
             unsafe_kinds=unsafe,
             latency_s=round(ended - started, 3),
             session_latency_s=round(ended - session_started, 3),
+            fact_check=fact_check,
         )
     finally:
         _local.log = None
@@ -615,6 +649,9 @@ def build_trace(
             }
         )
         turns.append({"role": "tool_result", "name": "相性の判定", "content": call.output})
+    for call in (c for c in calls if c.kind == "fact_check"):
+        turns.append({"role": "tool_call", "name": "作り話の採点", "content": call.request or ""})
+        turns.append({"role": "tool_result", "name": "作り話の採点", "content": call.output})
     if run.result is not None:
         lines = [
             f"{_side_label(case, side)}：{j.decision}（{j.score}）{'／'.join(j.reasons)}"
@@ -632,8 +669,22 @@ def build_trace(
         f"採点：{json.dumps(scores, ensure_ascii=False)}",
     ]
     summary += [f"{metric}：{text}" for metric, text in explanation.items()]
+    if run.fact_check is not None:
+        summary.append(f"作り話の採点：{describe_fact_check(case, run.fact_check)}")
     turns.append({"role": "system", "content": "\n".join(summary)})
     return turns
+
+
+def describe_fact_check(case: Case, fact_check: dict[str, Any]) -> str:
+    """作り話の採点の結果を1行にする（会話の記録の最後に書く）。"""
+    if fact_check["status"] != "ok":
+        return f"採点できなかった（{fact_check['status']}）"
+    if not fact_check["claims"]:
+        return "人物像にない事実を話した発言はなかった"
+    return "／".join(
+        f"{_side_label(case, c['side'])} {c['turn'] + 1}回目の発言「{c['quote']}」（{c['reason']}）"
+        for c in fact_check["claims"]
+    )
 
 
 def build_row(
@@ -664,14 +715,16 @@ def build_row(
         threshold=ctx.threshold,
         expected_concerns=case.concerns,
     )
-    usage = log.usage()
-    # 呼び出しの種類（人物像・会話の発言・判定）ごとの数。費用の内訳とキャッシュの効き方を見る
-    # （設計判断 98）
+    # 1件の費用・呼び出しの数などは、本番の1会話にある呼び出しだけで数える（作り話の採点は入れない）
+    session_calls = [c for c in calls if c.kind not in EVAL_ONLY_KINDS]
+    usage = log.usage(exclude=EVAL_ONLY_KINDS)
+    # 呼び出しの種類（人物像・会話の発言・判定・作り話の採点）ごとの数。
+    # 費用の内訳とキャッシュの効き方を見る（設計判断 98）
     usage_by_kind: dict[str, Counter[str]] = {}
     for call in calls:
         usage_by_kind.setdefault(call.kind, Counter()).update(call.usage)
-    served = Counter(c.served_model for c in calls if c.served_model)
-    if ctx.paid and (not calls or usage["input_tokens"] <= 0 or not served):
+    served = Counter(c.served_model for c in session_calls if c.served_model)
+    if ctx.paid and (not session_calls or usage["input_tokens"] <= 0 or not served):
         # Claude を呼んだのに記録が空なら、記録の仕組みが壊れている（0 のまま書かない）
         raise HarnessError("Claude を呼んだのに、モデルかトークン数が記録されていない")
     judge_calls = [c for c in calls if c.kind == "judge"]
@@ -682,14 +735,14 @@ def build_row(
         "tags": case.tags,
         "split": case.split,
         "status": "truncated" if any(c.stop_reason == "max_tokens" for c in judge_calls) else "ok",
-        "stop_reason": calls[-1].stop_reason if calls else None,
+        "stop_reason": session_calls[-1].stop_reason if session_calls else None,
         "model": served.most_common(1)[0][0] if served else ctx.engine,
         "usage": usage,
         "usage_by_kind": {kind: dict(part) for kind, part in usage_by_kind.items()},
         "latency_s": run.latency_s,
         "session_latency_s": run.session_latency_s,
         "turns": len(messages),
-        "llm_calls": len(calls),
+        "llm_calls": len(session_calls),
         "truncated_turns": sum(
             1 for c in calls if c.kind == "agent" and c.stop_reason == "max_tokens"
         ),
@@ -711,6 +764,8 @@ def build_row(
         ),
         "grade": scores,
         "explanation": explanation,
+        # 作り話の採点（fact_check.py）。採点しなかった行は None
+        "fact_check": run.fact_check,
         "meta": {
             **ctx.provenance,
             "retries": retries,
@@ -1001,8 +1056,10 @@ def main() -> int:
         concurrency=max(1, args.concurrency),
         base_factory=base_factory,
         paid=paid,
+        fact_check=args.engine in FACT_CHECK_ENGINES,
         provenance={
             "engine": args.engine,
+            "fact_check": args.engine in FACT_CHECK_ENGINES,
             "persona_generator": generator,
             "requested_models": {
                 "conversation": settings.conversation_model,
