@@ -618,7 +618,7 @@ def test_digest_shows_the_comparison_after_the_table(tmp_path: Path) -> None:
     assert "との比較" not in eval_digest.render(tmp_path, "v1", table=False, compare="baseline")
 
 
-@pytest.mark.parametrize("version", ["v0", "v1", "v2"])
+@pytest.mark.parametrize("version", ["v0", "v1", "v2", "v3"])
 def test_leak_markers_come_from_every_agent_prompt(version: str) -> None:
     # 指示の文の漏れは、会話の指示にだけある言い回しで見つける（どの版でも残す）
     me = PersonaInput(
@@ -943,7 +943,7 @@ def _with_fact_checks(tmp_path: Path) -> list[dict]:
                     "side": "b",
                     "turn": 5,
                     "quote": "犬を飼っています",
-                    "reason": "人物像にないペット",
+                    "reason": "人物像の「動物は苦手」と食い違う",
                 },
             ]
         row["fact_check"] = {
@@ -967,7 +967,8 @@ def test_summary_counts_fabricated_utterances_and_keeps_their_cost_apart(tmp_pat
     text = eval_summarize.format_summary(summary)
     assert (
         "人物像にない事実を話した発言：6.7%（2/30）・それがあった会話 33%（1/3）"
-        "・1会話あたり 0.67回（作り話の採点。目安）、採点できなかった会話 1"
+        "・1会話あたり 0.67回・うち人物像と食い違うもの 1回（作り話の採点。目安）"
+        "、採点できなかった会話 1"
     ) in text
     # 1件の費用と内訳には入れず、別の行に出す
     per_row = eval_summarize.cost_usd("claude-haiku-5-5", rows[0]["usage"])
@@ -991,6 +992,7 @@ def test_rows_before_the_fact_check_show_a_dash(tmp_path: Path) -> None:
     compared = eval_summarize.format_comparison(comparison)
     assert "人物像にない事実を話した発言：－ → 6.7%（2/30）" in compared
     assert "それがあった会話：－ → 33%（1/3）" in compared
+    assert "人物像と食い違うことを話した発言：－ → 1回（3会話）" in compared
     # どちらも採点していなければ、比べる行は出さない
     old = eval_summarize.format_comparison(
         eval_summarize.compare_variants(tmp_path, "baseline", "baseline")

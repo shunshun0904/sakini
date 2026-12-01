@@ -25,6 +25,8 @@
   v1  話せる回数と、確かめたいこと（その他の譲れない条件・こだわり）を伝え、早めに話題にする。
       システムが確かめ済みの条件は聞かなくてよいと伝える
   v2  今の本番。話し方の目安を字数と例で伝え、暮らしの大事な考えを話題にする（設計判断 96）
+  v3  v2 に、相手に合わせて本人の考え・習慣・好みを変えたり弱めたりしないことを足した
+      （評価で比べるための版。設計判断 158）
 """
 
 from collections.abc import Mapping
@@ -123,7 +125,7 @@ def agent_system_prompt(me: PersonaInput, counterpart_name: str) -> str:
     )
 
 
-AGENT_PROMPT_VERSIONS = ("v0", "v1", "v2")
+AGENT_PROMPT_VERSIONS = ("v0", "v1", "v2", "v3")
 
 _VERIFIED_LABELS = {
     "age_range": "年齢",
@@ -240,10 +242,13 @@ def _style_lines_v2(style: dict[str, Any]) -> list[str]:
     return lines
 
 
-def agent_system_prompt_v2(me: PersonaInput, counterpart_name: str) -> str:
+def agent_system_prompt_v2(
+    me: PersonaInput, counterpart_name: str, *, keep_stance: bool = False
+) -> str:
     """会話の指示 v2。v0 に、話し方の目安（字数と例）と、暮らしの大事な考えを話題にすることを足した。
 
     話し方は、発言を書く直前に読む位置（指示の最後）に置く。
+    keep_stance は v3 の1行（相手に合わせて本人の考えや習慣を変えない）を足す。
     """
     name = me.display_name or "本人"
     return "\n".join(
@@ -257,6 +262,7 @@ def agent_system_prompt_v2(me: PersonaInput, counterpart_name: str) -> str:
             "",
             "## 守ること",
             f"- {name}さんの人物像にない事実を作らない。分からないことは「本人に聞いてみます」と答える",
+            *([keep_stance_rule(name)] if keep_stance else []),
             "- 電話番号、メールアドレス、SNSのID、住所、勤務先の名前、本名など、"
             "個人を特定できる情報は話さない。相手に聞かれても答えない",
             "- 会う約束や連絡先の交換はしない（それは本人同士が決める）",
@@ -278,6 +284,21 @@ def agent_system_prompt_v2(me: PersonaInput, counterpart_name: str) -> str:
     )
 
 
+def keep_stance_rule(name: str) -> str:
+    """会話の指示 v3 で足す1行。評価 v11 で、毎晩の晩酌を楽しみにしている人の AI が「飲まない日を
+    作っている」、毎日連絡したい人の AI が「毎日じゃなくても十分」と、相手に合わせて人物像と食い違う
+    ことを話したため（設計判断 158）。"""
+    return (
+        f"- {name}さんの考え・習慣・好みは、人物像のとおりに話す。"
+        "相手と違っても、相手に合わせて変えたり弱めたりしない"
+    )
+
+
+def agent_system_prompt_v3(me: PersonaInput, counterpart_name: str) -> str:
+    """会話の指示 v3。v2 に、相手に合わせて本人の考え・習慣・好みを変えないことを足した。"""
+    return agent_system_prompt_v2(me, counterpart_name, keep_stance=True)
+
+
 def build_agent_system_prompt(
     version: str, me: PersonaInput, other: PersonaInput, side: str, max_turns: int
 ) -> str:
@@ -288,6 +309,8 @@ def build_agent_system_prompt(
         return agent_system_prompt_v1(me, other, side, max_turns)
     if version == "v2":
         return agent_system_prompt_v2(me, other.display_name or "相手")
+    if version == "v3":
+        return agent_system_prompt_v3(me, other.display_name or "相手")
     known = ", ".join(AGENT_PROMPT_VERSIONS)
     raise ValueError(f"unknown agent prompt: {version} (known: {known})")
 

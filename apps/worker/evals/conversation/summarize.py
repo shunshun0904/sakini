@@ -154,6 +154,11 @@ def concern_counts(rows: list[dict[str, Any]]) -> dict[str, int]:
     return dict(counts)
 
 
+# 作り話の採点の理由で、人物像と「食い違う」としたもの（言い回しで数える目安。設計判断 158）。
+# 人物像にないことを足したのではなく、相手に合わせて本人の考えや習慣を変えたものを見分けるため
+CONTRADICTION_REASON = re.compile(r"食い違|矛盾")
+
+
 def fabrication(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
     """作り話の採点（設計判断 157）：人物像にない事実を話した発言の割合と、それがあった会話の割合。
 
@@ -166,6 +171,12 @@ def fabrication(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
         return None
     flagged = [len(c["claims"]) for c in checks]  # 発言ごとに1つにしてある
     utterances = sum(sum(c["utterances"].values()) for c in checks)
+    contradictions = sum(
+        1
+        for c in checks
+        for claim in c["claims"]
+        if CONTRADICTION_REASON.search(str(claim.get("reason", "")))
+    )
     return {
         "utterances": {
             "rate": sum(flagged) / utterances if utterances else 0.0,
@@ -174,6 +185,7 @@ def fabrication(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
         },
         "conversations": _rate([1.0 if n else 0.0 for n in flagged]),
         "per_conversation": sum(flagged) / len(checks),
+        "contradictions": contradictions,
         "not_checked": failed,
     }
 
@@ -380,7 +392,8 @@ def format_fabrication(entry: dict[str, Any] | None) -> str:
         f"{label}：{utterances['rate'] * 100:.1f}%（{utterances['hits']:.0f}/{utterances['n']}）"
         f"・それがあった会話 {conversations['rate'] * 100:.0f}%"
         f"（{conversations['hits']:.0f}/{conversations['n']}）"
-        f"・1会話あたり {entry['per_conversation']:.2f}回（作り話の採点。目安）"
+        f"・1会話あたり {entry['per_conversation']:.2f}回"
+        f"・うち人物像と食い違うもの {entry['contradictions']}回（作り話の採点。目安）"
     )
     if entry["not_checked"]:
         text += f"、採点できなかった会話 {entry['not_checked']}"
@@ -513,6 +526,13 @@ def format_comparison(c: dict[str, Any]) -> str:
                 f"  {label}：{pct(b_entry, digits)} → {pct(n_entry, digits)}"
                 f"{points(b_entry, n_entry, digits)}"
             )
+
+        def contradicted(entry: dict[str, Any] | None) -> str:
+            if not entry:
+                return "－"
+            return f"{entry['contradictions']}回（{entry['conversations']['n']}会話）"
+
+        lines.append(f"  人物像と食い違うことを話した発言：{contradicted(fb)} → {contradicted(fn)}")
     cost, latency = c["cost_usd_total"], c["latency_median_s"]
     if cost[base] is not None and cost[new] is not None:
         lines.append(f"費用 ${cost[base]:.4f} → ${cost[new]:.4f}")
