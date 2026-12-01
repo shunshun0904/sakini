@@ -110,7 +110,7 @@ def alert_mail(alert: OpsAlert, site_url: str) -> tuple[str, str]:
         # メッセージの注意（設計判断 79）。本文はメールに書かず、管理画面で確かめる
         subject = f"【Sakini運営】注意が出たメッセージがあります（{alert.item_count}件）"
         text = (
-            "お金・投資の話や外部への誘導を含み、受け取った方に注意を出したメッセージが"
+            "お金・投資の話、番号・書類の聞き出し、外部への誘導を含み、受け取った方に注意を出したメッセージが"
             f"{alert.item_count}件あります（最も古いもの：{_format_jst(alert.oldest_at)}）。\n\n"
             "詐欺や勧誘に当たるかを確かめ、当たるものは非表示にしてください。\n"
             f"{site}/admin/message-cautions\n\n"

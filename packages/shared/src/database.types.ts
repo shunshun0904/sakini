@@ -2435,7 +2435,7 @@ export type Database = {
       gender: "female" | "male" | "other";
       judgment_decision: "ok" | "ng";
       match_status: "active" | "closed";
-      message_caution: "money" | "external";
+      message_caution: "money" | "external" | "identity";
       pick_status: "queued" | "scheduled" | "skipped";
       profile_status: "onboarding" | "waitlisted" | "active" | "paused" | "banned" | "deleted";
       proposal_status: "pending" | "accepted" | "declined" | "expired";
@@ -2578,7 +2578,7 @@ export const Constants = {
       gender: ["female", "male", "other"],
       judgment_decision: ["ok", "ng"],
       match_status: ["active", "closed"],
-      message_caution: ["money", "external"],
+      message_caution: ["money", "external", "identity"],
       pick_status: ["queued", "scheduled", "skipped"],
       profile_status: ["onboarding", "waitlisted", "active", "paused", "banned", "deleted"],
       proposal_status: ["pending", "accepted", "declined", "expired"],

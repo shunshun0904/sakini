@@ -14,7 +14,7 @@ export type ChatMessage = {
   created_at: string;
   /** 運営が非表示にした時刻。本文は DB で決まった文言に置き換わっている（設計判断 65） */
   hidden_at: string | null;
-  /** お金・投資の話（money）や外部への誘導（external）を含むとき、DB が付ける注意（設計判断 79） */
+  /** お金・投資の話（money）、番号・書類の聞き出し（identity）、外部への誘導（external）を含むとき、DB が付ける注意（設計判断 79・156） */
   caution: MessageCaution | null;
 };
 
@@ -24,13 +24,16 @@ export const CHAT_MESSAGE_COLUMNS = "id, sender_id, body, created_at, hidden_at,
 /** 注意の種類の名前（運営の画面） */
 export const MESSAGE_CAUTION_LABELS: Record<MessageCaution, string> = {
   money: "お金・投資・副業の話",
+  identity: "番号・書類の聞き出し",
   external: "外部への誘導",
 };
 
-/** 受け取ったメッセージに出す注意（詐欺・勧誘の対策。設計判断 79） */
+/** 受け取ったメッセージに出す注意（詐欺・勧誘の対策。設計判断 79・156） */
 export const MESSAGE_CAUTION_NOTES: Record<MessageCaution, string> = {
   money:
     "お金・投資・副業の話が出ています。詐欺のおそれがあるので、お金を払ったり送ったりしないでください。困ったときは、メニューの「通報する」から知らせてください。",
+  identity:
+    "身分証やマイナンバー、認証コード、パスワードなどを求める内容です。なりすましや詐欺に使われるおそれがあるので、送ったり教えたりしないでください。困ったときは、メニューの「通報する」から知らせてください。",
   external:
     "ほかのサービスや URL へ誘う内容です。そこでお金や投資の話が出たら、応じずにメニューの「通報する」から知らせてください。",
 };
