@@ -25,6 +25,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { InsideTabs } from "./tab-bar";
 import { Text } from "./text";
+import { fontFamily } from "@/fonts";
 import { brandGradient, font, makeStyles, radius, space, useColors, type Palette } from "@/theme";
 
 const ScrollToTopContext = createContext<() => void>(() => {});
@@ -544,9 +545,22 @@ const useStyles = makeStyles((colors) => ({
     opacity: 0.55,
   },
   scroll: { padding: space.xl, gap: space.lg, paddingBottom: space.xxl * 2 },
-  brand: { color: colors.brandText, fontSize: 22, fontWeight: "800", letterSpacing: 0.5 },
+  // ロゴは欧文のセリフ（設計判断 155）
+  brand: {
+    color: colors.brandText,
+    fontFamily: fontFamily.display,
+    fontSize: 28,
+    letterSpacing: 3,
+  },
   titleBox: { gap: space.sm },
-  title: { color: colors.ink, fontSize: font.title, fontWeight: "800", lineHeight: 32 },
+  // 見出しは字間を広めに（Web の h1〜h3 と同じ 0.06em。設計判断 155）
+  title: {
+    color: colors.ink,
+    fontSize: font.title,
+    fontWeight: "800",
+    lineHeight: 32,
+    letterSpacing: font.title * 0.06,
+  },
   lead: { color: colors.muted, fontSize: font.body, lineHeight: 22 },
   // すりガラスの代わりに、半透明の面と、ティールの光のにじむ影
   card: {
@@ -579,7 +593,7 @@ const useStyles = makeStyles((colors) => ({
   buttonText: { minHeight: 44, backgroundColor: "transparent" },
   buttonDanger: { backgroundColor: colors.danger },
   buttonDimmed: { opacity: 0.6 },
-  buttonLabel: { fontSize: font.lead, fontWeight: "700" },
+  buttonLabel: { fontSize: font.lead, fontWeight: "700", letterSpacing: font.lead * 0.1 },
   buttonLabelPrimary: { color: colors.white },
   buttonLabelSecondary: { color: colors.brandStrong },
   buttonLabelText: { textDecorationLine: "underline", fontWeight: "600" },
@@ -593,6 +607,7 @@ const useStyles = makeStyles((colors) => ({
     backgroundColor: colors.surface,
     paddingHorizontal: space.lg,
     fontSize: 17,
+    fontFamily: fontFamily.regular,
     color: colors.ink,
   },
   inputError: { borderColor: colors.danger },
