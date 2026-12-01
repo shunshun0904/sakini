@@ -618,6 +618,25 @@ def test_engine_reports_the_agent_prompt_v2() -> None:
     assert Settings(agent_prompt="v2", judge_prompt="v2").agent_prompt == "v2"
 
 
+def test_agent_prompt_v3_adds_only_the_keep_stance_rule_to_v2() -> None:
+    # 評価 v11 で、相手に合わせて本人の考えや習慣を人物像と食い違う形で話したため（設計判断 158）
+    v2 = build_agent_system_prompt("v2", A, B, "a", 12).split("\n")
+    v3 = build_agent_system_prompt("v3", A, B, "a", 12).split("\n")
+    added = [line for line in v3 if line not in v2]
+    assert added == [
+        "- ひよりさんの考え・習慣・好みは、人物像のとおりに話す。"
+        "相手と違っても、相手に合わせて変えたり弱めたりしない"
+    ]
+    assert [line for line in v3 if line in v2] == v2  # ほかは v2 と同じ順で同じ
+    # 「人物像にない事実を作らない」のすぐ後に置く
+    assert (
+        v3.index(added[0]) == v3.index(next(x for x in v3 if "人物像にない事実を作らない" in x)) + 1
+    )
+    engine = SimpleClaudeEngine(client=FakeAnthropic(FakeMessages()), agent_prompt="v3")
+    assert engine.version == "0.1.0+judge-v4.agent-v3"
+    assert Settings(agent_prompt="v3").agent_prompt == "v3"
+
+
 def test_unknown_agent_prompt_is_rejected() -> None:
     with pytest.raises(ValueError):
         SimpleClaudeEngine(client=FakeAnthropic(FakeMessages()), agent_prompt="v9")

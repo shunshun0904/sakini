@@ -247,13 +247,13 @@ variable "judge_prompt" {
 }
 
 variable "agent_prompt" {
-  description = "会話の指示の版（v2＝今の本番。以前の指示に戻すときは v0。設計判断 96）"
+  description = "会話の指示の版（v2＝今の本番。以前の指示に戻すときは v0。設計判断 96。v3 は相手に合わせて本人の考えや習慣を変えないことを足した版で、評価で比べてから使う。設計判断 158）"
   type        = string
   default     = "v2"
 
   validation {
-    condition     = contains(["v0", "v1", "v2"], var.agent_prompt)
-    error_message = "agent_prompt は v0・v1・v2 のどれかにしてください。"
+    condition     = contains(["v0", "v1", "v2", "v3"], var.agent_prompt)
+    error_message = "agent_prompt は v0・v1・v2・v3 のどれかにしてください。"
   }
 }
 

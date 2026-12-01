@@ -42,9 +42,9 @@ on:
         options: [v4, v3, v1, v0, v2]
         default: v4
       agent_prompt:
-        description: eval で使う会話の指示の版（v2＝今の本番、v0＝以前の指示、v1＝確かめたいことを早めに話題にする版）
+        description: eval で使う会話の指示の版（v2＝今の本番、v0＝以前の指示、v1＝確かめたいことを早めに話題にする版、v3＝相手に合わせて本人の考えや習慣を変えない版）
         type: choice
-        options: [v2, v0, v1]
+        options: [v2, v0, v1, v3]
         default: v2
       agent_thinking:
         description: eval で、会話の発言で考えるか（off＝今の本番。low・medium は考える量。考えた分は出力として請求される）
