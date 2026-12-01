@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     # 会話の指示の版（engine/prompts.py）。v2 が今の本番（評価で正しさは同じで、話し方の設定が
     # 効くので、オーナーの判断で切り替えた。設計判断 96）。以前の指示に戻すときは AGENT_PROMPT=v0。
     # v1 は評価のうえ本番に入れなかった。v3 は v2 に、相手に合わせて本人の考えや習慣を変えないことを
-    # 足した版（評価で比べてから使う。設計判断 158）
+    # 足した版（評価で合わない組の見送りが下がったので、本番に入れなかった。設計判断 158）
     agent_prompt: Literal["v0", "v1", "v2", "v3"] = Field(default="v2")
     # 会話の発言で考えるか（Haiku 5.5 の adaptive thinking と、考える量 effort）。
     # off が今の本番で、発言は考えずに返す。low・medium は評価で比べるための設定
