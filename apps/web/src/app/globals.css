@@ -41,9 +41,21 @@
   /* 画面を暗くする幕と、写真の上のぼかし。明暗どちらでも暗いまま */
   --color-scrim: #0a0f11;
 
+  /*
+   * 文字（設計判断 155）：全体は細めのゴシック（Zen Kaku Gothic New）。読み込む前と、読めないときは端末のゴシック。
+   * --font-zen-kaku・--font-cormorant は next/font が <html> に付ける（app/layout.tsx）。ここの値も <html> で決まる
+   */
   --font-sans:
-    "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo",
-    system-ui, sans-serif;
+    var(--font-zen-kaku), "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+    "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+  /* ロゴと大きな数字だけに使う欧文のセリフ（font-display） */
+  --font-display: var(--font-cormorant), "Times New Roman", serif;
+  /*
+   * 太字は細めにする（Zen Kaku Gothic New の Medium）。大きな見出しの font-extrabold も同じ太さにし、
+   * 太さではなく大きさと字間で差をつける。本文の中の強調（strong・b）は Bold のまま
+   */
+  --font-weight-bold: 500;
+  --font-weight-extrabold: 500;
 
   --radius-card: 1.375rem;
 
@@ -421,7 +433,15 @@
     color: var(--color-ink);
     font-family: var(--font-sans);
     line-height: 1.75;
+    /* 詰めの情報（palt）は Zen Kaku Gothic New にはなく、かなは字間が広いまま。読み込む前の端末の文字だけ詰める */
     font-feature-settings: "palt";
+  }
+
+  /* 見出しは字間を広めに（設計判断 155）。tracking-* のクラスがあれば、そちらが優先する */
+  h1,
+  h2,
+  h3 {
+    letter-spacing: 0.06em;
   }
 
   :focus-visible {

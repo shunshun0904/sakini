@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Cormorant_Garamond, Zen_Kaku_Gothic_New } from "next/font/google";
 import { headers } from "next/headers";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
@@ -6,6 +7,25 @@ import { GoogleAnalytics } from "@/components/google-analytics";
 import { isAppView } from "@/lib/app-view";
 import { publicEnv } from "@/lib/env";
 import "./globals.css";
+
+/*
+ * 文字（設計判断 155）：高級感を出すため、全体を細めのゴシック（Zen Kaku Gothic New）にし、ロゴと大きな数字を
+ * 欧文のセリフ（Cormorant Garamond）にする。どちらも Google Fonts（SIL Open Font License 1.1）。
+ * next/font がビルドのときに取り込み、自分のサーバーから配る（CSP の font-src 'self' のまま）。日本語は文字の範囲ごとに
+ * 分かれていて、ページで使う文字の分だけ読み込まれる。先読みは欧文の分だけ。CSS 変数は <html> に付け、globals.css で使う
+ */
+const zenKakuGothic = Zen_Kaku_Gothic_New({
+  weight: ["400", "500", "700"],
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-zen-kaku",
+});
+const cormorant = Cormorant_Garamond({
+  weight: ["500", "600"],
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-cormorant",
+});
 
 export const metadata: Metadata = {
   // 正規の URL（canonical）などを、本番のドメインの絶対 URL にする
@@ -43,7 +63,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       ? { id: gaId, nonce: (await headers()).get("x-nonce") ?? undefined }
       : null;
   return (
-    <html lang="ja">
+    <html lang="ja" className={`${zenKakuGothic.variable} ${cormorant.variable}`}>
       <body className="min-h-dvh antialiased">
         {/* 背景のオーロラ（ゆっくり流れる光。飾りなので読み上げない） */}
         <div className="aurora-backdrop" aria-hidden="true" />
