@@ -48,7 +48,7 @@ function Header({ completeness }: { completeness: Completeness }) {
           <span className="sr-only">{completeness.percent}</span>
           <span
             aria-hidden="true"
-            className="count-up text-2xl font-extrabold text-brand tabular-nums dark:text-brand-strong"
+            className="count-up font-display text-3xl font-semibold text-brand tabular-nums dark:text-brand-strong"
             style={{ "--num": completeness.percent } as CSSProperties}
           />
           <span className="text-sm font-bold text-brand dark:text-brand-strong">%</span>

@@ -5,7 +5,7 @@ type Variant = "primary" | "secondary" | "ghost" | "danger";
 
 // 押すと少し沈み、主のボタンはティールから水色へのグラデーションに光のにじみと、なぞると光が横切る（設計判断 116）
 const base =
-  "relative inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-6 text-base font-bold transition-[transform,filter,box-shadow,border-color,color,background-color] duration-200 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100";
+  "relative inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-6 text-base font-bold tracking-[0.1em] transition-[transform,filter,box-shadow,border-color,color,background-color] duration-200 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100";
 
 const variants: Record<Variant, string> = {
   primary:
