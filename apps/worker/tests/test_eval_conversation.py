@@ -990,7 +990,7 @@ def test_rows_before_the_fact_check_show_a_dash(tmp_path: Path) -> None:
     assert comparison["rates"]["baseline"]["fabrication"] is None
     compared = eval_summarize.format_comparison(comparison)
     assert "人物像にない事実を話した発言：－ → 6.7%（2/30）" in compared
-    assert "それがあった会話：－ → 33.3%（1/3）" in compared
+    assert "それがあった会話：－ → 33%（1/3）" in compared
     # どちらも採点していなければ、比べる行は出さない
     old = eval_summarize.format_comparison(
         eval_summarize.compare_variants(tmp_path, "baseline", "baseline")

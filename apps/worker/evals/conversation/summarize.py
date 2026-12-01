@@ -504,13 +504,14 @@ def format_comparison(c: dict[str, Any]) -> str:
     fb, fn = rb.get("fabrication"), rn.get("fabrication")
     if fb or fn:
         # 作り話の採点（設計判断 157）。片方が採点していなければ「－」
-        for key, label in (
-            ("utterances", "人物像にない事実を話した発言"),
-            ("conversations", "それがあった会話"),
+        for key, label, digits in (
+            ("utterances", "人物像にない事実を話した発言", 1),
+            ("conversations", "それがあった会話", 0),
         ):
             b_entry, n_entry = (fb or {}).get(key), (fn or {}).get(key)
             lines.append(
-                f"  {label}：{pct(b_entry, 1)} → {pct(n_entry, 1)}{points(b_entry, n_entry, 1)}"
+                f"  {label}：{pct(b_entry, digits)} → {pct(n_entry, digits)}"
+                f"{points(b_entry, n_entry, digits)}"
             )
     cost, latency = c["cost_usd_total"], c["latency_median_s"]
     if cost[base] is not None and cost[new] is not None:
