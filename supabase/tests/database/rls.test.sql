@@ -254,7 +254,11 @@ reset role;
 -- -----------------------------------------------------------------------------
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
-select is((select count(*) from public.service_settings), 0::bigint, '一般の利用者は service_settings を読めない');
+select throws_ok(
+  $$ select count(*) from public.service_settings $$,
+  '42501', null,
+  '一般の利用者は service_settings を読めない'
+);
 select is((select daily_sessions from public.plan_limits where plan = 'free'), 3, 'plan_limits（free の K=3）は読める');
 select throws_ok(
   $$ update public.plan_limits set daily_sessions = 100 $$,
@@ -263,16 +267,33 @@ select throws_ok(
 );
 reset role;
 
+-- 運営者のトークン（二要素認証まで済んだもの）でも、Supabase の API から直接は読み書きできない。
+-- 運営の読み書きは、管理画面のサーバーが secret キーで行う（WAF の絞り込みと操作の記録を通る。設計判断 152）
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"99999999-9999-9999-9999-999999999999","role":"authenticated","aal":"aal2","app_metadata":{"role":"operator"}}';
-select is((select count(*) from public.service_settings), 14::bigint, '運営者は service_settings を読める（運営への通知の基準4つ、アプリの最低バージョン、年齢確認の却下の上限、しばらく開いていないとみなす日数、挙動テストの入り切りを含む14個）');
+select is(public.is_operator(), true, '二要素認証まで済んだ運営者は、運営者として扱う');
+select throws_ok(
+  $$ select count(*) from public.service_settings $$,
+  '42501', null,
+  '運営者のトークンでも service_settings を読めない'
+);
+select throws_ok(
+  $$ update public.service_settings set value = '"live"' where key = 'service_phase' $$,
+  '42501', null,
+  '運営者のトークンでも service_settings を書き換えられない（段階は管理画面から set_service_phase で変え、操作を記録する）'
+);
 reset role;
+select is((select count(*) from public.service_settings), 14::bigint, 'service_settings は14個（運営への通知の基準4つ、アプリの最低バージョン、年齢確認の却下の上限、しばらく開いていないとみなす日数、挙動テストの入り切りを含む）');
 
 -- 二要素認証をしていない（aal1 の）運営者は、運営者として扱わない
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"99999999-9999-9999-9999-999999999999","role":"authenticated","aal":"aal1","app_metadata":{"role":"operator"}}';
 select is(public.is_operator(), false, '二要素認証をしていない運営者は、運営者として扱わない');
-select is((select count(*) from public.service_settings), 0::bigint, '二要素認証をしていない運営者は service_settings を読めない');
+select throws_ok(
+  $$ select count(*) from public.service_settings $$,
+  '42501', null,
+  '二要素認証をしていない運営者は service_settings を読めない'
+);
 reset role;
 
 -- -----------------------------------------------------------------------------
@@ -418,7 +439,7 @@ select is((select count(*) from public.messages), 1::bigint, '閉じたマッチ
 reset role;
 
 -- -----------------------------------------------------------------------------
--- reports / blocks：作成のみ（参照は運営者）
+-- reports / blocks：作成のみ（参照は管理画面のサーバーだけ。設計判断 152）
 -- -----------------------------------------------------------------------------
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"11111111-1111-1111-1111-111111111111","role":"authenticated"}';
@@ -433,13 +454,13 @@ select throws_ok(
   '42501', null,
   'A は関わりのない C を通報できない'
 );
-select is((select count(*) from public.reports), 0::bigint, 'A は自分の通報も一覧できない（参照は運営者）');
+select is((select count(*) from public.reports), 0::bigint, 'A は自分の通報も一覧できない（参照は管理画面のサーバーだけ）');
 select lives_ok(
   $$ insert into public.blocks (blocker_id, blocked_id)
      values ('11111111-1111-1111-1111-111111111111', '22222222-2222-2222-2222-222222222222') $$,
   'A は B をブロックできる'
 );
-select is((select count(*) from public.blocks), 0::bigint, 'A はブロック一覧を読めない（参照は運営者）');
+select is((select count(*) from public.blocks), 0::bigint, 'A はブロック一覧を読めない（参照は管理画面のサーバーだけ）');
 reset role;
 
 set local role authenticated;
@@ -447,15 +468,21 @@ set local request.jwt.claims to '{"sub":"99999999-9999-9999-9999-999999999999","
 -- ローカルで E2E のデータが残っていても結果が変わらないよう、このテストの利用者の行だけを数える
 select is(
   (select count(*) from public.reports where reporter_id = '11111111-1111-1111-1111-111111111111'),
-  1::bigint,
-  '運営者は通報を読める'
+  0::bigint,
+  '運営者のトークンでも、通報は読めない（管理画面のサーバーだけが読む。設計判断 152）'
 );
 select is(
   (select count(*) from public.blocks where blocker_id = '11111111-1111-1111-1111-111111111111'),
-  1::bigint,
-  '運営者はブロックを読める'
+  0::bigint,
+  '運営者のトークンでも、ブロックは読めない'
 );
 reset role;
+select is(
+  (select count(*) from public.reports where reporter_id = '11111111-1111-1111-1111-111111111111')
+    + (select count(*) from public.blocks where blocker_id = '11111111-1111-1111-1111-111111111111'),
+  2::bigint,
+  '通報とブロックは作られている（見えないのはポリシーのため）'
+);
 
 -- -----------------------------------------------------------------------------
 -- サーバー専用の関数は利用者から呼べない

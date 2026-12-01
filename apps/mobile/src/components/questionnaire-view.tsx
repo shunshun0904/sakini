@@ -1,4 +1,5 @@
 import {
+  AGENT_LIMIT_TEXT,
   PATHS,
   QUESTIONNAIRE,
   QUESTIONNAIRE_INTRO,
@@ -275,11 +276,14 @@ export function QuestionnaireView({
             {alreadyCompleted ? "保存して戻る" : "あなたのAIを作る"}
           </Button>
           {alreadyCompleted ? (
-            <Muted>
-              {finishing
-                ? "あなたのAIに、直した内容を反映しています…"
-                : "直した内容は、あなたのAIにも反映します"}
-            </Muted>
+            <>
+              <Muted>
+                {finishing
+                  ? "あなたのAIに、直した内容を反映しています…"
+                  : "直した内容は、あなたのAIにも反映します"}
+              </Muted>
+              <Muted>{AGENT_LIMIT_TEXT.editNote}</Muted>
+            </>
           ) : null}
           <Button variant="text" onPress={() => goTo(stepIndex - 1)}>
             戻る

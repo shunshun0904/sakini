@@ -27,7 +27,7 @@ import { serverEnv } from "@/lib/server-env";
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, billingCheckoutRequestSchema);
-  await enforceRateLimit("billingCheckout", user.id);
+  await enforceRateLimit(supabase, "billingCheckout");
 
   const block = await checkoutBlock(supabase, user.id);
   if (block) throw new HttpError(block.code, block.message);
@@ -59,9 +59,8 @@ export const POST = withErrorHandling(async (request: Request) => {
   const back = (status: string) =>
     `${publicEnv.siteUrl}${returnTo}${returnTo.includes("?") ? "&" : "?"}billing=${status}`;
   const customerId = subscriptionResult.data?.customer_id;
-  // 本人の認証と状態を確かめた後に、特典の確認と予約のため service role を使う
-  const admin = createSupabaseAdminClient();
-  const freeMonths = await freeMonthsForCheckout(admin, user.id);
+  // 使える特典は本人のクライアントで読む（RLS）。予約は本人が書けない列なので、後で service role で書く
+  const freeMonths = await freeMonthsForCheckout(supabase, user.id);
   const session = await stripe.checkout.sessions.create({
     mode: "subscription",
     line_items: [{ price: priceId, quantity: 1 }],
@@ -79,6 +78,6 @@ export const POST = withErrorHandling(async (request: Request) => {
     cancel_url: back("canceled"),
   });
   if (!session.url) throw new HttpError("internal_error");
-  await reserveFreeMonths(admin, freeMonths.ids, session.id);
+  await reserveFreeMonths(createSupabaseAdminClient(), freeMonths.ids, session.id);
   return jsonResponse<BillingSessionResponse>({ url: session.url });
 });

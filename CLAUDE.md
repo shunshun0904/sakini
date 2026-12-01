@@ -20,7 +20,9 @@ AIエージェント代理マッチングのサービス。仕様の根拠は「
 - 画面の文言・コメント・ドキュメントは日本語
 - DB を変えたらマイグレーションを追加し、`pnpm db:types` で型を更新、RLS は pgTAP のテストを足す
 - RLS ポリシー名は英語の短い識別子（63バイト以内）にし、日本語の説明は `comment on policy` で付ける
-- service role（`createSupabaseAdminClient`）を使う前に、必ず利用者の認証と権限を確かめる
+- service role（`createSupabaseAdminClient`）は、本人のクライアントで足りないときだけ、`apps/web/eslint.config.mjs` の
+  `SUPABASE_ADMIN_FILES` のファイルで使い、使う前に必ず利用者の認証と権限を確かめる（設計判断 152。ESLint で止めている）
+- 回数制限の名前を足す・上限を変えるときは、マイグレーションで `private.rate_limit_rules` を変える（`lib/rate-limit.ts`）
 - 利用者向けAPIは `withErrorHandling` で包み、入力は `@sakini/shared` の zod スキーマで検証する
 - 質問票の定義を変えたら `pnpm --filter @sakini/shared export:questionnaire` でワーカー用 JSON を更新する
   （有料会員の料金 `MEMBERSHIP_PLANS` を変えたら `export:membership-plans` も）

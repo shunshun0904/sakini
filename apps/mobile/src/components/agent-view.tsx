@@ -1,4 +1,5 @@
 import {
+  AGENT_LIMIT_TEXT,
   AGENT_START_TEXT,
   personaStyleLabels,
   previewExcerpt,
@@ -188,6 +189,8 @@ export function AgentView({
           <Button variant="text" onPress={() => void generate()} loading={generating}>
             質問票の内容で作り直す
           </Button>
+          {/* 作り直しとサンプル会話は1日3回まで（設計判断 153） */}
+          <Muted>{AGENT_LIMIT_TEXT.note}</Muted>
         </>
       ) : (
         <>

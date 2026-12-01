@@ -56,7 +56,7 @@ export const GET = withErrorHandling(async (request: Request) => {
 export const PUT = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, locationUpdateRequestSchema);
-  await enforceRateLimit("location", user.id);
+  await enforceRateLimit(supabase, "location");
   await requireRegistered(supabase, user.id);
 
   const current = await readStatus(supabase, user.id);
@@ -92,7 +92,7 @@ export const PUT = withErrorHandling(async (request: Request) => {
 export const PATCH = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, locationConditionRequestSchema);
-  await enforceRateLimit("settings", user.id);
+  await enforceRateLimit(supabase, "settings");
 
   const current = await readStatus(supabase, user.id);
   if (!current.enabled) {
@@ -114,8 +114,8 @@ export const PATCH = withErrorHandling(async (request: Request) => {
 
 export const DELETE = withErrorHandling(async (request: Request) => {
   // やめる操作は、いつでもできるようにする（回数制限は設定と同じゆるいもの）
-  const { user } = await requireRequestAuth(request);
-  await enforceRateLimit("settings", user.id);
+  const { user, supabase } = await requireRequestAuth(request);
+  await enforceRateLimit(supabase, "settings");
 
   // 場所と条件を消し、過去の提案に出していた距離の目安も消す（1つの DB 関数でまとめて）
   const admin = createSupabaseAdminClient();

@@ -83,17 +83,21 @@ select throws_ok(
 );
 reset role;
 
--- 運営者（二要素認証済み）は読める
+-- 運営者のトークン（二要素認証済み）でも読めない。参照は管理画面のサーバーだけ（設計判断 152）
 set local role authenticated;
 select set_config('request.jwt.claims',
   '{"sub":"a1110000-0000-0000-0000-000000000003","role":"authenticated","aal":"aal2","app_metadata":{"role":"operator"}}', true);
+select is_empty(
+  $$select 1 from public.ai_content_reports where reporter_id = 'a1110000-0000-0000-0000-000000000001'$$,
+  '運営者のトークンでも、報告は読めない'
+);
+reset role;
 select results_eq(
   $$select source::text, category::text, status::text from public.ai_content_reports
     where reporter_id = 'a1110000-0000-0000-0000-000000000001' order by created_at, source$$,
   $$values ('conversation', 'offensive', 'open'), ('preview', 'not_me', 'open'), ('profile', 'discriminatory', 'open')$$,
-  '運営者は報告を読める'
+  '報告は作られている（管理画面のサーバーが読む）'
 );
-reset role;
 
 select * from finish();
 rollback;

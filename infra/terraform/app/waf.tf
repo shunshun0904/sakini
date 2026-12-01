@@ -10,6 +10,21 @@ locals {
     # 既知の悪い入力（Log4j など）
     "aws-known-bad-inputs" = { priority = 30, name = "AWSManagedRulesKnownBadInputsRuleSet" }
   }
+
+  # 管理画面（運営の画面と API、運営者の二要素認証の画面）は、決めた国と IP からだけ開ける（設計判断 150）。
+  # 道を書き換えて逃れられないよう、URL の符号を戻し、余分な「/」や「./」を除き、小文字にしてから比べる
+  admin_path_regex      = "^/(admin|api/admin|operator)(/|$)"
+  admin_limit_countries = length(var.admin_allowed_countries) > 0
+  admin_limit_ips       = length(var.admin_allowed_cidrs) > 0
+}
+
+resource "aws_wafv2_ip_set" "admin" {
+  count              = local.admin_limit_ips ? 1 : 0
+  name               = "${local.name}-admin-allowed"
+  description        = "Addresses allowed to open the admin pages"
+  scope              = "REGIONAL"
+  ip_address_version = "IPV4"
+  addresses          = var.admin_allowed_cidrs
 }
 
 resource "aws_wafv2_web_acl" "web" {
@@ -40,6 +55,96 @@ resource "aws_wafv2_web_acl" "web" {
       cloudwatch_metrics_enabled = true
       metric_name                = "${local.name}-rate-limit"
       sampled_requests_enabled   = true
+    }
+  }
+
+  # 管理画面への、決めた国・IP の外からのアクセスを止める（上の locals。国と IP のどちらも空なら、このルールは作らない）
+  dynamic "rule" {
+    for_each = local.admin_limit_countries || local.admin_limit_ips ? [1] : []
+    content {
+      name     = "admin-restrict"
+      priority = 5
+
+      action {
+        block {}
+      }
+
+      statement {
+        and_statement {
+          statement {
+            regex_match_statement {
+              regex_string = local.admin_path_regex
+              field_to_match {
+                uri_path {}
+              }
+              text_transformation {
+                priority = 0
+                type     = "URL_DECODE"
+              }
+              text_transformation {
+                priority = 1
+                type     = "NORMALIZE_PATH"
+              }
+              text_transformation {
+                priority = 2
+                type     = "LOWERCASE"
+              }
+            }
+          }
+          statement {
+            # 国と IP の両方で絞るときは、どちらかに外れたら止める
+            dynamic "or_statement" {
+              for_each = local.admin_limit_countries && local.admin_limit_ips ? [1] : []
+              content {
+                statement {
+                  not_statement {
+                    statement {
+                      geo_match_statement {
+                        country_codes = var.admin_allowed_countries
+                      }
+                    }
+                  }
+                }
+                statement {
+                  not_statement {
+                    statement {
+                      ip_set_reference_statement {
+                        arn = aws_wafv2_ip_set.admin[0].arn
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            # 片方だけで絞るときは、それに外れたら止める
+            dynamic "not_statement" {
+              for_each = local.admin_limit_countries != local.admin_limit_ips ? [1] : []
+              content {
+                statement {
+                  dynamic "geo_match_statement" {
+                    for_each = local.admin_limit_countries ? [1] : []
+                    content {
+                      country_codes = var.admin_allowed_countries
+                    }
+                  }
+                  dynamic "ip_set_reference_statement" {
+                    for_each = local.admin_limit_ips ? [1] : []
+                    content {
+                      arn = aws_wafv2_ip_set.admin[0].arn
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
+      visibility_config {
+        cloudwatch_metrics_enabled = true
+        metric_name                = "${local.name}-admin-restrict"
+        sampled_requests_enabled   = true
+      }
     }
   }
 

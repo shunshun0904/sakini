@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiError } from "@sakini/api-client";
 import {
+  AGENT_LIMIT_TEXT,
   PATHS,
   QUESTIONNAIRE,
   RICH_PHOTO_COUNT,
@@ -85,6 +86,8 @@ export function QuestionnaireWizard({
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [finishing, setFinishing] = useState(false);
+  // すぐの作り直しが1日の上限に当たり、夜の処理に回ったとき（設計判断 153）
+  const [deferred, setDeferred] = useState(false);
   const [nextPath, setNextPath] = useState<string>(PATHS.agent);
   // 初めて答えるときは1問ずつ進め、閉じても答えたところの次から始める（設計判断 136）
   const guided = !alreadyCompleted;
@@ -162,11 +165,17 @@ export function QuestionnaireWizard({
 
   async function finish() {
     // 質問票を直したときは、あなたのAIを作り直す（変わっていなければ何もしない）。
-    // 失敗しても、日次バッチが会話の前に作り直すので、画面は先へ進める
-    if (alreadyCompleted) {
+    // 失敗しても、日次バッチが会話の前に作り直すので、画面は先へ進める。
+    // すぐの作り直しが1日の上限に当たったときは、夜の処理で反映することを伝えてから戻る（設計判断 153）
+    if (alreadyCompleted && !deferred) {
       setFinishing(true);
       try {
-        await api.refreshAgent();
+        const result = await api.refreshAgent();
+        if (result.deferred) {
+          setDeferred(true);
+          setFinishing(false);
+          return;
+        }
       } catch {
         // 日次バッチに任せる
       }
@@ -272,15 +281,20 @@ export function QuestionnaireWizard({
             </span>
           </p>
           <div className="space-y-3">
+            {deferred ? <Alert tone="info">{AGENT_LIMIT_TEXT.deferred}</Alert> : null}
             <Button type="button" onClick={finish} loading={finishing}>
-              {alreadyCompleted ? "保存して戻る" : "あなたのAIを作る"}
+              {/* 上限に当たったときは保存が済んでいるので、伝えたことを受けて戻るだけ（下の「戻る」は前の段へ） */}
+              {alreadyCompleted ? (deferred ? "わかりました" : "保存して戻る") : "あなたのAIを作る"}
             </Button>
-            {alreadyCompleted ? (
-              <p className="text-center text-xs text-muted">
-                {finishing
-                  ? "あなたのAIに、直した内容を反映しています…"
-                  : "直した内容は、あなたのAIにも反映します"}
-              </p>
+            {alreadyCompleted && !deferred ? (
+              <>
+                <p className="text-center text-xs text-muted">
+                  {finishing
+                    ? "あなたのAIに、直した内容を反映しています…"
+                    : "直した内容は、あなたのAIにも反映します"}
+                </p>
+                <p className="text-center text-xs text-muted">{AGENT_LIMIT_TEXT.editNote}</p>
+              </>
             ) : null}
             <Button type="button" variant="ghost" onClick={() => setStepIndex((i) => i - 1)}>
               戻る

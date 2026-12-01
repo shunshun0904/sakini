@@ -13,7 +13,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
  */
 export const GET = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
-  await enforceRateLimit("googlePlayPurchase", user.id);
+  await enforceRateLimit(supabase, "googlePlayPurchase");
 
   const play = getGooglePlay();
   if (!play) {

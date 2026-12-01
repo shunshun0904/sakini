@@ -8,9 +8,9 @@ import { enforceRateLimit } from "@/lib/rate-limit";
  * 以後この2人をペアにしない（DB 関数 block_user が本人の権限で行う）。
  */
 export const POST = withErrorHandling(async (request: Request) => {
-  const { user, supabase } = await requireRequestAuth(request);
+  const { supabase } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, blockRequestSchema);
-  await enforceRateLimit("block", user.id);
+  await enforceRateLimit(supabase, "block");
 
   const { error } = await supabase.rpc("block_user", { p_blocked_id: body.blockedId });
   if (error) {

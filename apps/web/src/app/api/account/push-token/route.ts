@@ -13,9 +13,9 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
  * ログインした本人の分だけ登録する。同じ端末で別のアカウントにログインし直したら、宛先はその人に移る
  */
 export const POST = withErrorHandling(async (request: Request) => {
-  const { user } = await requireRequestAuth(request);
+  const { user, supabase } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, pushTokenRequestSchema);
-  await enforceRateLimit("pushToken", user.id);
+  await enforceRateLimit(supabase, "pushToken");
   const { error } = await createSupabaseAdminClient().rpc("register_push_token", {
     p_user_id: user.id,
     p_token: body.token,
@@ -27,9 +27,9 @@ export const POST = withErrorHandling(async (request: Request) => {
 
 /** DELETE /api/account/push-token：ログアウトするときに、この端末の宛先を消す（本人の宛先だけ） */
 export const DELETE = withErrorHandling(async (request: Request) => {
-  const { user } = await requireRequestAuth(request);
+  const { user, supabase } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, pushTokenDeleteRequestSchema);
-  await enforceRateLimit("pushToken", user.id);
+  await enforceRateLimit(supabase, "pushToken");
   const { error } = await createSupabaseAdminClient().rpc("unregister_push_token", {
     p_user_id: user.id,
     p_token: body.token,

@@ -25,7 +25,11 @@ COPY src ./src
 RUN uv sync --frozen --no-dev
 
 ENV PATH="/app/.venv/bin:$PATH"
-RUN useradd --create-home --uid 10001 worker
+# 本番は根のファイルシステムを読み取り専用で動かし、書けるのは /tmp だけにする（設計判断 149。毎晩のバックアップの
+# 一時ファイル）。ECS（Fargate）が /tmp に付ける一時的な保存領域は既定で root の 0755 なので、持ち主を worker にする
+RUN useradd --create-home --uid 10001 worker \
+    && chown worker:worker /tmp && chmod 1777 /tmp
 USER worker
+VOLUME ["/tmp"]
 
 CMD ["sh", "-c", "uvicorn sakini_worker.api:app --host 0.0.0.0 --port ${PORT:-8080}"]

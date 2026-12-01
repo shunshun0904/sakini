@@ -47,6 +47,7 @@ def _simple(settings: Settings | None) -> ConversationEngine:
         judge_model=(settings.judge_model if settings else None) or DEFAULT_MODEL,
         judge_prompt=settings.judge_prompt if settings else "v4",
         agent_prompt=settings.agent_prompt if settings else "v2",
+        agent_thinking=settings.agent_thinking if settings else "off",
     )
 
 

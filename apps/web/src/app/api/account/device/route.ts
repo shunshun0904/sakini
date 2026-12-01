@@ -10,9 +10,9 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
  * 端末と通信元を、鍵付きのハッシュにして残す（元の値は残さない）
  */
 export const POST = withErrorHandling(async (request: Request) => {
-  const { user } = await requireRequestAuth(request);
+  const { user, supabase } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, deviceReportSchema);
-  await enforceRateLimit("deviceReport", user.id);
+  await enforceRateLimit(supabase, "deviceReport");
   await recordAccountSignals(createSupabaseAdminClient(), user.id, {
     ip: clientIp(request),
     deviceId: `${body.platform}:${body.deviceId}`,

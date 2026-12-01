@@ -9,6 +9,7 @@ from sakini_worker.config import Settings
 from sakini_worker.engine import EngineConfig, PersonaInput, get_engine
 from sakini_worker.engine.base import CONCERN_CATEGORIES, Concern, ConversationEngine
 from sakini_worker.engine.claude import (
+    AGENT_THINKING_HEADROOM,
     CONCERN_EXCERPT_MAX,
     MAX_CONCERNS,
     ConcernOutput,
@@ -31,7 +32,7 @@ from sakini_worker.engine.prompts import (
     judge_system_prompt,
 )
 
-from .fake_anthropic import FakeAnthropic, FakeMessages, text_response
+from .fake_anthropic import FakeAnthropic, FakeMessages, text_response, usage
 
 
 def persona(user_id: str, name: str, **hard: object) -> PersonaInput:
@@ -127,6 +128,60 @@ def test_each_agent_sees_its_own_side_and_requests_are_cacheable() -> None:
     assert [m["role"] for m in third["messages"]] == ["user", "assistant", "user"]
     assert third["messages"][:1] == first["messages"]
     assert third["system"] == first["system"]
+
+
+def test_utterances_think_only_when_asked() -> None:
+    # 今の本番は、発言で考えない（短い雑談の返事なので。考えた分は出力として請求される）
+    messages = FakeMessages(judgments=[OK, OK])
+    engine_with(messages).run(A, B, EngineConfig(max_turns=2))
+    first = messages.create_calls[0]
+    assert first["thinking"] == {"type": "disabled"}
+    assert first["max_tokens"] == 400
+    assert "output_config" not in first
+
+    # 評価で比べるとき：考える量を effort で選び、考える分の余裕を max_tokens に足す
+    # （Haiku 5.5 では考えた分も max_tokens に入るので、足さないと発言が空になる）
+    messages = FakeMessages(judgments=[OK, OK])
+    engine = SimpleClaudeEngine(client=FakeAnthropic(messages), agent_thinking="low")
+    engine.run(A, B, EngineConfig(max_turns=2))
+    first = messages.create_calls[0]
+    assert first["thinking"] == {"type": "adaptive"}
+    assert first["output_config"] == {"effort": "low"}
+    assert first["max_tokens"] == 400 + AGENT_THINKING_HEADROOM
+    assert first["cache_control"] == {"type": "ephemeral"}
+    # 記録する版で、考えない版と見分ける
+    assert engine.version == "0.1.0+judge-v4.agent-v2.agentthink-low"
+
+
+def test_thinking_blocks_are_not_spoken() -> None:
+    def reply(n: int, _kwargs: dict) -> SimpleNamespace:
+        return SimpleNamespace(
+            content=[
+                SimpleNamespace(type="thinking", thinking="", signature="sig"),
+                SimpleNamespace(type="text", text=f"発言{n}"),
+            ],
+            stop_reason="end_turn",
+            usage=usage(),
+        )
+
+    messages = FakeMessages(reply=reply, judgments=[OK, OK])
+    engine = SimpleClaudeEngine(client=FakeAnthropic(messages), agent_thinking="medium")
+    result = engine.run(A, B, EngineConfig(max_turns=2))
+    assert [m.content for m in result.messages] == ["発言0", "発言1"]
+
+
+def test_unknown_agent_thinking_is_rejected() -> None:
+    with pytest.raises(ValueError, match="unknown agent thinking"):
+        SimpleClaudeEngine(client=FakeAnthropic(FakeMessages()), agent_thinking="high")
+    with pytest.raises(ValidationError):
+        Settings(agent_thinking="high")
+
+
+def test_registry_passes_agent_thinking_from_settings() -> None:
+    assert Settings().agent_thinking == "off"
+    engine = get_engine("simple", Settings(anthropic_api_key="test-key", agent_thinking="low"))
+    assert isinstance(engine, SimpleClaudeEngine)
+    assert engine.agent_thinking == "low"
 
 
 def test_end_marker_stops_the_conversation_early() -> None:

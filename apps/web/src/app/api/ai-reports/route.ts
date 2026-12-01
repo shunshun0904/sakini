@@ -16,7 +16,7 @@ import { serverEnv } from "@/lib/server-env";
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, aiReportRequestSchema);
-  await enforceRateLimit("aiReport", user.id);
+  await enforceRateLimit(supabase, "aiReport");
 
   let excerpt: string;
   let sessionId: string | null = null;

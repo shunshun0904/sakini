@@ -275,6 +275,12 @@ variable "google_play_enabled" {
   default     = false
 }
 
+variable "separate_supabase_secret_keys" {
+  description = "ワーカーと日次バッチ、毎晩のバックアップに、画面とは別の Supabase の secret キーを使う（設計判断 152）。先に秘密 supabase-secret-key-worker と supabase-secret-key-backup に値を入れてから true にする（docs/deployment.md の 3.2）"
+  type        = bool
+  default     = false
+}
+
 variable "google_play_product_id" {
   description = "Google Play の定期購入の商品の ID（Play Console で作る。秘密ではない）"
   type        = string
@@ -394,6 +400,29 @@ variable "waf_log_all_requests" {
   description = "WAF のログに、通したアクセスも残す（既定は、止めたものと数えたものだけ）"
   type        = bool
   default     = false
+}
+
+variable "admin_allowed_countries" {
+  description = "管理画面（/admin・/api/admin・/operator）を開ける国（ISO 3166-1 の2文字。設計判断 150）。空にすると国では絞らない"
+  type        = list(string)
+  default     = ["JP"]
+
+  validation {
+    condition     = alltrue([for code in var.admin_allowed_countries : can(regex("^[A-Z]{2}$", code))])
+    error_message = "国は ISO 3166-1 の2文字の大文字で書く（例：JP）。"
+  }
+}
+
+variable "admin_allowed_cidrs" {
+  description = "管理画面を開ける IPv4 の範囲（例：203.0.113.10/32。設計判断 150）。空にすると IP では絞らない。オーナーの家などの IP なので、terraform.tfvars にだけ書き、コミットしない"
+  type        = list(string)
+  default     = []
+
+  validation {
+    # ロードバランサーは IPv4 だけで受ける。cidrnetmask は IPv4 の範囲でないと失敗する
+    condition     = alltrue([for cidr in var.admin_allowed_cidrs : can(cidrnetmask(cidr))])
+    error_message = "IPv4 の範囲で書く（例：203.0.113.10/32）。"
+  }
 }
 
 variable "alb_idle_timeout" {

@@ -1845,6 +1845,14 @@ export type Database = {
           verified_users: number;
         }[];
       };
+      admin_rate_limit_denials: {
+        Args: { p_days?: number };
+        Returns: {
+          name: string;
+          user_days: number;
+          users: number;
+        }[];
+      };
       admin_release_referral: { Args: { p_invitee: string }; Returns: string };
       admin_shared_signals: {
         Args: { p_days?: number };
@@ -1992,6 +2000,7 @@ export type Database = {
           user_id: string;
         }[];
       };
+      consume_my_rate_limit: { Args: { p_name: string }; Returns: boolean };
       consume_rate_limit: {
         Args: { p_key: string; p_limit: number; p_window_seconds: number };
         Returns: boolean;

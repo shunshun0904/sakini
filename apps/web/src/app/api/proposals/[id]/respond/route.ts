@@ -29,7 +29,7 @@ export const POST = withErrorHandling(
     const { id } = await ctx.params;
     if (!idSchema.safeParse(id).success) throw new HttpError("not_found");
     const body = await parseJsonBody(request, proposalRespondRequestSchema);
-    await enforceRateLimit("proposalRespond", user.id);
+    await enforceRateLimit(supabase, "proposalRespond");
 
     // 本人宛ての提案か（RLS 付きのクライアントで確かめる）と、利用できる状態か
     const [proposalResult, profileResult] = await Promise.all([
