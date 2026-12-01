@@ -1,4 +1,4 @@
--- 外部キーの索引（設計判断 108）：public の外部キーは、先頭の列でその外部キーを覆う索引を持つ。
+-- 外部キーの索引（設計判断 108）：public と private の外部キーは、先頭の列でその外部キーを覆う索引を持つ。
 -- 退会などで参照先の行を消すとき、表全体を読まないため。外部キーを足したら、索引も一緒に足す
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -6,12 +6,12 @@ select plan(1);
 
 select is_empty(
   $$
-    select cl.relname || '.' || c.conname
+    select n.nspname || '.' || cl.relname || '.' || c.conname
     from pg_constraint c
     join pg_class cl on cl.oid = c.conrelid
     join pg_namespace n on n.oid = cl.relnamespace
     where c.contype = 'f'
-      and n.nspname = 'public'
+      and n.nspname in ('public', 'private')
       and not exists (
         select 1
         from pg_index i
@@ -21,7 +21,7 @@ select is_empty(
       )
     order by 1
   $$,
-  'public の外部キーには、すべて索引がある'
+  'public と private の外部キーには、すべて索引がある'
 );
 
 select * from finish();
