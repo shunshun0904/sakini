@@ -1,0 +1,33 @@
+-- =============================================================================
+-- メッセージの注意の判定に「番号・書類の聞き出し」（identity）を足す（設計判断 156）
+--   identity：マイナンバー・身分証の写真・認証コード・パスワード・カード番号などを求める内容
+--             （なりすまし・アカウントの乗っ取り・身分証の悪用の手口）
+-- お金・投資の話（money）を先に見て、次に identity、最後に外部への誘導（external）を見る。
+-- money と external の決まりは、これまでのまま（20261124170000_message_cautions.sql から写す）。
+-- 利用者からは呼べないまま（20261124220000_security_hardening.sql と同じ権限を付け直す）
+-- =============================================================================
+
+create or replace function public.detect_message_caution(p_body text)
+returns public.message_caution
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when p_body ~* '(投資|副業|仮想通貨|暗号資産|ビットコイン|bitcoin|usdt|イーサリアム|バイナリー|資産運用|利回り|元本保証|必ず儲|絶対に?儲|儲かる|稼げる|送金|振り?込|入金|お金を貸|貸して(ほしい|欲しい|くれ|もらえ)|借金|ギフトカード|電子マネー|プリペイドカード|口座番号|手数料を(払|振))'
+      then 'money'::public.message_caution
+    when p_body ~* '(マイナンバー|個人番号|(免許証|保険証|パスポート|在留カード|身分証|住民票|キャッシュカード)\s*の?\s*(写真|画像|コピー|番号|裏)|(免許証|保険証|パスポート|在留カード|身分証|住民票|キャッシュカード)\s*を?\s*(送|見せ|撮|貼|アップ|ちょうだい|ください)|(認証|確認|ワンタイム|sms|ショートメール|届いた|送られてきた)\s*の?\s*(コード|番号|数字)|[46４６]\s*桁\s*の?\s*(数字|番号|コード)|パスワード|暗証番号|pin\s*コード|セキュリティ\s*コード|カード\s*番号)'
+      then 'identity'::public.message_caution
+    when p_body ~* '(https?://|www\.|line\.me|lin\.ee|(line|ライン)\s*の?\s*id|(line|ライン)\s*を?\s*(交換|教え)|(line|ライン)\s*で\s*(話|はな|やり取り|やりとり|連絡|続き)|テレグラム|telegram|whatsapp|ワッツアップ|カカオ|kakao|wechat)'
+      then 'external'::public.message_caution
+    else null
+  end;
+$$;
+comment on function public.detect_message_caution(text) is
+  'メッセージの注意の種類を、言葉と URL の決まりで決める（設計判断 79・156）';
+
+revoke all on function public.detect_message_caution(text) from public, anon, authenticated;
+grant execute on function public.detect_message_caution(text) to service_role;
+
+comment on column public.messages.caution is
+  '送るときに DB が付ける注意（money：お金・投資の話、identity：番号・書類の聞き出し、external：外部への誘導）。受け取った人の画面に注意を出す';

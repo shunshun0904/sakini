@@ -63,6 +63,10 @@ describe("メッセージの注意（詐欺・勧誘の対策）", () => {
     expect(messageCautionNote(money, "u1")).toBe(MESSAGE_CAUTION_NOTES.money);
     const external = message("b", "2026-11-24T10:00:00Z", { sender_id: "u2", caution: "external" });
     expect(messageCautionNote(external, "u1")).toBe(MESSAGE_CAUTION_NOTES.external);
+    // 番号・書類の聞き出し（設計判断 156）
+    const identity = message("c", "2026-11-24T10:00:00Z", { sender_id: "u2", caution: "identity" });
+    expect(messageCautionNote(identity, "u1")).toBe(MESSAGE_CAUTION_NOTES.identity);
+    expect(MESSAGE_CAUTION_NOTES.identity).toContain("送ったり教えたりしないでください");
   });
 
   it("自分が送ったもの、注意のないもの、運営が非表示にしたものには出さない", () => {
