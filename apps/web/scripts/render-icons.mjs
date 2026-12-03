@@ -6,7 +6,7 @@
  * ブラウザのタブのアイコン（src/app/icon.svg）、画面上部の S（src/components/brand-mark.tsx）、アプリの通知のアイコン
  * （apps/mobile/assets/notification-icon.png）は S のマークのままで、ここでは作らない。
  */
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
@@ -28,13 +28,16 @@ const ROUND = 0.2237;
 const ADAPTIVE = 72 / 108;
 
 // [書き出す PNG, 一辺の画素数, 形]
-// square：全面の正方形（角は OS やストアが丸める）。rounded：角を丸め、外を透明にする。
+// square：全面の正方形（角は OS やストアが丸める。アルファなし。App Store のアイコンはアルファを入れられない）。
+// store：square と同じ絵を、アルファ付きの 32 ビット PNG で書き出す（Google Play のアイコンの条件。画面の撮影は、
+//   不透明な絵だとアルファを落として書き出すので、canvas から書き出す）。
+// rounded：角を丸め、外を透明にする。
 // adaptive：絵を中央の 72/108 に置き、まわりは絵をぼかして広げる（Android のアダプティブアイコンの前景。不透明）
 const TARGETS = [
   ["apps/mobile/assets/icon.png", 1024, "square"],
   ["apps/mobile/assets/android-icon-foreground.png", 1024, "adaptive"],
   ["apps/mobile/assets/splash-icon.png", 1024, "rounded"],
-  ["apps/mobile/assets/store-icon.png", 512, "square"],
+  ["apps/mobile/assets/store-icon.png", 512, "store"],
   ["apps/web/src/app/apple-icon.png", 180, "square"],
   ["apps/web/public/icons/sakini-192.png", 192, "rounded"],
   ["apps/web/public/icons/sakini-512.png", 512, "rounded"],
@@ -71,6 +74,20 @@ function html(src, size, shape) {
   return css + `<div class="box" style="border-radius:${radius}px">${art(src, size)}</div>`;
 }
 
+/** store の PNG を canvas で作り、base64 で返す（ブラウザの中で動く） */
+function storePng({ size, crop }) {
+  const img = document.images[0];
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext("2d");
+  context.imageSmoothingQuality = "high";
+  const cut = img.naturalWidth * crop;
+  const side = img.naturalWidth - 2 * cut;
+  context.drawImage(img, cut, cut, side, side, 0, 0, size, size);
+  return canvas.toDataURL("image/png").split(",")[1];
+}
+
 const src = `data:image/webp;base64,${(await readFile(SOURCE)).toString("base64")}`;
 const browser = await chromium.launch();
 try {
@@ -78,9 +95,14 @@ try {
     const page = await browser.newPage({ viewport: { width: size, height: size } });
     await page.setContent(html(src, size, shape));
     await page.evaluate(() => Promise.all([...document.images].map((img) => img.decode())));
-    await page
-      .locator(".box")
-      .screenshot({ path: path.join(repo, output), omitBackground: shape === "rounded" });
+    if (shape === "store") {
+      const png = await page.evaluate(storePng, { size, crop: CROP });
+      await writeFile(path.join(repo, output), Buffer.from(png, "base64"));
+    } else {
+      await page
+        .locator(".box")
+        .screenshot({ path: path.join(repo, output), omitBackground: shape === "rounded" });
+    }
     await page.close();
     console.log(`${output}（${size}×${size}、${shape}）`);
   }

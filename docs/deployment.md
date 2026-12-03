@@ -802,7 +802,8 @@ NEXT_PUBLIC_SUPABASE_URL=https://<プロジェクトの ref>.supabase.co SUPABAS
   Web の上部のロゴの横の S、通知のアイコンは S のマークのまま
 - 端末のアイコンと起動画面は、次に作るアプリ（EAS Build）から替わる。Web のホーム画面用は、次のデプロイから替わる
 - **オーナー**：Play Console のストアの掲載情報で、アプリのアイコン（512×512）に `apps/mobile/assets/store-icon.png` を入れる
-  （項目の名前は Play Console の画面で確かめる）
+  （項目の名前は Play Console の画面で確かめる）。Google Play の条件（アルファ付きの 32 ビット PNG、1024KB まで、角は丸めない
+  全面の正方形）に合わせて作ってある
 
 ### アプリで開くリンク（App Links。設計判断 99）
 
