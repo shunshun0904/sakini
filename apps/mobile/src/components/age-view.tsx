@@ -3,9 +3,11 @@ import {
   AGE_STEP_TEXT,
   REVERIFICATION_TEXT,
   DOCUMENT_TYPES,
+  ID_DOCUMENT_TEXT,
   MINIMUM_AGE,
   PATHS,
   SELFIE_TIPS,
+  documentImageHelp,
   documentTypeLabel,
   isAdult,
   selfiePoseOf,
@@ -199,7 +201,8 @@ export function AgeFormView({
         </Notice>
       ) : null}
 
-      <Field label="書類の種類">
+      {/* 撮る所と要らない所は、選んだ書類で変わる（Web と同じ文言。設計判断 167） */}
+      <Field label="書類の種類" help={ID_DOCUMENT_TEXT.myNaLicense}>
         <View style={styles.choices} accessibilityRole="radiogroup">
           {DOCUMENT_TYPES.map((doc) => (
             <RadioRow
@@ -215,10 +218,7 @@ export function AgeFormView({
 
       <BirthDateField parts={parts} today={today} onChange={setParts} />
 
-      <Field
-        label="書類の画像"
-        help="生年月日、書類の名前、発行したところ（公安委員会など）が読み取れるように、表面の全体を撮影してください。画像は審査が終わりしだい削除します。"
-      >
+      <Field label="書類の画像" help={documentImageHelp(documentType)}>
         <Card>
           {document ? <Preview image={document} label="書類の画像" /> : null}
           <Button
