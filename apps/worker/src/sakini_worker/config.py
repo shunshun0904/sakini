@@ -103,6 +103,24 @@ class Settings(BaseSettings):
     # 予定（EventBridge Scheduler と同じ時刻。Sentry Crons で見張る）
     backup_cron: str = Field(default="0 4 * * *")
 
+    # 年齢確認の機械の確認（設計判断 174。python -m sakini_worker.age_check）。β版の間は結果を残して
+    # 運営の画面に出すだけで、承認・却下は運営が目視で決める（影の運用）。false の間は何もしない。
+    # AWS の権限（Rekognition と Bedrock）は、この確認のタスクだけが持つ
+    # （infra/terraform/app/age_check.tf）
+    age_check_enabled: bool = Field(default=False)
+    age_check_aws_region: str = Field(default="ap-northeast-1")
+    # 書類の読み取りとポーズの見分けに使う Claude（Amazon Bedrock）。
+    # 接頭辞（global. や jp.）を付けない ID は、東京の中だけで動く呼び方（In-region）
+    age_check_model: str = Field(default="anthropic.claude-haiku-5-5")
+    # 自撮りと書類の顔の似ている度合い（Rekognition の CompareFaces。0〜100）。
+    # これ未満は運営の目視へ
+    age_check_face_similarity: float = Field(default=95.0, ge=0, le=100)
+    # 1回に確かめる申請の数と、確認そのものができなかった（error）申請をやり直す回数の上限
+    age_check_batch_size: int = Field(default=20, ge=1)
+    age_check_max_attempts: int = Field(default=3, ge=1)
+    # AWS や Bedrock の失敗がこの回数続いたら、残りを次の回へ回す
+    age_check_failure_limit: int = Field(default=3, ge=1)
+
     @model_validator(mode="after")
     def _production_uses_real_implementations(self) -> "Settings":
         if self.app_env != "production":

@@ -56,3 +56,8 @@ separate_supabase_secret_keys = true
 # admin_allowed_cidrs = ["203.0.113.10/32"]
 # 海外から開くときは、その国を足す（IP も書いているなら、その場所の IP も足す）
 # admin_allowed_countries = ["JP", "US"]
+
+# 年齢確認の機械の確認（設計判断 174。β版の間は結果を運営の画面に出すだけ）。docs/deployment.md の
+# 「年齢確認の機械の確認」の準備（AI サービスの学習に使わせない設定・Bedrock の Claude の申し込み・
+# プライバシーポリシーの改定・マイグレーション）を済ませてから有効にする
+# enable_age_checks = true

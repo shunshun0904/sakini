@@ -341,6 +341,35 @@ variable "backup_retention_days" {
   default     = 30
 }
 
+variable "enable_age_checks" {
+  description = "年齢確認の機械の確認（Rekognition と Bedrock の Claude。設計判断 174）を定期に動かす。β版の間は結果を運営の画面に出すだけ。動かす前に docs/deployment.md の準備を済ませる"
+  type        = bool
+  default     = false
+}
+
+variable "age_checks_schedule" {
+  description = "年齢確認の機械の確認を動かす間隔（EventBridge Scheduler の式）。審査待ちのうち、まだ確かめていない申請を確かめる"
+  type        = string
+  default     = "rate(30 minutes)"
+}
+
+variable "age_check_model" {
+  description = "書類の読み取りと手の形の見分けに使う Claude（Amazon Bedrock の ID）。接頭辞（global. など）のない ID は、東京の中だけで動く"
+  type        = string
+  default     = "anthropic.claude-haiku-5-5"
+}
+
+variable "age_check_face_similarity" {
+  description = "自撮りと書類の顔の似ている度合い（Rekognition の CompareFaces。0〜100）の基準。これ未満は運営の目視へ"
+  type        = number
+  default     = 95
+
+  validation {
+    condition     = var.age_check_face_similarity >= 0 && var.age_check_face_similarity <= 100
+    error_message = "顔の似ている度合いの基準は 0〜100 で指定する"
+  }
+}
+
 variable "mail_operator_to" {
   description = "問い合わせ・通報・トークン上限の通知を受ける運営の宛先"
   type        = string

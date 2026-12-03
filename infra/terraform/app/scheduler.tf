@@ -26,6 +26,7 @@ data "aws_iam_policy_document" "scheduler" {
     resources = concat(
       ["${aws_ecs_task_definition.batch.arn_without_revision}:*"],
       [for task in aws_ecs_task_definition.backup : "${task.arn_without_revision}:*"],
+      [for task in aws_ecs_task_definition.age_check : "${task.arn_without_revision}:*"],
     )
     condition {
       test     = "ArnEquals"
@@ -38,6 +39,7 @@ data "aws_iam_policy_document" "scheduler" {
     resources = concat(
       compact([aws_iam_role.execution["worker"].arn, local.task_role_arn]),
       var.enable_backup ? [aws_iam_role.execution["backup"].arn, aws_iam_role.backup_task[0].arn] : [],
+      var.enable_age_checks ? [aws_iam_role.execution["age_check"].arn, aws_iam_role.age_check_task[0].arn] : [],
     )
     condition {
       test     = "StringEquals"
