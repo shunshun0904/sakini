@@ -54,6 +54,21 @@ variable "redirect_www" {
   default     = true
 }
 
+variable "corporate_domain" {
+  description = "企業サイト（株式会社 Agent Dynamics）を出すホスト名（例：corp.sakini.example.jp。設計判断 181）。同じロードバランサーと画面のタスクで出す。空なら作らない。route53_zone_id のゾーンにレコードを作るので、domain_name の下の階層にする"
+  type        = string
+  default     = ""
+
+  validation {
+    condition = var.corporate_domain == "" || (
+      endswith(var.corporate_domain, ".${var.domain_name}") &&
+      var.corporate_domain != "www.${var.domain_name}" &&
+      can(regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$", var.corporate_domain))
+    )
+    error_message = "corporate_domain は、domain_name の下の階層の小文字のホスト名にする（www.<domain_name> は転送に使うので使えない）。"
+  }
+}
+
 # ---------------------------------------------------------------- ネットワーク
 
 variable "vpc_cidr" {

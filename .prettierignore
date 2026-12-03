@@ -10,3 +10,5 @@ supabase/.temp
 supabase/.branches
 *.sql
 supabase/templates
+# 企業サイトは agent_dynamics のリポジトリから写したまま出す（設計判断 181）
+apps/web/public/corporate

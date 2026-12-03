@@ -14,7 +14,8 @@
     "operator:create": "node --env-file=.env.local scripts/create-operator.mjs",
     "review:account": "node --env-file=.env.local scripts/review-account.mjs",
     "change:email": "node --env-file=.env.local scripts/change-email.mjs",
-    "load:messages": "node scripts/load-messages.mjs"
+    "load:messages": "node scripts/load-messages.mjs",
+    "corporate:sync": "node scripts/sync-corporate-site.mjs"
   },
   "dependencies": {
     "@sakini/api-client": "workspace:*",
