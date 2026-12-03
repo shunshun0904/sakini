@@ -55,7 +55,7 @@ variable "redirect_www" {
 }
 
 variable "corporate_domain" {
-  description = "企業サイト（株式会社 Agent Dynamics）を出すホスト名（例：corp.sakini.example.jp。設計判断 178）。同じロードバランサーと画面のタスクで出す。空なら作らない。route53_zone_id のゾーンにレコードを作るので、domain_name の下の階層にする"
+  description = "企業サイト（株式会社 Agent Dynamics）を出すホスト名（例：corp.sakini.example.jp。設計判断 179）。同じロードバランサーと画面のタスクで出す。空なら作らない。route53_zone_id のゾーンにレコードを作るので、domain_name の下の階層にする"
   type        = string
   default     = ""
 
@@ -285,13 +285,13 @@ variable "agent_prompt" {
 }
 
 variable "push_enabled" {
-  description = "アプリのプッシュ通知を送るか（設計判断 102）。true にする前に、EAS のプロジェクトでアプリを作り、Expo に Android の送信の鍵を登録する（docs/deployment.md）"
+  description = "アプリのプッシュ通知を送るか（設計判断 102・178）。ワーカー（日次バッチ・10分ごとのメッセージの通知）と画面（メッセージを送った直後の通知）の両方に効く。true にする前に、EAS のプロジェクトでアプリを作り、Expo に Android の送信の鍵を登録する（docs/deployment.md）"
   type        = bool
   default     = false
 }
 
 variable "expo_access_token_enabled" {
-  description = "Expo のプッシュ通知の安全の設定を強めたとき true にする。秘密 expo-access-token を作り、日次バッチとメッセージの通知に渡す（値は手で入れる）"
+  description = "Expo のプッシュ通知の安全の設定を強めたとき true にする。秘密 expo-access-token を作り、日次バッチ・メッセージの通知・画面に渡す（値は手で入れる）"
   type        = bool
   default     = false
 }

@@ -18,7 +18,7 @@ const html = CORPORATE_FILES.filter((name) => name.endsWith(".html")).map((name)
   text: readFileSync(`${PUBLIC_CORPORATE}/${name}`, "utf8"),
 }));
 
-describe("企業サイトのホスト名（設計判断 178）", () => {
+describe("企業サイトのホスト名（設計判断 179）", () => {
   it("ホスト名を比べられる形にする", () => {
     expect(normalizeHost("Corp.Sakini.Example.JP")).toBe("corp.sakini.example.jp");
     expect(normalizeHost("corp.sakini.example.jp:443")).toBe("corp.sakini.example.jp");
@@ -41,7 +41,7 @@ describe("企業サイトのホスト名（設計判断 178）", () => {
   });
 });
 
-describe("企業サイトで出すファイル（設計判断 178）", () => {
+describe("企業サイトで出すファイル（設計判断 179）", () => {
   it("一覧が public/corporate の中身と一致する（写したら scripts/sync-corporate-site.mjs で一覧も作り直す）", () => {
     expect([...CORPORATE_FILES]).toEqual(readdirSync(PUBLIC_CORPORATE).sort());
   });
@@ -90,7 +90,7 @@ describe("企業サイトで出すファイル（設計判断 178）", () => {
   });
 });
 
-describe("企業サイトの CSP（設計判断 178）", () => {
+describe("企業サイトの CSP（設計判断 179）", () => {
   it("スクリプトは自分のファイルだけ、スタイルと文字は Google Fonts も許す", () => {
     const csp = corporateContentSecurityPolicy({ https: true });
     expect(csp).toContain("script-src 'self'");

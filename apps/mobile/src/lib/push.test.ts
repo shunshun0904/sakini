@@ -1,10 +1,14 @@
 import * as Notifications from "expo-notifications";
 import {
+  clearOpenChat,
   easProjectId,
   forgetPushToken,
   lastNotificationResponseHook,
   notificationPath,
   registerForPush,
+  setOpenChat,
+  shouldPresentNotification,
+  showNotificationsInForeground,
   type PushDeps,
 } from "./push";
 
@@ -125,6 +129,57 @@ describe("notificationPath", () => {
     expect(notificationPath({ url: "/messages/../settings" })).toBeNull();
     expect(notificationPath(null)).toBeNull();
     expect(notificationPath({})).toBeNull();
+  });
+});
+
+describe("アプリを開いている間に届いた通知（設計判断 178）", () => {
+  const id = "3A7C0001-0000-0000-0000-000000000001";
+  const other = "3a7c0002-0000-0000-0000-000000000002";
+
+  afterEach(() => {
+    clearOpenChat(id);
+    clearOpenChat(other);
+  });
+
+  it("開いているチャットの新着は画面の上に出さず、ほかの通知は出す", () => {
+    expect(shouldPresentNotification({ url: `/messages/${id}` })).toBe(true);
+    setOpenChat(id);
+    expect(shouldPresentNotification({ url: `/messages/${id.toLowerCase()}` })).toBe(false);
+    expect(shouldPresentNotification({ url: `/messages/${other}` })).toBe(true);
+    expect(shouldPresentNotification({ url: "/proposals" })).toBe(true);
+    expect(shouldPresentNotification(null)).toBe(true);
+  });
+
+  it("チャットを離れたら、また出す（別のチャットを先に開いていたら、そちらは消さない）", () => {
+    setOpenChat(id);
+    clearOpenChat(id);
+    expect(shouldPresentNotification({ url: `/messages/${id}` })).toBe(true);
+
+    setOpenChat(id);
+    setOpenChat(other);
+    clearOpenChat(id);
+    expect(shouldPresentNotification({ url: `/messages/${other}` })).toBe(false);
+  });
+
+  it("通知の受け取り方：開いているチャットの新着は、帯も一覧も音も出さない", async () => {
+    showNotificationsInForeground("android");
+    const handler = jest.mocked(Notifications.setNotificationHandler).mock.calls.at(-1)?.[0];
+    const notification = (url: string) =>
+      ({ request: { content: { data: { url } } } }) as unknown as Notifications.Notification;
+
+    setOpenChat(id);
+    await expect(handler?.handleNotification(notification(`/messages/${id}`))).resolves.toEqual({
+      shouldShowBanner: false,
+      shouldShowList: false,
+      shouldPlaySound: false,
+      shouldSetBadge: false,
+    });
+    await expect(handler?.handleNotification(notification("/proposals"))).resolves.toEqual({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+    });
   });
 });
 

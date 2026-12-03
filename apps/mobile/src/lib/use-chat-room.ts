@@ -9,7 +9,9 @@ import {
   replaceChatMessage,
   type ChatMessage,
 } from "@sakini/shared";
+import type { AppApi } from "./api";
 import { markMatchRead } from "./messages";
+import { clearOpenChat, setOpenChat } from "./push";
 import type { AppSupabase } from "./supabase";
 
 /**
@@ -18,16 +20,20 @@ import type { AppSupabase } from "./supabase";
  * 画面を開いている間に届いたものは既読にする。アプリでは次も行う：
  *   - 画面を離れている間（プロフィールを開いたときなど）は購読をやめ、既読にしない
  *   - アプリが前面に戻ったら、届いていた分を取り直して既読にする（裏にいる間は接続が切れることがある）
+ *   - 開いている間に届いた、このチャットのプッシュ通知は画面の上に出さない（設計判断 178）
+ *   - 送れたら、お相手の端末へすぐプッシュ通知で知らせるよう API に頼む（設計判断 178）
  * 読む権利がない（鍵の画面）ときは、本文を受け取れないので購読も既読もしない。
  */
 export function useChatRoom({
   supabase,
+  api,
   matchId,
   me,
   initialMessages,
   locked,
 }: {
   supabase: AppSupabase;
+  api: Pick<AppApi, "notifyMessage">;
   matchId: string;
   me: string;
   initialMessages: ChatMessage[];
@@ -47,6 +53,7 @@ export function useChatRoom({
   useFocusEffect(
     useCallback(() => {
       if (locked) return;
+      setOpenChat(matchId);
       let channel: RealtimeChannel | null = null;
       let cancelled = false;
       let retryTimer: ReturnType<typeof setTimeout> | undefined;
@@ -134,6 +141,7 @@ export function useChatRoom({
       });
       return () => {
         cancelled = true;
+        clearOpenChat(matchId);
         clearTimeout(retryTimer);
         appState.remove();
         if (channel) void supabase.removeChannel(channel);
@@ -150,10 +158,15 @@ export function useChatRoom({
         .select(CHAT_MESSAGE_COLUMNS)
         .single();
       if (error) return messageSendErrorText(error);
-      if (data) addMessages([data]);
+      if (data) {
+        addMessages([data]);
+        // お相手の端末へすぐプッシュ通知で知らせる（設計判断 178）。待たずに戻り、失敗しても何も出さない
+        // （15分読まれなければ、10分ごとのジョブがメールとプッシュ通知で知らせる）
+        api.notifyMessage(data.id).catch(() => undefined);
+      }
       return null;
     },
-    [supabase, matchId, me, addMessages],
+    [supabase, api, matchId, me, addMessages],
   );
 
   return { messages, send };

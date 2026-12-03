@@ -21,6 +21,7 @@ import { MembershipButton } from "@/components/membership-button";
 import { SafetyActions } from "@/components/safety-actions";
 import { UNREAD_CHANGED_EVENT } from "@/components/unread";
 import { Alert } from "@/components/ui/alert";
+import { api } from "@/lib/api-client";
 import { chatDateKey, formatChatDate, formatTime } from "@/lib/format";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { CHAT_MESSAGE_COLUMNS, type ChatMessage } from "./chat-message";
@@ -210,6 +211,9 @@ export function ChatRoom({
     } else if (data) {
       addMessages([data]);
       setDraft("");
+      // お相手の端末へすぐプッシュ通知で知らせる（設計判断 178）。待たずに次へ進み、失敗しても何も出さない
+      // （15分読まれなければ、10分ごとのジョブがメールとプッシュ通知で知らせる）
+      api.notifyMessage(data.id).catch(() => undefined);
     }
     setSending(false);
   }

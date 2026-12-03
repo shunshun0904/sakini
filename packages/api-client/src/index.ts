@@ -296,6 +296,18 @@ export function createApiClient(options: ApiClientOptions = {}) {
     endMatch: (matchId: string): Promise<OkResponse> =>
       request("POST", `/api/matches/${encodeURIComponent(matchId)}/end`, okResponseSchema, {}),
 
+    /**
+     * 送れたメッセージを、お相手の端末へすぐプッシュ通知で知らせる（設計判断 178）。送れた直後に呼ぶ。
+     * 知らせたかどうかは返らない。失敗しても、15分読まれなければ10分ごとのジョブが知らせる
+     */
+    notifyMessage: (messageId: string): Promise<OkResponse> =>
+      request(
+        "POST",
+        `/api/messages/${encodeURIComponent(messageId)}/notify`,
+        okResponseSchema,
+        {},
+      ),
+
     billing: {
       /** 有料会員の申し込み（Stripe Checkout の URL を返す） */
       checkout: (body: BillingCheckoutRequest = {}): Promise<BillingSessionResponse> =>

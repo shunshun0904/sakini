@@ -21,10 +21,11 @@ data "aws_iam_policy_document" "ecs_tasks_assume" {
 locals {
   # 実行のロールごとに読ませる秘密
   execution_secrets = merge({
-    # Google Play の API の鍵は、使うときだけ（設計判断 106）
+    # Expo のアクセストークン（設計判断 102・178）と Google Play の API の鍵（設計判断 106）は、作ったときだけ
     # Supabase の secret キーは、部品ごとの鍵だけを読める（ecs.tf の supabase_secret_key_of。設計判断 152）
     web = concat(
       [local.supabase_secret_key_of.web, "worker_shared_secret", "mail_smtp_url", "stripe_secret_key", "stripe_webhook_secret", "account_signal_secret"],
+      var.expo_access_token_enabled ? ["expo_access_token"] : [],
       var.google_play_enabled ? ["google_play_service_account"] : [],
     )
     # ワーカーの内部API と日次バッチは同じロール（Stripe のキーは読めない）。

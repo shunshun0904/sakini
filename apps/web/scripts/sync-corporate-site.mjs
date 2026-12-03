@@ -1,4 +1,4 @@
-// 企業サイト（株式会社 Agent Dynamics）のファイルを、agent_dynamics のリポジトリから写す（設計判断 178）。
+// 企業サイト（株式会社 Agent Dynamics）のファイルを、agent_dynamics のリポジトリから写す（設計判断 179）。
 //   使い方: pnpm --filter @sakini/web corporate:sync <agent_dynamics のリポジトリの場所>
 // 写す先は public/corporate。企業サイトのホスト名（CORPORATE_HOST）で開いたときだけ、proxy.ts がここのファイルを出す。
 // 写すのは public の一番上の階層のファイルだけ。下の階層（classic/ など）は写さない（Next.js が末尾の / を外して
@@ -82,7 +82,7 @@ rmSync(DEST, { recursive: true, force: true });
 mkdirSync(DEST, { recursive: true });
 for (const name of files) copyFileSync(path.join(source, name), path.join(DEST, name));
 
-const code = `// このファイルは scripts/sync-corporate-site.mjs が作る（手で書き換えない。設計判断 178）
+const code = `// このファイルは scripts/sync-corporate-site.mjs が作る（手で書き換えない。設計判断 179）
 
 /** 企業サイトとして出すファイル（public/corporate の中身。名前の順） */
 export const CORPORATE_FILES = ${JSON.stringify(files)} as const;

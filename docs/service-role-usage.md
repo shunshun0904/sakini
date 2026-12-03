@@ -7,13 +7,13 @@ Supabase の secret キー（service role）は、RLS を越えてすべての�
 
 ## まとめ
 
-- secret キーのクライアントを作ってよいのは 38 ファイル（`apps/web/eslint.config.mjs` の `SUPABASE_ADMIN_FILES`）。
+- secret キーのクライアントを作ってよいのは 39 ファイル（`apps/web/eslint.config.mjs` の `SUPABASE_ADMIN_FILES`）。
   ほかのファイルが作ろうとすると ESLint が止める。一覧のファイルが今も使っているかは `security-checks.test.ts` が確かめる
   （使わなくなったら一覧から消す）。ほかに、管理画面の 24 ファイルが `requireOperatorPage()`（`lib/admin-page.ts`）を
-  通して使い、鍵を引数で受け取る lib が 11 ある（`suspension.ts`・`id-documents.ts`・`account-signals.ts`・`photo-preview.ts`・
+  通して使い、鍵を引数で受け取る lib が 12 ある（`suspension.ts`・`id-documents.ts`・`account-signals.ts`・`photo-preview.ts`・
   `photo-metadata.ts`・`notifications.ts`・`audit.ts`・`referral-rewards.ts`・`admin-bias.ts`・`account-removal.ts`・
-  `signup-attribution.ts`。型だけを読むので、一覧には書かない）
-- 内訳：運営 18（17 のルートと `lib/admin-page.ts`）、本人の操作 14（狭い権限で足りる）、システム 5、ログインしていない人の回数制限 1
+  `signup-attribution.ts`・`message-push.ts`。型だけを読むので、一覧には書かない）
+- 内訳：運営 18（17 のルートと `lib/admin-page.ts`）、本人の操作 14（狭い権限で足りる）、システム 6、ログインしていない人の回数制限 1
 - どのルートも、利用者の認証（運営は二要素認証まで）を確かめてから鍵を使う。Stripe の通知は署名を確かめてから使う。
   ログインなしで使うのは、お問い合わせ（IP の回数制限と、ご意見の保存）だけで、これは設計どおり
 - ログインした人の回数制限（28 のルート）は、本人のトークンで数える（4.）。鍵で数えるのはお問い合わせだけ
@@ -33,7 +33,7 @@ Supabase の secret キー（service role）は、RLS を越えてすべての�
 | 課金     | `api/billing/checkout`・`api/billing/google-play/account`                                                                                                                                               | 特典の予約の更新（読むのは本人のクライアント）、Google Play のアカウントの ID                                                  | B    |
 | 課金     | `api/billing/webhook`（Stripe の署名）・`api/billing/google-play/purchases`                                                                                                                             | 有料会員の状態を書く                                                                                                           | D    |
 | 登録など | `api/consent`・`api/area`・`api/settings`・`api/location`・`api/account/delete`・`api/agent/generate`・`api/questionnaire`・`api/questionnaire/matching-count`・`api/proposals/[id]/respond`            | 本人が書けない列（`status`・同意日時・都道府県・質問票の完了）、位置、退会、相手の行の件数、提案への返事                       | B    |
-| システム | `api/account/device`・`api/account/push-token`・`api/account/withdrawal-choice`・`api/contact`                                                                                                          | 端末と通信元の記録、プッシュ通知の宛先、退会の手前の選択、ご意見                                                               | D    |
+| システム | `api/account/device`・`api/account/push-token`・`api/account/withdrawal-choice`・`api/contact`・`api/messages/[id]/notify`                                                                              | 端末と通信元の記録、プッシュ通知の宛先、退会の手前の選択、ご意見、メッセージのすぐのプッシュ通知                               | D    |
 | lib      | `lib/rate-limit.ts`                                                                                                                                                                                     | ログインしていない人の回数制限（お問い合わせ。IP で数える）と、作れなかったサンプル会話の回数を戻す（設計判断 166）            | E    |
 
 ## 見つけたこと（2026-11-28）と、その後
@@ -75,4 +75,4 @@ Supabase の secret キー（service role）は、RLS を越えてすべての�
 
 2026-11-28 に、`apps/web/src` で `createSupabaseAdminClient` を使うファイルを `grep` で集め、1つずつ、呼べる人・鍵でしていること・
 自分の鍵で足りない理由・認証を確かめてから使っているかを、コードとマイグレーション（RLS と関数の権限）で確かめました。
-鍵を引数で受け取る lib は、この一覧の外にあります（まとめの 11）。
+鍵を引数で受け取る lib は、この一覧の外にあります（まとめの 12）。
