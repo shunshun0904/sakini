@@ -7,6 +7,11 @@ import { extractLoginCode, extractLoginLink, uniqueEmail, waitForMail } from "./
  * 押すと、ブラウザが Supabase に確かめてログインする
  */
 
+/** ログインのあとの画面に移るのを待つ（リンクの URL の問い合わせにも next=/onboarding が入るので、道だけで比べる） */
+async function waitForOnboarding(page: Page) {
+  await page.waitForURL((url) => url.pathname.startsWith("/onboarding"));
+}
+
 async function sendLoginMail(page: Page, email: string) {
   await page.goto("/login");
   await page.getByLabel("メールアドレス").fill(email);
@@ -32,7 +37,7 @@ test("メールの8桁の確認コードでログインできる。違うコー�
 
   await codeInput.fill(code);
   await page.getByRole("button", { name: "ログインする" }).click();
-  await expect(page).toHaveURL(/\/onboarding/);
+  await waitForOnboarding(page);
 });
 
 test("リンクは開いただけでは使われず、ボタンを押すとログインする（先に別のブラウザで開かれても使える）", async ({
@@ -54,7 +59,7 @@ test("リンクは開いただけでは使われず、ボタンを押すとロ�
   await page.goto(link);
   await expect(page.getByText(LOGIN_LINK_TEXT.loginLead)).toBeVisible();
   await page.getByRole("button", { name: LOGIN_LINK_TEXT.loginButton }).click();
-  await expect(page).toHaveURL(/\/onboarding/);
+  await waitForOnboarding(page);
 
   // 同じリンクはもう使えない
   await page.goto(link);
