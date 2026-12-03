@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import {
   ALL_QUESTIONS,
   BACKDROP_NOTE,
+  MEANINGLESS_ANSWER_TEXT,
   PREFECTURES,
   QUESTIONNAIRE,
   QUESTIONNAIRE_INTRO,
@@ -27,6 +28,9 @@ const STYLE_ANSWERS: Answers = {
   emoji: "none",
   humor: "low",
 };
+/** ふつうの自己紹介（30文字以上） */
+const SELF_INTRO =
+  "都内でデザインの仕事をしています。休日はカフェ巡りや美術館に行くことが多いです。";
 const photo: OwnPhoto = {
   id: "p1",
   storagePath: "u1/a.jpg",
@@ -48,7 +52,8 @@ function answeredBefore(id?: string): Answers {
         answers[question.id] = [question.options[0]?.value ?? ""];
         break;
       case "text":
-        answers[question.id] = "あ".repeat(Math.max(question.minLength ?? 1, 1));
+        // 意味のない答え（同じ文字のくり返しなど）ははじかれるので、ふつうの文にする（設計判断 163）
+        answers[question.id] = question.id === "display_name" ? "さき" : SELF_INTRO;
         break;
       case "range":
         answers[question.id] = { min: question.min, max: question.max };
@@ -125,6 +130,23 @@ describe("QuestionnaireView：初めて答えるときは1問ずつ（設計判�
     await fireEvent.press(screen.getByRole("button", { name: "次へ" }));
     expect(props.onSave).not.toHaveBeenCalled();
     expect(screen.getByText("回答してください")).toBeTruthy();
+  });
+
+  it("意味のない答え（同じ文字のくり返しなど）は、やわらかい文言で書き直してもらう（設計判断 163）", async () => {
+    const { props, view } = renderView({ initialAnswers: answeredBefore("self_intro") });
+    await view;
+    const intro = QUESTION_FLOW[indexOf("self_intro")]?.question.label ?? "";
+    // 30文字に届かなくても、文字数より先に知らせる
+    await fireEvent.changeText(screen.getByLabelText(intro), "ああああああああああああ");
+    await fireEvent.press(screen.getByRole("button", { name: "次へ" }));
+    expect(props.onSave).not.toHaveBeenCalled();
+    expect(screen.getByText(MEANINGLESS_ANSWER_TEXT)).toBeTruthy();
+    expect(screen.getByText(progressText(indexOf("self_intro")))).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByLabelText(intro), SELF_INTRO);
+    await fireEvent.press(screen.getByRole("button", { name: "次へ" }));
+    expect(props.onSave).toHaveBeenCalledWith({ self_intro: SELF_INTRO });
+    expect(screen.queryByText(MEANINGLESS_ANSWER_TEXT)).toBeNull();
   });
 
   it("答えると1問分だけ保存し、あなたのAIがひとこと返して、次の設問へ進む", async () => {
@@ -235,7 +257,7 @@ describe("QuestionnaireView：初めて答えるときは1問ずつ（設計判�
   it("段を答え終えたら、あなたのAIが励ます（任意の設問を空のまま進んでも。設計判断 161）", async () => {
     await renderView({ initialAnswers: answeredBefore("self_intro") }).view;
     const intro = QUESTION_FLOW[indexOf("self_intro")]?.question.label ?? "";
-    await fireEvent.changeText(screen.getByLabelText(intro), "あ".repeat(40));
+    await fireEvent.changeText(screen.getByLabelText(intro), SELF_INTRO);
     await fireEvent.press(screen.getByRole("button", { name: "次へ" }));
     expect(await screen.findByText(stepCheer(indexOf("self_intro")) ?? "")).toBeTruthy();
     expect(screen.getByText(progressText(indexOf("self_intro") + 1))).toBeTruthy();

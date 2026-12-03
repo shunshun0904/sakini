@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   ALL_AGREEMENTS,
   BACKDROP_NOTE,
+  MEANINGLESS_ANSWER_TEXT,
   PREFECTURE_CODES,
   QUESTION_FLOW,
   TERMS_VERSION,
@@ -58,6 +59,11 @@ async function fillQuestionnaire(page: Page) {
   // 1. 基本情報
   await expect(page.getByText(`基本情報・1 / ${QUESTION_FLOW.length}`)).toBeVisible();
   await expect(page.getByText(`あと${QUESTION_FLOW.length - 1}問`)).toBeVisible();
+  // 記号だけ・同じ文字のくり返しなど、意味のない答えはやわらかい文言で書き直してもらう（設計判断 163）
+  await page.getByLabel(/^ニックネーム/).fill("★★★");
+  await next();
+  await expect(page.getByText(MEANINGLESS_ANSWER_TEXT)).toBeVisible();
+  await expect(page.getByText(`基本情報・1 / ${QUESTION_FLOW.length}`)).toBeVisible();
   await page.getByLabel(/^ニックネーム/).fill("ひより");
   await next();
   // 答えると、あなたのAIがひとこと返す

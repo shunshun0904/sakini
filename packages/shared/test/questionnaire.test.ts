@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ALL_QUESTIONS,
+  MEANINGLESS_ANSWER_TEXT,
   QUESTIONNAIRE,
   isQuestionnaireComplete,
   missingRequiredQuestions,
@@ -99,6 +100,29 @@ describe("validateAnswers", () => {
 
   it("任意の設問は空でもよい", () => {
     expect(validateAnswers({ dealbreakers_note: "" }).ok).toBe(true);
+  });
+
+  it("文章の設問は、意味のない答えをやわらかい文言ではじく（文字数の注意より先に。設計判断 163）", () => {
+    const result = validateAnswers({
+      display_name: "★★★",
+      self_intro: "ああああああああああああ",
+      dealbreakers_note: "123456",
+      values_note: "あいうえおかきくけこ",
+      avoid_topics: "・・・",
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors).toEqual({
+        display_name: MEANINGLESS_ANSWER_TEXT,
+        self_intro: MEANINGLESS_ANSWER_TEXT,
+        dealbreakers_note: MEANINGLESS_ANSWER_TEXT,
+        values_note: MEANINGLESS_ANSWER_TEXT,
+        avoid_topics: MEANINGLESS_ANSWER_TEXT,
+      });
+    }
+    // まとまった答えなら、これまでどおり文字数を見る
+    const short = validateAnswers({ self_intro: "カフェ巡りが好きです" });
+    expect(short.ok ? null : short.errors.self_intro).toBe("30文字以上で入力してください");
   });
 });
 
