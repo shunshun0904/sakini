@@ -36,6 +36,66 @@ export function flowProgress(flowIndex: number): { number: number; total: number
   return { number, total, left: total - number };
 }
 
+/** 進み具合の横に出す残り（最後の1問は、励ましを込めて「最後の質問です！」。設計判断 161） */
+export function flowRemainingText(flowIndex: number): string {
+  const { left } = flowProgress(flowIndex);
+  return left > 0 ? `あと${left}問` : "最後の質問です！";
+}
+
+/**
+ * 段を答え終えたときの、あなたのAIの励まし（基本情報・希望条件・価値観の終わりの3回。オーナーの判断
+ * 2026-12-03。設計判断 161）。途中でやめないように、区切りで労い、残りを伝える。
+ * flowIndex は、答えた設問の位置。段の終わりでなければ null。最後の段の終わりは、写真の画面のお礼
+ * （questionnaireThanks）に任せる
+ */
+export function stepCheer(flowIndex: number): string | null {
+  const current = QUESTION_FLOW[flowIndex];
+  const following = QUESTION_FLOW[flowIndex + 1];
+  if (!current || !following || following.stepIndex === current.stepIndex) return null;
+  switch (QUESTIONNAIRE[current.stepIndex]?.id) {
+    case "basic":
+      return "基本情報はここまでです。ありがとうございます！次は、お相手への希望です。";
+    case "preferences":
+      // 半分を過ぎていることは、テストで確かめる（設問を足し引きしたときに、うそにならないように）
+      return "半分を過ぎました！次は、あなたの価値観です。";
+    case "values":
+      return `残りは話し方の${QUESTION_FLOW.length - (flowIndex + 1)}問です。もうちょっとです！`;
+    default:
+      return null;
+  }
+}
+
+/** あなたのAIのひとこと（cheer は段の終わりの励まし。画面では目立つように太く出す。設計判断 161） */
+export type FlowReaction = { text: string; cheer: boolean };
+
+/** 答えた設問（flowIndex の位置）への、あなたのAIのひとこと。段の終わりなら、答えへの返事より励ましを優先する */
+export function flowReaction(
+  flowIndex: number,
+  value: AnswerValue | undefined,
+): FlowReaction | null {
+  const current = QUESTION_FLOW[flowIndex];
+  if (!current) return null;
+  const cheer = stepCheer(flowIndex);
+  if (cheer) return { text: cheer, cheer: true };
+  const text = aiReaction(current.question, value);
+  return text ? { text, cheer: false } : null;
+}
+
+/**
+ * 質問票を答え終えたときのお礼（写真の画面の上に、あなたのAIの玉と出す。オーナーの判断 2026-12-03。
+ * 設計判断 161）。理解度と、残りの手続き（写真→あなたのAIを作る）への励ましを添える
+ */
+export function questionnaireThanks(understanding: number): { title: string; lines: string[] } {
+  return {
+    title: `${QUESTION_FLOW.length}問、おつかれさまでした！`,
+    lines: [
+      "答えてくれて、ありがとうございました。",
+      `あなたのAIの理解度は${understanding}%です。`,
+      "あと少しで、あなたのAIができあがります。",
+    ],
+  };
+}
+
 /**
  * 続きから始める位置：必須で、まだ答えていない最初の設問（全部答えていれば最後の設問）。
  * 1問ごとに保存するので、閉じても答えたところの次から再開できる

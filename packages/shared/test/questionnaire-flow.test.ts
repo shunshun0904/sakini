@@ -4,6 +4,7 @@ import {
   BACKDROPS,
   BACKDROP_EVERY,
   MATCHING_COUNT_MIN,
+  QUESTIONNAIRE,
   QUESTION_FLOW,
   advancesOnSelect,
   aiReaction,
@@ -13,10 +14,13 @@ import {
   findQuestion,
   flowIndexOf,
   flowProgress,
+  flowRemainingText,
   matchingCountFilter,
   matchingCountText,
+  questionnaireThanks,
   resumeFlowIndex,
   selfIntroDraft,
+  stepCheer,
   type Answers,
   type Question,
 } from "../src";
@@ -117,6 +121,43 @@ describe("1問ずつ進める質問票（設計判断 136）", () => {
     );
     expect(aiReaction(q("occupation"), "")).toBeNull();
     expect(aiReaction(q("occupation"), "unknown")).toBeNull();
+  });
+
+  it("段を答え終えたら、あなたのAIが3回だけ励ます（基本情報・希望条件・価値観の終わり。設計判断 161）", () => {
+    const lastOf = (id: string) =>
+      QUESTION_FLOW.findLastIndex((q) => QUESTIONNAIRE[q.stepIndex]?.id === id);
+    expect(stepCheer(lastOf("basic"))).toBe(
+      "基本情報はここまでです。ありがとうございます！次は、お相手への希望です。",
+    );
+    expect(stepCheer(lastOf("preferences"))).toBe("半分を過ぎました！次は、あなたの価値観です。");
+    // 「半分を過ぎました」がうそにならないこと（設問を足し引きしたら、文言を見直す）
+    expect(lastOf("preferences") + 1).toBeGreaterThan(QUESTION_FLOW.length / 2);
+    const styleCount = QUESTIONNAIRE.find((step) => step.id === "style")?.questions.length;
+    expect(stepCheer(lastOf("values"))).toBe(
+      `残りは話し方の${styleCount}問です。もうちょっとです！`,
+    );
+    // 段の途中と、最後の設問（写真の画面のお礼に任せる）では言わない
+    const cheers = QUESTION_FLOW.map((_, i) => stepCheer(i)).filter((text) => text !== null);
+    expect(cheers).toHaveLength(3);
+    expect(stepCheer(QUESTION_FLOW.length - 1)).toBeNull();
+    expect(stepCheer(-1)).toBeNull();
+  });
+
+  it("残りの問数は「あと○問」。最後の1問は「最後の質問です！」", () => {
+    expect(flowRemainingText(0)).toBe(`あと${QUESTION_FLOW.length - 1}問`);
+    expect(flowRemainingText(QUESTION_FLOW.length - 2)).toBe("あと1問");
+    expect(flowRemainingText(QUESTION_FLOW.length - 1)).toBe("最後の質問です！");
+  });
+
+  it("答え終えたお礼は、問数・お礼・理解度・残りの手続きへの励まし（設計判断 161）", () => {
+    expect(questionnaireThanks(92)).toEqual({
+      title: `${QUESTION_FLOW.length}問、おつかれさまでした！`,
+      lines: [
+        "答えてくれて、ありがとうございました。",
+        "あなたのAIの理解度は92%です。",
+        "あと少しで、あなたのAIができあがります。",
+      ],
+    });
   });
 
   it("自己紹介の下書きは、それまでの答えから組み立てる（材料がなければ null）", () => {

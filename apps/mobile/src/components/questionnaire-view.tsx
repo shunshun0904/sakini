@@ -21,6 +21,7 @@ import { OnboardingSteps } from "./onboarding-steps";
 import { PhotoManager } from "./photo-manager";
 import { QuestionFlow, type SaveResult } from "./question-flow";
 import { QuestionInput } from "./question-input";
+import { QuestionnaireThanks } from "./questionnaire-thanks";
 import { Button, Card, Muted, Notice, Title, useScrollToTop } from "./ui";
 import { Text } from "./text";
 
@@ -97,6 +98,8 @@ export function QuestionnaireView({
   const [saving, setSaving] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [nextPath, setNextPath] = useState<string>(PATHS.agent);
+  // 1問ずつの質問を答え終えて写真へ来たら、上にお礼を出す（設計判断 161）
+  const [thanked, setThanked] = useState(false);
   // 初めて答えるときは1問ずつ進め、閉じても答えたところの次から始める（設計判断 136）
   const guided = !alreadyCompleted;
   const [flowIndex, setFlowIndex] = useState(() => resumeFlowIndex(initialAnswers));
@@ -193,14 +196,19 @@ export function QuestionnaireView({
             onCountMatches={onCountMatches}
             onFinished={(next) => {
               setNextPath(next);
+              setThanked(true);
               goTo(PHOTO_STEP);
             }}
           />
         </>
       ) : (
-        <Text style={styles.progress}>
-          {Math.min(stepIndex + 1, TOTAL_STEPS)} / {TOTAL_STEPS}
-        </Text>
+        <>
+          {/* 写真の画面のいちばん上（段の数と見出しは離さない） */}
+          {thanked && stepIndex === PHOTO_STEP ? <QuestionnaireThanks answers={answers} /> : null}
+          <Text style={styles.progress}>
+            {Math.min(stepIndex + 1, TOTAL_STEPS)} / {TOTAL_STEPS}
+          </Text>
+        </>
       )}
 
       {step && !guided ? (
