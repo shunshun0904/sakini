@@ -96,6 +96,12 @@ const eslintConfig = defineConfig([
           selector: "MemberExpression[property.name='SUPABASE_SECRET_KEY']",
           message: "secret キーは src/lib/server-env.ts だけが読む（設計判断 152）",
         },
+        {
+          // ロードバランサーの裏では、サーバーの起動の設定（https://0.0.0.0:3000）になる
+          selector: "MemberExpression[property.name='origin'][object.property.name='nextUrl']",
+          message:
+            "request.nextUrl.origin はブラウザが開いた URL ではない（コンテナでは https://0.0.0.0:3000）。同じサイトへ移すときは @/lib/redirect-response の redirectToPath（相対のパス）を使う（設計判断 159）",
+        },
       ],
     },
   },
