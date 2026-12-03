@@ -448,6 +448,9 @@ GitHub の Actions → **Deploy to AWS** → Run workflow（ブランチは main
 - 日次バッチは、次の実行から新しいイメージを使います
 - **戻す**：`rollback_to` に戻したいコミット（40桁）を入れて動かすと、そのコミットのイメージを `main` に戻して入れ替えます（作り直しません）
 - 構成（タスクの数・CPU・設定の値など）を変えるときは、`terraform.tfvars` を直して `terraform apply` します。タスク定義が変わると、ECS が入れ替えます
+- 画面からワーカーへの1回の要求を、間の Service Connect が待つ秒数は `worker_request_timeout_seconds`（既定120秒。設計判断 165）です。
+  これを入れた版をはじめて当てるときは、`terraform apply` のあとにこのワークフローを `target` を `all` にして動かし、
+  画面とワーカーの両方を入れ替えます（両方のタスクの Service Connect に、新しい設定を行き渡らせるため）
 - コンテナの根のファイルシステムは読み取り専用で、書けるのは `/tmp` だけです（設計判断 149）。`/tmp` の持ち主はイメージで
   決めているので、これを入れた版をはじめて当てるときは、先にこのワークフローでイメージを作り直してから `terraform apply` します
   （古いイメージのままだと `/tmp` に書けず、毎晩のバックアップが失敗します）。当てたら、10.1 の 4. のとおりバックアップを
@@ -974,6 +977,17 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
   3回（`BATCH_API_FAILURE_LIMIT`）続けば残りを始めない。`MAIL_OPERATOR_TO` に「Claude API が使えず、会話を翌日に回しました」が届く。
   Anthropic の稼働状況（https://status.claude.com）と、API キー・残高（クレジット）を確かめる。戻れば次の晩にふだんどおり動く。
   登録の途中の人には「AIの準備ができませんでした。時間をおいてお試しください。」と出る
+- サンプル会話だけが毎回「AIの準備ができませんでした。時間をおいてお試しください。」になるとき（設計判断 165）：
+  サンプル会話は20〜33秒かかる。画面からワーカーへの要求は、間の Service Connect が `worker_request_timeout_seconds`
+  （既定120秒）で切るので、これが当たっていない（指定なしの15秒のまま）と毎回切れる。次で `perRequestTimeoutSeconds` が
+  120 かを確かめ、違えば `terraform apply` して、画面とワーカーを入れ替える（3.7）。失敗した分も1日3回に数えるので、
+  押し直した人は、最初に試してから24時間たつまで試せないことがある
+
+  ```bash
+  aws ecs describe-services --region ap-northeast-1 --cluster sakini-production --services worker \
+    --query 'services[0].deployments[0].serviceConnectConfiguration.services[0].timeout'
+  ```
+
 - Claude API の月の支払い上限に当たったとき（設計判断 154）：段階（Start・Build・Scale）ごとに Anthropic が決める上限で、
   Start は月 $500。当たると 429（`enforced_spend_limit_reached`）が返り、上限が上がらない限り翌月1日 9:00（日本時間）まで、
   Claude API を使う機能がすべて止まる。日次バッチは上の「止まったとき」と同じく会話を翌日へ回し、件名を分けて

@@ -287,6 +287,10 @@ resource "aws_ecs_service" "worker" {
         port     = 8080
         dns_name = "worker"
       }
+      # 1回の要求を待つ時間。指定しないと15秒で切れ、サンプル会話（20〜33秒）が毎回失敗する（設計判断 165）
+      timeout {
+        per_request_timeout_seconds = var.worker_request_timeout_seconds
+      }
     }
 
     log_configuration {
