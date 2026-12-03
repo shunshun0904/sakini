@@ -64,11 +64,14 @@ locals {
     # Google Play の課金（設計判断 106）。パッケージ名はアプリで開くリンクと同じ。使わない間は商品の ID を空にする
     GOOGLE_PLAY_PACKAGE_NAME = var.android_app_package
     GOOGLE_PLAY_PRODUCT_ID   = var.google_play_enabled ? var.google_play_product_id : ""
+    # アプリのプッシュ通知（設計判断 102・178）。メッセージを送った直後に、お相手の端末へすぐ知らせる
+    PUSH_ENABLED = tostring(var.push_enabled)
     # 本番の目印。メールの設定を忘れたとき、宛先と本文をログに出さずに送れなかった扱いにする（設計判断 84）
     APP_ENV = "production"
   }
   web_secrets = concat(
     ["SUPABASE_SECRET_KEY", "WORKER_SHARED_SECRET", "MAIL_SMTP_URL", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "ACCOUNT_SIGNAL_SECRET"],
+    var.expo_access_token_enabled ? ["EXPO_ACCESS_TOKEN"] : [],
     var.google_play_enabled ? ["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"] : [],
   )
 
@@ -87,7 +90,7 @@ locals {
     BATCH_CRON          = var.batch_cron
     SENTRY_DSN          = var.worker_sentry_dsn
     SENTRY_ENVIRONMENT  = var.environment
-    # アプリのプッシュ通知（設計判断 102）。日次バッチとメッセージの通知が Expo へ送る
+    # アプリのプッシュ通知（設計判断 102）。日次バッチと10分ごとのメッセージの通知が Expo へ送る
     PUSH_ENABLED = tostring(var.push_enabled)
     # Google Play の課金の同期（設計判断 106）。使わない間はパッケージ名を空にする（同期は何もしない）
     GOOGLE_PLAY_PACKAGE_NAME        = var.google_play_enabled ? var.android_app_package : ""

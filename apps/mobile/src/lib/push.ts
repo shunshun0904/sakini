@@ -118,15 +118,47 @@ export function lastNotificationResponseHook(platform: string = Platform.OS): La
 
 export const useLastNotificationResponse = lastNotificationResponseHook();
 
-/** アプリを開いている間に届いた通知も、画面の上に出す（開発用の Web では何もしない） */
+/** いま開いているチャットの行き先（/messages/{id}。小文字）。開いていなければ null */
+let openChatPath: string | null = null;
+
+function chatPath(matchId: string): string {
+  return `/messages/${matchId}`.toLowerCase();
+}
+
+/** チャットの画面を開いたときに呼ぶ（設計判断 178） */
+export function setOpenChat(matchId: string): void {
+  openChatPath = chatPath(matchId);
+}
+
+/** チャットの画面を離れたときに呼ぶ（別のチャットを開いた後に呼ばれても、そちらは消さない） */
+export function clearOpenChat(matchId: string): void {
+  if (openChatPath === chatPath(matchId)) openChatPath = null;
+}
+
+/**
+ * アプリを開いている間に届いた通知を、画面の上に出すか。開いているチャットの新着は、もう画面に出ているので
+ * 出さない（送った直後にすぐ届くプッシュ通知と重ならないように。設計判断 178）。ほかの通知は出す
+ */
+export function shouldPresentNotification(
+  data: unknown,
+  openPath: string | null = openChatPath,
+): boolean {
+  if (openPath === null) return true;
+  return notificationPath(data)?.toLowerCase() !== openPath;
+}
+
+/** アプリを開いている間に届いた通知も、画面の上に出す（開いているチャットの新着は除く。開発用の Web では何もしない） */
 export function showNotificationsInForeground(platform: string = Platform.OS): void {
   if (platform !== "android" && platform !== "ios") return;
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowBanner: true,
-      shouldShowList: true,
-      shouldPlaySound: true,
-      shouldSetBadge: false,
-    }),
+    handleNotification: async (notification) => {
+      const show = shouldPresentNotification(notification.request.content.data);
+      return {
+        shouldShowBanner: show,
+        shouldShowList: show,
+        shouldPlaySound: show,
+        shouldSetBadge: false,
+      };
+    },
   });
 }

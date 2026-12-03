@@ -22,9 +22,14 @@ select is(
   array['accountDelete', 'ageVerification', 'agentCreate', 'agentGenerate', 'agentPreview', 'aiReport', 'area',
         'billingCheckout', 'billingPortal', 'block', 'consent', 'deviceReport', 'discover',
         'discoverBonus', 'endMatch', 'feedback', 'googlePlayPurchase', 'location', 'matchingCount',
-        'pick', 'proposalRespond', 'pushToken', 'questionnaire', 'report', 'settings',
+        'messagePush', 'pick', 'proposalRespond', 'pushToken', 'questionnaire', 'report', 'settings',
         'withdrawalChoice'],
-  '回数制限の決まりは26個（お問い合わせは IP で数えるので、ここにはない）'
+  '回数制限の決まりは27個（お問い合わせは IP で数えるので、ここにはない）'
+);
+select is(
+  (select max_count || '/' || window_seconds from private.rate_limit_rules where name = 'messagePush'),
+  '30/60',
+  '送ったメッセージをすぐ知らせる API は、メッセージの送信と同じ1分に30回まで（設計判断 178）'
 );
 select is(
   (select max_count || '/' || window_seconds from private.rate_limit_rules where name = 'location'),

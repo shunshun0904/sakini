@@ -44,12 +44,13 @@ const SUPABASE_ADMIN_FILES = [
   "src/app/api/questionnaire/route.ts",
   "src/app/api/settings/route.ts",
   "src/lib/discover.ts",
-  // システムの書き込み（端末と通信元・退会の手前の選択・ご意見・決済の通知）
+  // システムの書き込み（端末と通信元・退会の手前の選択・ご意見・決済の通知・メッセージのすぐのプッシュ通知）
   "src/app/api/account/device/route.ts",
   "src/app/api/account/push-token/route.ts",
   "src/app/api/account/withdrawal-choice/route.ts",
   "src/app/api/billing/webhook/route.ts",
   "src/app/api/contact/route.ts",
+  "src/app/api/messages/[id]/notify/route.ts",
   // 回数制限：ログインしていない人の分（IP で数える。お問い合わせ）と、作れなかったサンプル会話の分を戻す
   // （本人が戻せると上限の意味がなくなるので、戻す関数は本人のトークンでは呼べない。設計判断 166）
   "src/lib/rate-limit.ts",

@@ -36,6 +36,7 @@ export const USER_RATE_LIMITS = [
   "withdrawalChoice",
   "deviceReport",
   "pushToken",
+  "messagePush",
   "billingCheckout",
   "googlePlayPurchase",
   "billingPortal",
