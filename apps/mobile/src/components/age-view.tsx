@@ -201,8 +201,9 @@ export function AgeFormView({
         </Notice>
       ) : null}
 
-      {/* 撮る所と要らない所は、選んだ書類で変わる（Web と同じ文言。設計判断 167） */}
-      <Field label="書類の種類" help={ID_DOCUMENT_TEXT.myNaLicense}>
+      {/* 撮る所と要らない所は、選んだ書類で変わる（Web と同じ文言。設計判断 167）。
+          外国のパスポートも使えることと、マイナ免許証の選び方を添える（設計判断 184） */}
+      <Field label="書類の種類" help={ID_DOCUMENT_TEXT.help}>
         <View style={styles.choices} accessibilityRole="radiogroup">
           {DOCUMENT_TYPES.map((doc) => (
             <RadioRow

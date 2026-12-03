@@ -122,8 +122,9 @@ export function AgeVerificationForm({
 
   return (
     <form method="post" onSubmit={submit} className="space-y-6">
-      {/* 撮る所と要らない所は、選んだ書類で変わる（Web とアプリで共通。設計判断 167） */}
-      <ChoiceFieldset legend="書類の種類" help={ID_DOCUMENT_TEXT.myNaLicense} required>
+      {/* 撮る所と要らない所は、選んだ書類で変わる（Web とアプリで共通。設計判断 167）。
+          外国のパスポートも使えることと、マイナ免許証の選び方を添える（設計判断 184） */}
+      <ChoiceFieldset legend="書類の種類" help={ID_DOCUMENT_TEXT.help} required>
         <div className="space-y-2">
           {DOCUMENT_TYPES.map((doc) => (
             <ChoiceOption

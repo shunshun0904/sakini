@@ -291,8 +291,14 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await expect(page.getByRole("note", { name: "自撮りのポーズ" })).toContainText(
       pose?.label ?? "",
     );
-    // 免許証は表面だけ。マイナ免許証の人はマイナンバーカードを選ぶ（設計判断 167）
-    await expect(page.getByText(ID_DOCUMENT_TEXT.myNaLicense)).toBeVisible();
+    // 免許証は表面だけ。マイナ免許証の人はマイナンバーカードを選ぶ（設計判断 167）。
+    // 外国のパスポートも使え、特別永住者証明書は在留カードと同じ選択肢（設計判断 184）
+    await expect(page.getByText(ID_DOCUMENT_TEXT.help)).toBeVisible();
+    await expect(
+      page
+        .getByRole("group", { name: /^書類の種類/ })
+        .getByLabel("在留カード・特別永住者証明書", { exact: true }),
+    ).toBeVisible();
     await choose(page, /^書類の種類/, "運転免許証");
     await expect(page.getByText(/表面の全体を撮影してください。裏面は要りません。/)).toBeVisible();
     await page.getByLabel(/^生年月日/).fill("1995-04-01");
