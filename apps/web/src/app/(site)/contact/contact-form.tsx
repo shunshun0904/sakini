@@ -42,7 +42,7 @@ export function ContactForm({ defaultEmail }: { defaultEmail: string }) {
   if (sent) {
     return (
       <Alert tone="ok" title="送信しました">
-        お問い合わせありがとうございます。内容を確認し、メールで返信します。
+        お問い合わせありがとうございます。内容を確認のうえ、メールで返信します。お返事までお時間をいただくことがあります。
       </Alert>
     );
   }
