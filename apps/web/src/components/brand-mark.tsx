@@ -1,6 +1,6 @@
 /**
- * Sakini のマーク（アプリアイコンと同じ形）。ロゴの文字の横に添える。
- * 形を変えたら、src/app/icon.svg と public/icons/*.svg もそろえ、scripts/render-icons.mjs で PNG を作り直す。
+ * Sakini の S のマーク（ブラウザのタブのアイコンと同じ形）。ロゴの文字の横に添える。
+ * 形を変えたら、src/app/icon.svg もそろえる。アプリとホーム画面のアイコンは別の画像（scripts/render-icons.mjs。設計判断 169）
  */
 export function BrandMark({ size = 28, className }: { size?: number; className?: string }) {
   return (

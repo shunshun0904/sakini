@@ -13,8 +13,7 @@
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "backgroundColor": "#0e7c76"
+        "backgroundColor": "#000000"
       },
       "blockedPermissions": [
         "android.permission.ACCESS_FINE_LOCATION",
@@ -41,9 +40,9 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash-icon.png",
-          "imageWidth": 160,
+          "imageWidth": 150,
           "resizeMode": "contain",
-          "backgroundColor": "#0e7c76"
+          "backgroundColor": "#000000"
         }
       ],
       [
