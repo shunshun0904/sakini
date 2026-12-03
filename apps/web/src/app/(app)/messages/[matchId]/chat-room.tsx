@@ -5,9 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
+  CHAT_EVENTS,
   MEMBERSHIP_LONG_PLANS_NOTE,
   MESSAGE_MAX_LENGTH,
   PATHS,
+  chatEventMessageId,
+  chatTopic,
   firstMessageIdeas,
   mergeChatMessages,
   messageCautionNote,
@@ -29,7 +32,8 @@ import { AfterMatchFeedback } from "./after-match-feedback";
 
 /**
  * 本マッチング後のメッセージ（普通のマッチングアプリのやりとり）。
- * 送信は RLS 付きで messages に直接書き、お相手の送信は Realtime で受け取る。開いている間に届いたものは既読にする。
+ * 送信は RLS 付きで messages に直接書き、お相手の送信と運営の非表示は Realtime の知らせ（非公開チャンネル。
+ * 設計判断 179）を受けて読み直す。開いている間に届いたものは既読にする。
  */
 export function ChatRoom({
   matchId,
@@ -103,7 +107,7 @@ export function ChatRoom({
         .then(() => window.dispatchEvent(new Event(UNREAD_CHANGED_EVENT)));
     };
 
-    // 購読が有効になるまでの間に届いたメッセージを取り直す
+    // 購読が有効になるまで（と、タブが裏にいた間）に届いたメッセージを取り直す
     const catchUp = async () => {
       const last = messagesRef.current.at(-1)?.created_at;
       let query = supabase
@@ -119,39 +123,43 @@ export function ChatRoom({
       if (data.some((m) => m.sender_id !== me)) markRead();
     };
 
+    // 知らせの id のメッセージを、RLS 付きで読む（本文は Realtime に流さない。読む権利がなければ何も返らない）
+    const fetchMessage = async (id: string) => {
+      const { data } = await supabase
+        .from("messages")
+        .select(CHAT_MESSAGE_COLUMNS)
+        .eq("id", id)
+        .eq("match_id", matchId)
+        .maybeSingle();
+      return cancelled ? null : data;
+    };
+
     const subscribe = async () => {
-      // ログイン中のトークンを Realtime に渡してから購読する。渡す前に購読すると匿名として扱われ、
-      // RLS によってお相手のメッセージを受け取れない
+      // ログイン中のトークンを Realtime に渡してから購読する。非公開のチャンネルは、渡したトークンの本人の分しか
+      // 購読できない（渡す前に購読すると匿名として扱われ、断られる）
       await supabase.realtime.setAuth();
       if (cancelled) return;
       channel = supabase
-        // wait: サーバー側で変更の配信が始まってから SUBSCRIBED を返させる（取りこぼしを防ぐ）
-        .channel(`match:${matchId}`, { config: { postgres_changes_options: { wait: true } } })
-        .on(
-          "postgres_changes",
-          {
-            event: "INSERT",
-            schema: "public",
-            table: "messages",
-            filter: `match_id=eq.${matchId}`,
-          },
-          (payload) => {
-            const row = payload.new as ChatMessage;
+        // この本マッチングで自分が受け取る非公開のチャンネル（設計判断 179）。DB のトリガーが id だけを送ってくる
+        .channel(chatTopic(matchId, me), { config: { private: true } })
+        .on("broadcast", { event: CHAT_EVENTS.created }, ({ payload }) => {
+          const id = chatEventMessageId(payload);
+          // 取り直しで先に読めていれば、読み直さない
+          if (!id || messagesRef.current.some((m) => m.id === id)) return;
+          void fetchMessage(id).then((row) => {
+            if (!row) return;
             addMessages([row]);
             if (row.sender_id !== me) markRead();
-          },
-        )
-        .on(
-          "postgres_changes",
-          {
-            event: "UPDATE",
-            schema: "public",
-            table: "messages",
-            filter: `match_id=eq.${matchId}`,
-          },
-          // 利用者はメッセージを書き換えられない。届くのは運営の非表示と、その取り消しだけ
-          (payload) => replaceMessage(payload.new as ChatMessage),
-        )
+          });
+        })
+        // 利用者はメッセージを書き換えられない。届くのは運営の非表示と、その取り消しだけ
+        .on("broadcast", { event: CHAT_EVENTS.updated }, ({ payload }) => {
+          const id = chatEventMessageId(payload);
+          if (!id) return;
+          void fetchMessage(id).then((row) => {
+            if (row) replaceMessage(row);
+          });
+        })
         .subscribe((status) => {
           if (cancelled) return;
           if (status === "SUBSCRIBED") {
@@ -171,11 +179,19 @@ export function ChatRoom({
         });
     };
 
+    // タブが前に戻ったら、届いていた分を取り直す（裏のタブでは接続が切れることがある。
+    // ほかの端末から自分が送った分も、新しいメッセージの知らせはお相手にだけ届くので、ここで取る）
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void catchUp();
+    };
+
     markRead();
     void subscribe();
+    document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       cancelled = true;
       clearTimeout(retryTimer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       if (channel) void supabase.removeChannel(channel);
     };
   }, [matchId, me, addMessages, replaceMessage, locked]);

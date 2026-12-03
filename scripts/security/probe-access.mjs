@@ -50,8 +50,15 @@ const TERMS = readFileSync(path.join(ROOT, "packages/shared/src/constants/legal.
 const PHOTO = readFileSync(path.join(ROOT, "apps/web/e2e/fixtures/sample-photo.jpg"));
 const IDIMG = readFileSync(path.join(ROOT, "apps/web/e2e/fixtures/sample-id.jpg"));
 
-// security-checks.test.ts の PUBLIC_ROUTES と同じ（ログインなしで呼べる API）
-const PUBLIC_ROUTES = new Set(["billing/webhook", "contact", "health", "health/live"]);
+// security-checks.test.ts の PUBLIC_ROUTES と同じ（ログインなしで呼べる API）。
+// 「GET consent」のように方法を付けたものは、その方法だけ（ほかの方法はログインが要る）
+const PUBLIC_ROUTES = new Set([
+  "billing/webhook",
+  "contact",
+  "health",
+  "health/live",
+  "GET consent", // いまの規約の版だけを返す（DB は読まない。設計判断 175）
+]);
 const DENIED = [401, 403, 404];
 
 const opts = { auth: { persistSession: false, autoRefreshToken: false } };
@@ -690,63 +697,96 @@ async function probe() {
     );
   }
 
-  // ---------------------------------------------------------------- リアルタイム（A が B と C のマッチのメッセージを受け取れないか）
-  const received = { bc: [], ab: [] };
+  // ---------------------------------------------------------------- リアルタイム（Broadcast の非公開チャンネル。設計判断 179）
+  // 受け取れるのは、ログインした本人の id で終わるチャンネル（chat:{本マッチング}:{本人}）だけ。A は B のチャンネルを
+  // 購読できず（A と B の本マッチングの分も、B と C の本マッチングの分も）、B のチャンネルへ偽の知らせも送れない
+  const topic = (matchId, userId) => `chat:${matchId}:${userId}`;
+  const received = { a: [], b: [], abOfB: [], bcOfB: [] };
   await A.client.realtime.setAuth(A.token);
-  const subscribe = (key, matchId) =>
+  await B.client.realtime.setAuth(B.token);
+  const subscribe = (client, key, name) =>
     new Promise((resolve) => {
-      const channel = A.client
-        .channel(`probe-${key}-${stamp}`)
-        .on(
-          "postgres_changes",
-          {
-            event: "INSERT",
-            schema: "public",
-            table: "messages",
-            filter: `match_id=eq.${matchId}`,
-          },
-          (payload) => received[key].push(payload.new?.body),
-        )
+      client
+        .channel(name, { config: { private: true } })
+        .on("broadcast", { event: "message_created" }, (m) => received[key].push(m.payload))
         .subscribe((status) => {
           if (["SUBSCRIBED", "CHANNEL_ERROR", "TIMED_OUT"].includes(status)) resolve(status);
         });
     });
-  const statusBC = await subscribe("bc", mBC);
-  const statusAB = await subscribe("ab", mAB);
-  // 対照：本マッチングの相手 B からのメッセージが届くことを先に確かめる。
-  // Realtime を起こした直後は、購読できても届き始めるまで少しかかることがあるので、3回まで送り直す
-  for (let attempt = 1; attempt <= 3 && received.ab.length === 0; attempt += 1) {
-    await sleep(1500);
+  const statusA = await subscribe(A.client, "a", topic(mAB, A.id));
+  const statusB = await subscribe(B.client, "b", topic(mAB, B.id));
+  const statusABofB = await subscribe(A.client, "abOfB", topic(mAB, B.id));
+  const statusBCofB = await subscribe(A.client, "bcOfB", topic(mBC, B.id));
+  const sendMessage = async (who, matchId, body, what) =>
     must(
-      await B.client
+      await who.client
         .from("messages")
-        .insert({ match_id: mAB, sender_id: B.id, body: `AB-realtime-ok-${attempt}` }),
-      "B→A realtime",
-    );
-    for (let i = 0; i < 10 && received.ab.length === 0; i += 1) await sleep(500);
+        .insert({ match_id: matchId, sender_id: who.id, body })
+        .select("id")
+        .single(),
+      what,
+    ).id;
+  // 対照：本マッチングの相手 B からのメッセージの知らせが、A のチャンネルに届くことを先に確かめる。
+  // Realtime を起こした直後は、購読できても届き始めるまで少しかかることがあるので、3回まで送り直す
+  const fromB = [];
+  for (let attempt = 1; attempt <= 3 && received.a.length === 0; attempt += 1) {
+    await sleep(1500);
+    fromB.push(await sendMessage(B, mAB, `AB-realtime-ok-${attempt}`, "B→A realtime"));
+    for (let i = 0; i < 10 && received.a.length === 0; i += 1) await sleep(500);
   }
-  const delivered = received.ab.length > 0;
-  // 届くとわかってから、B と C のマッチに送る
-  must(
-    await C.client
-      .from("messages")
-      .insert({ match_id: mBC, sender_id: C.id, body: "BC-realtime-secret" }),
-    "C→B realtime",
-  );
+  const delivered = received.a.some((p) => fromB.includes(p?.id));
+  // 届くとわかってから、A→B と C→B に送り、A が B のチャンネルへ偽の知らせを送る
+  const fromA = await sendMessage(A, mAB, "AB-realtime-to-B", "A→B realtime");
+  const fromC = await sendMessage(C, mBC, "BC-realtime-secret", "C→B realtime");
+  const forgedId = "00000000-0000-4000-8000-000000000000";
+  // httpSend は、断られると例外を投げる（受け付けられたときだけ { success: true } を返す）
+  const forged = await A.client
+    .channel(topic(mAB, B.id), { config: { private: true } })
+    .httpSend("message_created", { id: forgedId })
+    .then(
+      () => "受け付けられた",
+      (error) => `断られた（${error.message}）`,
+    );
   await sleep(4000);
+  const receivedIds = (key) => received[key].map((p) => p?.id);
   record(
     "リアルタイム",
-    "（対照）本マッチングの相手 B からのメッセージは届く",
-    delivered,
-    `購読 ${statusAB}、受け取り ${JSON.stringify(received.ab)}`,
+    "（対照）自分のチャンネルに、本マッチングの相手 B のメッセージの知らせが届く",
+    statusA === "SUBSCRIBED" && delivered,
+    `購読 ${statusA}、受け取り ${JSON.stringify(received.a)}`,
   );
   record(
     "リアルタイム",
-    "B と C のマッチのメッセージは A に届かない",
-    delivered && !received.bc.includes("BC-realtime-secret"),
-    `購読 ${statusBC}、受け取り ${JSON.stringify(received.bc)}${delivered ? "" : "（対照が届かないので確かめられない）"}`,
+    "知らせにはメッセージの id だけが入る（本文は Realtime に流さない）",
+    delivered && received.a.every((p) => JSON.stringify(Object.keys(p ?? {})) === '["id"]'),
+    JSON.stringify(received.a),
+  );
+  record(
+    "リアルタイム",
+    "（対照）B のチャンネルに、A のメッセージの知らせが届く",
+    statusB === "SUBSCRIBED" && receivedIds("b").includes(fromA),
+    `購読 ${statusB}、受け取り ${JSON.stringify(received.b)}`,
+  );
+  record(
+    "リアルタイム",
+    "A は B のチャンネル（A と B の本マッチング）を購読できない",
+    statusABofB !== "SUBSCRIBED" && !receivedIds("abOfB").includes(fromA),
+    `購読 ${statusABofB}、受け取り ${JSON.stringify(received.abOfB)}`,
+  );
+  record(
+    "リアルタイム",
+    "A は B のチャンネル（B と C の本マッチング）を購読できず、C のメッセージの知らせも届かない",
+    delivered && statusBCofB !== "SUBSCRIBED" && !receivedIds("bcOfB").includes(fromC),
+    `購読 ${statusBCofB}、受け取り ${JSON.stringify(received.bcOfB)}${delivered ? "" : "（対照が届かないので確かめられない）"}`,
+  );
+  record(
+    "リアルタイム",
+    "A は B のチャンネルへ偽の知らせを送れない（B に届かない）",
+    statusB === "SUBSCRIBED" && !receivedIds("b").includes(forgedId),
+    `送信 ${forged}、B の受け取り ${JSON.stringify(received.b)}`,
   );
   await A.client.removeAllChannels();
+  await B.client.removeAllChannels();
 
   // ---------------------------------------------------------------- Web の API（A のトークンで、B と C のものを渡す）
   const apiDenied = async (check, method, route, body, verify, token = A.token) => {
@@ -895,7 +935,7 @@ async function probe() {
   const routes = apiRoutes();
   record("Web の API", "API の一覧が取れる", routes.length > 20, `${routes.length}個`);
   for (const { route, method } of routes) {
-    if (PUBLIC_ROUTES.has(route)) continue;
+    if (PUBLIC_ROUTES.has(route) || PUBLIC_ROUTES.has(`${method} ${route}`)) continue;
     const r = await api(method, routePath(route), {}, null);
     record("ログインなし", `${method} /api/${route}`, DENIED.includes(r.status), `${r.status}`);
     if (route.startsWith("admin/")) {

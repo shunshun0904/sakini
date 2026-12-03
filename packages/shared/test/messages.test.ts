@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  CHAT_EVENTS,
   MESSAGE_CAUTION_NOTES,
+  chatEventMessageId,
+  chatTopic,
   firstMessageIdeas,
   mergeChatMessages,
   messageCautionNote,
@@ -54,6 +57,31 @@ describe("本マッチング後のメッセージ", () => {
     expect(messageSendErrorText({ hint: "rate_limited", code: "P0001" })).toContain("続けて送信");
     expect(messageSendErrorText({ code: "42501" })).toContain("終了している");
     expect(messageSendErrorText({ code: "08006" })).toContain("通信状態を確認");
+  });
+});
+
+describe("やり取りの受け取り（Realtime の Broadcast。設計判断 179）", () => {
+  const match = "3A7C0001-0000-0000-0000-000000000001";
+  const user = "9B000002-0000-0000-0000-000000000002";
+
+  it("チャンネルは本マッチングと受け取る人の id から作り、DB と同じく小文字にそろえる", () => {
+    expect(chatTopic(match, user)).toBe(
+      "chat:3a7c0001-0000-0000-0000-000000000001:9b000002-0000-0000-0000-000000000002",
+    );
+  });
+
+  it("知らせの名前は DB のトリガーと同じ", () => {
+    expect(CHAT_EVENTS).toEqual({ created: "message_created", updated: "message_updated" });
+  });
+
+  it("知らせからメッセージの id だけを取り出し、形が違えば null", () => {
+    const id = "9be00001-0000-0000-0000-000000000001";
+    expect(chatEventMessageId({ id })).toBe(id);
+    expect(chatEventMessageId({ id: "not-a-uuid" })).toBeNull();
+    expect(chatEventMessageId({ id: 1 })).toBeNull();
+    expect(chatEventMessageId({})).toBeNull();
+    expect(chatEventMessageId(null)).toBeNull();
+    expect(chatEventMessageId("9be00001-0000-0000-0000-000000000001")).toBeNull();
   });
 });
 

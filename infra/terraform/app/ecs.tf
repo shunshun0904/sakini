@@ -68,7 +68,7 @@ locals {
     PUSH_ENABLED = tostring(var.push_enabled)
     # 本番の目印。メールの設定を忘れたとき、宛先と本文をログに出さずに送れなかった扱いにする（設計判断 84）
     APP_ENV = "production"
-    # 企業サイトのホスト名（設計判断 179。corporate.tf）。このホスト名で開いたときだけ、画面が企業サイトを出す。空なら出さない
+    # 企業サイトのホスト名（設計判断 180。corporate.tf）。このホスト名で開いたときだけ、画面が企業サイトを出す。空なら出さない
     CORPORATE_HOST = var.corporate_domain
   }
   web_secrets = concat(
