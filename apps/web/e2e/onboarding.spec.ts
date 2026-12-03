@@ -36,6 +36,8 @@ async function setServiceArea(codes: readonly string[]) {
 
 async function consentAndArea(page: Page, prefectureLabel: string) {
   await expect(page).toHaveURL(/\/onboarding\/consent$/);
+  // LLM事業者への送信は、プライバシーポリシーの項目に含めて同意を取る（設計判断 168）
+  await expect(page.getByRole("checkbox", { name: /米国のLLM事業者への送信を含む/ })).toBeVisible();
   for (const checkbox of await page.getByRole("checkbox").all()) await checkbox.check();
   await page.getByRole("button", { name: "同意して次へ" }).click();
 
