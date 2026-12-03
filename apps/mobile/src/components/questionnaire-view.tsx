@@ -176,11 +176,7 @@ export function QuestionnaireView({
       {alreadyCompleted ? null : <OnboardingSteps current="profile" />}
       <Title
         title={alreadyCompleted ? "質問票の編集" : "プロフィール質問票"}
-        lead={
-          alreadyCompleted
-            ? `回答をもとに、あなたの代わりに話す「あなたのAI」を作ります。${QUESTIONNAIRE_INTRO.resume}`
-            : QUESTIONNAIRE_INTRO.resume
-        }
+        lead={alreadyCompleted ? QUESTIONNAIRE_INTRO.editLead : QUESTIONNAIRE_INTRO.resume}
       />
       {guided && stepIndex !== PHOTO_STEP ? (
         <>

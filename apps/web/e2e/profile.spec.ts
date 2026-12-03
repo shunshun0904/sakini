@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { AGENT_LIMIT_TEXT, TERMS_VERSION } from "@sakini/shared";
+import { AGENT_LIMIT_TEXT, QUESTIONNAIRE_INTRO, TERMS_VERSION } from "@sakini/shared";
 import sharp from "sharp";
 import {
   SAMPLE_ANSWERS,
@@ -126,6 +126,9 @@ test("質問票の回答を直すと、編集を終えたときに、あなた�
   await loginWithEmail(page, email);
   await page.goto("/onboarding/profile?step=photos");
   await expect(page.getByText("直した内容は、あなたのAIにも反映します")).toBeVisible();
+  // 編集は段ごとに保存し、開き直すと最初の段から始まるので、保存のことは書かない（設計判断 171）
+  await expect(page.getByText(QUESTIONNAIRE_INTRO.editLead)).toBeVisible();
+  await expect(page.getByText(QUESTIONNAIRE_INTRO.resume)).toHaveCount(0);
   await page.getByRole("button", { name: "保存して戻る" }).click();
   await expect(page).not.toHaveURL(/\/onboarding\/profile/);
   await expect.poll(versions).toBe(2);
