@@ -2,12 +2,14 @@ import { fireEvent, render, screen, within } from "@testing-library/react-native
 import { ApiError } from "@sakini/api-client";
 import {
   DISCOVER_TEXT,
+  SAFETY_TEXT,
   type DiscoverItem,
   type DiscoverQuery,
   type DiscoverResponse,
   type PickItem,
 } from "@sakini/shared";
 import { DiscoverView } from "./discover-view";
+import type { ReportInput } from "./safety-actions";
 
 const PREVIEW = "data:image/jpeg;base64,AAAA";
 
@@ -66,6 +68,7 @@ async function renderDiscover({
   loading = false,
   error = null,
   onPick = jest.fn<Promise<void>, [DiscoverItem]>(async () => undefined),
+  onHide = jest.fn<Promise<void>, [DiscoverItem]>(async () => undefined),
 }: {
   data?: DiscoverResponse;
   picks?: PickItem[];
@@ -73,11 +76,16 @@ async function renderDiscover({
   loading?: boolean;
   error?: string | null;
   onPick?: jest.Mock<Promise<void>, [DiscoverItem]>;
+  onHide?: jest.Mock<Promise<void>, [DiscoverItem]>;
 } = {}) {
   const handlers = {
     onApply: jest.fn(),
     onMore: jest.fn(),
     onPick,
+    onHide,
+    onUnhide: jest.fn<Promise<void>, [DiscoverItem]>(async () => undefined),
+    onReport: jest.fn<Promise<void>, [DiscoverItem, ReportInput]>(async () => undefined),
+    onBlock: jest.fn<Promise<void>, [DiscoverItem]>(async () => undefined),
     onOpenSettings: jest.fn(),
     onOpenProposal: jest.fn(),
   };
@@ -181,6 +189,10 @@ describe("DiscoverView", () => {
         onApply={jest.fn()}
         onMore={jest.fn()}
         onPick={jest.fn()}
+        onHide={jest.fn()}
+        onUnhide={jest.fn()}
+        onReport={jest.fn()}
+        onBlock={jest.fn()}
         onOpenSettings={jest.fn()}
         onOpenProposal={jest.fn()}
       />,
@@ -249,12 +261,88 @@ describe("DiscoverView", () => {
         onApply={jest.fn()}
         onMore={jest.fn()}
         onPick={jest.fn()}
+        onHide={jest.fn()}
+        onUnhide={jest.fn()}
+        onReport={jest.fn()}
+        onBlock={jest.fn()}
         onOpenSettings={jest.fn()}
         onOpenProposal={jest.fn()}
       />,
     );
     expect(screen.getByText(DISCOVER_TEXT.empty)).toBeTruthy();
     expect(screen.queryByRole("button", { name: DISCOVER_TEXT.more })).toBeNull();
+  });
+
+  it("非表示にする：確かめずにすぐ非表示にし、カードを畳んで「元に戻す」を出す（設計判断 181）", async () => {
+    const { onHide, onUnhide } = await renderDiscover();
+    await fireEvent.press(card("u-hina").getByRole("button", { name: DISCOVER_TEXT.hide }));
+    expect(onHide).toHaveBeenCalledWith(hina);
+    expect(card("u-hina").getByText(DISCOVER_TEXT.hidden("ひな"))).toBeTruthy();
+    // 畳んだカードには、写真・紹介文・選ぶボタンを出さない
+    expect(card("u-hina").queryByText("ひなさんの代わりに話すAIです。…")).toBeNull();
+    expect(card("u-hina").queryByRole("button", { name: DISCOVER_TEXT.pick })).toBeNull();
+    // ほかの人のカードはそのまま
+    expect(card("u-mio").getByRole("button", { name: DISCOVER_TEXT.pick })).toBeTruthy();
+
+    await fireEvent.press(card("u-hina").getByRole("button", { name: DISCOVER_TEXT.undoHide }));
+    expect(onUnhide).toHaveBeenCalledWith(hina);
+    expect(card("u-hina").getByText("ひなさんの代わりに話すAIです。…")).toBeTruthy();
+  });
+
+  it("非表示にできなかったら理由を出し、カードはそのまま", async () => {
+    await renderDiscover({
+      onHide: jest.fn<Promise<void>, [DiscoverItem]>(async () => {
+        throw new ApiError(
+          "not_found",
+          "この方は、いまは非表示にできません。一覧を更新してください。",
+          404,
+        );
+      }),
+    });
+    await fireEvent.press(card("u-hina").getByRole("button", { name: DISCOVER_TEXT.hide }));
+    expect(
+      card("u-hina").getByText("この方は、いまは非表示にできません。一覧を更新してください。"),
+    ).toBeTruthy();
+    expect(card("u-hina").getByRole("button", { name: DISCOVER_TEXT.pick })).toBeTruthy();
+  });
+
+  it("ブロック：さがすの文言で確かめ、ブロックしたらカードを畳む（元に戻すは出さない）", async () => {
+    const { onBlock } = await renderDiscover();
+    await fireEvent.press(card("u-hina").getByRole("button", { name: SAFETY_TEXT.block }));
+    expect(card("u-hina").getByText(SAFETY_TEXT.blockConfirm.discover("ひな"))).toBeTruthy();
+    await fireEvent.press(
+      card("u-hina").getAllByRole("button", { name: SAFETY_TEXT.block }).at(-1)!,
+    );
+    expect(onBlock).toHaveBeenCalledWith(hina);
+    expect(card("u-hina").getByText(DISCOVER_TEXT.blocked("ひな"))).toBeTruthy();
+    expect(card("u-hina").queryByRole("button", { name: DISCOVER_TEXT.undoHide })).toBeNull();
+  });
+
+  it("通報：一緒にブロックすればカードを畳む。ブロックを外せば、通報の受付と非表示の操作を残す", async () => {
+    const { onReport } = await renderDiscover();
+    await fireEvent.press(card("u-hina").getByRole("button", { name: SAFETY_TEXT.report }));
+    await fireEvent.press(card("u-hina").getByRole("radio", { name: "18歳未満かもしれない" }));
+    expect(
+      card("u-hina").getByRole("checkbox", { name: SAFETY_TEXT.alsoBlock.discover }),
+    ).toBeTruthy();
+    await fireEvent.press(
+      card("u-hina").getAllByRole("button", { name: SAFETY_TEXT.report }).at(-1)!,
+    );
+    expect(onReport).toHaveBeenCalledWith(hina, { category: "minor", block: true });
+    expect(card("u-hina").getByText(DISCOVER_TEXT.blocked("ひな"))).toBeTruthy();
+
+    await fireEvent.press(card("u-mio").getByRole("button", { name: SAFETY_TEXT.report }));
+    await fireEvent.press(card("u-mio").getByRole("radio", { name: "暴言・嫌がらせ・性的な言動" }));
+    await fireEvent.press(
+      card("u-mio").getByRole("checkbox", { name: SAFETY_TEXT.alsoBlock.discover }),
+    );
+    await fireEvent.press(
+      card("u-mio").getAllByRole("button", { name: SAFETY_TEXT.report }).at(-1)!,
+    );
+    expect(onReport).toHaveBeenLastCalledWith(mio, { category: "harassment", block: false });
+    expect(card("u-mio").getByText(SAFETY_TEXT.reported)).toBeTruthy();
+    expect(card("u-mio").getByRole("button", { name: DISCOVER_TEXT.hide })).toBeTruthy();
+    expect(card("u-mio").getByRole("button", { name: DISCOVER_TEXT.pick })).toBeTruthy();
   });
 
   it("選んだお相手：状態を出し、AIマッチングしたらお相手の画面へ進める", async () => {

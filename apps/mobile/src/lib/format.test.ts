@@ -2,6 +2,7 @@ import {
   chatDateKey,
   formatChatDate,
   formatChatListTime,
+  formatDate,
   formatDateTime,
   formatDay,
   formatTime,
@@ -13,6 +14,11 @@ describe("日時の表示（日本時間。Web の Intl の ja-JP と同じ形�
     expect(formatDateTime("2026-11-27T12:30:00Z")).toBe("2026/11/27 21:30");
     // 日付をまたぐ
     expect(formatDateTime("2026-12-31T15:00:00Z")).toBe("2027/01/01 0:00");
+  });
+
+  it("日付だけは「2026/01/05」の形（日本時間で日付をまたぐ）", () => {
+    expect(formatDate("2026-01-05T00:05:00Z")).toBe("2026/01/05");
+    expect(formatDate("2026-12-03T15:30:00Z")).toBe("2026/12/04");
   });
 
   it("時刻は「09:05」、月日は「1/5」、日付の区切りは「1月5日(月)」", () => {

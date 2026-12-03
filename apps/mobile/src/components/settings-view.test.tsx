@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { ApiError } from "@sakini/api-client";
 import {
+  BLOCK_LIST_TEXT,
   EMAIL_CHANGE_TEXT,
   PATHS,
   RESEARCH_TEXT,
@@ -52,12 +53,14 @@ async function renderSettings(
     onChangeEmail = jest.fn(async () => undefined),
     onRecordChoice = jest.fn(async () => undefined),
     onManageSubscription = null,
+    onOpenBlocks = jest.fn(),
   }: {
     onUpdate?: jest.Mock;
     onDelete?: jest.Mock;
     onChangeEmail?: jest.Mock;
     onRecordChoice?: jest.Mock;
     onManageSubscription?: jest.Mock | null;
+    onOpenBlocks?: jest.Mock | null;
   } = {},
 ) {
   const onOpenPage = jest.fn();
@@ -74,9 +77,11 @@ async function renderSettings(
       onRecordChoice={onRecordChoice}
       onChangeEmail={onChangeEmail}
       onManageSubscription={onManageSubscription}
+      onOpenBlocks={onOpenBlocks}
     />,
   );
   return {
+    onOpenBlocks,
     onUpdate,
     onOpenPage,
     onOpenProfile,
@@ -208,6 +213,18 @@ describe("SettingsView", () => {
     expect(screen.getAllByText("回数が多すぎます。しばらくしてからお試しください。")).toHaveLength(
       1,
     );
+  });
+
+  it("ブロック・非表示にした人の画面を開ける（設計判断 181）。登録の途中と利用できない人には出さない", async () => {
+    const { onOpenBlocks } = await renderSettings(active);
+    expect(screen.getByText(BLOCK_LIST_TEXT.settingsDescription)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("link", { name: BLOCK_LIST_TEXT.title }));
+    expect(onOpenBlocks).toHaveBeenCalled();
+
+    await renderSettings({ ...active, status: "onboarding", canPause: false, inService: false });
+    expect(screen.queryByRole("link", { name: BLOCK_LIST_TEXT.title })).toBeNull();
+    await renderSettings({ ...active, status: "banned", canPause: false, blocked: true });
+    expect(screen.queryByRole("link", { name: BLOCK_LIST_TEXT.title })).toBeNull();
   });
 
   it("登録の途中は、お休みを切り替えられず、プロフィールの案内も出さない", async () => {

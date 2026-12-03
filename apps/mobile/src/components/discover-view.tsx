@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Image, Pressable, StyleSheet, View } from "react-native";
 import { ApiError } from "@sakini/api-client";
 import {
+  BLOCK_LIST_TEXT,
   DISCOVER_AGE_CHOICES,
   DISCOVER_TEXT,
   PREFECTURES,
@@ -15,8 +16,9 @@ import {
 import { font, makeStyles, radius, space } from "@/theme";
 import { LoginBonusNotice } from "./login-bonus";
 import { RiseIn } from "./motion";
+import { SafetyActions, type ReportInput } from "./safety-actions";
 import { SelectField, type SelectOption } from "./select-field";
-import { Button, Card, Field, Muted, Notice, SectionTitle } from "./ui";
+import { Button, Card, Field, Muted, Notice, SectionTitle, TextLink } from "./ui";
 import { Text } from "./text";
 
 type Props = {
@@ -34,6 +36,12 @@ type Props = {
   onMore: () => void;
   /** お相手を選ぶ。選べなかったら投げる（ApiError なら、その文言を出す） */
   onPick: (item: DiscoverItem) => Promise<void>;
+  /** さがすで非表示にする・元に戻す（設計判断 181）。できなかったら投げる */
+  onHide: (item: DiscoverItem) => Promise<void>;
+  onUnhide: (item: DiscoverItem) => Promise<void>;
+  /** 通報する（block なら一緒にブロック）・ブロックする。できなかったら投げる */
+  onReport: (item: DiscoverItem, input: ReportInput) => Promise<void>;
+  onBlock: (item: DiscoverItem) => Promise<void>;
   onOpenSettings: () => void;
   /** AIマッチングしたお相手の画面を開く */
   onOpenProposal: (proposalId: string) => void;
@@ -72,7 +80,8 @@ function initial(name: string): string {
 
 /**
  * さがす（設計判断 122。Web の /discover と同じ）。データを受け取って描くだけ（読み込みは画面がする）。
- * 写真は数十ピクセルにぼかした写しだけが届くので、画面ではさらにぼかして広げる
+ * 写真は数十ピクセルにぼかした写しだけが届くので、画面ではさらにぼかして広げる。
+ * カードから非表示・通報・ブロックができる（知り合いを見つけたとき。相手には伝わらない。設計判断 181）
  */
 export function DiscoverView({
   data,
@@ -84,6 +93,10 @@ export function DiscoverView({
   onApply,
   onMore,
   onPick,
+  onHide,
+  onUnhide,
+  onReport,
+  onBlock,
   onOpenSettings,
   onOpenProposal,
 }: Props) {
@@ -143,7 +156,15 @@ export function DiscoverView({
       ) : (
         data.items.map((item, index) => (
           <RiseIn key={item.userId} delay={Math.min(index % 20, 5) * 90}>
-            <DiscoverCard item={item} canPick={canPick} onPick={onPick} />
+            <DiscoverCard
+              item={item}
+              canPick={canPick}
+              onPick={onPick}
+              onHide={onHide}
+              onUnhide={onUnhide}
+              onReport={onReport}
+              onBlock={onBlock}
+            />
           </RiseIn>
         ))
       )}
@@ -244,20 +265,63 @@ function BlurredPhoto({ uri, name }: { uri: string | null; name: string }) {
   );
 }
 
+/** カードの状態：shown 一覧に出ている／hidden 非表示にした（元に戻せる）／blocked ブロックした（設計判断 181） */
+type CardStatus = "shown" | "hidden" | "blocked";
+
 function DiscoverCard({
   item,
   canPick,
   onPick,
+  onHide,
+  onUnhide,
+  onReport,
+  onBlock,
 }: {
   item: DiscoverItem;
   canPick: boolean;
   onPick: (item: DiscoverItem) => Promise<void>;
+  onHide: (item: DiscoverItem) => Promise<void>;
+  onUnhide: (item: DiscoverItem) => Promise<void>;
+  onReport: (item: DiscoverItem, input: ReportInput) => Promise<void>;
+  onBlock: (item: DiscoverItem) => Promise<void>;
 }) {
   const styles = useStyles();
   const name = item.displayName ?? "お相手";
+  const [status, setStatus] = useState<CardStatus>("shown");
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
+  const [hidePending, setHidePending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  /** 非表示にする・元に戻す（確かめずにすぐ行い、元に戻せるようにする） */
+  async function setHidden(hidden: boolean) {
+    setHidePending(true);
+    setError(null);
+    try {
+      await (hidden ? onHide(item) : onUnhide(item));
+      setStatus(hidden ? "hidden" : "shown");
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : BLOCK_LIST_TEXT.actionFailed);
+    } finally {
+      setHidePending(false);
+    }
+  }
+
+  if (status !== "shown") {
+    return (
+      <View style={styles.collapsed} testID={`discover-card-${item.userId}`}>
+        <Text style={styles.confirmText} accessibilityLiveRegion="polite">
+          {status === "hidden" ? DISCOVER_TEXT.hidden(name) : DISCOVER_TEXT.blocked(name)}
+        </Text>
+        {status === "hidden" ? (
+          <Button variant="secondary" loading={hidePending} onPress={() => void setHidden(false)}>
+            {DISCOVER_TEXT.undoHide}
+          </Button>
+        ) : null}
+        {error ? <Notice tone="danger">{error}</Notice> : null}
+      </View>
+    );
+  }
 
   async function pick() {
     setPending(true);
@@ -322,6 +386,24 @@ function DiscoverCard({
           </Button>
         )}
         {error ? <Notice tone="danger">{error}</Notice> : null}
+        <View style={styles.safety}>
+          <SafetyActions
+            counterpartName={name}
+            context="discover"
+            onReport={(input) => onReport(item, input)}
+            onBlock={() => onBlock(item)}
+            onDone={({ blocked }) => {
+              if (blocked) setStatus("blocked");
+            }}
+            leading={
+              <TextLink
+                label={DISCOVER_TEXT.hide}
+                disabled={hidePending}
+                onPress={() => void setHidden(true)}
+              />
+            }
+          />
+        </View>
       </View>
     </View>
   );
@@ -476,6 +558,20 @@ const useStyles = makeStyles((colors) => ({
     padding: space.md,
   },
   confirmText: { color: colors.ink, fontSize: font.small, lineHeight: 20 },
+  // 非表示・ブロックしたあとのカード（写真と紹介を畳み、元に戻すだけを出す）
+  collapsed: {
+    gap: space.md,
+    padding: space.lg,
+    borderRadius: radius.card,
+    borderColor: colors.line,
+    borderWidth: StyleSheet.hairlineWidth,
+    backgroundColor: colors.surface,
+  },
+  safety: {
+    borderTopColor: colors.line,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: space.md,
+  },
   divider: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line },
   pickRow: {
     flexDirection: "row",
