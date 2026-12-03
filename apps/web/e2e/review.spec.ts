@@ -3,6 +3,7 @@ import {
   AGE_REJECT_REASON_MINOR,
   AGE_RETRY_BLOCKED_TEXT,
   REVERIFICATION_TEXT,
+  SIGNED_OUT_TEXT,
   TERMS_VERSION,
 } from "@sakini/shared";
 import {
@@ -409,7 +410,9 @@ test("写真を却下されたら、却下と表示されてメールが届き�
   expect(rows?.map((r) => r.review_status)).toEqual(["rejected", "pending"]);
 });
 
-test("ログアウトするとトップに戻り、ログインが要る画面と API は使えなくなる", async ({ page }) => {
+test("ログアウトすると、ログインの画面に「ログアウトしました」と出て、ログインが要る画面と API は使えなくなる", async ({
+  page,
+}) => {
   const email = uniqueEmail("e2e-logout");
   const { data: created, error } = await adminClient().auth.admin.createUser({
     email,
@@ -421,7 +424,9 @@ test("ログアウトするとトップに戻り、ログインが要る画面�
   await loginWithEmail(page, email);
   await page.goto("/settings");
   await page.getByRole("button", { name: "ログアウト" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  // ログアウトしたことが分かるよう、ログインの画面に知らせを出す（設計判断 160）
+  await expect(page).toHaveURL(/\/login\?signed_out=1$/);
+  await expect(page.getByText(SIGNED_OUT_TEXT)).toBeVisible();
 
   await page.goto("/home");
   await expect(page).toHaveURL(/\/login\?next=%2Fhome$/);

@@ -36,6 +36,7 @@ export * from "./questionnaire/definition";
 export * from "./questionnaire/flow";
 export * from "./questionnaire/intro";
 export * from "./questionnaire/validate";
+export * from "./sign-out";
 export * from "./storage";
 export * from "./time";
 export * from "./withdrawal";
