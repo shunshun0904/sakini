@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { ApiError } from "@sakini/api-client";
 import {
   AGENT_LIMIT_TEXT,
+  AGENT_PREVIEW_TEXT,
   AGENT_START_TEXT,
   PATHS,
   personaStyleLabels,
@@ -166,9 +167,17 @@ export function AgentPanel({
             />
           </Card>
         ) : (
-          <Button type="button" variant="secondary" onClick={runPreview} loading={previewing}>
-            サンプル会話を見る
-          </Button>
+          <>
+            <Button type="button" variant="secondary" onClick={runPreview} loading={previewing}>
+              サンプル会話を見る
+            </Button>
+            {/* 20〜30秒かかるので、待つ間に知らせる（設計判断 166） */}
+            {previewing ? (
+              <p role="status" className="text-sm text-muted">
+                {AGENT_PREVIEW_TEXT.waiting}
+              </p>
+            ) : null}
+          </>
         )}
       </section>
 

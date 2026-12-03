@@ -34,7 +34,7 @@ Supabase の secret キー（service role）は、RLS を越えてすべての�
 | 課金     | `api/billing/webhook`（Stripe の署名）・`api/billing/google-play/purchases`                                                                                                                  | 有料会員の状態を書く                                                                                                           | D    |
 | 登録など | `api/consent`・`api/area`・`api/settings`・`api/location`・`api/account/delete`・`api/agent/generate`・`api/questionnaire`・`api/questionnaire/matching-count`・`api/proposals/[id]/respond` | 本人が書けない列（`status`・同意日時・都道府県・質問票の完了）、位置、退会、相手の行の件数、提案への返事                       | B    |
 | システム | `api/account/device`・`api/account/push-token`・`api/account/withdrawal-choice`・`api/contact`                                                                                               | 端末と通信元の記録、プッシュ通知の宛先、退会の手前の選択、ご意見                                                               | D    |
-| lib      | `lib/rate-limit.ts`                                                                                                                                                                          | ログインしていない人の回数制限（お問い合わせ。IP で数える）                                                                    | E    |
+| lib      | `lib/rate-limit.ts`                                                                                                                                                                          | ログインしていない人の回数制限（お問い合わせ。IP で数える）と、作れなかったサンプル会話の回数を戻す（設計判断 166）            | E    |
 
 ## 見つけたこと（2026-11-28）と、その後
 
@@ -42,7 +42,7 @@ Supabase の secret キー（service role）は、RLS を越えてすべての�
    特典の読み出し（本人の `referral_rewards` は RLS で読める）、`api/agent/refresh`（あなたのAIが質問票より古いかを、本人の
    プロフィールとあなたのAIの行から確かめる）を、本人のクライアントにした
 2. **lib の中で鍵を作るので、呼ぶ側から見えない**：`lib/rate-limit.ts` は済（ログインした人の分は本人のトークンで数える。
-   鍵を使うのはお問い合わせだけ）。`lib/discover.ts`（さがすの画面は回数制限なしで呼び、写しのない写真があると、開くたびに
+   鍵を使うのはお問い合わせと、作れなかったサンプル会話の回数を戻すときだけ。戻す関数は本人のトークンでは呼べない。設計判断 166）。`lib/discover.ts`（さがすの画面は回数制限なしで呼び、写しのない写真があると、開くたびに
    写しを作る）は残る（6.）
 3. **鍵だけが呼べる関数の多くが、本人や運営者の ID を引数で受け取る**（`p_user_id`・`p_operator`）。正しい ID を渡すことは、
    画面のコードだけが守っている。鍵が漏れると、どの ID を渡しても通る（5.）

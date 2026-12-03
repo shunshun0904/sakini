@@ -2351,6 +2351,7 @@ export type Database = {
         Returns: boolean;
       };
       referral_code_is_valid: { Args: { p_code: string }; Returns: boolean };
+      refund_rate_limit: { Args: { p_name: string; p_user: string }; Returns: boolean };
       register_push_token: {
         Args: { p_platform: string; p_token: string; p_user_id: string };
         Returns: undefined;

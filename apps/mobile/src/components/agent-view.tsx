@@ -1,5 +1,6 @@
 import {
   AGENT_LIMIT_TEXT,
+  AGENT_PREVIEW_TEXT,
   AGENT_START_TEXT,
   personaStyleLabels,
   previewExcerpt,
@@ -172,9 +173,13 @@ export function AgentView({
             {preview ? (
               <SamplePreview preview={preview} onReportAi={onReportAi} />
             ) : (
-              <Button variant="secondary" onPress={() => void runPreview()} loading={previewing}>
-                サンプル会話を見る
-              </Button>
+              <>
+                <Button variant="secondary" onPress={() => void runPreview()} loading={previewing}>
+                  サンプル会話を見る
+                </Button>
+                {/* 20〜30秒かかるので、待つ間に知らせる（設計判断 166） */}
+                {previewing ? <Muted>{AGENT_PREVIEW_TEXT.waiting}</Muted> : null}
+              </>
             )}
           </View>
 

@@ -49,7 +49,8 @@ const SUPABASE_ADMIN_FILES = [
   "src/app/api/account/withdrawal-choice/route.ts",
   "src/app/api/billing/webhook/route.ts",
   "src/app/api/contact/route.ts",
-  // ログインしていない人の回数制限（IP で数える。お問い合わせ）
+  // 回数制限：ログインしていない人の分（IP で数える。お問い合わせ）と、作れなかったサンプル会話の分を戻す
+  // （本人が戻せると上限の意味がなくなるので、戻す関数は本人のトークンでは呼べない。設計判断 166）
   "src/lib/rate-limit.ts",
 ];
 

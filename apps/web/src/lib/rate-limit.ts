@@ -68,6 +68,24 @@ export async function enforceRateLimit(
   if (!(await consumeRateLimit(supabase, name))) throw new HttpError("rate_limited", message);
 }
 
+/** 失敗した分を数えない回数制限（DB の refund_rate_limit が戻せる名前と同じ。設計判断 166） */
+export const REFUNDABLE_RATE_LIMITS = ["agentPreview"] as const satisfies readonly UserRateLimit[];
+
+/**
+ * 失敗した分の回数を1つ戻す（サンプル会話が作れなかったとき。設計判断 166）。回数は呼ぶ前に数える
+ * （同時に押しても上限を超えない）ので、失敗したら戻す。本人が自分で戻せると上限の意味がなくなるので、
+ * 本人のトークンでは呼べない関数を、サーバーの secret キーで呼ぶ。userId は requireRequestAuth で確かめた本人。
+ * 戻せなくても利用者には元のエラーを返したいので、ここでは投げずに記録だけ残す
+ */
+export async function refundRateLimit(
+  name: (typeof REFUNDABLE_RATE_LIMITS)[number],
+  userId: string,
+): Promise<void> {
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.rpc("refund_rate_limit", { p_name: name, p_user: userId });
+  if (error) console.error("[rate-limit] refund failed", name, error);
+}
+
 /**
  * ログインしていない人の回数制限（IP で数える）。本人のトークンがないので、サーバーの secret キーで数える。
  * 上限はここで決める（本人の分と違い、利用者が直接呼べる関数ではないため）

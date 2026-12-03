@@ -985,12 +985,12 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
 - サンプル会話だけが毎回「AIの準備ができませんでした。時間をおいてお試しください。」になるとき（設計判断 165）：
   サンプル会話は20〜33秒かかる。画面からワーカーへの要求は、間の Service Connect が `worker_request_timeout_seconds`
   （既定120秒）で切るので、これが当たっていない（指定なしの15秒のまま）と毎回切れる。次で `perRequestTimeoutSeconds` が
-  120 かを確かめ、違えば `terraform apply` して、画面とワーカーを入れ替える（3.7）。失敗した分も1日3回に数えるので、
-  押し直した人は、最初に試してから24時間たつまで試せないことがある
+  120 かを確かめ、違えば `terraform apply` して、画面とワーカーを入れ替える（3.7）。作れなかった分は1日3回に数えない
+  （画面のサーバーが1回分を戻す。設計判断 166）
 
   ```bash
   aws ecs describe-services --region ap-northeast-1 --cluster sakini-production --services worker \
-    --query 'services[0].deployments[0].serviceConnectConfiguration.services[0].timeout'
+    --query "services[0].deployments[?status=='PRIMARY'] | [0].serviceConnectConfiguration.services[0].timeout"
   ```
 
 - Claude API の月の支払い上限に当たったとき（設計判断 154）：段階（Start・Build・Scale）ごとに Anthropic が決める上限で、
