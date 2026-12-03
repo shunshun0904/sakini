@@ -1,10 +1,10 @@
-// メッセージの負荷試験（手元の Supabase だけで動かす。費用はかからない。設計判断 176）。
+// メッセージの負荷試験（手元の Supabase だけで動かす。費用はかからない。設計判断 176・179）。
 // 架空の利用者を2人ずつ本マッチングさせ、アプリ・Web のやり取りの画面と同じ流れを、全員が画面を開いたままの形で流す。
-//   - 画面を開く：既読にして、本マッチングごとのチャンネルを購読する（Realtime の postgres_changes。wait 付き）。
-//     購読できたら、それまでの分を取り直す。購読に失敗したら、間を空けて購読し直す
-//   - 送る：RLS 付きで messages に直接書く（回数制限と注意の判定のトリガーも通る）
-//   - 受け取る：お相手のメッセージを受け取るたびに既読にする
-// 送ってからお相手に届くまでの時間・届かなかった数・失敗の数を出す。
+//   - 画面を開く：既読にして、自分が受け取る非公開のチャンネル（chat:{本マッチング}:{自分}）を購読する
+//     （Realtime の Broadcast）。購読できたら、それまでの分を取り直す。購読に失敗したら、間を空けて購読し直す
+//   - 送る：RLS 付きで messages に直接書く（回数制限と注意の判定と、知らせのトリガーも通る）
+//   - 受け取る：DB のトリガーから届いた知らせ（メッセージの id だけ）の分を RLS 付きで読み直し、そのたびに既読にする
+// 送ってからお相手の画面に出るまで（知らせが届いて読み直すまで）の時間・届かなかった数・失敗の数を出す。
 //
 //   使い方（pnpm db:start のあと。psql が要る）:
 //     pnpm --filter @sakini/web load:messages --pairs 100 --interval 10 --duration 60
@@ -32,8 +32,11 @@ import { createClient } from "@supabase/supabase-js";
 const REPO_ROOT = new URL("../../../", import.meta.url);
 const EMAIL_PATTERN = "loadtest-msg-%@example.invalid";
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
-// アプリと Web が送ったあとに読み返す列（@sakini/shared の CHAT_MESSAGE_COLUMNS と同じ）
+// アプリと Web が送ったあとと、知らせを受けて読み直す列（@sakini/shared の CHAT_MESSAGE_COLUMNS と同じ）
 const CHAT_MESSAGE_COLUMNS = "id, sender_id, body, created_at, hidden_at, caution";
+// 新しいメッセージの知らせの名前と、受け取るチャンネル（@sakini/shared の CHAT_EVENTS・chatTopic と同じ）
+const CHAT_CREATED_EVENT = "message_created";
+const chatTopic = (matchId, userId) => `chat:${matchId}:${userId}`;
 // 購読に続けて失敗したら、その人はあきらめる（アプリは画面を開いている間ずっと試す）
 const MAX_JOIN_FAILURES = 5;
 // 送る文（注意の判定に当たらない、ふつうのやり取り）
@@ -232,8 +235,10 @@ function accessToken(userId) {
 
 // --- 測るもの -------------------------------------------------------------------------------
 const sent = new Map(); // メッセージの id → { at: 送り始めた時刻, listening: お相手が購読していたか }
-const received = new Map(); // メッセージの id → お相手が受け取った時刻
+const signaled = new Map(); // メッセージの id → お相手に知らせが届いた時刻
+const received = new Map(); // メッセージの id → お相手が読み直せた時刻（画面に出る時刻）
 const insertMs = [];
+const fetchMs = [];
 const markReadMs = [];
 const joinMs = [];
 const failures = new Map(); // 失敗の内容 → 回数
@@ -262,19 +267,36 @@ async function catchUp(user) {
   if (error) countFailure(`取り直し：${error.message}`);
 }
 
-function onMessage(user, payload) {
+/** 知らせが届いたら、アプリと同じく、その id のメッセージを RLS 付きで読み直す */
+async function onSignal(user, message) {
   const at = performance.now();
-  const row = payload.new;
   counts.deliveries += 1;
-  if (row.sender_id === user.id) {
-    counts.own += 1;
+  const id = message?.payload?.id;
+  if (typeof id !== "string") {
+    countFailure("知らせ：メッセージの id がない");
     return;
   }
-  if (received.has(row.id)) {
+  if (signaled.has(id)) {
     counts.duplicates += 1;
     return;
   }
-  received.set(row.id, at);
+  signaled.set(id, at);
+  const { data, error } = await user.client
+    .from("messages")
+    .select(CHAT_MESSAGE_COLUMNS)
+    .eq("id", id)
+    .eq("match_id", user.matchId)
+    .maybeSingle();
+  if (error || !data) {
+    countFailure(`読み直し：${error ? error.message : "見つからない"}`);
+    return;
+  }
+  fetchMs.push(performance.now() - at);
+  if (data.sender_id === user.id) {
+    counts.own += 1;
+    return;
+  }
+  received.set(id, performance.now());
   if (MARK_READ) markRead(user);
 }
 
@@ -289,21 +311,9 @@ function openRoom(user) {
       // アプリと同じく、トークンを Realtime に渡してから購読する（渡す前だと匿名として扱われ、断られる）
       await user.client.realtime.setAuth();
       if (stopping) return;
-      const filter = `match_id=eq.${user.matchId}`;
       const channel = user.client
-        .channel(`match:${user.matchId}`, {
-          config: { postgres_changes_options: { wait: true } },
-        })
-        .on(
-          "postgres_changes",
-          { event: "INSERT", schema: "public", table: "messages", filter },
-          (p) => onMessage(user, p),
-        )
-        .on(
-          "postgres_changes",
-          { event: "UPDATE", schema: "public", table: "messages", filter },
-          () => {},
-        )
+        .channel(chatTopic(user.matchId, user.id), { config: { private: true } })
+        .on("broadcast", { event: CHAT_CREATED_EVENT }, (m) => void onSignal(user, m))
         .subscribe((state, err) => {
           if (stopping) return;
           if (state === "SUBSCRIBED") {
@@ -394,7 +404,7 @@ console.log(
   `組 ${n(PAIRS)}（接続 ${n(connections)}）・1人が送る間隔 平均${INTERVAL_MS / 1000}秒・送る時間 ${DURATION_MS / 1000}秒・購読の開始 ${JOIN_RATE}人/秒・${MARK_READ ? "受け取ったら既読にする" : "既読にしない"}`,
 );
 console.log(
-  `見込み：送信 約${expectedPerSecond.toFixed(1)}通/秒、Realtime の配信 約${(expectedPerSecond * 2).toFixed(1)}件/秒（2人とも画面を開いている）`,
+  `見込み：送信 約${expectedPerSecond.toFixed(1)}通/秒、Realtime の配信 約${expectedPerSecond.toFixed(1)}件/秒（知らせはお相手にだけ届く）`,
 );
 if (limits) {
   console.log(
@@ -453,9 +463,12 @@ loopDelay.disable();
 
 // --- 結果 -----------------------------------------------------------------------------------
 const deliveryMs = [];
+const signalMs = [];
 let lost = 0;
 let notListening = 0;
 for (const [id, { at, listening }] of sent) {
+  const signal = signaled.get(id);
+  if (signal !== undefined) signalMs.push(signal - at);
   const got = received.get(id);
   if (got !== undefined) deliveryMs.push(got - at);
   else if (listening) lost += 1;
@@ -490,7 +503,10 @@ const result = {
     lost,
     notListening,
     duplicates: counts.duplicates,
+    own: counts.own,
     latency: stats(deliveryMs),
+    signalLatency: stats(signalMs),
+    fetchLatency: stats(fetchMs),
     realtimeEvents: counts.deliveries,
     realtimeEventsPerSecond: Number((deliveriesWhileSending / sendSeconds).toFixed(1)),
   },
@@ -512,9 +528,12 @@ console.log(
 console.log(
   `お相手に届いた：${n(deliveryMs.length)}/${n(sent.size)}通（届かなかった ${n(lost)}通・お相手が購読していなかった ${n(notListening)}通・重複 ${counts.duplicates}）`,
 );
-console.log(`送り始めてからお相手に届くまで：${ms(result.delivery.latency)}`);
+console.log(`送り始めてからお相手の画面に出るまで：${ms(result.delivery.latency)}`);
 console.log(
-  `Realtime が配った件数：${n(counts.deliveries)}件（送っている間 ${result.delivery.realtimeEventsPerSecond}件/秒。自分の分を含む）`,
+  `  うち知らせが届くまで：${ms(result.delivery.signalLatency)}／知らせから読み直すまで：${ms(result.delivery.fetchLatency)}`,
+);
+console.log(
+  `Realtime が配った件数：${n(counts.deliveries)}件（送っている間 ${result.delivery.realtimeEventsPerSecond}件/秒。自分の分 ${counts.own}件）`,
 );
 console.log(`既読の更新：${MARK_READ ? ms(result.markRead) : "しない"}`);
 console.log(
