@@ -6,14 +6,24 @@ import {
   prefectureName,
   selfiePoseOf,
 } from "@sakini/shared";
+import type { Database } from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
 import { Card, PageTitle } from "@/components/ui/card";
 import { requireOperatorPage } from "@/lib/admin-page";
+import {
+  ageCheckAgreement,
+  ageCheckOutcomeLabel,
+  ageCheckReasonLabel,
+  detectedPoseLabel,
+  type AgeCheckOutcome,
+} from "@/lib/age-check";
 import { ReviewButtons } from "../review-buttons";
 import { recordOperatorActions } from "@/lib/audit";
 
 /** 署名URLの有効期間（秒）。身分証の画像は短くする */
 const SIGNED_URL_TTL = 120;
+
+type AgeCheck = Database["public"]["Tables"]["age_verification_checks"]["Row"];
 
 export default async function AgeVerificationQueue() {
   const { admin, operator } = await requireOperatorPage();
@@ -93,12 +103,28 @@ export default async function AgeVerificationQueue() {
       : { data: [] };
   const urlByPath = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]));
 
+  // 機械の確認の結果（設計判断 174。β版の間は参考に出すだけ）と、運営の判断との突き合わせ
+  const verificationIds = (rows ?? []).map((r) => r.id);
+  const [{ data: checks, error: checkError }, { data: summary, error: summaryError }] =
+    await Promise.all([
+      verificationIds.length > 0
+        ? admin.from("age_verification_checks").select("*").in("verification_id", verificationIds)
+        : Promise.resolve({ data: [] as AgeCheck[], error: null }),
+      admin.rpc("admin_age_check_summary"),
+    ]);
+  if (checkError) throw checkError;
+  if (summaryError) throw summaryError;
+  const checkById = new Map((checks ?? []).map((c) => [c.verification_id, c]));
+  const agreement = ageCheckAgreement(summary ?? []);
+  const anyChecks = (summary ?? []).length > 0;
+
   return (
     <div className="space-y-6">
       <PageTitle
         title="年齢確認の審査"
         lead={`次の3つを確かめてください。①書類の生年月日と申告の生年月日が一致し、${MINIMUM_AGE}歳以上である（書類の名称と発行者も写っていること）②自撮りの顔が、書類の写真と同じ人である ③自撮りが、指定したポーズになっている。審査が済むと、書類と自撮りの画像は削除されます。`}
       />
+      {anyChecks ? <AgreementTable agreement={agreement} /> : null}
       {(rows ?? []).length === 0 ? (
         <Alert tone="ok">審査待ちはありません。</Alert>
       ) : (
@@ -192,6 +218,13 @@ export default async function AgeVerificationQueue() {
                       顔認証の自撮りがない申請です（顔認証を始める前の申請）。書類だけで審査してください。
                     </Alert>
                   ) : null}
+                  {anyChecks ? (
+                    <MachineCheck
+                      check={checkById.get(row.id)}
+                      declaredBirthDate={profile?.birth_date ?? null}
+                      expectedPose={row.selfie_pose}
+                    />
+                  ) : null}
                   <ReviewButtons kind="age" id={row.id} />
                 </Card>
               </li>
@@ -218,5 +251,128 @@ function ReviewImage({ url, alt, caption }: { url?: string | null; alt: string; 
       )}
       <figcaption className="text-sm font-bold">{caption}</figcaption>
     </figure>
+  );
+}
+
+const OUTCOME_TONES: Record<AgeCheckOutcome, "ok" | "warn" | "info"> = {
+  pass: "ok",
+  review: "warn",
+  error: "info",
+};
+
+/** 1件の機械の確認の結果。読み取った値は、審査が済むと DB から消える */
+function MachineCheck({
+  check,
+  declaredBirthDate,
+  expectedPose,
+}: {
+  check: AgeCheck | undefined;
+  declaredBirthDate: string | null;
+  expectedPose: string | null;
+}) {
+  if (!check) {
+    return <p className="text-sm text-muted">機械の確認はまだです（数十分ごとに確かめます）。</p>;
+  }
+  const outcome = check.outcome as AgeCheckOutcome;
+  const birthMatches =
+    check.document_birth_date !== null && check.document_birth_date === declaredBirthDate;
+  return (
+    <section className="space-y-2" aria-label="機械の確認">
+      <Alert
+        tone={OUTCOME_TONES[outcome] ?? "info"}
+        title={`機械の確認：${ageCheckOutcomeLabel(outcome)}`}
+      >
+        {check.reasons.length > 0 ? (
+          <ul className="list-disc space-y-0.5 pl-5">
+            {check.reasons.map((reason) => (
+              <li key={reason}>{ageCheckReasonLabel(reason)}</li>
+            ))}
+          </ul>
+        ) : (
+          "書類の3項目・顔・ポーズを確かめられました。"
+        )}
+      </Alert>
+      <dl className="grid grid-cols-[9rem_1fr] gap-x-3 gap-y-1 text-sm">
+        <dt className="text-muted">書類の生年月日</dt>
+        <dd>
+          {check.document_birth_date ?? "読めない"}
+          {check.document_birth_date ? (birthMatches ? "（申告と一致）" : "（申告と違う）") : ""}
+        </dd>
+        <dt className="text-muted">書類の名称・発行者</dt>
+        <dd>
+          {check.document_name ?? "—"}／{check.document_issuer ?? "—"}
+        </dd>
+        <dt className="text-muted">顔の似ている度合い</dt>
+        <dd>
+          {check.face_similarity !== null ? `${check.face_similarity}` : "—"}
+          {check.face_threshold !== null ? `（基準 ${check.face_threshold}）` : ""}
+        </dd>
+        <dt className="text-muted">手の形</dt>
+        <dd>
+          {detectedPoseLabel(check.detected_pose)}
+          {expectedPose && check.detected_pose
+            ? check.detected_pose === expectedPose
+              ? "（指定と同じ）"
+              : "（指定と違う）"
+            : ""}
+        </dd>
+      </dl>
+      <p className="text-xs text-muted">
+        β版の試しです。承認・却下は、これまでどおり目視で決めてください（設計判断 174）。
+      </p>
+    </section>
+  );
+}
+
+const DECISION_LABELS = { pending: "審査待ち", approved: "承認", rejected: "却下" } as const;
+
+/** 機械の結果と運営の判断の突き合わせ（過去90日）。自動の承認を入れるかを決める材料 */
+function AgreementTable({ agreement }: { agreement: ReturnType<typeof ageCheckAgreement> }) {
+  const outcomes: AgeCheckOutcome[] = ["pass", "review", "error"];
+  return (
+    <Card className="space-y-3">
+      <h2 className="text-lg font-bold">機械の確認と運営の判断（過去90日）</h2>
+      <p className="text-sm">
+        機械が「3つとも確かめられた」のに運営が却下した申請：
+        <span className="font-bold">
+          {agreement.passButRejected}件（判断の済んだ {agreement.passDecided}件のうち）
+        </span>
+        。運営が承認した {agreement.approved}件のうち、機械も確かめられたもの：
+        <span className="font-bold">{agreement.approvedAndPassed}件</span>。
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[28rem] text-left text-sm">
+          <thead className="text-xs text-muted">
+            <tr>
+              <th className="py-1 pr-3 font-normal">機械の結果</th>
+              {Object.values(DECISION_LABELS).map((label) => (
+                <th key={label} className="py-1 pr-3 font-normal">
+                  {label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {outcomes.map((outcome) => (
+              <tr key={outcome} className="border-t border-line">
+                <th scope="row" className="py-1 pr-3 font-normal">
+                  {ageCheckOutcomeLabel(outcome)}
+                </th>
+                {(Object.keys(DECISION_LABELS) as (keyof typeof DECISION_LABELS)[]).map(
+                  (decision) => (
+                    <td key={decision} className="py-1 pr-3">
+                      {agreement.counts[outcome][decision]}
+                    </td>
+                  ),
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-muted">
+        β版の間は、機械の結果を参考に出すだけです。自動の承認は、この表で「確かめられたのに却下」が十分に少ないことを確かめてから、正式公開の前に決めます。
+      </p>
+    </Card>
   );
 }

@@ -159,7 +159,7 @@ jobs:
             -t sakini-web:ci .
       - name: ワーカーのイメージを作る
         run: docker build -t sakini-worker:ci apps/worker
-      - name: 動かして、見張りの窓口と、root でないこと・.env が入っていないこと・読み取り専用で動くこと・バックアップの道具を確かめる
+      - name: 動かして、見張りの窓口と、root でないこと・.env が入っていないこと・読み取り専用で動くこと・バックアップと年齢確認の道具を確かめる
         run: |
           set -euo pipefail
           # 本番と同じく、根のファイルシステムを読み取り専用で動かす（設計判断 149）。/tmp はイメージの VOLUME で書ける
@@ -188,6 +188,8 @@ jobs:
           docker exec worker pg_dump --version | grep -q "(PostgreSQL) 17\."
           docker exec worker psql --version | grep -q "(PostgreSQL) 17\."
           docker exec worker python -c "import boto3, sakini_worker.backup"
+          # 年齢確認の機械の確認（設計判断 174）：HEIC を読む pillow-heif が、このイメージで動く
+          docker exec worker python -c "import io, sakini_worker.age_check.job; from PIL import Image; from sakini_worker.age_check.images import normalize_image; b = io.BytesIO(); Image.new('RGB', (64, 32)).save(b, format='HEIF'); assert normalize_image(b.getvalue())"
       - if: failure()
         run: |
           docker logs web || true

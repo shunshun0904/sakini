@@ -137,7 +137,7 @@ resource "aws_cloudwatch_metric_alarm" "worker_not_running" {
 
 # ---------------------------------------------------------------- EventBridge の通知
 
-# 夜のバッチ・毎晩のバックアップなど、ワーカーのイメージで動かす定期のタスクが失敗した
+# 夜のバッチ・毎晩のバックアップ・年齢確認の機械の確認など、ワーカーのイメージで動かす定期のタスクが失敗した
 # （0 以外で終わった、または始まらなかった）
 resource "aws_cloudwatch_event_rule" "batch_failed" {
   count       = var.enable_alerts ? 1 : 0
@@ -150,7 +150,11 @@ resource "aws_cloudwatch_event_rule" "batch_failed" {
       clusterArn = [aws_ecs_cluster.main.arn]
       lastStatus = ["STOPPED"]
       taskDefinitionArn = [
-        for family in concat([aws_ecs_task_definition.batch.family], aws_ecs_task_definition.backup[*].family) :
+        for family in concat(
+          [aws_ecs_task_definition.batch.family],
+          aws_ecs_task_definition.backup[*].family,
+          aws_ecs_task_definition.age_check[*].family,
+        ) :
         { prefix = "arn:${local.partition}:ecs:${var.region}:${local.account_id}:task-definition/${family}:" }
       ]
       "$or" = [

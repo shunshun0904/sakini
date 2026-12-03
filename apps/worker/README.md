@@ -8,6 +8,7 @@ LLM を呼ぶ処理（会話エンジン、ペルソナ生成）と日次バッ�
 | 内部API | `uvicorn sakini_worker.api:app` | Next.js のサーバーから共有シークレット付きで呼ぶ |
 | 日次バッチ | `python -m sakini_worker.batch` | EventBridge Scheduler が毎晩 ECS のタスクとして起動 |
 | 毎晩のバックアップ | `python -m sakini_worker.backup` | 毎晩4時に DB と承認済みの写真を S3 に写す。`restore --date <日付>` で新しいプロジェクトへ戻す（`docs/deployment.md` の 10.） |
+| 年齢確認の機械の確認 | `python -m sakini_worker.age_check` | 30分ごとに、審査待ちの年齢確認の書類と自撮りを確かめ、結果を DB に残す（β版の間は運営の目視の参考に出すだけ。設計判断 174。既定は止めている） |
 
 ## 会話エンジンとペルソナ生成
 
@@ -58,6 +59,24 @@ LLM を呼ぶ処理（会話エンジン、ペルソナ生成）と日次バッ�
 - 失敗した会話は queued に戻して翌日以降にもう一度試す。連絡先を含んだ会話は破棄する（トークン数は記録する）
 - 途中で止まっても、完了した組は二重に実行しない。running のまま残った会話は次の実行で戻す
 - Data API は1回に最大1000行までしか返さないので、候補・除く組・未実行の会話・通知の宛先はページに分けて読む（設計判断 97）
+
+## 年齢確認の機械の確認
+
+`python -m sakini_worker.age_check`（`age_check/`。設計判断 174）。審査待ちの年齢確認を、書類を読む（Claude。Amazon Bedrock）→
+自撮りの顔を見て書類の顔と比べる（Amazon Rekognition）→ 手の形を見る（Claude）の順に確かめ、結果を `age_verification_checks`
+に残します（`pass`・`review`・`error`）。承認・却下はしません（β版の間は影の運用。運営の審査の画面に参考として出す）。
+画像は向きを直して長い辺1568px の JPEG にそろえ、メモリの中だけで扱います（ファイルにもログにも残さない）。
+AWS の認証はタスクのロール（`infra/terraform/app/age_check.tf`）で、API キーは使いません。
+
+| 設定 | 既定 | 内容 |
+| --- | --- | --- |
+| `AGE_CHECK_ENABLED` | `false` | `true` のときだけ確かめる（`false` なら何もしないで終わる） |
+| `AGE_CHECK_AWS_REGION` | `ap-northeast-1` | Bedrock と Rekognition を呼ぶリージョン（東京） |
+| `AGE_CHECK_MODEL` | `anthropic.claude-haiku-5-5` | 書類と手の形を読む Claude（Bedrock のモデル ID） |
+| `AGE_CHECK_FACE_SIMILARITY` | 95 | 自撮りと書類の顔を同じ人とみなす似ている度合い（0〜100） |
+| `AGE_CHECK_BATCH_SIZE` | 20 | 1回に確かめる申請の数 |
+| `AGE_CHECK_MAX_ATTEMPTS` | 3 | AWS などの失敗（`error`）をやり直す回数の上限（30分おく） |
+| `AGE_CHECK_FAILURE_LIMIT` | 3 | 失敗がこの回数続いたら、残りは次の回に回す |
 
 ## 開発
 

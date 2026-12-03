@@ -39,6 +39,60 @@ export type Database = {
           },
         ];
       };
+      age_verification_checks: {
+        Row: {
+          attempts: number;
+          checked_at: string;
+          detected_pose: string | null;
+          document_birth_date: string | null;
+          document_issuer: string | null;
+          document_name: string | null;
+          face_similarity: number | null;
+          face_threshold: number | null;
+          model: string | null;
+          outcome: string;
+          reasons: string[];
+          verification_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          attempts?: number;
+          checked_at?: string;
+          detected_pose?: string | null;
+          document_birth_date?: string | null;
+          document_issuer?: string | null;
+          document_name?: string | null;
+          face_similarity?: number | null;
+          face_threshold?: number | null;
+          model?: string | null;
+          outcome: string;
+          reasons?: string[];
+          verification_id: string;
+        };
+        Update: {
+          attempts?: number;
+          checked_at?: string;
+          detected_pose?: string | null;
+          document_birth_date?: string | null;
+          document_issuer?: string | null;
+          document_name?: string | null;
+          face_similarity?: number | null;
+          face_threshold?: number | null;
+          model?: string | null;
+          outcome?: string;
+          reasons?: string[];
+          verification_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "age_verification_checks_verification_id_fkey";
+            columns: ["verification_id"];
+            isOneToOne: true;
+            referencedRelation: "age_verifications";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       age_verifications: {
         Row: {
           created_at: string;
@@ -1802,6 +1856,14 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      admin_age_check_summary: {
+        Args: { p_since?: string };
+        Returns: {
+          decision: string;
+          item_count: number;
+          outcome: string;
+        }[];
+      };
       admin_cancel_referral: { Args: { p_invitee: string }; Returns: boolean };
       admin_judgment_bias: {
         Args: { p_days?: number; p_now?: string };
@@ -1894,6 +1956,18 @@ export type Database = {
           paid_members: number;
           registered: number;
           week_start: string;
+        }[];
+      };
+      age_checks_due: {
+        Args: { p_limit?: number; p_max_attempts?: number; p_now?: string; p_retry_after?: string };
+        Returns: {
+          declared_birth_date: string;
+          document_type: Database["public"]["Enums"]["document_type"];
+          selfie_path: string;
+          selfie_pose: string;
+          storage_path: string;
+          user_id: string;
+          verification_id: string;
         }[];
       };
       age_verification_retries: {
@@ -2314,6 +2388,22 @@ export type Database = {
       record_account_signal: {
         Args: { p_hash: string; p_kind: string; p_user_id: string };
         Returns: undefined;
+      };
+      record_age_verification_check: {
+        Args: {
+          p_detected_pose?: string;
+          p_document_birth_date?: string;
+          p_document_issuer?: string;
+          p_document_name?: string;
+          p_face_similarity?: number;
+          p_face_threshold?: number;
+          p_model?: string;
+          p_now?: string;
+          p_outcome: string;
+          p_reasons: string[];
+          p_verification_id: string;
+        };
+        Returns: boolean;
       };
       record_daily_counts: {
         Args: { p_now?: string };

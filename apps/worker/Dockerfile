@@ -2,6 +2,7 @@
 #   内部API：既定の CMD
 #   日次バッチ：コマンドを `python -m sakini_worker.batch` に上書きして実行
 #   毎晩のバックアップ：`python -m sakini_worker.backup`（infra/terraform/app/backup.tf）
+#   年齢確認の機械の確認：`python -m sakini_worker.age_check`（infra/terraform/app/age_check.tf。設計判断 174）
 # Debian 13（trixie）の版に固定する（PostgreSQL 17 のクライアントを Debian の標準のパッケージで入れるため）
 FROM python:3.13-slim-trixie
 
