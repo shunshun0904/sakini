@@ -795,15 +795,17 @@ NEXT_PUBLIC_SUPABASE_URL=https://<プロジェクトの ref>.supabase.co SUPABAS
    お相手のプロフィールの「AI の内容を報告する」から送ると、管理画面の「AIの報告」に出る
 8. 退会：データが消え、ログインできなくなる（有料会員は解約される）
 
-### アプリのアイコン（設計判断 169）
+### アプリのアイコン（設計判断 172）
 
-- アプリ（iPhone・Android）、起動画面、Web のホーム画面用のアイコンは、元の画像 `apps/mobile/assets/icon-source.webp` から
-  `pnpm --filter @sakini/web exec node scripts/render-icons.mjs` で作る。ブラウザのタブのアイコン（`apps/web/src/app/icon.svg`）、
-  Web の上部のロゴの横の S、通知のアイコンは S のマークのまま
-- 端末のアイコンと起動画面は、次に作るアプリ（EAS Build）から替わる。Web のホーム画面用は、次のデプロイから替わる
+- アプリ（iPhone・Android）、起動画面、Web のホーム画面用のアイコンは、最初のもの（ティールの地に白とミントの S と、きらめき。
+  `apps/web/public/icons/sakini.svg`）に戻した（設計判断 169 のネオンのアイコンはやめた）。ブラウザのタブのアイコン
+  （`apps/web/src/app/icon.svg`）、Web の上部のロゴの横の S、通知のアイコンも同じ形
+- Web の PNG と、Google Play の掲載用の `apps/mobile/assets/store-icon.png` は、
+  `pnpm --filter @sakini/web exec node scripts/render-icons.mjs` で SVG から作る
+- ネオンのアイコンでアプリを作ったりデプロイしたりしていても、次に作るアプリ（EAS Build）と次のデプロイで元に戻る
 - **オーナー**：Play Console のストアの掲載情報で、アプリのアイコン（512×512）に `apps/mobile/assets/store-icon.png` を入れる
-  （項目の名前は Play Console の画面で確かめる）。Google Play の条件（アルファ付きの 32 ビット PNG、1024KB まで、角は丸めない
-  全面の正方形）に合わせて作ってある
+  （ネオンのアイコンをすでに入れていたら入れ替える。項目の名前は Play Console の画面で確かめる）。Google Play の条件
+  （アルファ付きの 32 ビット PNG、1024KB まで、角は丸めない全面の正方形）に合わせて作ってある
 
 ### アプリで開くリンク（App Links。設計判断 99）
 
@@ -846,8 +848,7 @@ AIマッチングと未読のメッセージを、メールに加えてアプリ
 
 - 宛先（Expo の push token）は端末の識別子の一つなので、データ セーフティの「Device or other IDs」（7. 不正な複数アカウント
   と同じ項目）に含まれる。目的に「App functionality」を足す。プライバシーポリシーの追記は弁護士の確認へ（#19）
-- 通知のアイコンは `apps/mobile/assets/notification-icon.png`（S のマークを白一色にしたもの。アプリのアイコンの文字は、
-  通知の小さな白一色の形では読めないため。設計判断 169）
+- 通知のアイコンは `apps/mobile/assets/notification-icon.png`（アプリのアイコンの形を白一色にしたもの）
 
 ### アプリの位置情報（設計判断 118。docs/location.md）
 
