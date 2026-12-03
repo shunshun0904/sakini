@@ -10,7 +10,6 @@ import {
 } from "react";
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -18,24 +17,16 @@ import {
   Switch,
   TextInput,
   View,
-  type ImageSourcePropType,
   type TextInputProps,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Bubbles } from "./bubbles";
 import { InsideTabs } from "./tab-bar";
 import { OnPhoto, Text } from "./text";
 import { fontFamily } from "@/fonts";
-import {
-  brandGradient,
-  font,
-  makeStyles,
-  radius,
-  space,
-  useBackdropImageOpacity,
-  useColors,
-  type Palette,
-} from "@/theme";
+import type { BackdropPhoto } from "@/lib/backdrops";
+import { brandGradient, font, makeStyles, radius, space, useColors, type Palette } from "@/theme";
 
 const ScrollToTopContext = createContext<() => void>(() => {});
 
@@ -44,17 +35,20 @@ export function useScrollToTop(): () => void {
   return useContext(ScrollToTopContext);
 }
 
-const BackdropContext = createContext<(source: ImageSourcePropType | null) => void>(() => {});
+const NO_PHOTOS: readonly BackdropPhoto[] = [];
+
+const BackdropContext = createContext<(photos: readonly BackdropPhoto[]) => void>(() => {});
 
 /**
- * 画面の背景に写真を敷く（質問票の架空の人物の写真。設計判断 136）。Screen の中で使い、外れると消える
+ * 画面の背景に、写真を入れたシャボン玉を浮かべる（質問票の架空の人物の写真。設計判断 136・173）。
+ * Screen の中で使い、外れると消える。photos は、同じ並びなら同じ配列を渡す（lib/backdrops.ts の backdropPhotos）
  */
-export function useScreenBackdrop(source: ImageSourcePropType | null): void {
+export function useScreenBackdrop(photos: readonly BackdropPhoto[]): void {
   const setBackdrop = useContext(BackdropContext);
   useEffect(() => {
-    setBackdrop(source);
-    return () => setBackdrop(null);
-  }, [setBackdrop, source]);
+    setBackdrop(photos);
+    return () => setBackdrop(NO_PHOTOS);
+  }, [setBackdrop, photos]);
 }
 
 /** 画面の外枠（安全な領域の内側で、縦にスクロールする）。footer は画面の下に固定する（「いいね」など） */
@@ -77,33 +71,18 @@ export function Screen({
   const scrollToTop = useCallback(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, []);
-  const [backdrop, setBackdrop] = useState<ImageSourcePropType | null>(null);
-  const backdropOpacity = useBackdropImageOpacity();
+  const [photos, setPhotos] = useState<readonly BackdropPhoto[]>(NO_PHOTOS);
+  const onPhoto = photos.length > 0;
   return (
     <SafeAreaView style={styles.safe} edges={inTabs ? ["top"] : ["top", "bottom"]}>
-      {backdrop ? (
-        // 背景の写真（ぼかした画像）。人が写っていると分かる濃さにし、下に向かって地の色を重ねる。
-        // 写真の上の文字には、ふちを付ける（OnPhoto。設計判断 162）
-        <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="screen-backdrop">
-          <Image
-            source={backdrop}
-            resizeMode="cover"
-            style={[styles.backdrop, { opacity: backdropOpacity }]}
-          />
-          <LinearGradient
-            colors={[colors.backdropTop, colors.backdropMiddle, colors.backdropBottom]}
-            locations={[0, 0.55, 1]}
-            style={StyleSheet.absoluteFill}
-          />
-        </View>
-      ) : (
-        // 画面の上のほうに、ティールの光がにじむ（Web のオーロラに合わせる。設計判断 116）
-        <LinearGradient
-          pointerEvents="none"
-          colors={[colors.auroraTop, colors.canvas]}
-          style={styles.aurora}
-        />
-      )}
+      {/* 画面の上のほうに、ティールの光がにじむ（Web のオーロラに合わせる。設計判断 116） */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={[colors.auroraTop, colors.canvas]}
+        style={styles.aurora}
+      />
+      {/* 質問票では、写真を入れたシャボン玉を浮かべる。写真の上の文字には、ふちを付ける（OnPhoto。設計判断 162・173） */}
+      {onPhoto ? <Bubbles photos={photos} /> : null}
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={styles.scroll}
@@ -120,8 +99,8 @@ export function Screen({
         }
       >
         <ScrollToTopContext.Provider value={scrollToTop}>
-          <BackdropContext.Provider value={setBackdrop}>
-            <OnPhoto.Provider value={backdrop !== null}>{children}</OnPhoto.Provider>
+          <BackdropContext.Provider value={setPhotos}>
+            <OnPhoto.Provider value={onPhoto}>{children}</OnPhoto.Provider>
           </BackdropContext.Provider>
         </ScrollToTopContext.Provider>
       </ScrollView>
@@ -560,15 +539,6 @@ export function Stat({ label, value, note }: { label: string; value: string; not
 const useStyles = makeStyles((colors) => ({
   safe: { flex: 1, backgroundColor: colors.canvas },
   aurora: { position: "absolute", top: 0, left: 0, right: 0, height: 360 },
-  backdrop: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    width: "100%",
-    height: "100%",
-  },
   scroll: { padding: space.xl, gap: space.lg, paddingBottom: space.xxl * 2 },
   // ロゴは欧文のセリフ（設計判断 155）
   brand: {

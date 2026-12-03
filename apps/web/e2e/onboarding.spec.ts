@@ -3,6 +3,8 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   AGENT_ACTION_TEXT,
   ALL_AGREEMENTS,
+  BACKDROPS,
+  BACKDROP_BUBBLES,
   BACKDROP_NOTE,
   ID_DOCUMENT_TEXT,
   MEANINGLESS_ANSWER_TEXT,
@@ -77,10 +79,13 @@ async function fillQuestionnaire(page: Page) {
   ).toBeVisible();
   await pick(page, /^あなたの性別/, "女性");
   await pick(page, /^お相手に希望する性別/, "男性");
-  // 希望する性別を答えると、背景に写真（架空の人物）を出し、そのことを書く
+  // 希望する性別を答えると、背景にシャボン玉の写真（架空の人物）を浮かべ、そのことを書く（設計判断 173）
   await expect(page.getByText(BACKDROP_NOTE)).toBeVisible();
-  // 写真の上の文字には地の色のふちを付け、塗りのボタンの中には付けない（設計判断 162）
   await expect(page.locator("[data-question-backdrop]")).toHaveCount(1);
+  await expect(page.locator("[data-question-backdrop] [data-bubble-photo]")).toHaveCount(
+    Math.min(BACKDROP_BUBBLES, BACKDROPS.male.length),
+  );
+  // 写真の上の文字には地の色のふちを付け、塗りのボタンの中には付けない（設計判断 162）
   await expect(
     page.getByRole("heading", { level: 1, name: "プロフィール質問票", exact: true }),
   ).not.toHaveCSS("text-shadow", "none");

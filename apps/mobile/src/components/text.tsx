@@ -7,8 +7,8 @@ import { useColors } from "@/theme";
 const InsideText = createContext(false);
 
 /**
- * 写真の上の文字か（質問票の背景に写真を敷いた画面。設計判断 162）。
- * Screen が写真を敷いている間だけ true にし、カードや塗りのボタンの中（地がある）は false に戻す
+ * 写真の上の文字か（質問票の背景に、写真を入れたシャボン玉を浮かべた画面。設計判断 162・173）。
+ * Screen が玉を浮かべている間だけ true にし、カードや塗りのボタンの中（地がある）は false に戻す
  */
 export const OnPhoto = createContext(false);
 

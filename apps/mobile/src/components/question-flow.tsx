@@ -6,7 +6,7 @@ import {
   advancesOnSelect,
   aiUnderstanding,
   answerSchema,
-  backdropName,
+  backdropNames,
   flowProgress,
   flowReaction,
   flowRemainingText,
@@ -21,7 +21,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { useAnalytics } from "@/lib/analytics";
-import { backdropSource } from "@/lib/backdrops";
+import { backdropPhotos } from "@/lib/backdrops";
 import { font, makeStyles, radius, space } from "@/theme";
 import { AiOrb } from "./motion";
 import { QuestionInput } from "./question-input";
@@ -96,8 +96,9 @@ export function QuestionFlow({
   const busy = useRef(false);
   const countAsked = useRef(false);
   const stepIndex = current?.stepIndex ?? 0;
-  const backdrop = backdropName(answers, flowIndex);
-  useScreenBackdrop(backdropSource(backdrop));
+  // 背景のシャボン玉の写真（4問ごとに次の組に替える。設計判断 173）
+  const backdrop = backdropPhotos(backdropNames(answers, flowIndex));
+  useScreenBackdrop(backdrop);
 
   // 希望条件を答え終えたら、保存した条件に合う人数を1回だけ聞く（少なければ出さない）
   useEffect(() => {
@@ -258,7 +259,7 @@ export function QuestionFlow({
         </Button>
       ) : null}
 
-      {backdrop ? <Text style={styles.note}>{BACKDROP_NOTE}</Text> : null}
+      {backdrop.length > 0 ? <Text style={styles.note}>{BACKDROP_NOTE}</Text> : null}
     </View>
   );
 }
