@@ -1,4 +1,5 @@
 import {
+  TERMS_VERSION,
   cancellableMembership,
   isBlockedStatus,
   isInServiceFlow,
@@ -47,11 +48,13 @@ export type SettingsData = {
 
 /**
  * 設定の画面に出すものを読む（Web の apps/web/src/app/(app)/settings と同じ）。プロフィールがなければ null。
- * メールアドレスは、端末に残ったログインの状態ではなく Auth から読み直す（Web で変更を確かめたあとも新しいものを出す）
+ * メールアドレスは、端末に残ったログインの状態ではなく Auth から読み直す（Web で変更を確かめたあとも新しいものを出す）。
+ * termsVersion は、サーバーから読んだいまの規約の版（設計判断 175。渡さなければアプリに組み込んだ版）
  */
 export async function loadSettings(
   supabase: AppSupabase,
   userId: string,
+  termsVersion: Promise<string> | string = TERMS_VERSION,
 ): Promise<SettingsData | null> {
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
@@ -94,7 +97,7 @@ export async function loadSettings(
     discoverable: data.discoverable,
     researchParticipation: data.research_participation,
     canPause,
-    inService: isInServiceFlow(data),
+    inService: isInServiceFlow(data, await termsVersion),
     blocked: isBlockedStatus(data.status),
     canOpenAgent: data.questionnaire_completed_at !== null,
     location,

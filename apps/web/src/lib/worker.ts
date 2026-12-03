@@ -3,6 +3,14 @@ import { HttpError } from "@/lib/http";
 import { serverEnv } from "@/lib/server-env";
 
 /**
+ * ワーカーを待つ秒数。サンプル会話は20〜33秒かかる（12回の発言と2回の判定）。
+ * 本番では間に Service Connect があり、そこで待つ秒数（infra/terraform の worker_request_timeout_seconds）は
+ * これより長くしておく。指定しないと15秒で切れ、サンプル会話が毎回失敗していた（設計判断 165。
+ * ずれていないかは worker.test.ts が確かめる）
+ */
+export const WORKER_TIMEOUT_SECONDS = 60;
+
+/**
  * Python ワーカーの内部API（/internal/*）を呼ぶ。内部APIは公開せず、Next.js のサーバーから
  * 共有シークレット（X-Internal-Secret）を付けて呼ぶ（設計書「API一覧」）。
  */
@@ -17,7 +25,7 @@ export async function callWorker<T>(path: `/internal/${string}`, body: unknown):
       },
       body: JSON.stringify(body),
       cache: "no-store",
-      signal: AbortSignal.timeout(60_000),
+      signal: AbortSignal.timeout(WORKER_TIMEOUT_SECONDS * 1000),
     });
   } catch (error) {
     console.error("[worker] request failed", path, error);

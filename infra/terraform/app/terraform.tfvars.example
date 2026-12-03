@@ -10,11 +10,15 @@ stripe_price_id  = "price_..."
 # stripe_price_id_12_months = "price_..."
 # worker_sentry_dsn = "https://...@o0.ingest.sentry.io/0"
 
+# Supabase の secret キーを、画面・ワーカーと日次バッチ・バックアップで別々にする（設計判断 152）。はじめて立てるときは
+# true のまま、3つの鍵を docs/deployment.md の 3.4 で入れる。書いていない今の本番を切り替えるときは、同じ 3.4 の手順で
+separate_supabase_secret_keys = true
+
 # www.<ドメイン> で開いた人をドメインへ転送する（既定でオン。設計判断 111）。domain_name を app.example.jp のような
 # 下の階層にしたときは、次の行を有効にする
 # redirect_www = false
 
-# 企業サイト（株式会社 Agent Dynamics）を、同じロードバランサーと画面のタスクで出すホスト名（設計判断 154。
+# 企業サイト（株式会社 Agent Dynamics）を、同じロードバランサーと画面のタスクで出すホスト名（設計判断 177。
 # docs/deployment.md の 3.14）。domain_name の下の階層にする。書かない間は作らない
 # corporate_domain = "corp.sakini.example.jp"
 
@@ -50,3 +54,14 @@ stripe_price_id  = "price_..."
 # 異常と費用の通知（既定は mail_operator_to に、月の予算 $200）
 # alert_email        = "alerts@example.jp"
 # monthly_budget_usd = 200
+
+# 管理画面（/admin・/api/admin・/operator）を開ける場所（設計判断 150。docs/deployment.md の 3.3）。既定は日本からだけ。
+# 家や事務所の固定の IP を書くと、日本から、かつその IP からだけになる（IP は個人の情報なので、このファイルの外に書かない）
+# admin_allowed_cidrs = ["203.0.113.10/32"]
+# 海外から開くときは、その国を足す（IP も書いているなら、その場所の IP も足す）
+# admin_allowed_countries = ["JP", "US"]
+
+# 年齢確認の機械の確認（設計判断 174。β版の間は結果を運営の画面に出すだけ）。docs/deployment.md の
+# 「年齢確認の機械の確認」の準備（AI サービスの学習に使わせない設定・Bedrock の Claude の申し込み・
+# プライバシーポリシーの改定・マイグレーション）を済ませてから有効にする
+# enable_age_checks = true

@@ -17,7 +17,7 @@ export const POST = withErrorHandling(async (request: Request) => {
   if (body.reportedId === user.id) {
     throw new HttpError("validation_error", "自分自身は通報できません。");
   }
-  await enforceRateLimit("report", user.id);
+  await enforceRateLimit(supabase, "report");
 
   // 通報の参照は運営者だけなので、挿入した行は読み返さない
   const { error } = await supabase.from("reports").insert({

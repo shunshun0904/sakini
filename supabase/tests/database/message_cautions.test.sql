@@ -16,6 +16,18 @@ select is(public.detect_message_caution('LINEで投資の話をしよう'), 'mon
 select is(public.detect_message_caution('週末は映画を見ました'), null, 'ふだんの話には付けない');
 select is(public.detect_message_caution('LINEスタンプがかわいい'), null, 'LINE という言葉だけでは付けない');
 
+-- 番号・書類の聞き出し（設計判断 156）
+select is(public.detect_message_caution('マイナンバーを教えてもらえますか'), 'identity'::public.message_caution, 'マイナンバーは identity');
+select is(public.detect_message_caution('免許証の写真を送ってください'), 'identity'::public.message_caution, '身分証の写真は identity');
+select is(public.detect_message_caution('保険証を見せてもらえる？'), 'identity'::public.message_caution, '身分証を見せる は identity');
+select is(public.detect_message_caution('SMSに届いた認証コードを教えて'), 'identity'::public.message_caution, '認証コードは identity');
+select is(public.detect_message_caution('いま届いた6桁の数字を送ってくれる？'), 'identity'::public.message_caution, '6桁の数字は identity');
+select is(public.detect_message_caution('アカウントのパスワードを教えて'), 'identity'::public.message_caution, 'パスワードは identity');
+select is(public.detect_message_caution('LINEで免許証の写真を送って'), 'identity'::public.message_caution, '外部への誘導より、番号・書類の聞き出しを先に見る');
+select is(public.detect_message_caution('マイナンバーで投資の口座を作ろう'), 'money'::public.message_caution, 'お金の話は、番号・書類の聞き出しより先に見る');
+select is(public.detect_message_caution('この前、免許を取りに行きました'), null, '免許を取った話には付けない');
+select is(public.detect_message_caution('パスポートを更新して旅行に行きます'), null, '身分証の更新の話には付けない');
+
 -- 送るときに付く
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
                         raw_app_meta_data, raw_user_meta_data, created_at, updated_at)

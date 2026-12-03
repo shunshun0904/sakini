@@ -1,4 +1,5 @@
 import {
+  AGENT_LIMIT_TEXT,
   PATHS,
   QUESTIONNAIRE,
   QUESTIONNAIRE_INTRO,
@@ -20,6 +21,7 @@ import { OnboardingSteps } from "./onboarding-steps";
 import { PhotoManager } from "./photo-manager";
 import { QuestionFlow, type SaveResult } from "./question-flow";
 import { QuestionInput } from "./question-input";
+import { QuestionnaireThanks } from "./questionnaire-thanks";
 import { Button, Card, Muted, Notice, Title, useScrollToTop } from "./ui";
 import { Text } from "./text";
 
@@ -96,6 +98,8 @@ export function QuestionnaireView({
   const [saving, setSaving] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [nextPath, setNextPath] = useState<string>(PATHS.agent);
+  // 1問ずつの質問を答え終えて写真へ来たら、上にお礼を出す（設計判断 161）
+  const [thanked, setThanked] = useState(false);
   // 初めて答えるときは1問ずつ進め、閉じても答えたところの次から始める（設計判断 136）
   const guided = !alreadyCompleted;
   const [flowIndex, setFlowIndex] = useState(() => resumeFlowIndex(initialAnswers));
@@ -172,11 +176,7 @@ export function QuestionnaireView({
       {alreadyCompleted ? null : <OnboardingSteps current="profile" />}
       <Title
         title={alreadyCompleted ? "質問票の編集" : "プロフィール質問票"}
-        lead={
-          alreadyCompleted
-            ? `回答をもとに、あなたの代わりに話す「あなたのAI」を作ります。${QUESTIONNAIRE_INTRO.resume}`
-            : QUESTIONNAIRE_INTRO.resume
-        }
+        lead={alreadyCompleted ? QUESTIONNAIRE_INTRO.editLead : QUESTIONNAIRE_INTRO.resume}
       />
       {guided && stepIndex !== PHOTO_STEP ? (
         <>
@@ -192,14 +192,19 @@ export function QuestionnaireView({
             onCountMatches={onCountMatches}
             onFinished={(next) => {
               setNextPath(next);
+              setThanked(true);
               goTo(PHOTO_STEP);
             }}
           />
         </>
       ) : (
-        <Text style={styles.progress}>
-          {Math.min(stepIndex + 1, TOTAL_STEPS)} / {TOTAL_STEPS}
-        </Text>
+        <>
+          {/* 写真の画面のいちばん上（段の数と見出しは離さない） */}
+          {thanked && stepIndex === PHOTO_STEP ? <QuestionnaireThanks answers={answers} /> : null}
+          <Text style={styles.progress}>
+            {Math.min(stepIndex + 1, TOTAL_STEPS)} / {TOTAL_STEPS}
+          </Text>
+        </>
       )}
 
       {step && !guided ? (
@@ -275,11 +280,14 @@ export function QuestionnaireView({
             {alreadyCompleted ? "保存して戻る" : "あなたのAIを作る"}
           </Button>
           {alreadyCompleted ? (
-            <Muted>
-              {finishing
-                ? "あなたのAIに、直した内容を反映しています…"
-                : "直した内容は、あなたのAIにも反映します"}
-            </Muted>
+            <>
+              <Muted>
+                {finishing
+                  ? "あなたのAIに、直した内容を反映しています…"
+                  : "直した内容は、あなたのAIにも反映します"}
+              </Muted>
+              <Muted>{AGENT_LIMIT_TEXT.editNote}</Muted>
+            </>
           ) : null}
           <Button variant="text" onPress={() => goTo(stepIndex - 1)}>
             戻る

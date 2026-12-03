@@ -36,6 +36,66 @@ export function flowProgress(flowIndex: number): { number: number; total: number
   return { number, total, left: total - number };
 }
 
+/** 進み具合の横に出す残り（最後の1問は、励ましを込めて「最後の質問です！」。設計判断 161） */
+export function flowRemainingText(flowIndex: number): string {
+  const { left } = flowProgress(flowIndex);
+  return left > 0 ? `あと${left}問` : "最後の質問です！";
+}
+
+/**
+ * 段を答え終えたときの、あなたのAIの励まし（基本情報・希望条件・価値観の終わりの3回。オーナーの判断
+ * 2026-12-03。設計判断 161）。途中でやめないように、区切りで労い、残りを伝える。
+ * flowIndex は、答えた設問の位置。段の終わりでなければ null。最後の段の終わりは、写真の画面のお礼
+ * （questionnaireThanks）に任せる
+ */
+export function stepCheer(flowIndex: number): string | null {
+  const current = QUESTION_FLOW[flowIndex];
+  const following = QUESTION_FLOW[flowIndex + 1];
+  if (!current || !following || following.stepIndex === current.stepIndex) return null;
+  switch (QUESTIONNAIRE[current.stepIndex]?.id) {
+    case "basic":
+      return "基本情報はここまでです。ありがとうございます！次は、お相手への希望です。";
+    case "preferences":
+      // 半分を過ぎていることは、テストで確かめる（設問を足し引きしたときに、うそにならないように）
+      return "半分を過ぎました！次は、あなたの価値観です。";
+    case "values":
+      return `残りは話し方の${QUESTION_FLOW.length - (flowIndex + 1)}問です。もうちょっとです！`;
+    default:
+      return null;
+  }
+}
+
+/** あなたのAIのひとこと（cheer は段の終わりの励まし。画面では目立つように太く出す。設計判断 161） */
+export type FlowReaction = { text: string; cheer: boolean };
+
+/** 答えた設問（flowIndex の位置）への、あなたのAIのひとこと。段の終わりなら、答えへの返事より励ましを優先する */
+export function flowReaction(
+  flowIndex: number,
+  value: AnswerValue | undefined,
+): FlowReaction | null {
+  const current = QUESTION_FLOW[flowIndex];
+  if (!current) return null;
+  const cheer = stepCheer(flowIndex);
+  if (cheer) return { text: cheer, cheer: true };
+  const text = aiReaction(current.question, value);
+  return text ? { text, cheer: false } : null;
+}
+
+/**
+ * 質問票を答え終えたときのお礼（写真の画面の上に、あなたのAIの玉と出す。オーナーの判断 2026-12-03。
+ * 設計判断 161）。理解度と、残りの手続き（写真→あなたのAIを作る）への励ましを添える
+ */
+export function questionnaireThanks(understanding: number): { title: string; lines: string[] } {
+  return {
+    title: `${QUESTION_FLOW.length}問、おつかれさまでした！`,
+    lines: [
+      "答えてくれて、ありがとうございました。",
+      `あなたのAIの理解度は${understanding}%です。`,
+      "あと少しで、あなたのAIができあがります。",
+    ],
+  };
+}
+
 /**
  * 続きから始める位置：必須で、まだ答えていない最初の設問（全部答えていれば最後の設問）。
  * 1問ごとに保存するので、閉じても答えたところの次から再開できる
@@ -180,26 +240,83 @@ export const SELF_INTRO_DRAFT_HINT =
   "下書きに、好きなことの具体的な話（最近行った場所、はまっていることなど）を足すと、あなたらしさが伝わります。100文字以上がおすすめです。";
 
 /**
- * 背景の写真（架空の人物。オーナーの判断。設計判断 136）。
- * Canva の AI 画像生成で作った画像を、ぼかした版だけ置く。お相手に希望する性別で選び、その他・未回答なら出さない
+ * 背景のシャボン玉に入れる写真（架空の人物。オーナーの判断。設計判断 136・173）。
+ * Canva の AI 画像生成で作った画像から、顔のまわりを正方形に切り出し、ぼかした版だけ置く（240×240、ぼかしは
+ * 人だと分かる弱さの半径3。JPEG の品質72、位置情報などのメタデータなし。設計判断 173）。
+ * お相手に希望する性別で選び、その他・未回答なら出さない。
+ * 服装・髪型・場所を変えた男女8枚ずつにする（女性は8枚そろった。男性は Canva の無料の回数が月に数枚のため、
+ * 前の2枚のまま。作れた分から足す）。
+ * 足すときは、Web の public/backdrops とアプリの assets/backdrops に同じ画像を置き、アプリの lib/backdrops.ts にも足す
  */
 export const BACKDROPS = {
-  female: ["female-1", "female-2", "female-3"],
+  female: [
+    "female-1",
+    "female-2",
+    "female-3",
+    "female-4",
+    "female-5",
+    "female-6",
+    "female-7",
+    "female-8",
+  ],
   male: ["male-1", "male-2"],
 } as const;
 
 export type BackdropKind = keyof typeof BACKDROPS;
 
+/**
+ * 一度に浮かべる、写真のシャボン玉の数（オーナーの判断 2026-12-03。設計判断 173）。
+ * 写真が足りなければ、足りない分は画面で写真のない玉にする
+ */
+export const BACKDROP_BUBBLES = 4;
+
+/**
+ * シャボン玉を置く場所（Web とアプリで同じ。画面の端に寄せる。設計判断 173）。
+ * size は幅390の画面での直径（px。狭い画面では幅に合わせて小さくし、広い画面でも大きくしない）。
+ * top は高さに対する %、left・right は幅に対する %（負なら画面の外へはみ出す）。
+ * photo は入れる写真の順（backdropNames の何番目か。写真が足りなければ、写真のない玉にする。小さい玉はいつも写真なし）。
+ * float は上下に1往復する秒数、delay は動き出しの遅れ（秒）。玉ごとに変えて、そろって動かないようにする
+ */
+export type BackdropBubbleSpot = {
+  size: number;
+  top: number;
+  left?: number;
+  right?: number;
+  photo?: number;
+  float: number;
+  delay: number;
+};
+
+export const BACKDROP_BUBBLE_SPOTS: readonly BackdropBubbleSpot[] = [
+  { photo: 0, size: 104, top: 13, right: -4, float: 7.2, delay: 0 },
+  { photo: 1, size: 92, top: 77, left: 9, float: 8.4, delay: 1.2 },
+  { photo: 2, size: 80, top: 35, left: -7, float: 6.6, delay: 0.6 },
+  { photo: 3, size: 68, top: 72, right: 16, float: 9, delay: 1.8 },
+  { size: 26, top: 28, right: 8, float: 5.4, delay: 0.3 },
+  { size: 18, top: 70, left: 38, float: 7.8, delay: 1.5 },
+  { size: 22, top: 90, right: 7, float: 6.2, delay: 0.9 },
+  { size: 14, top: 24, left: 10, float: 8.8, delay: 2.1 },
+];
+
+/** 背景の写真の組を替える間隔（何問ごとか。オーナーの判断 2026-11-28。31問で8回替わる） */
+export const BACKDROP_EVERY = 4;
+
 /** 背景の写真の表示（実在の人物・利用者ではないことを、見える大きさで書く） */
 export const BACKDROP_NOTE =
   "背景の写真は、AIで作ったイメージです（実在の人物・利用者ではありません）。";
 
-/** 背景の写真の名前（段ごとに替える）。出さないときは null */
-export function backdropName(answers: Answers, stepIndex: number): string | null {
+/**
+ * 背景のシャボン玉に入れる写真の名前（1問ずつ並べた順の位置 flowIndex で、4問ごとに次の組に替える。
+ * 一周したら最初に戻る）。出さないときは空
+ */
+export function backdropNames(answers: Answers, flowIndex: number): string[] {
   const seeking = answers.seeking_gender;
-  if (seeking !== "female" && seeking !== "male") return null;
-  const names = BACKDROPS[seeking];
-  return names[Math.abs(stepIndex) % names.length] ?? null;
+  if (seeking !== "female" && seeking !== "male") return [];
+  const names: readonly string[] = BACKDROPS[seeking];
+  const count = Math.min(BACKDROP_BUBBLES, names.length);
+  const slot = Math.floor(Math.max(0, flowIndex) / BACKDROP_EVERY);
+  const start = (slot * count) % names.length;
+  return [...names.slice(start), ...names.slice(0, start)].slice(0, count);
 }
 
 /** 条件に合う人数を出す下限（少ないときは出さない。細かい条件で人を絞り込めないように） */

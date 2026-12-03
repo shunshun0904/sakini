@@ -23,7 +23,7 @@ const REFUNDED = "この購入は承認しないため、3日ほどで Google Pl
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, googlePlayPurchaseRequestSchema);
-  await enforceRateLimit("googlePlayPurchase", user.id);
+  await enforceRateLimit(supabase, "googlePlayPurchase");
 
   const play = getGooglePlay();
   if (!play) {

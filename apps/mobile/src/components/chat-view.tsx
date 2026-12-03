@@ -9,6 +9,7 @@ import {
 } from "@sakini/shared";
 import { chatDateKey, formatChatDate, formatTime } from "@/lib/format";
 import type { ChatData } from "@/lib/messages";
+import { fontFamily } from "@/fonts";
 import { font, makeStyles, radius, space, useColors } from "@/theme";
 import { AfterMatchFeedback } from "./after-match-feedback";
 import { EndMatchAction } from "./end-match";
@@ -490,6 +491,7 @@ const useStyles = makeStyles((colors) => ({
     paddingHorizontal: space.lg,
     paddingVertical: space.sm,
     fontSize: 16,
+    fontFamily: fontFamily.regular,
     color: colors.ink,
   },
   send: {

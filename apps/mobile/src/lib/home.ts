@@ -74,14 +74,17 @@ export type HomeData = {
   conversations: number | null;
 };
 
-/** ホームに出すものを読む。プロフィールがない（作られる前）ときは null */
+/**
+ * ホームに出すものを読む。プロフィールがない（作られる前）ときは null。
+ * termsVersion は、サーバーから読んだいまの規約の版（設計判断 175。渡さなければアプリに組み込んだ版）
+ */
 export async function loadHome(
   supabase: AppSupabase,
   userId: string,
-  now: Date = new Date(),
+  { termsVersion, now = new Date() }: { termsVersion?: Promise<string>; now?: Date } = {},
 ): Promise<HomeData | null> {
   const [state, phaseResult] = await Promise.all([
-    loadOnboardingState(supabase, userId),
+    loadOnboardingState(supabase, userId, termsVersion),
     supabase.rpc("service_phase"),
   ]);
   if (!state) return null;

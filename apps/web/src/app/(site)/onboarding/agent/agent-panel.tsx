@@ -1,9 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { ApiError } from "@sakini/api-client";
 import {
+  AGENT_ACTION_TEXT,
+  AGENT_LIMIT_TEXT,
+  AGENT_PREVIEW_TEXT,
   AGENT_START_TEXT,
   PATHS,
   personaStyleLabels,
@@ -39,6 +42,8 @@ export function AgentPanel({
   const [previewing, setPreviewing] = useState(false);
   const [sharing, setSharing] = useState(false);
   const styles = useMemo(() => (persona ? personaStyleLabels(persona.style) : []), [persona]);
+  const editNoteId = useId();
+  const regenerateNoteId = useId();
 
   async function generate() {
     setGenerating(true);
@@ -165,9 +170,17 @@ export function AgentPanel({
             />
           </Card>
         ) : (
-          <Button type="button" variant="secondary" onClick={runPreview} loading={previewing}>
-            サンプル会話を見る
-          </Button>
+          <>
+            <Button type="button" variant="secondary" onClick={runPreview} loading={previewing}>
+              サンプル会話を見る
+            </Button>
+            {/* 20〜30秒かかるので、待つ間に知らせる（設計判断 166） */}
+            {previewing ? (
+              <p role="status" className="text-sm text-muted">
+                {AGENT_PREVIEW_TEXT.waiting}
+              </p>
+            ) : null}
+          </>
         )}
       </section>
 
@@ -188,12 +201,34 @@ export function AgentPanel({
         <ButtonLink href={nextPath ?? PATHS.onboarding}>
           {ageVerified ? AGENT_START_TEXT.start : AGENT_START_TEXT.toAge}
         </ButtonLink>
-        <ButtonLink href={PATHS.profile} variant="secondary">
-          質問票を直す
-        </ButtonLink>
-        <Button type="button" variant="ghost" onClick={generate} loading={generating}>
-          質問票の内容で作り直す
-        </Button>
+      </div>
+
+      {/* 直すのは回答か、同じ回答のまま AI だけを作り直すのかを、名前と説明で分ける（設計判断 170） */}
+      <div className="space-y-4">
+        <div className="space-y-1.5">
+          <ButtonLink href={PATHS.profile} variant="secondary" describedBy={editNoteId}>
+            {AGENT_ACTION_TEXT.editAnswers}
+          </ButtonLink>
+          <p id={editNoteId} className="text-center text-xs text-muted">
+            {AGENT_ACTION_TEXT.editAnswersNote}
+          </p>
+        </div>
+        <div className="space-y-1.5">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={generate}
+            loading={generating}
+            aria-describedby={regenerateNoteId}
+          >
+            {AGENT_ACTION_TEXT.regenerate}
+          </Button>
+          <p id={regenerateNoteId} className="text-center text-xs text-muted">
+            {AGENT_ACTION_TEXT.regenerateNote}
+          </p>
+        </div>
+        {/* 作り直し（回答を直したときを含む）とサンプル会話は1日3回まで（設計判断 153） */}
+        <p className="text-center text-xs text-muted">{AGENT_LIMIT_TEXT.note}</p>
       </div>
     </div>
   );

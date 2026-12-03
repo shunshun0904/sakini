@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { config, proxy } from "./proxy";
 
 /**
- * 企業サイトの出し分け（設計判断 154）。企業サイトのホスト名で開いたら public/corporate のファイルだけを出し、
+ * 企業サイトの出し分け（設計判断 177）。企業サイトのホスト名で開いたら public/corporate のファイルだけを出し、
  * サキニのホスト名では企業サイトのファイルを出さない。ここで確かめる道は、セッション（Supabase）を見る前に返る
  */
 const CORPORATE = "corp.sakini.example.jp";
@@ -23,7 +23,7 @@ function request(
 const copied = (name: string) =>
   readFileSync(new URL(`../public/corporate/${name}`, import.meta.url));
 
-describe("企業サイトのホスト名で開いたとき（設計判断 154）", () => {
+describe("企業サイトのホスト名で開いたとき（設計判断 177）", () => {
   beforeEach(() => {
     vi.stubEnv("CORPORATE_HOST", CORPORATE);
   });
@@ -103,7 +103,7 @@ describe("企業サイトのホスト名が決まっていないとき", () => {
   });
 });
 
-describe("proxy を通す道（matcher。設計判断 154）", () => {
+describe("proxy を通す道（matcher。設計判断 177）", () => {
   const matches = (url: string) => unstable_doesMiddlewareMatch({ config, url });
 
   it("画面と、企業サイトで出し分ける一番上の階層のファイルは通す", () => {

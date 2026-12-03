@@ -48,18 +48,30 @@ export const signupAttributionSchema = z.object({
 });
 export type SignupAttribution = z.infer<typeof signupAttributionSchema>;
 
+const TERMS_UPDATED_ERROR = "規約が更新されています。画面を更新してください";
+
 export const consentRequestSchema = z.object({
-  termsVersion: z.literal(TERMS_VERSION, {
-    error: "規約が更新されています。画面を更新してください",
-  }),
+  /**
+   * 同意した規約の版。サーバーのいまの版（TERMS_VERSION）でなければ断る。アプリは組み込んだ版ではなく、
+   * GET /api/consent で読んだ版を送るので、型は文字列にする（設計判断 175）
+   */
+  termsVersion: z
+    .string({ error: TERMS_UPDATED_ERROR })
+    // 戻り値を boolean と書く（書かないと型の絞り込みとみなされ、型が TERMS_VERSION の値そのものになる）
+    .refine((v): boolean => v === TERMS_VERSION, { error: TERMS_UPDATED_ERROR }),
+  /**
+   * 同意の項目（CONSENT_ITEMS）。LLM事業者への送信はプライバシーポリシーの項目に含める（設計判断 168）。
+   * 以前のアプリは llm_data_transfer も送るが、知らないキーは取り除いて受け付ける（z.object の既定）
+   */
   agreements: z.object({
     terms: z.literal(true, { error: "利用規約への同意が必要です" }),
-    privacy: z.literal(true, { error: "プライバシーポリシーへの同意が必要です" }),
+    privacy: z.literal(true, {
+      error: "プライバシーポリシー（米国のLLM事業者への送信を含む）への同意が必要です",
+    }),
     ai_proxy_conversation: z.literal(true, {
       error: "あなたのAIが代わりに会話することへの同意が必要です",
     }),
     conversation_log_sharing: z.literal(true, { error: "会話ログの保存と表示への同意が必要です" }),
-    llm_data_transfer: z.literal(true, { error: "LLM事業者への送信への同意が必要です" }),
     message_review: z.literal(true, { error: "メッセージの確認への同意が必要です" }),
   }),
   /** 友だちからの招待コード（任意。招待リンクから来たときは画面に入っている） */
@@ -87,6 +99,16 @@ export const consentResponseSchema = z.object({
     .optional(),
 });
 export type ConsentResponse = z.infer<typeof consentResponseSchema>;
+
+// GET /api/consent -------------------------------------------------------------
+/**
+ * いまの規約の版（Web のサーバーの TERMS_VERSION）。アプリは、組み込んだ版ではなくこの版で
+ * 同意済みかを判定し、同意のときに送る（設計判断 175）
+ */
+export const termsVersionResponseSchema = z.object({
+  termsVersion: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+});
+export type TermsVersionResponse = z.infer<typeof termsVersionResponseSchema>;
 
 // POST /api/area ---------------------------------------------------------------
 export const areaRequestSchema = z.object({
@@ -170,6 +192,8 @@ export type AgentGenerateResponse = z.infer<typeof agentGenerateResponseSchema>;
 export const agentRefreshResponseSchema = z.object({
   /** 作り直したか（質問票が変わっていなければ false） */
   refreshed: z.boolean(),
+  /** すぐの作り直しが1日の上限に当たり、夜の処理に回したとき true（設計判断 153。AGENT_LIMIT_TEXT.deferred を出す） */
+  deferred: z.boolean().optional(),
 });
 export type AgentRefreshResponse = z.infer<typeof agentRefreshResponseSchema>;
 

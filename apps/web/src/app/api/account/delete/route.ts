@@ -14,7 +14,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase, via } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, accountDeleteRequestSchema);
-  await enforceRateLimit("accountDelete", user.id);
+  await enforceRateLimit(supabase, "accountDelete");
 
   const admin = createSupabaseAdminClient();
   await cancelSubscription(admin, user.id);

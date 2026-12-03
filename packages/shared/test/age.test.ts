@@ -1,5 +1,46 @@
 import { describe, expect, it } from "vitest";
-import { calculateAge, isAdult, parseIsoDate, todayInJapan } from "../src/age";
+import {
+  ID_DOCUMENT_TEXT,
+  calculateAge,
+  documentImageHelp,
+  isAdult,
+  parseIsoDate,
+  todayInJapan,
+} from "../src/age";
+import { DOCUMENT_TYPES } from "../src/constants/labels";
+
+describe("documentImageHelp（設計判断 167）", () => {
+  it("どの書類も、法律が求める3つ（生年月日・書類の名称・発行者）を読み取れるように撮ってもらう", () => {
+    for (const doc of DOCUMENT_TYPES) {
+      expect(documentImageHelp(doc.value)).toContain(
+        "生年月日、書類の名前、発行したところ（公安委員会など）が読み取れるように",
+      );
+    }
+  });
+
+  it("カードは表面だけで、裏面は要らないと伝える", () => {
+    for (const type of ["drivers_license", "my_number_card", "residence_card"] as const) {
+      expect(documentImageHelp(type)).toContain("表面の全体を撮影してください。裏面は要りません。");
+    }
+  });
+
+  it("パスポートは顔写真のページを撮ってもらう（表面がないため）", () => {
+    expect(documentImageHelp("passport")).toContain(
+      "顔写真のページの全体を撮影してください。ほかのページは要りません。",
+    );
+  });
+
+  it("書類を選ぶ前は、パスポートの撮る所も添える", () => {
+    expect(documentImageHelp(null)).toContain(
+      "表面（パスポートは顔写真のページ）の全体を撮影してください。裏面は要りません。",
+    );
+  });
+
+  it("マイナ免許証の人には、マイナンバーカードを選んでもらう（選択肢の名前と同じ）", () => {
+    const myNumber = DOCUMENT_TYPES.find((d) => d.value === "my_number_card");
+    expect(ID_DOCUMENT_TEXT.myNaLicense).toContain(`「${myNumber?.label}」を選んでください`);
+  });
+});
 
 describe("calculateAge", () => {
   it("誕生日の前日まではその年の年齢に達しない", () => {

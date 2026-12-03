@@ -81,6 +81,22 @@ describe("createApiClient", () => {
     expect(init.method).toBe("POST");
   });
 
+  it("いまの規約の版：GET /api/consent を読む（設計判断 175）", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(200, { termsVersion: "2026-11-30" }));
+    const client = createApiClient({
+      baseUrl: "https://sakini.example",
+      getAccessToken: async () => null,
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    expect(await client.termsVersion()).toEqual({ termsVersion: "2026-11-30" });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://sakini.example/api/consent");
+    expect(init.method).toBe("GET");
+    // ログインしていなくても読める（トークンがなければ付けない）
+    expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
+  });
+
   it("API のエラー形式を ApiError にする", async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse(400, {

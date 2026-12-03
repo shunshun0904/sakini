@@ -11,7 +11,7 @@ import { enforceRateLimit } from "@/lib/rate-limit";
  */
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
-  await enforceRateLimit("billingPortal", user.id);
+  await enforceRateLimit(supabase, "billingPortal");
   const stripe = getStripe();
   if (!stripe) throw new HttpError("precondition_failed", "決済の管理は準備中です。");
 

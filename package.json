@@ -25,7 +25,7 @@
   },
   "devDependencies": {
     "prettier": "3.10.1",
-    "supabase": "3.3.0",
+    "supabase": "3.4.0",
     "turbo": "2.11.13",
     "typescript": "catalog:"
   }

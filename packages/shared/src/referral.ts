@@ -7,13 +7,18 @@ import type { ServicePhase } from "./phase";
  * 友だち紹介（Web と Expo で共通）。
  * 招待された人の年齢確認が済むと成立し、紹介した人と招待された人の両方に特典を出す。
  * 特典はどちらもサービス自体の値引き・増量の形にする（景品表示法の景品類に当たらないようにするため）。
- * DB 側の数字（30日、月5人）は supabase/migrations/20261123190000_referrals.sql と合わせる。
+ * DB 側の数字（60日、月5人）は supabase/migrations/20261203100000_referral_ai_bonus_double.sql と
+ * 20261123190000_referrals.sql と合わせる。
  */
 
 /** 紹介した人が特典を受け取れるのは、1か月（日本時間）に何人分まで */
 export const REFERRAL_MONTHLY_LIMIT = 5;
-/** 女性の特典：毎晩のAIの会話が1回増える日数 */
-export const REFERRAL_AI_BONUS_DAYS = 30;
+/** 女性の特典：毎晩のAIの会話が2倍になる日数（設計判断 164。DB の grant_referral_reward()・set_service_phase() と合わせる） */
+export const REFERRAL_AI_BONUS_DAYS = 60;
+/** 女性の特典：毎晩のAIの会話を何倍にするか（ワーカーの batch.py の REFERRAL_AI_BONUS_MULTIPLIER と合わせる） */
+export const REFERRAL_AI_BONUS_MULTIPLIER = 2;
+/** 毎晩のAIの会話の、1晩の上限（DB の plan_limits.daily_sessions。特典の説明に使う） */
+export const NIGHTLY_AI_SESSIONS = 3;
 /** 女性以外の特典：有料会員が無料になる日数（申し込み時の無料期間として使う） */
 export const REFERRAL_FREE_MONTH_DAYS = 30;
 /** 招待リンクを開いたときに、招待コードを覚えておく Cookie */
@@ -49,8 +54,8 @@ export const REFERRAL_BENEFITS: Record<ReferralRewardKind, { title: string; body
     body: `男性・その他の方は、有料会員（${MEMBERSHIP_PRICE_LABEL}）が1か月無料になります。有料会員中なら次の請求から1か月分を値引きし、まだなら申し込むときの1か月目が無料になります。`,
   },
   ai_bonus: {
-    title: `${REFERRAL_AI_BONUS_DAYS}日間、AIの会話が1回増える`,
-    body: `女性は、${REFERRAL_AI_BONUS_DAYS}日間、毎晩のAIの会話が1回増えます。AIマッチングの機会が増えます。`,
+    title: `${REFERRAL_AI_BONUS_DAYS}日間、毎晩のAIの会話が${REFERRAL_AI_BONUS_MULTIPLIER}倍`,
+    body: `女性は、${REFERRAL_AI_BONUS_DAYS}日間、毎晩のAIの会話が${REFERRAL_AI_BONUS_MULTIPLIER}倍（1晩に最大${NIGHTLY_AI_SESSIONS}回→${NIGHTLY_AI_SESSIONS * REFERRAL_AI_BONUS_MULTIPLIER}回）になります。AIマッチングの機会が増えます。`,
   },
 };
 

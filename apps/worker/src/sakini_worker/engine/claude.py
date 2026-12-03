@@ -171,6 +171,12 @@ def _strip_end_marker(text: str) -> tuple[str, bool]:
     return text.strip(), False
 
 
+# 会話の発言で考えるときの考える量（off は考えない。今の本番）
+AGENT_THINKING_LEVELS = ("off", "low", "medium")
+# 発言で考えるときに、max_tokens に足す考える分の余裕（考えた分だけが請求される）
+AGENT_THINKING_HEADROOM = 4000
+
+
 def _text_of(response: Any) -> str:
     return "".join(block.text for block in response.content if getattr(block, "type", "") == "text")
 
@@ -190,6 +196,7 @@ class SimpleClaudeEngine:
         judge_max_tokens: int = 4000,
         judge_prompt: str = "v4",
         agent_prompt: str = "v2",
+        agent_thinking: str = "off",
     ) -> None:
         if judge_prompt not in JUDGE_PROMPT_VERSIONS:
             known = ", ".join(JUDGE_PROMPT_VERSIONS)
@@ -197,6 +204,9 @@ class SimpleClaudeEngine:
         if agent_prompt not in AGENT_PROMPT_VERSIONS:
             known = ", ".join(AGENT_PROMPT_VERSIONS)
             raise ValueError(f"unknown agent prompt: {agent_prompt} (known: {known})")
+        if agent_thinking not in AGENT_THINKING_LEVELS:
+            known = ", ".join(AGENT_THINKING_LEVELS)
+            raise ValueError(f"unknown agent thinking: {agent_thinking} (known: {known})")
         self._client = client if client is not None else anthropic.Anthropic()
         self.conversation_model = conversation_model
         self.judge_model = judge_model
@@ -204,12 +214,16 @@ class SimpleClaudeEngine:
         self.judge_max_tokens = judge_max_tokens
         self.judge_prompt = judge_prompt
         self.agent_prompt = agent_prompt
+        self.agent_thinking = agent_thinking
         # 指示の版を、会話の記録で見分けられるようにする（どちらも v0 なら 0.1.0 のまま）
         labels = [
             f"{kind}-{version}"
             for kind, version in (("judge", judge_prompt), ("agent", agent_prompt))
             if version != "v0"
         ]
+        # 発言で考えるときも、会話の記録で見分けられるようにする
+        if agent_thinking != "off":
+            labels.append(f"agentthink-{agent_thinking}")
         if labels:
             self.version = f"{SimpleClaudeEngine.version}+{'.'.join(labels)}"
 
@@ -301,12 +315,11 @@ class SimpleClaudeEngine:
         other_name = other.display_name or "相手"
         response = self._client.messages.create(
             model=self.conversation_model,
-            max_tokens=self.max_tokens_per_turn,
             # 指示は会話の中で変えない（プロンプトキャッシュが効くように）
             system=build_agent_system_prompt(self.agent_prompt, me, other, side, max_turns),
             messages=self._history_for(side, other_name, history),
-            thinking={"type": "disabled"},
             cache_control={"type": "ephemeral"},
+            **self._thinking_options(),
         )
         usage.add(self.conversation_model, response.usage, "agent")
         if response.stop_reason == "refusal":
@@ -315,6 +328,18 @@ class SimpleClaudeEngine:
         if not text:
             raise EngineError("empty conversation turn")
         return text, ended
+
+    def _thinking_options(self) -> dict[str, Any]:
+        """発言で考えるかの設定。今の本番は考えない（短い雑談の返事なので。考えた分は出力として請求される）。"""
+        if self.agent_thinking == "off":
+            return {"max_tokens": self.max_tokens_per_turn, "thinking": {"type": "disabled"}}
+        # Haiku 5.5 では考えた分も max_tokens に入るので、発言の分に考える分の余裕を足す
+        # （足さないと、考えただけで止まり、発言が空になる）。発言の長さは指示で抑える
+        return {
+            "max_tokens": self.max_tokens_per_turn + AGENT_THINKING_HEADROOM,
+            "thinking": {"type": "adaptive"},
+            "output_config": {"effort": self.agent_thinking},
+        }
 
     # ------------------------------------------------------------------ 判定
 

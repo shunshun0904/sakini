@@ -33,6 +33,19 @@ locals {
     GOOGLE_PLAY_SERVICE_ACCOUNT_JSON = try(aws_secretsmanager_secret.app["google_play_service_account"].arn, null)
   }
 
+  # Supabase の secret キーは、部品ごとに分ける（設計判断 152）。分けるまでは、どれも画面と同じ鍵を使う。
+  # 日次バッチは、ワーカーと同じ鍵（実行のロールも同じ）
+  supabase_secret_key_of = {
+    web    = "supabase_secret_key"
+    worker = var.separate_supabase_secret_keys ? "supabase_secret_key_worker" : "supabase_secret_key"
+    backup = var.separate_supabase_secret_keys ? "supabase_secret_key_backup" : "supabase_secret_key"
+  }
+  # 部品ごとの秘密の参照（SUPABASE_SECRET_KEY だけが部品で違う）
+  task_secret_refs = {
+    for task, key in local.supabase_secret_key_of :
+    task => merge(local.secret_refs, { SUPABASE_SECRET_KEY = aws_secretsmanager_secret.app[key].arn })
+  }
+
   # 画面：NEXT_PUBLIC_ の値はイメージを作るときに入れる（.github/workflows/deploy-aws.yml）
   web_environment = {
     WORKER_URL       = "http://worker:8080"
@@ -53,7 +66,7 @@ locals {
     GOOGLE_PLAY_PRODUCT_ID   = var.google_play_enabled ? var.google_play_product_id : ""
     # 本番の目印。メールの設定を忘れたとき、宛先と本文をログに出さずに送れなかった扱いにする（設計判断 84）
     APP_ENV = "production"
-    # 企業サイトのホスト名（設計判断 154。corporate.tf）。このホスト名で開いたときだけ、画面が企業サイトを出す。空なら出さない
+    # 企業サイトのホスト名（設計判断 177。corporate.tf）。このホスト名で開いたときだけ、画面が企業サイトを出す。空なら出さない
     CORPORATE_HOST = var.corporate_domain
   }
   web_secrets = concat(
@@ -91,6 +104,13 @@ locals {
     var.expo_access_token_enabled ? ["EXPO_ACCESS_TOKEN"] : [],
     var.google_play_enabled ? ["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"] : [],
   )
+
+  # コンテナの根のファイルシステムを読み取り専用にする（設計判断 149）。入り込まれても、プログラムを書き換えたり
+  # 道具を置いたりしにくくする。書けるのは /tmp だけで、タスクの一時的な保存領域（Fargate の既定で 20 GiB。
+  # タスクが終わると消える）を付ける。持ち主はイメージの VOLUME（/tmp）で決めている（apps/*/Dockerfile）。
+  # ECS Exec は根に書けないと動かないので、enable_ecs_exec を true にした間だけ書けるようにする
+  readonly_root_filesystem = !var.enable_ecs_exec
+  tmp_mount_points         = [{ sourceVolume = "tmp", containerPath = "/tmp", readOnly = false }]
 }
 
 resource "aws_ecs_task_definition" "web" {
@@ -107,6 +127,11 @@ resource "aws_ecs_task_definition" "web" {
     cpu_architecture        = "X86_64"
   }
 
+  # /tmp に付ける一時的な保存領域（上の readonly_root_filesystem）
+  volume {
+    name = "tmp"
+  }
+
   container_definitions = jsonencode([{
     name      = "web"
     image     = local.image["web"]
@@ -117,8 +142,10 @@ resource "aws_ecs_task_definition" "web" {
       protocol      = "tcp"
       appProtocol   = "http"
     }]
-    environment = [for key, value in local.web_environment : { name = key, value = value }]
-    secrets     = [for key in local.web_secrets : { name = key, valueFrom = local.secret_refs[key] }]
+    readonlyRootFilesystem = local.readonly_root_filesystem
+    mountPoints            = local.tmp_mount_points
+    environment            = [for key, value in local.web_environment : { name = key, value = value }]
+    secrets                = [for key in local.web_secrets : { name = key, valueFrom = local.task_secret_refs.web[key] }]
     logConfiguration = {
       logDriver = "awslogs"
       options = {
@@ -145,6 +172,10 @@ resource "aws_ecs_task_definition" "worker" {
     cpu_architecture        = "X86_64"
   }
 
+  volume {
+    name = "tmp"
+  }
+
   container_definitions = jsonencode([{
     name      = "worker"
     image     = local.image["worker"]
@@ -155,8 +186,10 @@ resource "aws_ecs_task_definition" "worker" {
       protocol      = "tcp"
       appProtocol   = "http"
     }]
-    environment = [for key, value in local.worker_environment : { name = key, value = value }]
-    secrets     = [for key in local.worker_secrets : { name = key, valueFrom = local.secret_refs[key] }]
+    readonlyRootFilesystem = local.readonly_root_filesystem
+    mountPoints            = local.tmp_mount_points
+    environment            = [for key, value in local.worker_environment : { name = key, value = value }]
+    secrets                = [for key in local.worker_secrets : { name = key, valueFrom = local.task_secret_refs.worker[key] }]
     # イメージに curl がないので、Python で /healthz を呼ぶ
     healthCheck = {
       command     = ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3)"]
@@ -191,13 +224,19 @@ resource "aws_ecs_task_definition" "batch" {
     cpu_architecture        = "X86_64"
   }
 
+  volume {
+    name = "tmp"
+  }
+
   container_definitions = jsonencode([{
-    name        = "batch"
-    image       = local.image["worker"]
-    essential   = true
-    command     = ["python", "-m", "sakini_worker.batch"]
-    environment = [for key, value in local.worker_environment : { name = key, value = value }]
-    secrets     = [for key in local.batch_secrets : { name = key, valueFrom = local.secret_refs[key] }]
+    name                   = "batch"
+    image                  = local.image["worker"]
+    essential              = true
+    command                = ["python", "-m", "sakini_worker.batch"]
+    readonlyRootFilesystem = local.readonly_root_filesystem
+    mountPoints            = local.tmp_mount_points
+    environment            = [for key, value in local.worker_environment : { name = key, value = value }]
+    secrets                = [for key in local.batch_secrets : { name = key, valueFrom = local.task_secret_refs.worker[key] }]
     logConfiguration = {
       logDriver = "awslogs"
       options = {
@@ -249,6 +288,10 @@ resource "aws_ecs_service" "worker" {
       client_alias {
         port     = 8080
         dns_name = "worker"
+      }
+      # 1回の要求を待つ時間。指定しないと15秒で切れ、サンプル会話（20〜33秒）が毎回失敗する（設計判断 165）
+      timeout {
+        per_request_timeout_seconds = var.worker_request_timeout_seconds
       }
     }
 

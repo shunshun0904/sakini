@@ -10,7 +10,6 @@ import {
 } from "react";
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -18,13 +17,15 @@ import {
   Switch,
   TextInput,
   View,
-  type ImageSourcePropType,
   type TextInputProps,
 } from "react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Bubbles } from "./bubbles";
 import { InsideTabs } from "./tab-bar";
-import { Text } from "./text";
+import { OnPhoto, Text } from "./text";
+import { fontFamily } from "@/fonts";
+import type { BackdropPhoto } from "@/lib/backdrops";
 import { brandGradient, font, makeStyles, radius, space, useColors, type Palette } from "@/theme";
 
 const ScrollToTopContext = createContext<() => void>(() => {});
@@ -34,17 +35,20 @@ export function useScrollToTop(): () => void {
   return useContext(ScrollToTopContext);
 }
 
-const BackdropContext = createContext<(source: ImageSourcePropType | null) => void>(() => {});
+const NO_PHOTOS: readonly BackdropPhoto[] = [];
+
+const BackdropContext = createContext<(photos: readonly BackdropPhoto[]) => void>(() => {});
 
 /**
- * 画面の背景に写真を敷く（質問票の架空の人物の写真。設計判断 136）。Screen の中で使い、外れると消える
+ * 画面の背景に、写真を入れたシャボン玉を浮かべる（質問票の架空の人物の写真。設計判断 136・173）。
+ * Screen の中で使い、外れると消える。photos は、同じ並びなら同じ配列を渡す（lib/backdrops.ts の backdropPhotos）
  */
-export function useScreenBackdrop(source: ImageSourcePropType | null): void {
+export function useScreenBackdrop(photos: readonly BackdropPhoto[]): void {
   const setBackdrop = useContext(BackdropContext);
   useEffect(() => {
-    setBackdrop(source);
-    return () => setBackdrop(null);
-  }, [setBackdrop, source]);
+    setBackdrop(photos);
+    return () => setBackdrop(NO_PHOTOS);
+  }, [setBackdrop, photos]);
 }
 
 /** 画面の外枠（安全な領域の内側で、縦にスクロールする）。footer は画面の下に固定する（「いいね」など） */
@@ -67,27 +71,18 @@ export function Screen({
   const scrollToTop = useCallback(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, []);
-  const [backdrop, setBackdrop] = useState<ImageSourcePropType | null>(null);
+  const [photos, setPhotos] = useState<readonly BackdropPhoto[]>(NO_PHOTOS);
+  const onPhoto = photos.length > 0;
   return (
     <SafeAreaView style={styles.safe} edges={inTabs ? ["top"] : ["top", "bottom"]}>
-      {backdrop ? (
-        // 背景の写真（ぼかした画像）。文字が読めるよう、下に向かって地の色を重ねる
-        <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="screen-backdrop">
-          <Image source={backdrop} resizeMode="cover" style={styles.backdrop} />
-          <LinearGradient
-            colors={[colors.backdropTop, colors.backdropMiddle, colors.canvas]}
-            locations={[0, 0.55, 1]}
-            style={StyleSheet.absoluteFill}
-          />
-        </View>
-      ) : (
-        // 画面の上のほうに、ティールの光がにじむ（Web のオーロラに合わせる。設計判断 116）
-        <LinearGradient
-          pointerEvents="none"
-          colors={[colors.auroraTop, colors.canvas]}
-          style={styles.aurora}
-        />
-      )}
+      {/* 画面の上のほうに、ティールの光がにじむ（Web のオーロラに合わせる。設計判断 116） */}
+      <LinearGradient
+        pointerEvents="none"
+        colors={[colors.auroraTop, colors.canvas]}
+        style={styles.aurora}
+      />
+      {/* 質問票では、写真を入れたシャボン玉を浮かべる。写真の上の文字には、ふちを付ける（OnPhoto。設計判断 162・173） */}
+      {onPhoto ? <Bubbles photos={photos} /> : null}
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={styles.scroll}
@@ -104,7 +99,9 @@ export function Screen({
         }
       >
         <ScrollToTopContext.Provider value={scrollToTop}>
-          <BackdropContext.Provider value={setBackdrop}>{children}</BackdropContext.Provider>
+          <BackdropContext.Provider value={setPhotos}>
+            <OnPhoto.Provider value={onPhoto}>{children}</OnPhoto.Provider>
+          </BackdropContext.Provider>
         </ScrollToTopContext.Provider>
       </ScrollView>
       {footer}
@@ -135,7 +132,12 @@ export function Title({ title, lead }: { title: string; lead?: string }) {
 
 export function Card({ children }: { children: ReactNode }) {
   const styles = useStyles();
-  return <View style={styles.card}>{children}</View>;
+  // カードには地があるので、写真の上でも文字にふちを付けない（設計判断 162）
+  return (
+    <View style={styles.card}>
+      <OnPhoto.Provider value={false}>{children}</OnPhoto.Provider>
+    </View>
+  );
 }
 
 export function Muted({ children }: { children: ReactNode }) {
@@ -161,6 +163,7 @@ export function Button({
 }: ButtonProps) {
   const colors = useColors();
   const styles = useStyles();
+  const onPhoto = useContext(OnPhoto);
   const inactive = disabled || loading;
   const filled = variant === "primary" || variant === "danger";
   // 塗りの上の文字：主はティールの上の白、取り消せない操作は赤の上の文字の色（ダークでは濃い色）
@@ -193,15 +196,18 @@ export function Button({
       {loading ? (
         <ActivityIndicator color={filled ? onFill : colors.brandText} />
       ) : (
-        <Text
-          style={[
-            styles.buttonLabel,
-            filled ? { color: onFill } : styles.buttonLabelSecondary,
-            variant === "text" && styles.buttonLabelText,
-          ]}
-        >
-          {children}
-        </Text>
+        // 塗りとすりガラスのボタンには地があるので、写真の上でも文字にふちを付けない（設計判断 162）
+        <OnPhoto.Provider value={variant === "text" && onPhoto}>
+          <Text
+            style={[
+              styles.buttonLabel,
+              filled ? { color: onFill } : styles.buttonLabelSecondary,
+              variant === "text" && styles.buttonLabelText,
+            ]}
+          >
+            {children}
+          </Text>
+        </OnPhoto.Provider>
       )}
     </Pressable>
   );
@@ -533,20 +539,23 @@ export function Stat({ label, value, note }: { label: string; value: string; not
 const useStyles = makeStyles((colors) => ({
   safe: { flex: 1, backgroundColor: colors.canvas },
   aurora: { position: "absolute", top: 0, left: 0, right: 0, height: 360 },
-  backdrop: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    width: "100%",
-    height: "100%",
-    opacity: 0.55,
-  },
   scroll: { padding: space.xl, gap: space.lg, paddingBottom: space.xxl * 2 },
-  brand: { color: colors.brandText, fontSize: 22, fontWeight: "800", letterSpacing: 0.5 },
+  // ロゴは欧文のセリフ（設計判断 155）
+  brand: {
+    color: colors.brandText,
+    fontFamily: fontFamily.display,
+    fontSize: 28,
+    letterSpacing: 3,
+  },
   titleBox: { gap: space.sm },
-  title: { color: colors.ink, fontSize: font.title, fontWeight: "800", lineHeight: 32 },
+  // 見出しは字間を広めに（Web の h1〜h3 と同じ 0.06em。設計判断 155）
+  title: {
+    color: colors.ink,
+    fontSize: font.title,
+    fontWeight: "800",
+    lineHeight: 32,
+    letterSpacing: font.title * 0.06,
+  },
   lead: { color: colors.muted, fontSize: font.body, lineHeight: 22 },
   // すりガラスの代わりに、半透明の面と、ティールの光のにじむ影
   card: {
@@ -579,7 +588,7 @@ const useStyles = makeStyles((colors) => ({
   buttonText: { minHeight: 44, backgroundColor: "transparent" },
   buttonDanger: { backgroundColor: colors.danger },
   buttonDimmed: { opacity: 0.6 },
-  buttonLabel: { fontSize: font.lead, fontWeight: "700" },
+  buttonLabel: { fontSize: font.lead, fontWeight: "700", letterSpacing: font.lead * 0.1 },
   buttonLabelPrimary: { color: colors.white },
   buttonLabelSecondary: { color: colors.brandStrong },
   buttonLabelText: { textDecorationLine: "underline", fontWeight: "600" },
@@ -593,6 +602,7 @@ const useStyles = makeStyles((colors) => ({
     backgroundColor: colors.surface,
     paddingHorizontal: space.lg,
     fontSize: 17,
+    fontFamily: fontFamily.regular,
     color: colors.ink,
   },
   inputError: { borderColor: colors.danger },

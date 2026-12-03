@@ -3,14 +3,18 @@
 
 locals {
   required_secrets = {
-    supabase_secret_key   = "Supabase の secret キー"
-    worker_shared_secret  = "画面からワーカーの内部API を呼ぶときの共有シークレット"
-    anthropic_api_key     = "Claude API のキー"
-    mail_smtp_url         = "SES の SMTP の接続先（smtps://ユーザー名:パスワード@ホスト:465）"
-    stripe_secret_key     = "Stripe のシークレットキー"
-    stripe_webhook_secret = "Stripe の Webhook の署名シークレット"
-    database_url          = "Supabase の DB の接続先（Session pooler。パスワード入り）。毎晩のバックアップだけが使う"
-    account_signal_secret = "端末と通信元を鍵付きのハッシュにする鍵（不正な複数アカウントの検出。設計判断 100）"
+    supabase_secret_key = "Supabase の secret キー（画面用。分けるまでは、ワーカー・日次バッチ・バックアップも使う）"
+    # 部品ごとに別の secret キーにして、画面から漏れたら画面の鍵だけを止められるようにする（設計判断 152）。
+    # 値を入れてから var.separate_supabase_secret_keys を true にする
+    supabase_secret_key_worker = "Supabase の secret キー（ワーカーの内部API と日次バッチ用。設計判断 152）"
+    supabase_secret_key_backup = "Supabase の secret キー（毎晩のバックアップ用。設計判断 152）"
+    worker_shared_secret       = "画面からワーカーの内部API を呼ぶときの共有シークレット"
+    anthropic_api_key          = "Claude API のキー"
+    mail_smtp_url              = "SES の SMTP の接続先（smtps://ユーザー名:パスワード@ホスト:465）"
+    stripe_secret_key          = "Stripe のシークレットキー"
+    stripe_webhook_secret      = "Stripe の Webhook の署名シークレット"
+    database_url               = "Supabase の DB の接続先（Session pooler。パスワード入り）。毎晩のバックアップだけが使う"
+    account_signal_secret      = "端末と通信元を鍵付きのハッシュにする鍵（不正な複数アカウントの検出。設計判断 100）"
   }
   # 使うときだけ作る秘密：Expo のアクセストークン（var.expo_access_token_enabled。設計判断 102）と、
   # Google Play の API を使うサービスアカウントの鍵（var.google_play_enabled。設計判断 106）

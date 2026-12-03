@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { loadOnboardingState, routeAfterStep, type LoadedState } from "./onboarding";
 import { useServices, useSession } from "./services";
 import type { AppSupabase } from "./supabase";
+import { currentTermsVersion } from "./terms-version";
 
 export type ScreenResult<T> =
   { status: "loading" } | { status: "ready"; data: T } | { status: "error" };
@@ -20,7 +21,7 @@ export function useRegistrationScreen<T>(
   load: (context: RegistrationContext) => Promise<T>,
 ) {
   const router = useRouter();
-  const { supabase } = useServices();
+  const { supabase, api } = useServices();
   const { session } = useSession();
   const userId = session?.user.id ?? null;
   const [result, setResult] = useState<ScreenResult<T>>({ status: "loading" });
@@ -29,7 +30,8 @@ export function useRegistrationScreen<T>(
   const fetchData = useCallback(async (): Promise<ScreenResult<T> | null> => {
     if (!userId) return null;
     try {
-      const state = await loadOnboardingState(supabase, userId);
+      // 同意済みかは、サーバーのいまの規約の版で判定する（設計判断 175）
+      const state = await loadOnboardingState(supabase, userId, currentTermsVersion(api));
       if (!state) return { status: "error" };
       if (!canAccess(path, state)) {
         router.replace(routeAfterStep(resolveNextPath(state)));
@@ -39,7 +41,7 @@ export function useRegistrationScreen<T>(
     } catch {
       return { status: "error" };
     }
-  }, [supabase, userId, path, load, router]);
+  }, [supabase, api, userId, path, load, router]);
 
   useEffect(() => {
     let active = true;

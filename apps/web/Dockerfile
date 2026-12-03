@@ -52,7 +52,12 @@ WORKDIR /app
 COPY --from=build --chown=node:node /repo/apps/web/.next/standalone ./
 COPY --from=build --chown=node:node /repo/apps/web/.next/static ./apps/web/.next/static
 COPY --from=build --chown=node:node /repo/apps/web/public ./apps/web/public
+# 本番は根のファイルシステムを読み取り専用で動かし、書けるのは /tmp だけにする（設計判断 149）。
+# ECS（Fargate）がタスクの一時的な保存領域を /tmp に付ける。付けた領域は既定で root の 0755 で、
+# 持ち主は Dockerfile で決められる（VOLUME と同じ場所に付けると、イメージのこの場所の中身が写る）
+RUN chown node:node /tmp && chmod 1777 /tmp
 # node イメージに入っている、root ではない利用者で動かす
 USER node
+VOLUME ["/tmp"]
 EXPOSE 3000
 CMD ["node", "apps/web/server.js"]

@@ -12,7 +12,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 export const PATCH = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, settingsUpdateRequestSchema);
-  await enforceRateLimit("settings", user.id);
+  await enforceRateLimit(supabase, "settings");
 
   // 列を名指ししない：さがすの列（discoverable。20261126110000_discover.sql）や研究・分析への協力の列
   // （research_participation。20261128130000_research_participation.sql）を本番の DB に足す前にこの版を出しても、

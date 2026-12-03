@@ -1,6 +1,7 @@
 # ECS のタスクは、それぞれが要る秘密だけを読める。タスクそのもの（アプリ）には AWS の権限を持たせない
 # （タスクのロールを付けない。ECS Exec を許すときだけ付ける）。
-# 例外は毎晩のバックアップで、写しの置き場（S3）に読み書きするロールを持つ（backup.tf）
+# 例外は毎晩のバックアップで、写しの置き場（S3）に読み書きするロールを持つ（backup.tf）。
+# 年齢確認の機械の確認も、Rekognition と Bedrock を呼ぶロールを持つ（age_check.tf。設計判断 174）
 
 data "aws_iam_policy_document" "ecs_tasks_assume" {
   statement {
@@ -19,25 +20,29 @@ data "aws_iam_policy_document" "ecs_tasks_assume" {
 
 locals {
   # 実行のロールごとに読ませる秘密
-  execution_secrets = {
+  execution_secrets = merge({
     # Google Play の API の鍵は、使うときだけ（設計判断 106）
+    # Supabase の secret キーは、部品ごとの鍵だけを読める（ecs.tf の supabase_secret_key_of。設計判断 152）
     web = concat(
-      ["supabase_secret_key", "worker_shared_secret", "mail_smtp_url", "stripe_secret_key", "stripe_webhook_secret", "account_signal_secret"],
+      [local.supabase_secret_key_of.web, "worker_shared_secret", "mail_smtp_url", "stripe_secret_key", "stripe_webhook_secret", "account_signal_secret"],
       var.google_play_enabled ? ["google_play_service_account"] : [],
     )
     # ワーカーの内部API と日次バッチは同じロール（Stripe のキーは読めない）。
     # Expo のアクセストークン（設計判断 102）と Google Play の API の鍵（設計判断 106）は、作ったときだけ
     worker = concat(
-      ["supabase_secret_key", "worker_shared_secret", "anthropic_api_key", "mail_smtp_url"],
+      [local.supabase_secret_key_of.worker, "worker_shared_secret", "anthropic_api_key", "mail_smtp_url"],
       var.expo_access_token_enabled ? ["expo_access_token"] : [],
       var.google_play_enabled ? ["google_play_service_account"] : [],
     )
     # 毎晩のバックアップ（DB の接続先を読めるのはここだけ）
     backup = [
-      "supabase_secret_key",
+      local.supabase_secret_key_of.backup,
       "database_url",
     ]
-  }
+    }, var.enable_age_checks ? {
+    # 年齢確認の機械の確認（設計判断 174）。ワーカーと同じ Supabase の鍵だけを読む
+    age_check = [local.supabase_secret_key_of.worker]
+  } : {})
 }
 
 resource "aws_iam_role" "execution" {

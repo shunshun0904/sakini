@@ -55,7 +55,7 @@ variable "redirect_www" {
 }
 
 variable "corporate_domain" {
-  description = "企業サイト（株式会社 Agent Dynamics）を出すホスト名（例：corp.sakini.example.jp。設計判断 154）。同じロードバランサーと画面のタスクで出す。空なら作らない。route53_zone_id のゾーンにレコードを作るので、domain_name の下の階層にする"
+  description = "企業サイト（株式会社 Agent Dynamics）を出すホスト名（例：corp.sakini.example.jp。設計判断 177）。同じロードバランサーと画面のタスクで出す。空なら作らない。route53_zone_id のゾーンにレコードを作るので、domain_name の下の階層にする"
   type        = string
   default     = ""
 
@@ -151,6 +151,18 @@ variable "worker_desired_count" {
   description = "ワーカーの内部API のタスクの数"
   type        = number
   default     = 1
+}
+
+variable "worker_request_timeout_seconds" {
+  description = "画面からワーカーの内部API への1回の要求を、間の Service Connect が待つ秒数。指定しないと15秒で切れ、サンプル会話（20〜33秒）が毎回失敗する。画面が待つ60秒（apps/web/src/lib/worker.ts）より長くし、打ち切りは画面に任せる（設計判断 165）"
+  type        = number
+  default     = 120
+
+  validation {
+    # 画面が待つ60秒以下だと、画面より先に切れる。HTTP のつなぎっぱなしの既定（5分）を超えると、そちらで切れる
+    condition     = var.worker_request_timeout_seconds > 60 && var.worker_request_timeout_seconds <= 300
+    error_message = "worker_request_timeout_seconds は61〜300秒にしてください（画面が待つ60秒より長く、5分以下）。"
+  }
 }
 
 variable "batch_cpu" {
@@ -262,13 +274,13 @@ variable "judge_prompt" {
 }
 
 variable "agent_prompt" {
-  description = "会話の指示の版（v2＝今の本番。以前の指示に戻すときは v0。設計判断 96）"
+  description = "会話の指示の版（v2＝今の本番。以前の指示に戻すときは v0。設計判断 96。v3 は相手に合わせて本人の考えや習慣を変えないことを足した版で、評価で見送った。設計判断 158）"
   type        = string
   default     = "v2"
 
   validation {
-    condition     = contains(["v0", "v1", "v2"], var.agent_prompt)
-    error_message = "agent_prompt は v0・v1・v2 のどれかにしてください。"
+    condition     = contains(["v0", "v1", "v2", "v3"], var.agent_prompt)
+    error_message = "agent_prompt は v0・v1・v2・v3 のどれかにしてください。"
   }
 }
 
@@ -286,6 +298,12 @@ variable "expo_access_token_enabled" {
 
 variable "google_play_enabled" {
   description = "アプリ（Android）の有料会員を Google Play の定期購入で売るか（設計判断 106）。true にすると秘密 google-play-service-account を作って画面に渡す（値は手で入れる）。先に Play Console で定期購入の商品とサービスアカウントを用意する（docs/deployment.md）"
+  type        = bool
+  default     = false
+}
+
+variable "separate_supabase_secret_keys" {
+  description = "ワーカーと日次バッチ、毎晩のバックアップに、画面とは別の Supabase の secret キーを使う（設計判断 152）。先に秘密 supabase-secret-key-worker と supabase-secret-key-backup に値を入れてから true にする（docs/deployment.md の 3.2）"
   type        = bool
   default     = false
 }
@@ -336,6 +354,35 @@ variable "backup_retention_days" {
   description = "写しを残す日数（退会した人のデータも、この日数のあいだは写しに残る。プライバシーポリシーの記載と合わせる）"
   type        = number
   default     = 30
+}
+
+variable "enable_age_checks" {
+  description = "年齢確認の機械の確認（Rekognition と Bedrock の Claude。設計判断 174）を定期に動かす。β版の間は結果を運営の画面に出すだけ。動かす前に docs/deployment.md の準備を済ませる"
+  type        = bool
+  default     = false
+}
+
+variable "age_checks_schedule" {
+  description = "年齢確認の機械の確認を動かす間隔（EventBridge Scheduler の式）。審査待ちのうち、まだ確かめていない申請を確かめる"
+  type        = string
+  default     = "rate(30 minutes)"
+}
+
+variable "age_check_model" {
+  description = "書類の読み取りと手の形の見分けに使う Claude（Amazon Bedrock の ID）。接頭辞（global. など）のない ID は、東京の中だけで動く"
+  type        = string
+  default     = "anthropic.claude-haiku-5-5"
+}
+
+variable "age_check_face_similarity" {
+  description = "自撮りと書類の顔の似ている度合い（Rekognition の CompareFaces。0〜100）の基準。これ未満は運営の目視へ"
+  type        = number
+  default     = 95
+
+  validation {
+    condition     = var.age_check_face_similarity >= 0 && var.age_check_face_similarity <= 100
+    error_message = "顔の似ている度合いの基準は 0〜100 で指定する"
+  }
 }
 
 variable "mail_operator_to" {
@@ -409,6 +456,29 @@ variable "waf_log_all_requests" {
   description = "WAF のログに、通したアクセスも残す（既定は、止めたものと数えたものだけ）"
   type        = bool
   default     = false
+}
+
+variable "admin_allowed_countries" {
+  description = "管理画面（/admin・/api/admin・/operator）を開ける国（ISO 3166-1 の2文字。設計判断 150）。空にすると国では絞らない"
+  type        = list(string)
+  default     = ["JP"]
+
+  validation {
+    condition     = alltrue([for code in var.admin_allowed_countries : can(regex("^[A-Z]{2}$", code))])
+    error_message = "国は ISO 3166-1 の2文字の大文字で書く（例：JP）。"
+  }
+}
+
+variable "admin_allowed_cidrs" {
+  description = "管理画面を開ける IPv4 の範囲（例：203.0.113.10/32。設計判断 150）。空にすると IP では絞らない。オーナーの家などの IP なので、terraform.tfvars にだけ書き、コミットしない"
+  type        = list(string)
+  default     = []
+
+  validation {
+    # ロードバランサーは IPv4 だけで受ける。cidrnetmask は IPv4 の範囲でないと失敗する
+    condition     = alltrue([for cidr in var.admin_allowed_cidrs : can(cidrnetmask(cidr))])
+    error_message = "IPv4 の範囲で書く（例：203.0.113.10/32）。"
+  }
 }
 
 variable "alb_idle_timeout" {

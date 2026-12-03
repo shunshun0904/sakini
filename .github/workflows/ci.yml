@@ -159,11 +159,12 @@ jobs:
             -t sakini-web:ci .
       - name: ワーカーのイメージを作る
         run: docker build -t sakini-worker:ci apps/worker
-      - name: 動かして、見張りの窓口と、root でないこと・.env が入っていないこと・バックアップの道具を確かめる
+      - name: 動かして、見張りの窓口と、root でないこと・.env が入っていないこと・読み取り専用で動くこと・バックアップと年齢確認の道具を確かめる
         run: |
           set -euo pipefail
-          docker run -d --name web -p 3000:3000 sakini-web:ci
-          docker run -d --name worker -p 8080:8080 -e PORT=8080 sakini-worker:ci
+          # 本番と同じく、根のファイルシステムを読み取り専用で動かす（設計判断 149）。/tmp はイメージの VOLUME で書ける
+          docker run -d --name web --read-only -p 3000:3000 sakini-web:ci
+          docker run -d --name worker --read-only -p 8080:8080 -e PORT=8080 sakini-worker:ci
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:3000/api/health/live && break; sleep 2; done
           curl -sf http://127.0.0.1:3000/api/health/live | grep -q '"ok"'
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:8080/healthz && break; sleep 2; done
@@ -172,10 +173,23 @@ jobs:
           test "$(docker exec worker id -u)" != "0"
           if docker exec web find /app -name '.env*' -not -path '*/node_modules/*' | grep .; then exit 1; fi
           if docker exec worker find /app -name '.env*' -not -path '*/.venv/*' | grep .; then exit 1; fi
+          # 読み取り専用：/app には書けず、/tmp には動かしている利用者で書ける
+          if docker exec web touch /app/ro-check 2>/dev/null; then echo "画面の /app に書けてしまう"; exit 1; fi
+          if docker exec worker touch /app/ro-check 2>/dev/null; then echo "ワーカーの /app に書けてしまう"; exit 1; fi
+          docker exec web sh -c 'touch /tmp/rw-check && rm /tmp/rw-check'
+          docker exec worker python -c "import tempfile; tempfile.TemporaryDirectory().cleanup()"
+          # ページを開いても、書き込みの失敗が出ない（Supabase には届かないが、ページは出る）
+          for path in / /terms /privacy /robots.txt /sitemap.xml /.well-known/security.txt; do
+            test "$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 "http://127.0.0.1:3000$path")" = 200
+          done
+          if docker logs web 2>&1 | grep -iE 'EROFS|read-only file system'; then exit 1; fi
+          if docker logs worker 2>&1 | grep -iE 'EROFS|read-only file system'; then exit 1; fi
           # 毎晩のバックアップ（設計判断 88）：Supabase の Postgres と同じ 17 の pg_dump・psql と、S3 に書く boto3
           docker exec worker pg_dump --version | grep -q "(PostgreSQL) 17\."
           docker exec worker psql --version | grep -q "(PostgreSQL) 17\."
           docker exec worker python -c "import boto3, sakini_worker.backup"
+          # 年齢確認の機械の確認（設計判断 174）：HEIC を読む pillow-heif が、このイメージで動く
+          docker exec worker python -c "import io, sakini_worker.age_check.job; from PIL import Image; from sakini_worker.age_check.images import normalize_image; b = io.BytesIO(); Image.new('RGB', (64, 32)).save(b, format='HEIF'); assert normalize_image(b.getvalue())"
       - if: failure()
         run: |
           docker logs web || true

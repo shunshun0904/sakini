@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isPrefectureCode } from "../constants/prefectures";
 import { ALL_QUESTIONS, findQuestion, type Question } from "./definition";
+import { MEANINGLESS_ANSWER_TEXT, isMeaninglessText } from "./meaningless";
 
 export type RangeAnswer = { min: number; max: number };
 export type AnswerValue = string | string[] | boolean | RangeAnswer;
@@ -13,6 +14,8 @@ export function answerSchema(question: Question): z.ZodType<AnswerValue> {
       let schema = z
         .string()
         .trim()
+        // 意味のない答え（同じ文字のくり返し・連番・記号だけなど）は、文字数の注意より先に知らせる（設計判断 163）
+        .refine((v) => !isMeaninglessText(v), { error: MEANINGLESS_ANSWER_TEXT })
         .max(question.maxLength, {
           error: `${question.maxLength}文字以内で入力してください`,
         });

@@ -13,6 +13,8 @@ describe("ConsentView", () => {
     const onSubmit = jest.fn().mockResolvedValue(null);
     await render(<ConsentView isRenewal={false} onOpenPage={jest.fn()} onSubmit={onSubmit} />);
     expect(screen.getByText("はじめに、ご確認ください")).toBeTruthy();
+    // LLM事業者への送信は、プライバシーポリシーの項目に含めて同意を取る（設計判断 168）
+    expect(screen.getByRole("checkbox", { name: /米国のLLM事業者への送信を含む/ })).toBeTruthy();
 
     const button = screen.getByRole("button", { name: "同意して次へ" });
     await fireEvent.press(button);
@@ -69,5 +71,19 @@ describe("ConsentView", () => {
     await checkAll();
     await fireEvent.press(screen.getByRole("button", { name: "同意して次へ" }));
     expect(onSubmit).toHaveBeenCalledWith("");
+  });
+
+  it("案内があれば見出しの下に出す（開いている間に規約が改定されたときなど。設計判断 175）", async () => {
+    await render(
+      <ConsentView
+        isRenewal
+        notice="規約が改定されました。内容を確かめて、もう一度同意してください。"
+        onOpenPage={jest.fn()}
+        onSubmit={jest.fn()}
+      />,
+    );
+    expect(
+      screen.getByText("規約が改定されました。内容を確かめて、もう一度同意してください。"),
+    ).toBeTruthy();
   });
 });

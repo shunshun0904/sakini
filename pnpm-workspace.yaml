@@ -6,7 +6,7 @@ packages:
 catalog:
   typescript: 5.9.3
   zod: 4.6.7
-  vitest: 5.1.1
+  vitest: 5.1.2
   "@supabase/supabase-js": 2.119.2
   "@types/node": ^22
 
@@ -24,3 +24,5 @@ overrides:
   "minimatch@>=7.0.0 <11.0.1": ^11.0.1 # GHSA-g3hv-75wg-m249
   # Firebase の JS SDK（@react-native-firebase/app が Web 用に同梱。アプリは使わない）の Firestore が使う gRPC
   "@grpc/grpc-js@<1.13.6": ~1.13.7 # GHSA-m9gg-hp2v-232j・GHSA-f596-whhp-79r4
+  # 同じく Firebase の JS SDK の Realtime Database が使う WebSocket（faye-websocket の中。アプリは使わない）
+  "websocket-driver@<0.8.2": 0.8.2 # GHSA-j7r2-xppq-m353

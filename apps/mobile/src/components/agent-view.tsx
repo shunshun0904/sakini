@@ -1,4 +1,7 @@
 import {
+  AGENT_ACTION_TEXT,
+  AGENT_LIMIT_TEXT,
+  AGENT_PREVIEW_TEXT,
   AGENT_START_TEXT,
   personaStyleLabels,
   previewExcerpt,
@@ -138,10 +141,7 @@ export function AgentView({
   return (
     <View style={styles.stack}>
       {onboarding ? <OnboardingSteps current="agent" /> : null}
-      <Title
-        title="あなたのAI"
-        lead="質問票の回答から、あなたの代わりにお相手と話すAIを作ります。サンプル会話を見て、あなたらしいか確かめてください。違和感があれば、質問票を直して作り直せます。"
-      />
+      <Title title="あなたのAI" lead={AGENT_ACTION_TEXT.lead} />
       {persona ? (
         <>
           <Card>
@@ -171,9 +171,13 @@ export function AgentView({
             {preview ? (
               <SamplePreview preview={preview} onReportAi={onReportAi} />
             ) : (
-              <Button variant="secondary" onPress={() => void runPreview()} loading={previewing}>
-                サンプル会話を見る
-              </Button>
+              <>
+                <Button variant="secondary" onPress={() => void runPreview()} loading={previewing}>
+                  サンプル会話を見る
+                </Button>
+                {/* 20〜30秒かかるので、待つ間に知らせる（設計判断 166） */}
+                {previewing ? <Muted>{AGENT_PREVIEW_TEXT.waiting}</Muted> : null}
+              </>
             )}
           </View>
 
@@ -182,12 +186,21 @@ export function AgentView({
           <Button onPress={() => onStart(nextPath)}>
             {ageVerified ? AGENT_START_TEXT.start : AGENT_START_TEXT.toAge}
           </Button>
-          <Button variant="secondary" onPress={onEditQuestionnaire}>
-            質問票を直す
-          </Button>
-          <Button variant="text" onPress={() => void generate()} loading={generating}>
-            質問票の内容で作り直す
-          </Button>
+          {/* 直すのは回答か、同じ回答のまま AI だけを作り直すのかを、名前と説明で分ける（設計判断 170） */}
+          <View style={styles.action}>
+            <Button variant="secondary" onPress={onEditQuestionnaire}>
+              {AGENT_ACTION_TEXT.editAnswers}
+            </Button>
+            <Muted>{AGENT_ACTION_TEXT.editAnswersNote}</Muted>
+          </View>
+          <View style={styles.action}>
+            <Button variant="text" onPress={() => void generate()} loading={generating}>
+              {AGENT_ACTION_TEXT.regenerate}
+            </Button>
+            <Muted>{AGENT_ACTION_TEXT.regenerateNote}</Muted>
+          </View>
+          {/* 作り直し（回答を直したときを含む）とサンプル会話は1日3回まで（設計判断 153） */}
+          <Muted>{AGENT_LIMIT_TEXT.note}</Muted>
         </>
       ) : (
         <>
@@ -210,6 +223,8 @@ export function AgentView({
 const useStyles = makeStyles((colors) => ({
   stack: { gap: space.lg },
   section: { gap: space.md },
+  // ボタンと、その下の「押すと何が変わるか」の説明を近づけて、組だと分かるようにする
+  action: { gap: space.xs },
   sectionTitle: { color: colors.ink, fontSize: font.lead, fontWeight: "800" },
   cardTitle: { color: colors.ink, fontSize: font.body, fontWeight: "800" },
   body: { color: colors.ink, fontSize: font.body, lineHeight: 22 },

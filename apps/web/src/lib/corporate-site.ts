@@ -4,7 +4,7 @@ import path from "node:path";
 import { CORPORATE_FILES } from "./corporate-files";
 
 /**
- * 企業サイト（株式会社 Agent Dynamics。設計判断 154）。サキニと同じロードバランサーと画面のタスクで、
+ * 企業サイト（株式会社 Agent Dynamics。設計判断 177）。サキニと同じロードバランサーと画面のタスクで、
  * 企業サイトのホスト名（CORPORATE_HOST。Terraform の corporate_domain）で開いたときだけ、public/corporate の
  * ファイルを出す。サキニの画面と API は、企業サイトのホスト名では出さない（proxy.ts）。
  * 中身は agent_dynamics のリポジトリから写す（scripts/sync-corporate-site.mjs。一覧は corporate-files.ts）
@@ -78,7 +78,7 @@ const cache = new Map<string, CorporateFile>();
  * 企業サイトのファイルを読む（name は corporateFileName が返したもの）。
  * ファイルはイメージに入ったまま変わらないので、本番では1度読んだら覚えておく。
  * 書き換えではなくここで読むのは、standalone の Next.js が proxy の書き換え（rewrite）の行き先を
- * 外のサイトとして扱い、public のファイルに届かないため（設計判断 154）
+ * 外のサイトとして扱い、public のファイルに届かないため（設計判断 177）
  */
 export async function readCorporateFile(name: string): Promise<CorporateFile> {
   const cached = cache.get(name);

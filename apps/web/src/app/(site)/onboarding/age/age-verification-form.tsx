@@ -6,12 +6,14 @@ import { ApiError } from "@sakini/api-client";
 import {
   DOCUMENT_TYPES,
   ID_DOCUMENT_MIME_TYPES,
+  ID_DOCUMENT_TEXT,
   MAX_UPLOAD_BYTES,
   MINIMUM_AGE,
   PHOTO_MIME_TYPES,
   SELFIE_TIPS,
   STORAGE_BUCKETS,
   buildUserObjectPath,
+  documentImageHelp,
   isAdult,
   selfiePoseOf,
   todayInJapan,
@@ -120,7 +122,8 @@ export function AgeVerificationForm({
 
   return (
     <form method="post" onSubmit={submit} className="space-y-6">
-      <ChoiceFieldset legend="書類の種類" required>
+      {/* 撮る所と要らない所は、選んだ書類で変わる（Web とアプリで共通。設計判断 167） */}
+      <ChoiceFieldset legend="書類の種類" help={ID_DOCUMENT_TEXT.myNaLicense} required>
         <div className="space-y-2">
           {DOCUMENT_TYPES.map((doc) => (
             <ChoiceOption
@@ -157,7 +160,7 @@ export function AgeVerificationForm({
       <Field
         id="document"
         label="書類の画像"
-        help="生年月日、書類の名前、発行したところ（公安委員会など）が読み取れるように、表面の全体を撮影してください。画像は審査が終わりしだい削除します。"
+        help={documentImageHelp(documentType || null)}
         required
       >
         <Card className="space-y-2 p-4">

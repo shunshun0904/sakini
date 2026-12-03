@@ -1,59 +1,107 @@
 import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@sakini/shared";
 import { HttpError } from "@/lib/http";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 /**
- * 回数制限（設計書「非機能要件：不正利用の防止」）。DB の consume_rate_limit で数えるため、
- * サーバーが複数台でも共有される。
+ * 回数制限（設計書「非機能要件：不正利用の防止」）。DB で数えるため、サーバーが複数台でも共有される。
+ *
+ * ログインした人の分は、本人のトークン（RLS が効くクライアント）で consume_my_rate_limit を呼ぶ（設計判断 152）。
+ * 数える名前は DB が auth.uid() から作り、上限と窓は DB の決まり（private.rate_limit_rules。説明もそこにある）から
+ * 読むので、ここでは名前だけを渡す。上限を変えたり名前を足したりするときは、マイグレーションで決まりを変える
+ * （ここの一覧と決まりがそろっているかは security-checks.test.ts が確かめる）
  */
-export const RATE_LIMITS = {
+export const USER_RATE_LIMITS = [
+  "ageVerification",
+  "agentCreate",
+  "agentGenerate",
+  "agentPreview",
+  "questionnaire",
+  "matchingCount",
+  "report",
+  "aiReport",
+  "feedback",
+  "block",
+  "endMatch",
+  "proposalRespond",
+  "consent",
+  "area",
+  "settings",
+  "discover",
+  "pick",
+  "discoverBonus",
+  "location",
+  "accountDelete",
+  "withdrawalChoice",
+  "deviceReport",
+  "pushToken",
+  "billingCheckout",
+  "googlePlayPurchase",
+  "billingPortal",
+] as const;
+
+export type UserRateLimit = (typeof USER_RATE_LIMITS)[number];
+
+/**
+ * ログインした人の回数を1つ数え、上限の中なら true を返す（上限に当たったら false。DB が上限に当たった人を数える）。
+ * supabase は本人のクライアント（requireRequestAuth が返すもの）
+ */
+export async function consumeRateLimit(
+  supabase: SupabaseClient<Database>,
+  name: UserRateLimit,
+): Promise<boolean> {
+  const { data, error } = await supabase.rpc("consume_my_rate_limit", { p_name: name });
+  if (error) {
+    console.error("[rate-limit] failed", error);
+    throw new HttpError("internal_error");
+  }
+  return data !== false;
+}
+
+/** ログインした人の回数制限。上限に当たったら 429（message を渡すと、その文言を利用者に出す） */
+export async function enforceRateLimit(
+  supabase: SupabaseClient<Database>,
+  name: UserRateLimit,
+  message?: string,
+): Promise<void> {
+  if (!(await consumeRateLimit(supabase, name))) throw new HttpError("rate_limited", message);
+}
+
+/** 失敗した分を数えない回数制限（DB の refund_rate_limit が戻せる名前と同じ。設計判断 166） */
+export const REFUNDABLE_RATE_LIMITS = ["agentPreview"] as const satisfies readonly UserRateLimit[];
+
+/**
+ * 失敗した分の回数を1つ戻す（サンプル会話が作れなかったとき。設計判断 166）。回数は呼ぶ前に数える
+ * （同時に押しても上限を超えない）ので、失敗したら戻す。本人が自分で戻せると上限の意味がなくなるので、
+ * 本人のトークンでは呼べない関数を、サーバーの secret キーで呼ぶ。userId は requireRequestAuth で確かめた本人。
+ * 戻せなくても利用者には元のエラーを返したいので、ここでは投げずに記録だけ残す
+ */
+export async function refundRateLimit(
+  name: (typeof REFUNDABLE_RATE_LIMITS)[number],
+  userId: string,
+): Promise<void> {
+  const admin = createSupabaseAdminClient();
+  const { error } = await admin.rpc("refund_rate_limit", { p_name: name, p_user: userId });
+  if (error) console.error("[rate-limit] refund failed", name, error);
+}
+
+/**
+ * ログインしていない人の回数制限（IP で数える）。本人のトークンがないので、サーバーの secret キーで数える。
+ * 上限はここで決める（本人の分と違い、利用者が直接呼べる関数ではないため）
+ */
+export const IP_RATE_LIMITS = {
   contact: { limit: 5, windowSeconds: 60 * 60 },
-  ageVerification: { limit: 5, windowSeconds: 60 * 60 },
-  agentGenerate: { limit: 10, windowSeconds: 60 * 60 },
-  agentPreview: { limit: 20, windowSeconds: 60 * 60 },
-  questionnaire: { limit: 120, windowSeconds: 60 * 60 },
-  // 質問票の途中で出す、条件に合う人数（段の切り替えのたび。設計判断 136）
-  matchingCount: { limit: 60, windowSeconds: 60 * 60 },
-  report: { limit: 10, windowSeconds: 60 * 60 },
-  aiReport: { limit: 10, windowSeconds: 60 * 60 },
-  // β版の声（ホームのご意見と、本マッチングのあとの一言。設計判断 94）
-  feedback: { limit: 20, windowSeconds: 60 * 60 },
-  block: { limit: 30, windowSeconds: 60 * 60 },
-  endMatch: { limit: 30, windowSeconds: 60 * 60 },
-  proposalRespond: { limit: 60, windowSeconds: 60 * 60 },
-  // 設計判断 67：これまで制限がなかった API（ふつうの使い方では届かない回数にする）
-  consent: { limit: 20, windowSeconds: 60 * 60 },
-  area: { limit: 20, windowSeconds: 60 * 60 },
-  settings: { limit: 120, windowSeconds: 60 * 60 },
-  // さがす（設計判断 122）：一覧（絞り込み・ページ送り・選んだお相手の一覧を含む）と、お相手を選ぶ
-  // （1日に選べる人数は DB が数える。ここでは押し続けるのを止める）
-  discover: { limit: 300, windowSeconds: 60 * 60 },
-  pick: { limit: 30, windowSeconds: 60 * 60 },
-  // ログインボーナス（設計判断 123）：ホームとさがすを開くたびに呼ぶ。付くのは1日1回（DB が決める）
-  discoverBonus: { limit: 120, windowSeconds: 60 * 60 },
-  // 位置情報の更新（画面を開いたときに12時間ごと。手で更新する分も見て、1日30回まで。設計判断 118）
-  location: { limit: 30, windowSeconds: 24 * 60 * 60 },
-  accountDelete: { limit: 5, windowSeconds: 60 * 60 },
-  // 退会の手前の画面で選ばれたものを数える（設計判断 125。ふつうは1時間に数回まで）
-  withdrawalChoice: { limit: 10, windowSeconds: 60 * 60 },
-  // アプリの起動ごとに送る端末の識別子（設計判断 100）
-  deviceReport: { limit: 60, windowSeconds: 60 * 60 },
-  // アプリのプッシュ通知の宛先の登録・削除（起動とログアウトのたび。設計判断 102）
-  pushToken: { limit: 60, windowSeconds: 60 * 60 },
-  // Stripe の申し込み・管理の画面を作る（Stripe の API を呼ぶ）
-  billingCheckout: { limit: 10, windowSeconds: 60 * 60 },
-  googlePlayPurchase: { limit: 30, windowSeconds: 60 * 60 },
-  billingPortal: { limit: 20, windowSeconds: 60 * 60 },
 } as const;
 
-export async function enforceRateLimit(
-  name: keyof typeof RATE_LIMITS,
-  subject: string,
+export async function enforceIpRateLimit(
+  name: keyof typeof IP_RATE_LIMITS,
+  ip: string,
 ): Promise<void> {
-  const { limit, windowSeconds } = RATE_LIMITS[name];
+  const { limit, windowSeconds } = IP_RATE_LIMITS[name];
   const admin = createSupabaseAdminClient();
   const { data, error } = await admin.rpc("consume_rate_limit", {
-    p_key: `${name}:${subject}`,
+    p_key: `${name}:${ip}`,
     p_limit: limit,
     p_window_seconds: windowSeconds,
   });

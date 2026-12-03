@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { PATHS, type Persona } from "@sakini/shared";
+import { AGENT_ACTION_TEXT, PATHS, type Persona } from "@sakini/shared";
 import { OnboardingSteps } from "@/components/onboarding-steps";
 import { PageTitle } from "@/components/ui/card";
 import { requirePageAccess } from "@/lib/onboarding";
@@ -35,10 +35,7 @@ export default async function AgentPage() {
   return (
     <div>
       {onboarding ? <OnboardingSteps current="agent" /> : null}
-      <PageTitle
-        title="あなたのAI"
-        lead="質問票の回答から、あなたの代わりにお相手と話すAIを作ります。サンプル会話を見て、あなたらしいか確かめてください。違和感があれば、質問票を直して作り直せます。"
-      />
+      <PageTitle title="あなたのAI" lead={AGENT_ACTION_TEXT.lead} />
       <AgentPanel
         initialPersona={persona}
         nickname={state.profileRow.display_name}

@@ -1,6 +1,7 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { AGENT_DAILY_LIMITS } from "@sakini/shared";
 import { describe, expect, it } from "vitest";
 
 /**
@@ -87,5 +88,80 @@ describe("フォームの送り方（設計判断 115）", () => {
 
   it.each(forms)("%s", (_name, tag) => {
     expect(tag).toMatch(/\bmethod="post"/);
+  });
+});
+
+describe("secret キーを使う所（設計判断 152）", () => {
+  const WEB = fileURLToPath(new URL("..", import.meta.url));
+  const config = readFileSync(path.join(WEB, "eslint.config.mjs"), "utf8");
+  const block = config.match(/const SUPABASE_ADMIN_FILES = \[([\s\S]*?)\];/)?.[1] ?? "";
+  const allowed = [...block.matchAll(/"(src\/[^"]+)"/g)].flatMap((match) =>
+    match[1] ? [match[1]] : [],
+  );
+
+  it("ESLint の一覧（SUPABASE_ADMIN_FILES）が読める", () => {
+    expect(allowed.length).toBeGreaterThan(10);
+  });
+
+  // 鍵を使わなくなったファイルは一覧から消す（一覧を、鍵を使う所の正しい目録にしておく）
+  it.each(allowed)("%s は、いまも secret キーのクライアントを作っている", (file) => {
+    const full = path.join(WEB, file);
+    expect(existsSync(full)).toBe(true);
+    expect(readFileSync(full, "utf8")).toMatch(/createSupabaseAdminClient\(\)/);
+  });
+});
+
+describe("回数制限の決まり（設計判断 152）", () => {
+  // 本人の回数制限の名前は、DB の決まり（private.rate_limit_rules）にあるものだけ。ないと DB が数えずにエラーを返す
+  // 名前 → 上限と窓（秒）。マイグレーションの名前の順に読み、あとの insert で上書きする
+  // （上限を update で変えるマイグレーションを足したら、ここでも読む）
+  const MIGRATIONS = fileURLToPath(new URL("../../../supabase/migrations", import.meta.url));
+  const rules = new Map(
+    readdirSync(MIGRATIONS)
+      .filter((file) => file.endsWith(".sql"))
+      .sort()
+      .flatMap((file) => {
+        const sql = readFileSync(path.join(MIGRATIONS, file), "utf8");
+        return [...sql.matchAll(/insert into private\.rate_limit_rules[^;]*;/g)].flatMap((insert) =>
+          [...insert[0].matchAll(/\(\s*'([a-zA-Z]+)',\s*(\d+),\s*(\d+),/g)].flatMap((row) =>
+            row[1]
+              ? [[row[1], { max: Number(row[2]), windowSeconds: Number(row[3]) }] as const]
+              : [],
+          ),
+        );
+      }),
+  );
+
+  // 画面が渡す名前（lib/rate-limit.ts の USER_RATE_LIMITS）。サーバー専用のモジュールなので、ソースから読む
+  const source = readFileSync(
+    fileURLToPath(new URL("./lib/rate-limit.ts", import.meta.url)),
+    "utf8",
+  );
+  const names = [
+    ...(
+      source.match(/export const USER_RATE_LIMITS = \[([\s\S]*?)\] as const;/)?.[1] ?? ""
+    ).matchAll(/"([a-zA-Z]+)"/g),
+  ].flatMap((match) => (match[1] ? [match[1]] : []));
+
+  it("決まりと名前が読める", () => {
+    expect(rules.size).toBeGreaterThan(10);
+    expect(names.length).toBeGreaterThan(10);
+  });
+
+  it.each(names)("%s は DB の決まりにある", (name) => {
+    expect(rules.has(name)).toBe(true);
+  });
+
+  // 画面とアプリの案内（「1日3回まで」）と、DB の上限がずれない（設計判断 153）
+  it("あなたのAIのすぐの作り直しとサンプル会話の上限は、案内の回数（AGENT_DAILY_LIMITS）と同じ", () => {
+    const DAY = 24 * 60 * 60;
+    expect(rules.get("agentGenerate")).toEqual({
+      max: AGENT_DAILY_LIMITS.regenerate,
+      windowSeconds: DAY,
+    });
+    expect(rules.get("agentPreview")).toEqual({
+      max: AGENT_DAILY_LIMITS.preview,
+      windowSeconds: DAY,
+    });
   });
 });

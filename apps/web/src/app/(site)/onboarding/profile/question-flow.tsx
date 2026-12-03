@@ -4,21 +4,24 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { ApiError } from "@sakini/api-client";
 import {
+  BACKDROP_BUBBLE_SPOTS,
   BACKDROP_NOTE,
   QUESTIONNAIRE,
   QUESTION_FLOW,
   SELF_INTRO_DRAFT_HINT,
   advancesOnSelect,
-  aiReaction,
   aiUnderstanding,
   answerSchema,
-  backdropName,
+  backdropNames,
   flowProgress,
+  flowReaction,
+  flowRemainingText,
   isEmptyAnswer,
   matchingCountText,
   selfIntroDraft,
   type AnswerValue,
   type Answers,
+  type FlowReaction,
   type Question,
 } from "@sakini/shared";
 import { AiOrb } from "@/components/ai-orb";
@@ -58,24 +61,56 @@ function trackQuestion(number: number, stepId: string) {
 /** 変わることのない値の購読（ブラウザで描いているかだけを知るため） */
 const subscribeNothing = () => () => undefined;
 
+/** 場所と大きさを決めた、幅390の画面（狭い画面では、幅に合わせて玉を小さくする） */
+const DESIGN_WIDTH = 390;
+
 /**
- * 背景の写真（架空の人物をぼかした画像。オーナーの判断。設計判断 136）。
+ * 背景のシャボン玉（架空の人物の写真を円い玉に入れ、ゆっくり浮かべる。オーナーの判断。設計判断 136・173）。
+ * 場所・大きさ・動きはアプリと同じ（@sakini/shared の BACKDROP_BUBBLE_SPOTS）。写真が足りなければ、写真のない玉にする。
+ * 広い画面では、文字の列のまわりに置く（幅 560px までの枠の中）。玉の見た目と動きは globals.css の .question-bubble。
+ * 写真の上の文字には、globals.css で地の色のふちを付ける（[data-question-backdrop] がある間だけ）。
  * ページの移り変わりの動き（transform）の影響を受けないよう、body の直下に置く（サーバーでは描かない）
  */
-function Backdrop({ name }: { name: string | null }) {
+function Bubbles({ names }: { names: readonly string[] }) {
   const inBrowser = useSyncExternalStore(
     subscribeNothing,
     () => true,
     () => false,
   );
-  if (!inBrowser || !name) return null;
+  if (!inBrowser || names.length === 0) return null;
   return createPortal(
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10">
-      <div
-        className="absolute inset-0 bg-cover bg-center opacity-50 transition-opacity duration-700 dark:opacity-35"
-        style={{ backgroundImage: `url(/backdrops/${name}.jpg)` }}
-      />
-      <div className="absolute inset-0 bg-gradient-to-b from-canvas/30 via-canvas/70 to-canvas" />
+    <div aria-hidden="true" data-question-backdrop="" className="question-bubbles">
+      <div className="relative mx-auto h-full max-w-[560px]">
+        {BACKDROP_BUBBLE_SPOTS.map((spot, index) => {
+          const name = spot.photo === undefined ? undefined : names[spot.photo];
+          const size = `min(${spot.size}px, ${((spot.size / DESIGN_WIDTH) * 100).toFixed(2)}vw)`;
+          return (
+            // 写真が替わったら、玉を作り直して浮かび出させる
+            <div
+              key={`${index}-${name ?? "empty"}`}
+              className="question-bubble animate-fade"
+              style={{
+                top: `${spot.top}%`,
+                ...(spot.left === undefined
+                  ? { right: `${spot.right ?? 0}%` }
+                  : { left: `${spot.left}%` }),
+                width: size,
+                height: size,
+              }}
+            >
+              <span
+                className="question-bubble-ball"
+                data-bubble-photo={name ? "" : undefined}
+                style={{
+                  backgroundImage: name ? `url(/backdrops/${name}.jpg)` : undefined,
+                  animationDuration: `${spot.float}s`,
+                  animationDelay: `-${spot.delay}s`,
+                }}
+              />
+            </div>
+          );
+        })}
+      </div>
     </div>,
     document.body,
   );
@@ -84,6 +119,7 @@ function Backdrop({ name }: { name: string | null }) {
 /**
  * 初めて答える人の質問票：1問ずつ進め、答えるたびに保存する（閉じても続きから。設計判断 136）。
  * 選ぶ設問は選ぶと次へ進む。答えると「あなたのAI」がひとこと返し、理解度が上がる。
+ * 段（基本情報・希望条件・価値観）を答え終えたら、あなたのAIが励ます（設計判断 161）。
  * 自己紹介は、それまでの答えから下書きを作れる。希望条件を答え終えたら、条件に合う人数を出す（10人以上のとき）
  */
 export function QuestionFlow({
@@ -109,7 +145,7 @@ export function QuestionFlow({
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [reaction, setReaction] = useState<string | null>(null);
+  const [reaction, setReaction] = useState<FlowReaction | null>(null);
   const [count, setCount] = useState<number | null>(null);
   const [drafted, setDrafted] = useState(false);
   const timer = useRef<number | null>(null);
@@ -164,7 +200,7 @@ export function QuestionFlow({
           [question.id]: value === undefined || isEmptyAnswer(value) ? emptyFor(question) : value,
         },
       });
-      setReaction(aiReaction(question, value));
+      setReaction(flowReaction(flowIndex, value));
       setDrafted(false);
       if (last) {
         onFinished(result.next);
@@ -203,20 +239,19 @@ export function QuestionFlow({
     onMove(flowIndex - 1);
   }
 
-  const backdrop = backdropName(answers, current.stepIndex);
+  // 背景のシャボン玉の写真（4問ごとに次の組に替える。設計判断 173）
+  const backdrop = backdropNames(answers, flowIndex);
 
   return (
     <div className="space-y-5">
-      <Backdrop name={backdrop} />
+      <Bubbles names={backdrop} />
 
       <div className="space-y-2">
         <div className="flex items-baseline justify-between gap-3 text-sm">
           <p className="font-bold text-brand-strong">
             {step?.title}・{progress.number} / {progress.total}
           </p>
-          <p className="text-muted">
-            {progress.left > 0 ? `あと${progress.left}問` : "最後の質問です"}
-          </p>
+          <p className="text-muted">{flowRemainingText(flowIndex)}</p>
         </div>
         <div
           role="progressbar"
@@ -239,8 +274,11 @@ export function QuestionFlow({
           <p className="text-xs font-bold text-muted">
             あなたのAIの理解度 <span className="text-brand-strong">{understanding}%</span>
           </p>
-          <p className="text-sm" aria-live="polite">
-            {reaction ?? "答えるほど、あなたのAIはあなたらしく話します。"}
+          <p
+            className={reaction?.cheer ? "text-sm font-bold text-brand-strong" : "text-sm"}
+            aria-live="polite"
+          >
+            {reaction?.text ?? "答えるほど、あなたのAIはあなたらしく話します。"}
           </p>
         </div>
       </section>
@@ -288,7 +326,9 @@ export function QuestionFlow({
         ) : null}
       </div>
 
-      {backdrop ? <p className="text-center text-xs text-muted">{BACKDROP_NOTE}</p> : null}
+      {backdrop.length > 0 ? (
+        <p className="text-center text-xs text-muted">{BACKDROP_NOTE}</p>
+      ) : null}
     </div>
   );
 }

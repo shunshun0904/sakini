@@ -15,6 +15,7 @@ import {
 } from "@/components/ui";
 import { useCaptcha } from "@/components/captcha";
 import { PhaseFrame } from "@/components/phase-badge";
+import { SignedOutNotice } from "@/components/signed-out-notice";
 import { CAPTCHA_ERROR_MESSAGE, sendCodeErrorMessage } from "@/lib/auth-messages";
 import { useServicePhase } from "@/lib/phase-notice";
 import { useServices } from "@/lib/services";
@@ -80,6 +81,7 @@ export default function LoginScreen() {
           title="登録・ログイン"
           lead="メールアドレスに届く6桁の確認コードで、登録とログインができます。パスワードは不要です。"
         />
+        <SignedOutNotice />
         <Card>
           <TextField
             label="メールアドレス"

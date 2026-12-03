@@ -17,7 +17,6 @@ import { membershipConfirmUrl, selectedPlanMonths } from "@/lib/membership-confi
 import { requirePageAccess } from "@/lib/onboarding";
 import { safeNextPath } from "@/lib/redirect";
 import { freeMonthsForCheckout } from "@/lib/referral-rewards";
-import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { ConfirmCheckoutButton } from "./confirm-button";
 
 export const metadata: Metadata = { title: MEMBERSHIP_CONFIRM_TEXT.title };
@@ -41,10 +40,8 @@ export default async function MembershipConfirmPage(props: PageProps<"/membershi
     membershipConfirmUrl(returnTo, months),
   );
   const block = await checkoutBlock(supabase, user.id);
-  // 本人の認証と状態を確かめた後に、友だち紹介の特典（無料の期間）を読むため service role を使う
-  const freeDays = block
-    ? 0
-    : (await freeMonthsForCheckout(createSupabaseAdminClient(), user.id)).trialDays;
+  // 友だち紹介の特典（無料の期間）。本人の特典は本人のクライアントで読める（RLS）
+  const freeDays = block ? 0 : (await freeMonthsForCheckout(supabase, user.id)).trialDays;
   const items = membershipTermItems("stripe", { months, freeDays });
 
   return (

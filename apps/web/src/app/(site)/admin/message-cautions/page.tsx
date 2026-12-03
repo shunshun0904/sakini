@@ -9,7 +9,7 @@ import { recordOperatorAction } from "@/lib/audit";
 const DECISION_LABELS = { ok: "問題なし", hidden: "非表示にした" } as const;
 
 /**
- * 注意が出たメッセージ（設計判断 79）。お金・投資の話や外部への誘導を含み、受け取った方に注意を出したもの。
+ * 注意が出たメッセージ（設計判断 79）。お金・投資の話、番号・書類の聞き出し、外部への誘導を含み、受け取った方に注意を出したもの。
  * 運営が確かめていないものを先に出す。読むのは、同意画面のメッセージの確認への同意の範囲（設計判断 77）
  */
 export default async function MessageCautionsPage() {
@@ -84,7 +84,7 @@ export default async function MessageCautionsPage() {
     <div className="space-y-6">
       <PageTitle
         title="注意のメッセージ"
-        lead="お金・投資・副業の話や外部への誘導を含み、受け取った方に注意を出したメッセージです。詐欺や勧誘に当たるものは非表示にし、必要なら通報の一覧から利用停止にします。"
+        lead="お金・投資・副業の話、番号・書類の聞き出し、外部への誘導を含み、受け取った方に注意を出したメッセージです。詐欺や勧誘に当たるものは非表示にし、必要なら通報の一覧から利用停止にします。"
       />
       {open.length === 0 ? (
         <Alert tone="ok">確かめていないメッセージはありません。</Alert>

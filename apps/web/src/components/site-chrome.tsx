@@ -10,7 +10,7 @@ export function Logo() {
   return (
     <span className="flex items-center gap-2">
       <BrandMark size={28} />
-      <span className="text-xl font-extrabold tracking-[0.02em] text-brand dark:text-brand-strong">
+      <span className="font-display text-[1.625rem] font-semibold leading-none tracking-[0.12em] text-brand dark:text-brand-strong">
         Sakini
       </span>
     </span>

@@ -1,10 +1,12 @@
 import { Stack, useRouter, useSegments, type Href } from "expo-router";
+import { useFonts } from "expo-font";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
 import { useEffect, useRef } from "react";
 import { ConfigError } from "@/components/config-error";
 import { UpdateRequired } from "@/components/update-required";
+import { FONT_FILES, disableCustomFonts } from "@/fonts";
 import { useActivityHeartbeat } from "@/lib/activity";
 import { AnalyticsContext, useScreenTracking } from "@/lib/analytics";
 import { useUpdateCheck } from "@/lib/app-version";
@@ -39,6 +41,10 @@ const services = configResult.ok ? createServices(configResult.config) : null;
 export default withErrorMonitoring(RootLayout);
 
 function RootLayout() {
+  // 書体（設計判断 155）を読み終えるまで、起動の画面を出しておく。読めなかったときは端末の書体で続ける
+  const [fontsLoaded, fontError] = useFonts(FONT_FILES);
+  if (fontError) disableCustomFonts();
+  if (!fontsLoaded && !fontError) return null;
   if (!services) {
     return (
       <>

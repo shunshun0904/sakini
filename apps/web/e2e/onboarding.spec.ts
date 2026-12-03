@@ -1,9 +1,15 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import {
+  AGENT_ACTION_TEXT,
   ALL_AGREEMENTS,
+  BACKDROPS,
+  BACKDROP_BUBBLES,
   BACKDROP_NOTE,
+  ID_DOCUMENT_TEXT,
+  MEANINGLESS_ANSWER_TEXT,
   PREFECTURE_CODES,
+  QUESTIONNAIRE_INTRO,
   QUESTION_FLOW,
   TERMS_VERSION,
   selfiePoseOf,
@@ -34,6 +40,8 @@ async function setServiceArea(codes: readonly string[]) {
 
 async function consentAndArea(page: Page, prefectureLabel: string) {
   await expect(page).toHaveURL(/\/onboarding\/consent$/);
+  // LLM事業者への送信は、プライバシーポリシーの項目に含めて同意を取る（設計判断 168）
+  await expect(page.getByRole("checkbox", { name: /米国のLLM事業者への送信を含む/ })).toBeVisible();
   for (const checkbox of await page.getByRole("checkbox").all()) await checkbox.check();
   await page.getByRole("button", { name: "同意して次へ" }).click();
 
@@ -58,6 +66,11 @@ async function fillQuestionnaire(page: Page) {
   // 1. 基本情報
   await expect(page.getByText(`基本情報・1 / ${QUESTION_FLOW.length}`)).toBeVisible();
   await expect(page.getByText(`あと${QUESTION_FLOW.length - 1}問`)).toBeVisible();
+  // 記号だけ・同じ文字のくり返しなど、意味のない答えはやわらかい文言で書き直してもらう（設計判断 163）
+  await page.getByLabel(/^ニックネーム/).fill("★★★");
+  await next();
+  await expect(page.getByText(MEANINGLESS_ANSWER_TEXT)).toBeVisible();
+  await expect(page.getByText(`基本情報・1 / ${QUESTION_FLOW.length}`)).toBeVisible();
   await page.getByLabel(/^ニックネーム/).fill("ひより");
   await next();
   // 答えると、あなたのAIがひとこと返す
@@ -66,8 +79,20 @@ async function fillQuestionnaire(page: Page) {
   ).toBeVisible();
   await pick(page, /^あなたの性別/, "女性");
   await pick(page, /^お相手に希望する性別/, "男性");
-  // 希望する性別を答えると、背景に写真（架空の人物）を出し、そのことを書く
+  // 希望する性別を答えると、背景にシャボン玉の写真（架空の人物）を浮かべ、そのことを書く（設計判断 173）
   await expect(page.getByText(BACKDROP_NOTE)).toBeVisible();
+  await expect(page.locator("[data-question-backdrop]")).toHaveCount(1);
+  await expect(page.locator("[data-question-backdrop] [data-bubble-photo]")).toHaveCount(
+    Math.min(BACKDROP_BUBBLES, BACKDROPS.male.length),
+  );
+  // 写真の上の文字には地の色のふちを付け、塗りのボタンの中には付けない（設計判断 162）
+  await expect(
+    page.getByRole("heading", { level: 1, name: "プロフィール質問票", exact: true }),
+  ).not.toHaveCSS("text-shadow", "none");
+  await expect(page.getByRole("button", { name: "次へ", exact: true })).toHaveCSS(
+    "text-shadow",
+    "none",
+  );
   await pick(page, /^お仕事/, "会社員");
   // 1問ごとに保存するので、閉じても答えたところの次から始まる
   await page.reload();
@@ -91,8 +116,11 @@ async function fillQuestionnaire(page: Page) {
     .fill("都内でデザインの仕事をしています。休日はカフェ巡りや美術館に行くことが多いです。");
   await next();
 
-  // 2. 希望条件
+  // 2. 希望条件（段を答え終えるたびに、あなたのAIが励ます。設計判断 161）
   await expect(page.getByText(/^希望条件・/)).toBeVisible();
+  await expect(
+    page.getByText("基本情報はここまでです。ありがとうございます！次は、お相手への希望です。"),
+  ).toBeVisible();
   await page.getByLabel("お相手の年齢（下限）").selectOption("28");
   await page.getByLabel("お相手の年齢（上限）").selectOption("40");
   await next();
@@ -120,6 +148,7 @@ async function fillQuestionnaire(page: Page) {
   // 任意の設問は空のまま進める
   await expect(page.getByLabel(/^その他、譲れない条件/)).toBeVisible();
   await next();
+  await expect(page.getByText("半分を過ぎました！次は、あなたの価値観です。")).toBeVisible();
 
   // 希望条件を答え終えると、条件に合う人数を聞く（10人以上のときだけ画面に出す）
   const counted = await page.request.get("/api/questionnaire/matching-count");
@@ -138,6 +167,7 @@ async function fillQuestionnaire(page: Page) {
   await pick(page, /^仲良くなるペース/, "ふつう");
   await expect(page.getByLabel(/^大切にしている考えや、こだわり/)).toBeVisible();
   await next();
+  await expect(page.getByText("残りは話し方の6問です。もうちょっとです！")).toBeVisible();
 
   // 4. 会話スタイル
   await pick(page, /^口調/, "丁寧語");
@@ -146,7 +176,7 @@ async function fillQuestionnaire(page: Page) {
   await pick(page, /^冗談やユーモア/, "ほどほど");
   await expect(page.getByRole("group", { name: /^話したい話題/ })).toBeVisible();
   await next();
-  await expect(page.getByText("最後の質問です")).toBeVisible();
+  await expect(page.getByText("最後の質問です！")).toBeVisible();
   await page.getByRole("button", { name: "保存して写真へ" }).click();
 }
 
@@ -181,8 +211,14 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await expect(
       page.getByText(/文章を書くのは、ニックネームと自己紹介の2つだけです/),
     ).toBeVisible();
+    // 1問ごとに自動で保存し、閉じても続きから始まることを伝える（設計判断 171）
+    await expect(page.getByText(QUESTIONNAIRE_INTRO.resume)).toBeVisible();
     const userId = await findUserId(email);
     await fillQuestionnaire(page);
+
+    // 答え終えたら、写真の画面の上でお礼を言う（設計判断 161）
+    await expect(page.getByText(`${QUESTION_FLOW.length}問、おつかれさまでした！`)).toBeVisible();
+    await expect(page.getByText("答えてくれて、ありがとうございました。")).toBeVisible();
 
     // プロフィール写真（男女とも任意。おすすめの枚数を案内する）
     await expect(page.getByRole("heading", { name: /^プロフィール写真/ })).toBeVisible();
@@ -199,6 +235,13 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await expect(page.getByText("ひよりさんの代わりに話すAIです。")).toBeVisible();
     await expect(page.getByText("テスト相手：ミナト")).toBeVisible();
     await expect(page.getByText(/あなたのAIの判定：/)).toBeVisible();
+    // 直すのは回答か、同じ回答のまま AI だけを作り直すのかを、名前と説明で分ける（設計判断 170）
+    await expect(
+      page.getByRole("link", { name: AGENT_ACTION_TEXT.editAnswers }),
+    ).toHaveAccessibleDescription(AGENT_ACTION_TEXT.editAnswersNote);
+    await expect(
+      page.getByRole("button", { name: AGENT_ACTION_TEXT.regenerate }),
+    ).toHaveAccessibleDescription(AGENT_ACTION_TEXT.regenerateNote);
 
     // サンプル会話を画像にしてシェア（ストーリーズ向け 1080×1920、投稿向け 1080×1350）
     await page.getByRole("button", { name: "画像にしてシェア" }).click();
@@ -247,7 +290,10 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await expect(page.getByRole("note", { name: "自撮りのポーズ" })).toContainText(
       pose?.label ?? "",
     );
+    // 免許証は表面だけ。マイナ免許証の人はマイナンバーカードを選ぶ（設計判断 167）
+    await expect(page.getByText(ID_DOCUMENT_TEXT.myNaLicense)).toBeVisible();
     await choose(page, /^書類の種類/, "運転免許証");
+    await expect(page.getByText(/表面の全体を撮影してください。裏面は要りません。/)).toBeVisible();
     await page.getByLabel(/^生年月日/).fill("1995-04-01");
     await page.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
     // 自撮りがないと提出できない
@@ -415,6 +461,51 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
       .eq("body", reason);
     expect(reasons).toEqual([{ user_id: null, reasons: ["price", "other"], body: reason }]);
   });
+
+  test("規約の同意は、同意したあと戻っても開き直しても出さず、改定したときだけ1回出す（設計判断 175）", async ({
+    page,
+  }) => {
+    const email = uniqueEmail("terms");
+    await loginWithEmail(page, email);
+    await expect(page).toHaveURL(/\/onboarding\/consent$/);
+    await expect(page.getByRole("heading", { name: "はじめに、ご確認ください" })).toBeVisible();
+    for (const checkbox of await page.getByRole("checkbox").all()) await checkbox.check();
+    await page.getByRole("button", { name: "同意して次へ" }).click();
+    await expect(page).toHaveURL(/\/onboarding\/area$/);
+
+    // 戻る操作でも、直接開いても、済んだ同意の画面（「規約が改定されました」）は出さない。
+    // 同意の画面は履歴に残さない（Web は router.replace）ので、戻ると同意の前の画面になる
+    await page.goBack({ waitUntil: "commit" });
+    await expect(page).not.toHaveURL(/\/onboarding\/consent$/);
+    await expect(page.getByRole("heading", { name: "規約が改定されました" })).toHaveCount(0);
+    await page.goto("/onboarding/consent");
+    await expect(page).toHaveURL(/\/onboarding\/area$/);
+    await expect(page.getByRole("heading", { name: "規約が改定されました" })).toHaveCount(0);
+
+    // 規約を改定した（前の版に同意した人になる）ときは、1回だけ同意し直してもらう
+    const userId = await findUserId(email);
+    const { error } = await adminClient()
+      .from("profiles")
+      .update({ terms_version: "2026-01-01" })
+      .eq("user_id", userId);
+    if (error) throw error;
+    await page.goto("/onboarding/area");
+    await expect(page).toHaveURL(/\/onboarding\/consent$/);
+    await expect(page.getByRole("heading", { name: "規約が改定されました" })).toBeVisible();
+    // 同意し直すときは、招待コードの欄を出さない
+    await expect(page.getByLabel("招待コード（お持ちの方）")).toHaveCount(0);
+    for (const checkbox of await page.getByRole("checkbox").all()) await checkbox.check();
+    await page.getByRole("button", { name: "同意して次へ" }).click();
+    await expect(page).toHaveURL(/\/onboarding\/area$/);
+    await page.goto("/onboarding/consent");
+    await expect(page).toHaveURL(/\/onboarding\/area$/);
+    const { data: profile } = await adminClient()
+      .from("profiles")
+      .select("terms_version")
+      .eq("user_id", userId)
+      .single();
+    expect(profile?.terms_version).toBe(TERMS_VERSION);
+  });
 });
 
 test.describe("Expo アプリ向けの API", () => {
@@ -464,10 +555,13 @@ test.describe("Expo アプリ向けの API", () => {
       fetch: fetchWithoutCookies,
     });
 
+    // アプリは、いまの規約の版をサーバーから読み、その版で同意する（設計判断 175）
+    const { termsVersion } = await api.termsVersion();
+    expect(termsVersion).toBe(TERMS_VERSION);
     // アプリは、Google Play の参照元から読んだ来た元を、登録の同意に付けて送る（設計判断 129）
     const installedAt = new Date(Date.now() - 2 * 86_400_000).toISOString();
     const consent = await api.consent({
-      termsVersion: TERMS_VERSION,
+      termsVersion,
       agreements: ALL_AGREEMENTS,
       attribution: { source: "google-play", medium: "organic", landedAt: installedAt },
     });
@@ -488,7 +582,7 @@ test.describe("Expo アプリ向けの API", () => {
     const area = await api.setArea({ prefecture: "12" });
     expect(area).toMatchObject({ inServiceArea: true, next: "/onboarding/profile" });
 
-    // トークンがなければ拒否される
+    // トークンがなければ拒否される（いまの規約の版は、ログインしていなくても読める）
     const noToken = createApiClient({
       baseUrl: baseURL ?? "http://localhost:3000",
       fetch: fetchWithoutCookies,
@@ -496,6 +590,7 @@ test.describe("Expo アプリ向けの API", () => {
     await expect(noToken.setArea({ prefecture: "12" })).rejects.toMatchObject({
       code: "unauthorized",
     });
+    await expect(noToken.termsVersion()).resolves.toEqual({ termsVersion: TERMS_VERSION });
     await http.dispose();
   });
 });

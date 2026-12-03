@@ -1,5 +1,6 @@
 import {
   PATHS,
+  TERMS_VERSION,
   resolveNextPath,
   type AppPath,
   type Database,
@@ -9,14 +10,20 @@ import type { AppSupabase } from "./supabase";
 
 type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 
-export type LoadedState = OnboardingState & { profileRow: Profile };
+/** termsVersion は、同意済みかの判定に使った、いまの規約の版（同意のときに送る。設計判断 175） */
+export type LoadedState = OnboardingState & { profileRow: Profile; termsVersion: string };
 
-/** 利用者のオンボーディング状態を読む（Web の apps/web/src/lib/onboarding.ts と同じ読み方） */
+/**
+ * 利用者のオンボーディング状態を読む（Web の apps/web/src/lib/onboarding.ts と同じ読み方）。
+ * termsVersion には、サーバーから読んだいまの規約の版を渡す（lib/terms-version の currentTermsVersion）。
+ * 渡さなければ、アプリに組み込んだ版で判定する
+ */
 export async function loadOnboardingState(
   supabase: AppSupabase,
   userId: string,
+  termsVersion: Promise<string> | string = TERMS_VERSION,
 ): Promise<LoadedState | null> {
-  const [profileResult, verificationResult, personaResult] = await Promise.all([
+  const [profileResult, verificationResult, personaResult, current] = await Promise.all([
     supabase.from("profiles").select("*").eq("user_id", userId).maybeSingle(),
     supabase
       .from("age_verifications")
@@ -32,6 +39,7 @@ export async function loadOnboardingState(
       .eq("is_active", true)
       .limit(1)
       .maybeSingle(),
+    termsVersion,
   ]);
 
   if (profileResult.error) throw profileResult.error;
@@ -44,6 +52,7 @@ export async function loadOnboardingState(
     profile: profileResult.data,
     latestAgeVerificationStatus: verificationResult.data?.status ?? null,
     hasActivePersona: personaResult.data !== null,
+    termsVersion: current,
   };
 }
 

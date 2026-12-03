@@ -15,9 +15,9 @@ import { getServicePhase } from "@/lib/service-phase";
  * どちらも本人（auth.uid()）の分だけを扱う DB 関数を、本人のクライアントで呼ぶ。
  */
 export const POST = withErrorHandling(async (request: Request) => {
-  const { user, supabase } = await requireRequestAuth(request);
+  const { supabase } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, pickRequestSchema);
-  await enforceRateLimit("pick", user.id);
+  await enforceRateLimit(supabase, "pick");
   if ((await getServicePhase()) === "prelaunch") {
     throw new HttpError("precondition_failed", "さがすは、β版から使えます。");
   }
@@ -57,8 +57,8 @@ export const POST = withErrorHandling(async (request: Request) => {
 });
 
 export const GET = withErrorHandling(async (request: Request) => {
-  const { user, supabase } = await requireRequestAuth(request);
-  await enforceRateLimit("discover", user.id);
+  const { supabase } = await requireRequestAuth(request);
+  await enforceRateLimit(supabase, "discover");
 
   return jsonResponse<PicksResponse>({ items: await loadPicks(supabase) });
 });

@@ -4,22 +4,24 @@ import {
   QUESTION_FLOW,
   SELF_INTRO_DRAFT_HINT,
   advancesOnSelect,
-  aiReaction,
   aiUnderstanding,
   answerSchema,
-  backdropName,
+  backdropNames,
   flowProgress,
+  flowReaction,
+  flowRemainingText,
   isEmptyAnswer,
   matchingCountText,
   selfIntroDraft,
   type AnswerValue,
   type Answers,
+  type FlowReaction,
   type Question,
 } from "@sakini/shared";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { useAnalytics } from "@/lib/analytics";
-import { backdropSource } from "@/lib/backdrops";
+import { backdropPhotos } from "@/lib/backdrops";
 import { font, makeStyles, radius, space } from "@/theme";
 import { AiOrb } from "./motion";
 import { QuestionInput } from "./question-input";
@@ -51,6 +53,7 @@ function emptyFor(question: Question): AnswerValue {
  * 初めて答える人の質問票：1問ずつ進め、答えるたびに保存する（閉じても続きから。Web の
  * onboarding/profile/question-flow.tsx と同じ流れと文言。設計判断 136）。
  * 選ぶ設問は選ぶと次へ進む。答えると「あなたのAI」がひとこと返し、理解度が上がる。
+ * 段（基本情報・希望条件・価値観）を答え終えたら、あなたのAIが励ます（設計判断 161）。
  * 自己紹介は、それまでの答えから下書きを作れる。希望条件を答え終えたら、条件に合う人数を出す（10人以上のとき）。
  * 背景には、お相手に希望する性別の架空の人物の写真（ぼかした画像）を敷く
  */
@@ -86,15 +89,16 @@ export function QuestionFlow({
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [reaction, setReaction] = useState<string | null>(null);
+  const [reaction, setReaction] = useState<FlowReaction | null>(null);
   const [count, setCount] = useState<number | null>(null);
   const [drafted, setDrafted] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const busy = useRef(false);
   const countAsked = useRef(false);
   const stepIndex = current?.stepIndex ?? 0;
-  const backdrop = backdropName(answers, stepIndex);
-  useScreenBackdrop(backdropSource(backdrop));
+  // 背景のシャボン玉の写真（4問ごとに次の組に替える。設計判断 173）
+  const backdrop = backdropPhotos(backdropNames(answers, flowIndex));
+  useScreenBackdrop(backdrop);
 
   // 希望条件を答え終えたら、保存した条件に合う人数を1回だけ聞く（少なければ出さない）
   useEffect(() => {
@@ -150,7 +154,7 @@ export function QuestionFlow({
       if (detail) setError(detail);
       return;
     }
-    setReaction(aiReaction(question, value));
+    setReaction(flowReaction(flowIndex, value));
     setDrafted(false);
     if (last) {
       onFinished(result.next);
@@ -185,9 +189,7 @@ export function QuestionFlow({
           <Text style={styles.progressTitle}>
             {step?.title}・{progress.number} / {progress.total}
           </Text>
-          <Text style={styles.progressLeft}>
-            {progress.left > 0 ? `あと${progress.left}問` : "最後の質問です"}
-          </Text>
+          <Text style={styles.progressLeft}>{flowRemainingText(flowIndex)}</Text>
         </View>
         <View
           accessible
@@ -206,8 +208,11 @@ export function QuestionFlow({
           <Text style={styles.aiLabel}>
             あなたのAIの理解度 <Text style={styles.aiValue}>{understanding}%</Text>
           </Text>
-          <Text style={styles.aiReaction} accessibilityLiveRegion="polite">
-            {reaction ?? "答えるほど、あなたのAIはあなたらしく話します。"}
+          <Text
+            style={[styles.aiReaction, reaction?.cheer ? styles.aiCheer : null]}
+            accessibilityLiveRegion="polite"
+          >
+            {reaction?.text ?? "答えるほど、あなたのAIはあなたらしく話します。"}
           </Text>
         </View>
       </View>
@@ -254,7 +259,7 @@ export function QuestionFlow({
         </Button>
       ) : null}
 
-      {backdrop ? <Text style={styles.note}>{BACKDROP_NOTE}</Text> : null}
+      {backdrop.length > 0 ? <Text style={styles.note}>{BACKDROP_NOTE}</Text> : null}
     </View>
   );
 }
@@ -286,6 +291,8 @@ const useStyles = makeStyles((colors) => ({
   aiLabel: { color: colors.muted, fontSize: 12, fontWeight: "700" },
   aiValue: { color: colors.brandStrong },
   aiReaction: { color: colors.ink, fontSize: font.small, lineHeight: 20 },
+  // 段の終わりの励まし（設計判断 161）
+  aiCheer: { color: colors.brandStrong, fontWeight: "700" },
   count: {
     paddingHorizontal: space.lg,
     paddingVertical: space.md,

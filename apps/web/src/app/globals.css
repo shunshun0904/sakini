@@ -41,9 +41,21 @@
   /* 画面を暗くする幕と、写真の上のぼかし。明暗どちらでも暗いまま */
   --color-scrim: #0a0f11;
 
+  /*
+   * 文字（設計判断 155）：全体は細めのゴシック（Zen Kaku Gothic New）。読み込む前と、読めないときは端末のゴシック。
+   * --font-zen-kaku・--font-cormorant は next/font が <html> に付ける（app/layout.tsx）。ここの値も <html> で決まる
+   */
   --font-sans:
-    "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo",
-    system-ui, sans-serif;
+    var(--font-zen-kaku), "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+    "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+  /* ロゴと大きな数字だけに使う欧文のセリフ（font-display） */
+  --font-display: var(--font-cormorant), "Times New Roman", serif;
+  /*
+   * 太字は細めにする（Zen Kaku Gothic New の Medium）。大きな見出しの font-extrabold も同じ太さにし、
+   * 太さではなく大きさと字間で差をつける。本文の中の強調（strong・b）は Bold のまま
+   */
+  --font-weight-bold: 500;
+  --font-weight-extrabold: 500;
 
   --radius-card: 1.375rem;
 
@@ -421,7 +433,15 @@
     color: var(--color-ink);
     font-family: var(--font-sans);
     line-height: 1.75;
+    /* 詰めの情報（palt）は Zen Kaku Gothic New にはなく、かなは字間が広いまま。読み込む前の端末の文字だけ詰める */
     font-feature-settings: "palt";
+  }
+
+  /* 見出しは字間を広めに（設計判断 155）。tracking-* のクラスがあれば、そちらが優先する */
+  h1,
+  h2,
+  h3 {
+    letter-spacing: 0.06em;
   }
 
   :focus-visible {
@@ -619,6 +639,75 @@
       box-shadow:
         inset 0 1px 0 0 color-mix(in srgb, white 6%, transparent),
         0 18px 44px -26px color-mix(in srgb, var(--color-glow-1) 45%, transparent);
+    }
+  }
+
+  /*
+   * 質問票の背景にシャボン玉の写真を浮かべている間（[data-question-backdrop]）、写真の上の文字に地の色のふちを
+   * 付ける（髪などの濃い所に重なっても読めるように。設計判断 162・173）。カードと塗りのボタンの中は地があるので付けない
+   */
+  :root:has([data-question-backdrop]) main {
+    text-shadow:
+      0 0 2px var(--color-canvas),
+      0 0 8px var(--color-canvas),
+      0 0 14px var(--color-canvas);
+  }
+  :root:has([data-question-backdrop]) main :is(.glass, .sheen, .bg-danger) {
+    text-shadow: none;
+  }
+
+  /*
+   * 質問票の背景のシャボン玉（設計判断 173）。オーロラの光（z-index: -1）の上、文字の下に置く。
+   * 玉は、写真（または薄い地）の上に、虹色のふちと光る点と白いふちを重ねる。アプリの components/bubbles.tsx と
+   * 同じ見た目にする。上下に漂う動きは、端末で「動きを減らす」がオンなら下の決まりで止まる
+   */
+  .question-bubbles {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  .question-bubble {
+    position: absolute;
+  }
+  .question-bubble-ball {
+    position: absolute;
+    inset: 0;
+    border-radius: 9999px;
+    background-color: color-mix(in srgb, white 18%, transparent);
+    background-position: center;
+    background-size: cover;
+    box-shadow: 0 10px 26px color-mix(in srgb, var(--color-brand) 22%, transparent);
+    animation: float 7s ease-in-out infinite;
+    --bubble-edge: color-mix(in srgb, white 90%, transparent);
+  }
+  .question-bubble-ball::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background:
+      radial-gradient(
+        21% 21% at 30% 24%,
+        color-mix(in srgb, white 85%, transparent) 35%,
+        transparent
+      ),
+      radial-gradient(
+        closest-side,
+        transparent 80%,
+        color-mix(in srgb, var(--color-glow-1) 22%, transparent) 90%,
+        color-mix(in srgb, var(--color-glow-3) 28%, transparent) 95%,
+        color-mix(in srgb, var(--color-glow-2) 32%, transparent) 98.5%,
+        color-mix(in srgb, white 60%, transparent)
+      );
+    box-shadow: inset 0 0 0 1.5px var(--bubble-edge);
+  }
+  @media (prefers-color-scheme: dark) {
+    .question-bubble-ball {
+      background-color: color-mix(in srgb, var(--color-brand-strong) 6%, transparent);
+      box-shadow: 0 0 24px color-mix(in srgb, var(--color-glow-1) 30%, transparent);
+      --bubble-edge: rgb(190 255 247 / 0.55);
     }
   }
 

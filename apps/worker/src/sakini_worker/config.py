@@ -38,8 +38,14 @@ class Settings(BaseSettings):
     judge_prompt: Literal["v0", "v1", "v2", "v3", "v4"] = Field(default="v4")
     # 会話の指示の版（engine/prompts.py）。v2 が今の本番（評価で正しさは同じで、話し方の設定が
     # 効くので、オーナーの判断で切り替えた。設計判断 96）。以前の指示に戻すときは AGENT_PROMPT=v0。
-    # v1 は評価のうえ本番に入れなかった
-    agent_prompt: Literal["v0", "v1", "v2"] = Field(default="v2")
+    # v1 は評価のうえ本番に入れなかった。v3 は v2 に、相手に合わせて本人の考えや習慣を変えないことを
+    # 足した版（評価で合わない組の見送りが下がったので、本番に入れなかった。設計判断 158）
+    agent_prompt: Literal["v0", "v1", "v2", "v3"] = Field(default="v2")
+    # 会話の発言で考えるか（Haiku 5.5 の adaptive thinking と、考える量 effort）。
+    # off が今の本番で、発言は考えずに返す。low・medium は評価で比べるための設定
+    # （オーナーの判断で、発言だけを評価で測る。2026-11-30）。
+    # 考えた分は出力として請求され、毎晩のトークン上限にも数える
+    agent_thinking: Literal["off", "low", "medium"] = Field(default="off")
 
     # 日次バッチ
     batch_concurrency: int = Field(default=4)  # 同時に走らせる会話の数
@@ -96,6 +102,24 @@ class Settings(BaseSettings):
     backup_psql: str = Field(default="psql")
     # 予定（EventBridge Scheduler と同じ時刻。Sentry Crons で見張る）
     backup_cron: str = Field(default="0 4 * * *")
+
+    # 年齢確認の機械の確認（設計判断 174。python -m sakini_worker.age_check）。β版の間は結果を残して
+    # 運営の画面に出すだけで、承認・却下は運営が目視で決める（影の運用）。false の間は何もしない。
+    # AWS の権限（Rekognition と Bedrock）は、この確認のタスクだけが持つ
+    # （infra/terraform/app/age_check.tf）
+    age_check_enabled: bool = Field(default=False)
+    age_check_aws_region: str = Field(default="ap-northeast-1")
+    # 書類の読み取りとポーズの見分けに使う Claude（Amazon Bedrock）。
+    # 接頭辞（global. や jp.）を付けない ID は、東京の中だけで動く呼び方（In-region）
+    age_check_model: str = Field(default="anthropic.claude-haiku-5-5")
+    # 自撮りと書類の顔の似ている度合い（Rekognition の CompareFaces。0〜100）。
+    # これ未満は運営の目視へ
+    age_check_face_similarity: float = Field(default=95.0, ge=0, le=100)
+    # 1回に確かめる申請の数と、確認そのものができなかった（error）申請をやり直す回数の上限
+    age_check_batch_size: int = Field(default=20, ge=1)
+    age_check_max_attempts: int = Field(default=3, ge=1)
+    # AWS や Bedrock の失敗がこの回数続いたら、残りを次の回へ回す
+    age_check_failure_limit: int = Field(default=3, ge=1)
 
     @model_validator(mode="after")
     def _production_uses_real_implementations(self) -> "Settings":

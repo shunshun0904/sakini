@@ -68,6 +68,7 @@ CLI の版が違うときは `--help` で確かめてから実行してくださ
 | B11b | 広告を出すなら、告知の前に異性紹介事業の届出（#17）を出し、広告の認定・許可を申請する（Google の条件）                | `docs/filings.md`             |
 | B12  | 電気通信事業の届出（#18）と、インターネット異性紹介事業の届出（#17。β版の公開の前日まで）を出す                       | `docs/filings.md`             |
 | B13  | 届出が済んだら、管理画面の「サービスの段階」で β版にする                                                              | 8.                            |
+| B14  | （任意）年齢確認の機械の確認を影の運用で始める（プライバシーポリシーの改定と AWS の設定のあとに。設計判断 174）       | 11.1                          |
 
 **C. 正式公開（料金の開始）の前**
 
@@ -75,6 +76,7 @@ CLI の版が違うときは `--help` で確かめてから実行してくださ
 | ---- | -------------------------------------------------------------------------------------------------- | ------- |
 | C1   | Stripe の本番の設定（商品・価格・Webhook・カスタマーポータル）と、秘密の値の入れ直し（Notion #31） | 4.、3.4 |
 | C2   | Google Play の課金と、アプリの公開の準備（アプリの計測は 3.13。Notion #34・#84・#101）             | 4.1、7. |
+| C3   | 年齢確認を機械で自動に承認するかを、影の運用の結果から決める（設計判断 174）                       | 11.2    |
 
 **費用の見込み**：A のうちは、ほとんどかかりません（ドメインの年額と、ホストゾーンの月 $0.50 は買ったときから。Supabase の Pro の
 月 $25 は 2026-11-26 から）。B の apply からは、AWS が月 約 $139〜153（2週間なら 約 $70〜77）。Claude・SES などは使った分です。
@@ -83,16 +85,16 @@ CLI の版が違うときは `--help` で確かめてから実行してくださ
 
 リポジトリには入れません（`.env`・`.env.local`・`terraform.tfvars`・`backend.hcl`・Terraform の状態は git の対象外）。
 
-| 値                                                       | 置く場所                                                         | 作り方                                                   |
-| -------------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------- |
-| Supabase の secret キー                                  | Secrets Manager `sakini/production/supabase-secret-key`          | Supabase のダッシュボード（Project Settings → API Keys） |
-| `WORKER_SHARED_SECRET`                                   | Secrets Manager `sakini/production/worker-shared-secret`         | `openssl rand -hex 32`                                   |
-| `ANTHROPIC_API_KEY`                                      | Secrets Manager `sakini/production/anthropic-api-key`            | Claude Console で発行                                    |
-| Supabase の DB の接続先（`DATABASE_URL`）                | Secrets Manager `sakini/production/database-url`                 | ダッシュボードの「Connect」の Session pooler（10.1）     |
-| SES の SMTP の接続先（`MAIL_SMTP_URL`）                  | Secrets Manager `sakini/production/mail-smtp-url`、Supabase Auth | 下の「メール（Amazon SES）」                             |
-| Stripe のシークレットキー・Webhook の署名シークレット    | Secrets Manager `stripe-secret-key`・`stripe-webhook-secret`     | Stripe のダッシュボード（開発はテストモード）            |
-| 公開してよい値（Supabase の URL・publishable キー など） | GitHub のリポジトリの変数（画面のイメージを作るときに入れる）    | 下の「GitHub の変数」                                    |
-| 秘密でない設定（ドメイン・運営の宛先・Price の ID など） | `infra/terraform/app/terraform.tfvars`（手元だけ）               | `terraform.tfvars.example` を写す                        |
+| 値                                                                                      | 置く場所                                                                                                            | 作り方                                                   |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| Supabase の secret キー（画面・ワーカーと日次バッチ・バックアップで別々。設計判断 152） | Secrets Manager `sakini/production/supabase-secret-key`・`supabase-secret-key-worker`・`supabase-secret-key-backup` | Supabase のダッシュボード（Project Settings → API Keys） |
+| `WORKER_SHARED_SECRET`                                                                  | Secrets Manager `sakini/production/worker-shared-secret`                                                            | `openssl rand -hex 32`                                   |
+| `ANTHROPIC_API_KEY`                                                                     | Secrets Manager `sakini/production/anthropic-api-key`                                                               | Claude Console で発行                                    |
+| Supabase の DB の接続先（`DATABASE_URL`）                                               | Secrets Manager `sakini/production/database-url`                                                                    | ダッシュボードの「Connect」の Session pooler（10.1）     |
+| SES の SMTP の接続先（`MAIL_SMTP_URL`）                                                 | Secrets Manager `sakini/production/mail-smtp-url`、Supabase Auth                                                    | 下の「メール（Amazon SES）」                             |
+| Stripe のシークレットキー・Webhook の署名シークレット                                   | Secrets Manager `stripe-secret-key`・`stripe-webhook-secret`                                                        | Stripe のダッシュボード（開発はテストモード）            |
+| 公開してよい値（Supabase の URL・publishable キー など）                                | GitHub のリポジトリの変数（画面のイメージを作るときに入れる）                                                       | 下の「GitHub の変数」                                    |
+| 秘密でない設定（ドメイン・運営の宛先・Price の ID など）                                | `infra/terraform/app/terraform.tfvars`（手元だけ）                                                                  | `terraform.tfvars.example` を写す                        |
 
 ## 2. Supabase
 
@@ -118,17 +120,29 @@ Free には自動のバックアップがなく、1週間使われないとプ�
 git pull
 pnpm exec supabase login                                    # ブラウザが開くので、Supabase のアカウントで許可する
 pnpm exec supabase link --project-ref <プロジェクトの ref>
+pnpm exec supabase migration list --remote      # 本番に当たっているものと、手元の一覧を比べる
 pnpm exec supabase db push --remote --dry-run   # 適用されるマイグレーションを確認する（まだ何も変わらない）
 pnpm exec supabase db push --remote
+pnpm exec supabase migration list --remote      # 当てたあと、手元と本番がそろったことを確かめる
 ```
 
+- 試す環境（ステージング）は作らず、当てる前後の確かめで手作業の誤りを防ぎます（設計判断 151）。CI は毎回、すべてのマイグレーションを
+  空の DB に当てて、RLS のテストと守りの検査を流しています
+  - 当てる前：前の晩のバックアップがあることを確かめる（S3 の `db/<日付>/`。「定期のタスクが失敗しました」のメールが来ていない）。
+    `--dry-run` に出たマイグレーションが、当てると決めたもの（PR や手順に書いた名前と順番）と同じであることを確かめ、違えば当てずに止める
+  - 当てたあと：`migration list --remote` で、手元（Local）と本番（Remote）の列がそろったことを確かめ、下の Advisors を見る
 - DB のパスワードは、ふつうは要りません。CLI 3.x は、パスワードを渡さないと、`login` した権限で一時的なログイン用のロールを作って本番の DB につなぎます。それができないと言われたときだけ、ダッシュボードのデータベースの設定（`https://supabase.com/dashboard/project/<プロジェクトの ref>/settings/database`）の「Reset database password」でパスワードを作り直し、`-p` で渡します（リポジトリやチャットには書かない）
 - Supabase CLI 3.x の `db push` は、何も付けないとローカルの DB が対象です。本番には `--remote` を付けます
 - DB に直接つなげる IP を絞ったあと（下の「DB・API キー・組織の守り」）は、`db push` の前に、作業するパソコン（CloudShell なら CloudShell）の IP を許可に足し、終わったら外します
 - 適用後、ダッシュボードの Advisors（Security・Performance）で、次の想定どおりのもの以外に指摘がないことを確かめます。CI でも、マイグレーションを全部当てた DB で守りの検査を毎回動かしています（設計判断 108）
-  - WARN「Public Can Execute SECURITY DEFINER Function」（未ログインで呼べる5つ：`app_requirements`・`current_site_notice`・`get_service_area_prefectures`・`referral_code_is_valid`・`service_phase`）と「Signed-In Users Can Execute SECURITY DEFINER Function」（ログイン後に呼べる26）：画面やアプリから RPC として呼ぶ関数で、マイグレーションで明示的に許可している（ほかの関数は、foundation で既定の実行の権限を外している）。数が増えたら、意図して許可したものか確かめる（ログイン後に呼べる関数の一覧は `supabase/tests/database/security_checks.test.sql`。Advisors の一覧と同じになる）
-  - INFO「RLS Enabled No Policy」（19のテーブル）：サーバー（service role）と DB の関数だけが使うテーブルで、ポリシーがないので利用者からは読めない
+  - WARN「Public Can Execute SECURITY DEFINER Function」（未ログインで呼べる5つ：`app_requirements`・`current_site_notice`・`get_service_area_prefectures`・`referral_code_is_valid`・`service_phase`）と「Signed-In Users Can Execute SECURITY DEFINER Function」（ログイン後に呼べる27）：画面やアプリから RPC として呼ぶ関数で、マイグレーションで明示的に許可している（ほかの関数は、foundation で既定の実行の権限を外している）。数が増えたら、意図して許可したものか確かめる（ログイン後に呼べる関数の一覧は `supabase/tests/database/security_checks.test.sql`。Advisors の一覧と同じになる）
+  - INFO「RLS Enabled No Policy」（20のテーブル）：サーバー（service role）と DB の関数だけが使うテーブルで、ポリシーがないので利用者からは読めない
   - INFO「Unused Index」：利用者がまだいないため。公開から数か月たっても使われない索引は見直す。INFO「No Primary Key」（`private.rate_limit_events`）：回数制限の記録で、外からは見えない
+  - 次の2つは Auth の設定についての指摘で、マイグレーションでは増えも減りもしない
+    - WARN「Leaked Password Protection Disabled」（漏れたパスワードとの照合が無効）：パスワードを持つのは運営が作る審査用アカウントだけで
+      （7. の「Google Play の審査用アカウント」）、利用者はパスワードを使わない
+    - INFO「Auth DB Connection Strategy is not Percentage」：Auth が使う DB の接続の上限が、割合ではなく数（10）で決まっている。
+      計算資源（いまは Micro）を大きくするときは、この上限も見直す（数のままだと、大きくしても Auth の接続は増えない）
 - `plan_limits` と `service_settings` の初期値はマイグレーションで入ります（K=3、T=12、提案の期限72時間、提供エリアは全国、日次のトークン上限1000万、サービスの段階は事前登録など）
 
 **CloudShell で実行するとき**
@@ -144,8 +158,10 @@ git clone --depth 1 https://github.com/shunshun0904/sakini.git
 cd sakini
 npx --yes supabase@3.3.0 login --no-browser      # 出たリンクを自分のブラウザで開き、表示された確認コードを貼る
 npx --yes supabase@3.3.0 link --project-ref <プロジェクトの ref>
+npx --yes supabase@3.3.0 migration list --remote
 npx --yes supabase@3.3.0 db push --remote --dry-run
 npx --yes supabase@3.3.0 db push --remote
+npx --yes supabase@3.3.0 migration list --remote
 npx --yes supabase@3.3.0 logout                  # 終わったらログアウトし、cd .. && rm -rf sakini で消す
 ```
 
@@ -209,9 +225,43 @@ Free プランで 2026-06-03 以降に作ったプロジェクトは、Supabase 
 
 ### 3.1 はじめに用意するもの
 
-- AWS のアカウント。ふだんの操作にルートユーザーは使わず（ルートユーザーには MFA を付ける）、IAM Identity Center などの管理者で操作する
+- AWS のアカウント。ふだんの操作にルートユーザーは使わず（ルートユーザーには MFA を付ける）、IAM Identity Center などの管理者で操作する。
+  ふだんは見るだけの権限で入り、管理者の権限は作業のときだけ使う（下の「ふだんの権限と管理者の権限」）
 - 本番のドメインと、それを置く Route 53 のホストゾーン（ゾーンの ID を控える）。用意の仕方は次の「ドメインを用意する」
 - 手元に Terraform（1.10 以降）と AWS CLI v2。`aws sts get-caller-identity` で、使うアカウントに入れていることを確かめる
+
+**ふだんの権限と管理者の権限（設計判断 151）**
+
+パソコンやログインを乗っ取られたときに届く範囲を小さくするため、IAM Identity Center の許可セット（Permission sets）を2つ使い分けます。
+
+1. ルートユーザーと、Identity Center の利用者に MFA が付いているかを確かめる（Identity Center の Settings → Authentication で、
+   サインインのたびに MFA を求める設定にする）
+2. **見るだけ（ふだん）**：許可セットを作り、AWS の管理ポリシー `ViewOnlyAccess` を付ける（資源の一覧と設定を見るための権限で、
+   `ReadOnlyAccess` より狭く、S3 のファイルの中身は読めない）。見たい画面が見られなければ、その画面の読み取りの権限だけを足す
+3. **管理者（作業のときだけ）**：今の管理者の許可セットの「Session duration」を1時間にする。`terraform plan`・`apply`、秘密の値の入れ直し、
+   設定の変更は、こちらで入る
+4. 両方の許可セットに、次のインラインポリシーを付け、東京（`ap-northeast-1`）と `us-east-1`（請求・IAM などの全体のサービスが使う）の
+   外では何もできないようにする。Identity Center の地域（コンソールの右上）がこの2つでないときは、その地域も足す
+   （足さないと、管理者でも Identity Center の設定を変えられなくなる）。ルートユーザーには効かないので、ルートの MFA が大事
+5. 自分の利用者に2つの許可セットを割り当て、ふだんはアクセスポータルで見るだけの方を選ぶ。CLI は `aws configure sso` で
+   プロファイルを2つ作り、作業のときだけ管理者のプロファイルを使う
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DenyOutsideUsedRegions",
+      "Effect": "Deny",
+      "Action": "*",
+      "Resource": "*",
+      "Condition": {
+        "StringNotEquals": { "aws:RequestedRegion": ["ap-northeast-1", "us-east-1"] }
+      }
+    }
+  ]
+}
+```
 
 **ドメインを用意する（設計判断 111）**
 
@@ -258,7 +308,27 @@ terraform apply plan.tfplan
 - ロードバランサー（HTTPS。TLS 1.2 以上、HTTP は HTTPS へ転送、形のおかしいヘッダーは捨てる）と ACM の証明書、ドメインの A レコード。
   `www.<ドメイン>` の A レコードと、www からドメインへの転送（`redirect_www`）。
   アクセスの記録は S3 に残し、ほかのログと同じ日数（`log_retention_days`）で消す（`alb_access_logs`。設計判断 115）
-- WAF（同じ IP から5分間に3000回まで、悪い評判の IP、よくある攻撃、既知の悪い入力。ログは CloudWatch Logs に、Cookie と Authorization は伏せて残す）
+- WAF（同じ IP から5分間に3000回まで、悪い評判の IP、よくある攻撃、既知の悪い入力。ログは CloudWatch Logs に、Cookie と Authorization は伏せて残す）。
+  管理画面（`/admin`・`/api/admin`・`/operator`）は、決めた国と IP からだけ開ける（下の「管理画面を開ける場所」。設計判断 150）
+
+**管理画面を開ける場所（設計判断 150）**
+
+運営者のメールと二要素認証のコードを盗まれても、決めた場所の外からは管理画面に入れないようにします。既定は日本からだけです
+（`admin_allowed_countries = ["JP"]`）。家や事務所の IP が固定なら、`terraform.tfvars` に次のように書いて `terraform apply` すると、
+日本から、かつその IP からだけになります。IP は個人の情報なので、`terraform.tfvars`（コミットしない）の外に書きません。
+
+```hcl
+admin_allowed_cidrs = ["203.0.113.10/32"] # 今の IP は、家のネットワークから https://checkip.amazonaws.com を開くとわかる
+```
+
+- 書いた IP の外（スマートフォンの回線など）からは、管理画面が開けません。止めると 403 を返し、WAF のログ
+  （`aws-waf-logs-sakini-production`）に `admin-restrict` が出ます。利用者の画面には影響しません
+- IP が変わったときや、別の場所から開くときは、`terraform.tfvars` を直して `terraform apply` します（数分で効く）。急ぐときは
+  AWS のコンソールの WAF → IP sets → `sakini-production-admin-allowed` に今の IP を足し、あとで `terraform.tfvars` にも書きます
+  （書かないと、次の `apply` で消えます）
+- 海外から開くときは、その国を `admin_allowed_countries` に足します（IP を書いているなら、その場所の IP も足す）。
+  どちらも空にすると、絞り込みを止めます（`admin_allowed_countries = []`。戻すのを忘れない）
+- 日本の中継（VPN など）を使われると国の絞り込みはすり抜けられるので、二要素認証と操作の記録はそのまま守りの中心です
 - ECR（画面とワーカーのイメージ。載せたときに脆弱性を調べる。`main` 以外のタグは上書きできない）
 - ECS（画面1つ〜4つ・ワーカーの内部API 1つ・日次バッチのタスク定義）、Service Connect、CPU による画面の数の増減
 - EventBridge Scheduler（毎晩21時、日本時間。`batch_schedule` で変える）と、未読のメッセージのメール通知（10分ごと。`message_notifications_schedule`）、
@@ -280,7 +350,7 @@ terraform apply plan.tfplan
 値はコマンドの引数にもシェルの履歴にも残さないよう、標準入力から渡します。
 
 ```bash
-for name in supabase-secret-key worker-shared-secret anthropic-api-key mail-smtp-url stripe-secret-key stripe-webhook-secret database-url account-signal-secret; do
+for name in supabase-secret-key supabase-secret-key-worker supabase-secret-key-backup worker-shared-secret anthropic-api-key mail-smtp-url stripe-secret-key stripe-webhook-secret database-url account-signal-secret; do
   read -rs -p "$name: " value && echo
   printf '%s' "$value" | aws secretsmanager put-secret-value --region ap-northeast-1 \
     --secret-id "sakini/production/$name" --secret-string file:///dev/stdin >/dev/null
@@ -288,6 +358,10 @@ done
 unset value
 ```
 
+- `supabase-secret-key`（画面）・`supabase-secret-key-worker`（ワーカーと日次バッチ）・`supabase-secret-key-backup`（毎晩のバックアップ）は、
+  Supabase のダッシュボードの Project Settings → API Keys で、secret キーを部品ごとに別に作った値（名前は `web`・`worker`・`backup` など。
+  設計判断 152）。部品ごとに分けると、どれかから漏れたときに、その鍵だけを作り直せばよい（Supabase も部品ごとに分けるよう勧めている）。
+  `terraform.tfvars` の `separate_supabase_secret_keys = true`（`terraform.tfvars.example` のとおり）で、部品ごとの鍵を使う
 - `worker-shared-secret` と `account-signal-secret` は、それぞれ `openssl rand -hex 32` で作った値。
   `account-signal-secret` は端末と通信元を鍵付きのハッシュにする鍵（設計判断 100）。変えると、それまでの記録と
   照らし合わせられなくなるので、一度入れたら変えない
@@ -295,6 +369,25 @@ unset value
 - `database-url` は Supabase の DB の接続先（Session pooler。パスワード入り）。毎晩のバックアップだけが読む（10.1）
 - 値を変えたら、ECS のタスクを入れ替える（3.7 のワークフローか、`aws ecs update-service --force-new-deployment`）。動いているタスクは古い値のまま
 - 漏れたときの差し替えの順番と、鍵ごとの作り直し方は `docs/incident-response.md` の 2.
+
+#### Supabase の secret キーを部品ごとに分ける（今の本番を切り替えるとき。設計判断 152）
+
+`separate_supabase_secret_keys` を書いていない本番は、画面・ワーカー・日次バッチ・バックアップが同じ鍵（`supabase-secret-key`）を
+使っています。次の順で分けます（Secrets Manager の入れ物が2つ増え、月 約 $0.8）。
+
+1. この版で `terraform apply` すると、空の入れ物 `supabase-secret-key-worker` と `supabase-secret-key-backup` ができる
+   （まだどの部品も使わない）
+2. Supabase のダッシュボードの Project Settings → API Keys で、secret キーを2つ作る（名前は `worker` と `backup`）
+3. 2つの値を入れる（上の入れ方で、`for name in supabase-secret-key-worker supabase-secret-key-backup; do` にする）
+4. `terraform.tfvars` に `separate_supabase_secret_keys = true` を書いて `terraform plan` し、変わるのがワーカー・日次バッチ・
+   バックアップのタスクの定義と、実行のロールの読める秘密だけであることを確かめてから `terraform apply`。ワーカーは新しい鍵の
+   タスクに入れ替わる。日次バッチと定期のタスクは、次に動くときから新しい鍵を使う
+5. 確かめる：ワーカーのタスクが動いている（ECS のコンソールの `worker` サービスの「実行中のタスク」が1）。バックアップを手で1回
+   動かして成功する（10.1 の 4.）。翌朝、日次バッチのログ（ロググループ `/sakini/production/batch`）にエラーがない
+6. 今の鍵（ダッシュボードの一覧の、前からある secret キー）は、画面と運営のスクリプトだけが使う。どの鍵がどの部品のものかを、
+   ダッシュボードの一覧で見分けられるように控えておく
+
+戻すときは、`separate_supabase_secret_keys` を消して `terraform apply` します（どの部品も画面の鍵に戻る）。
 
 ### 3.5 メール（Amazon SES）
 
@@ -362,6 +455,13 @@ GitHub の Actions → **Deploy to AWS** → Run workflow（ブランチは main
 - 日次バッチは、次の実行から新しいイメージを使います
 - **戻す**：`rollback_to` に戻したいコミット（40桁）を入れて動かすと、そのコミットのイメージを `main` に戻して入れ替えます（作り直しません）
 - 構成（タスクの数・CPU・設定の値など）を変えるときは、`terraform.tfvars` を直して `terraform apply` します。タスク定義が変わると、ECS が入れ替えます
+- 画面からワーカーへの1回の要求を、間の Service Connect が待つ秒数は `worker_request_timeout_seconds`（既定120秒。設計判断 165）です。
+  これを入れた版をはじめて当てるときは、`terraform apply` のあとにこのワークフローを `target` を `all` にして動かし、
+  画面とワーカーの両方を入れ替えます（両方のタスクの Service Connect に、新しい設定を行き渡らせるため）
+- コンテナの根のファイルシステムは読み取り専用で、書けるのは `/tmp` だけです（設計判断 149）。`/tmp` の持ち主はイメージで
+  決めているので、これを入れた版をはじめて当てるときは、先にこのワークフローでイメージを作り直してから `terraform apply` します
+  （古いイメージのままだと `/tmp` に書けず、毎晩のバックアップが失敗します）。当てたら、10.1 の 4. のとおりバックアップを
+  一度手で動かし、写しができることを確かめます
 
 ### 3.8 確かめる
 
@@ -518,7 +618,7 @@ Android アプリを Google Play で公開したら、Web のトップ（一番�
 
 - やめるときは、EAS の `GOOGLE_SERVICES_JSON` を消してアプリを作り直し、配り終えてから `NEXT_PUBLIC_APP_ANALYTICS_ENABLED` を外す
 
-### 3.14 企業サイト（株式会社 Agent Dynamics。設計判断 154）
+### 3.14 企業サイト（株式会社 Agent Dynamics。設計判断 177）
 
 運営会社の企業サイトを、サキニと同じロードバランサーと画面のタスクで、別のホスト名（例：`corp.<ドメイン>`）から出します。
 ロードバランサーもタスクも増やさないので、毎月決まってかかる費用は変わりません。増えるのは、企業サイトへのアクセスの分の
@@ -734,6 +834,18 @@ NEXT_PUBLIC_SUPABASE_URL=https://<プロジェクトの ref>.supabase.co SUPABAS
    お相手のプロフィールの「AI の内容を報告する」から送ると、管理画面の「AIの報告」に出る
 8. 退会：データが消え、ログインできなくなる（有料会員は解約される）
 
+### アプリのアイコン（設計判断 172）
+
+- アプリ（iPhone・Android）、起動画面、Web のホーム画面用のアイコンは、最初のもの（ティールの地に白とミントの S と、きらめき。
+  `apps/web/public/icons/sakini.svg`）に戻した（設計判断 169 のネオンのアイコンはやめた）。ブラウザのタブのアイコン
+  （`apps/web/src/app/icon.svg`）、Web の上部のロゴの横の S、通知のアイコンも同じ形
+- Web の PNG と、Google Play の掲載用の `apps/mobile/assets/store-icon.png` は、
+  `pnpm --filter @sakini/web exec node scripts/render-icons.mjs` で SVG から作る
+- ネオンのアイコンでアプリを作ったりデプロイしたりしていても、次に作るアプリ（EAS Build）と次のデプロイで元に戻る
+- **オーナー**：Play Console のストアの掲載情報で、アプリのアイコン（512×512）に `apps/mobile/assets/store-icon.png` を入れる
+  （ネオンのアイコンをすでに入れていたら入れ替える。項目の名前は Play Console の画面で確かめる）。Google Play の条件
+  （アルファ付きの 32 ビット PNG、1024KB まで、角は丸めない全面の正方形）に合わせて作ってある
+
 ### アプリで開くリンク（App Links。設計判断 99）
 
 招待リンク（`/invite/…`）と、メールに載せる画面（`/home`・`/proposals`・`/messages`・`/settings`）を、
@@ -904,7 +1016,8 @@ select public.cleanup_test_agents();
 
 - 事前登録の間だけ動きます。β版・正式公開に切り替えると、オンのままでも本物の利用者だけで動きます
 - テスト用アカウントは、本物の利用者の人数・指標・β版の達成度から外れます。7日間開かないと、本番と同じく対象から外れます
-- 挙動テストの晩は、さがすと、あなたのAIの作り直し（夜の分）を動かしません
+- 挙動テストの晩は、さがすを動かしません（あなたのAIの作り直し（夜の分）は、事前登録の間も挙動テストの晩も、毎晩動きます。
+  設計判断 153）
 - Claude の費用は、会話1回で約1〜3円です。同じ2人は1回しか話さないので、架空の利用者84人なら、条件が合う組（約50組）を
   話し終えると増えなくなります（合計でおよそ数百円まで）
 
@@ -920,6 +1033,24 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
   3回（`BATCH_API_FAILURE_LIMIT`）続けば残りを始めない。`MAIL_OPERATOR_TO` に「Claude API が使えず、会話を翌日に回しました」が届く。
   Anthropic の稼働状況（https://status.claude.com）と、API キー・残高（クレジット）を確かめる。戻れば次の晩にふだんどおり動く。
   登録の途中の人には「AIの準備ができませんでした。時間をおいてお試しください。」と出る
+- サンプル会話だけが毎回「AIの準備ができませんでした。時間をおいてお試しください。」になるとき（設計判断 165）：
+  サンプル会話は20〜33秒かかる。画面からワーカーへの要求は、間の Service Connect が `worker_request_timeout_seconds`
+  （既定120秒）で切るので、これが当たっていない（指定なしの15秒のまま）と毎回切れる。次で `perRequestTimeoutSeconds` が
+  120 かを確かめ、違えば `terraform apply` して、画面とワーカーを入れ替える（3.7）。作れなかった分は1日3回に数えない
+  （画面のサーバーが1回分を戻す。設計判断 166）
+
+  ```bash
+  aws ecs describe-services --region ap-northeast-1 --cluster sakini-production --services worker \
+    --query "services[0].deployments[?status=='PRIMARY'] | [0].serviceConnectConfiguration.services[0].timeout"
+  ```
+
+- Claude API の月の支払い上限に当たったとき（設計判断 154）：段階（Start・Build・Scale）ごとに Anthropic が決める上限で、
+  Start は月 $500。当たると 429（`enforced_spend_limit_reached`）が返り、上限が上がらない限り翌月1日 9:00（日本時間）まで、
+  Claude API を使う機能がすべて止まる。日次バッチは上の「止まったとき」と同じく会話を翌日へ回し、件名を分けて
+  「Claude API の月の支払い上限に達し、会話を翌日に回しました」を `MAIL_OPERATOR_TO` に送る。
+  Claude Console の Limits（https://platform.claude.com/usage/limits）で、いまの段階と上限を確かめる。段階は利用の実績で
+  自動で上がる。急ぐときは同じ画面から Anthropic に相談する。日次のトークン上限が今のまま（1000万）なら、
+  月の費用は約 $31 で止まるので当たらない。トークン上限を上げるときに、月の費用が段階の上限に収まるかを確かめる
 - 費用の目安：Claude Haiku 5.5 は入力 $0.10・出力 $0.50（100万トークンあたり。プロンプトが10万トークン以下の場合）。
   設計書の前提（1日3会話、12ターン）では、利用者1人あたり月 $0.09〜0.16 ほど（プロンプトキャッシュの効き方による）。
   評価（v3）の実測では1会話 $0.0033（判定込み）。全体の見積もりは「9. 費用の目安」。
@@ -937,12 +1068,19 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
     | Message Batches API（料金が半額）  | 夜の会話の費用の最大50%。ただし会話は12回の順番待ちなので、1晩に約13回の一括処理を順に待つことになり（1回の結果は最大24時間）、待つ間にキャッシュが切れると割引の一部を失う | 見送り。月の Claude の費用が数百ドルになったら、1回の処理にかかる時間を測る試作から |
     | 会話の指示 v2（発言を短くする）    | 評価で1会話の費用 −4%（正しさは同じ）                                                                                                                                       | 既定にした（オーナーの判断。設計判断 96）                                           |
     | 判定の考える量（effort・thinking） | 判定は `thinking` を指定しておらず、Haiku 5.5 の既定（考える・effort medium）で動く。考えた分は出力として請求される                                                         | 新しい内訳で判定の出力を見てから、評価で比べる（費用がかかる）                      |
+    | 発言の考える量（thinking）         | 発言は考えない（thinking を止めている）。考えると、1回100〜800トークンと仮定して1会話 +2割〜+1.5倍。サンプル会話の待ち時間も延びる                                          | 評価 v10 で正しさ・話し方・費用・時間を測ってから決める（オーナーの判断。11/30）    |
     | 判定2回でキャッシュを分け合う      | 2回の判定の共通部分（会話の全文と2人の人物像）を先に置けば、2回目はその部分が読み出しの料金になる。見込みは判定の入力の量しだい（新しい内訳で測ってから見積もる）           | 指示の並びが変わるので、評価で比べてから                                            |
     | 会話の回数（12回）                 | 回数を減らすと、送り直すやり取りも減る                                                                                                                                      | サービスの中身の判断。評価で比べてから                                              |
-  - 見送ったもの：モデルを下げる（すでに一番安い Haiku 5.5）、人物像の作成（1人1回と質問票を直したときだけで、
-    1晩の会話に比べて小さい）
+  - 見送ったもの：モデルを下げる（すでに一番安い Haiku 5.5）、人物像の作成（1回 約 $0.001 以下で、1晩の会話に比べて小さい）
   - 料金は Anthropic の料金のページ（2026年11月25日に確かめた）：Haiku 5.5 は100万トークンあたり入力 $0.10・
     出力 $0.50・5分キャッシュの書き込み $0.125・読み出し $0.01。Batch API は半額で、キャッシュの割引と重なる
+- あなたのAIのすぐの作り直しとサンプル会話（設計判断 153）：どちらも1人24時間に3回まで（`private.rate_limit_rules` の
+  `agentGenerate`・`agentPreview`）。初めて作るときも含むが、初めて作るときは、できたときだけ数える（試す回数は別に
+  1時間10回まで。`agentCreate`）。1人1日の Claude の費用は 約 $0.013（約2円）までに収まる。
+  作り直しが上限に当たっても、直した質問票は夜の処理（毎晩、事前登録の間も）であなたのAIに反映する。
+  運営の画面「バッチと費用」の「直近30日に上限に当たった人」に、上限に当たった人数とのべ日数（1人1日1回で数える）が出る。
+  多ければ、上限を上げるか、有料で回数を足すかを決める（上限を変えるときは、マイグレーションで決まりを変え、
+  共有の `AGENT_DAILY_LIMITS` も合わせる。そろっているかは `security-checks.test.ts` が確かめる）
 - 不正な複数アカウント（設計判断 100）：運営の画面「同じ端末・通信元」に、同じ端末（Android の端末 ID）や
   通信元（IP）を使う別々のアカウントが出る（どちらも鍵付きのハッシュで残すので、元の値は出ない）。
   紹介した人と招待された人が端末か通信元を分け合っていたら、紹介の特典を止めてここに出すので、確かめて
@@ -979,7 +1117,9 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
   - 並列を上げる前に、Claude Console の Limits（レート制限）で、Haiku 5.5 の1分あたりのリクエスト数とトークン数が足りるかを
     確かめる。会話1件は約14回の呼び出しなので、並列1つで毎分 約40回・入力 約3.7万（キャッシュへの書き込みを含む）・
     出力 約0.8万トークン（評価の記録から）。足りないと 429 が返り、その会話は翌日へ回る（3回続くと残りも翌日へ回し、
-    運営にメールが届く）
+    運営にメールが届く）。Start の段階（Haiku 5.5 は毎分 4,000回・入力200万・出力40万）でも、並列 約50 まで足りる
+    （出力が先に足りなくなる。設計判断 154）。上限より下でも、使う量が急に増えると 429（`ramp_limit_exceeded`）が
+    返ることがあるので、並列は 4→8→16 と段階を踏んで上げる
   - 日次のトークン上限（`daily_token_limit`、既定1000万）には、1晩 約290件・利用者 約200〜350人で当たる（1人あたりの
     会話の数による。「9. 費用の目安」）。
     利用者が増えたら、1晩の会話の数×3.5万×1.2 を目安に上げる
@@ -1086,17 +1226,23 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
     送信は切り替えの API の中で行う（同時に5通ずつ。ロードバランサーは300秒まで応答を待つ。`alb_idle_timeout`）。数千人を超えたら、ワーカーのジョブに移すことを考える
   - 正式公開に切り替える日は、利用規約（第6条）のとおり、サイトやメールであらかじめ利用者に知らせる
   - 事前登録の間に受け取った女性の紹介の特典（AIの会話）は、事前登録から切り替えた日から数え直される
+- 規約・プライバシーポリシーを改定したとき（設計判断 175）：`packages/shared/src/constants/legal.ts` の `TERMS_VERSION` を、
+  改定した日（YYYY-MM-DD。いまの値より後の日）に上げて Web をデプロイする（3.7）。前の版に同意した人には、次に開いたときに
+  1回だけ同意の画面（「規約が改定されました」）が出る。アプリは版を Web から読むので、アプリを出し直さなくても10分ほどで出る
 - AWS の見張り：CloudWatch Logs（画面・ワーカー・日次バッチ・WAF・VPC フローログ）、GuardDuty の検出、CloudTrail の操作の記録。
   異常と費用は運営にメールで届く（3.3 の「運営への通知」）。届いたら、メールに書いてあるログやサービスを確かめる。
   WAF に止められた正しいアクセスがないか、最初のうちは WAF のログ（`aws-waf-logs-sakini-production`）を見る
 - AWS の費用：ロードバランサー、NAT ゲートウェイ、常に動かす Fargate のタスク、WAF などは、使った量によらず毎月かかる
   （目安は「9. 費用の目安」）。請求の正は AWS の請求のコンソール
-- 調べ物でコンテナに入るときだけ、`enable_ecs_exec` を true にして `terraform apply` し、終わったら false に戻す
+- 調べ物でコンテナに入るときだけ、`enable_ecs_exec` を true にして `terraform apply` し、終わったら false に戻す。
+  ECS Exec は根のファイルシステムが読み取り専用だと動かないので、その間だけ書けるようになる（設計判断 149）
 - 画面の CSP（設計判断 67）：画面が読み込んだり通信したりしてよい先は、Supabase と Sentry だけ（`apps/web/src/lib/csp.ts`）。
   広告や解析のタグを足すときは、ここに送り先を足す。止められたものは、ブラウザの開発者ツールのコンソールに出る
 - 依存パッケージ（設計判断 68）：CI の「依存パッケージの脆弱性の検査」が、JavaScript は重大・高の脆弱性、Python は知られた脆弱性で落ちる。
   上げて直すのが基本で、直せないときは理由を書いて見送る（pip-audit は `--ignore-vuln`）。Dependabot は毎週月曜に更新の PR を作る
   （`.github/dependabot.yml`。メジャーの更新と、Expo・React の版は手で上げる）。
+  **セキュリティの更新は、重大・高の知らせ（Dependabot の知らせ。Next.js を含む）が届いてから3日以内に当てる**（設計判断 151）。
+  修正の PR の CI が通ったらマージしてデプロイし、すぐに直らないときは、影響のある画面や API を止めるかを決める。
   中の重さ以下は CI では落ちないが、jest などの中で使われる古い版で、上の側の最新の版でも直っていないときは、
   `pnpm-workspace.yaml` の `overrides` で直った版にする（設計判断 128）。足したら `pnpm install` で lockfile を作り直し、
   `pnpm audit` と、そのパッケージを使うもの（テスト・アプリのバンドルなど）を確かめる。上の側が直った版を使うようになったら外す
@@ -1121,7 +1267,7 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
 | NAT ゲートウェイ                                          | $46           | 1時間 $0.062、通信 1GB $0.062                                                                         |
 | ロードバランサー                                          | $18           | 1時間 $0.0243、使用量は 1LCU・1時間 $0.008                                                            |
 | 公開 IPv4（ロードバランサー2つ・NAT 1つ）                 | $11           | 1つ1時間 $0.005                                                                                       |
-| WAF                                                       | $9〜10        | ACL $5、ルール4つ×$1、100万リクエスト $0.60                                                           |
+| WAF                                                       | $10〜11       | ACL $5、ルール5つ×$1、100万リクエスト $0.60（2027年2月1日から料金の形が変わる）                       |
 | GuardDuty                                                 | $1〜6         | 使った量で変わる。操作の記録100万件 $4.72、通信と DNS の記録 1GB $1.18                                |
 | Secrets Manager                                           | $3.2〜4.0     | 1つ月 $0.40 × 8つ（アプリのプッシュ通知と Google Play の課金を使うと10）                              |
 | CloudWatch Logs                                           | $1〜3         | 使った量で変わる。取り込み 1GB $0.76、保存 1GB 月 $0.033                                              |
@@ -1131,11 +1277,11 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
 | 運営への通知（1時間ごとのタスク）                         | $0.4          | 1回1分×1日24回                                                                                        |
 | ロードバランサーのアクセスの記録（S3）                    | $0〜1         | S3 に送る料金はかからず、置く分だけ。数百人なら保存は 1GB ほどの見込み                                |
 | その他（Route 53・ECR・SES・CloudTrail の保存・アラーム） | $1〜3         | SES は1,000通 $0.10、ホストゾーンは月 $0.50                                                           |
-| **AWS の合計**                                            | **$139〜153** | 1ドル159円で約2.2〜2.4万円                                                                            |
+| **AWS の合計**                                            | **$140〜154** | 1ドル159円で約2.2〜2.4万円                                                                            |
 | Supabase Pro                                              | $25           | 計算資源 $10 分の枠が付き、いちばん小さい Micro が賄える。利用者（MAU）10万人・DB 8GB・通信250GB まで |
 | Claude API（Haiku 5.5）                                   | $15〜31       | 下を参照                                                                                              |
 | Sentry                                                    | $0            | 無料の Developer プラン（1人・エラーは月5,000件まで）                                                 |
-| **全体**                                                  | **$179〜209** | 約2.8〜3.3万円。Stripe は決済ごとの手数料だけ                                                         |
+| **全体**                                                  | **$180〜210** | 約2.9〜3.3万円。Stripe は決済ごとの手数料だけ                                                         |
 
 - インターネットへの送信は、月100GBまでの無料枠に収まる見込み（超えた分は 1GB $0.114）
 - Claude：評価（v3）の実測で1会話 $0.0033（判定込み）。1人1晩3会話まで、1会話に2人なので、100人で月 約 $15。
@@ -1220,7 +1366,7 @@ DB と写真は、次の2つで守ります。どちらにも、年齢確認の�
 3. **Supabase のプロジェクトを失った**（消した・アカウントを失った）：AWS の写しから、新しいプロジェクトに戻す
    1. 新しいプロジェクト（東京）を作り、組織が Pro であることを確かめる
    2. 写しの `db/<日付>/manifest.json` の `latest_migration` までのマイグレーションを当てる（2. の `db push`。リポジトリをその版に合わせる。違うと restore が止まる）
-   3. Secrets Manager の `supabase-secret-key` と `database-url` を新しいプロジェクトの値にし、`terraform.tfvars` の `supabase_url` を変えて `terraform apply`
+   3. Secrets Manager の `supabase-secret-key`・`supabase-secret-key-worker`・`supabase-secret-key-backup`（新しいプロジェクトで部品ごとに作る）と `database-url` を新しいプロジェクトの値にし、`terraform.tfvars` の `supabase_url` を変えて `terraform apply`
    4. 戻すタスクを動かす（10.1 の 4. の `run-task` に、コマンドを替える指定を足す）。ログの最後の JSON に、表ごとの行数の違い（`mismatches`）と、
       出し直しをお願いする審査の数が出る。戻す先にすでに利用者がいると、何も変えずに止まる。
       写真の一部が戻らなかった（`photos_failed`）ときは、`restore` に `--photos-only` を足してもう一度流す（何度流してもよい）
@@ -1260,3 +1406,69 @@ rm -rf /tmp/sakini-backup-drill
 | 日付       | 場所 | 規模                                              | 結果                                                                                                                                                                                                                                                                                                            |
 | ---------- | ---- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 2026-11-25 | 手元 | 30表・7,257行（利用者473人）、承認済みの写真186枚 | 写す5秒、戻す3秒。30表の行数と写真の中身が一致。auth.users のトリガーと Storage のポリシーはマイグレーションから戻り、戻した人のログイン・本人の行だけが見えること・新しい登録でプロフィールができることを確かめた。二度目の restore は止まった。CLI の標準の手順ではトリガーとポリシーが戻らないことも確かめた |
+
+## 11. 年齢確認の機械の確認（設計判断 174）
+
+審査待ちの年齢確認を、30分ごとに機械でも確かめます（`python -m sakini_worker.age_check`。Terraform の `enable_age_checks`。既定は止めている）。
+
+- 書類の名称・発行者・生年月日と、自撮りの手の形：Claude（Amazon Bedrock の東京。`age_check_model`、既定 `anthropic.claude-haiku-5-5`）。
+  氏名・住所・番号などは書き写させない
+- 自撮りの顔と書類の顔：Amazon Rekognition（東京）の DetectFaces と CompareFaces。似ている度合いが `age_check_face_similarity`
+  （既定95）より低いと、目視で確かめる点に挙げる
+- 結果は `age_verification_checks` に残し、運営の画面「年齢確認の審査」の各申請と、「機械の確認と運営の判断（過去90日）」の表に出す
+- β版の間は**影の運用**：機械は承認も却下もしない。運営はこれまでどおり目視で決める。機械が読み取った生年月日・名称・発行者は、
+  審査が済むと消える（結果と理由は、運営の判断と比べるために残す）
+- 画像はタスクのメモリの中だけで扱い、ファイルにもログにも残さない。ログに出すのは申請の ID と結果の種類だけ
+
+### 11.1 動かす前に（オーナー）
+
+1. **プライバシーポリシーを改定して公開する**：次の追記案を弁護士の確認（#19）に回し、ほかの直しとまとめて規約の版を上げる
+   （版を上げると全員に同意し直しをお願いするので、まとめて1回にする）。公開してから 6. へ進む
+
+   > （利用目的の年齢確認の項に）提出された書類と自撮りの画像は、運営者が目視で確かめるほか、確認の補助として、機械で
+   > 書類の名称・発行者・生年月日を読み取り、自撮りの顔と書類の顔写真が同じ人かを照合します。機械の結果だけで承認・却下を
+   > 決めることはありません。読み取りと照合には、Amazon Web Services（AWS）の東京リージョンのサービス（Amazon Rekognition、
+   > Amazon Bedrock）を使います。画像は処理の中だけで扱い、AWS のサービスの改善には使わせません。読み取った値は審査が済んだら
+   > 削除します
+   - AWS の契約の相手の会社名（請求の画面で確かめる）を書くか、委託として扱うかクラウドサービスの利用として扱うかは、
+     弁護士と確かめる
+
+2. **Rekognition に渡した画像を、AWS のサービスの改善に使わせない**：AWS の説明では、Rekognition などの AI サービスは、断らないと
+   内容をサービスの改善（モデルの学習を含む）に使うことがあり、そのために東京の外に置くこともある。AWS Organizations の
+   「AI サービスのオプトアウトポリシー」で、すべての AI サービスを断る（AWS のドキュメントの「Opt out from all supported AWS AI services」の
+   例をそのまま使う）。組織がなければ作る（このアカウントが管理アカウントになる）。断ると、その目的で置かれた写しは消える。
+   効いているかは次で確かめる（`optOut` が出る）
+
+   ```bash
+   aws organizations describe-effective-policy --policy-type AISERVICES_OPT_OUT_POLICY
+   ```
+
+3. **Bedrock のデータの保持を「保持しない」（`none`）にする**（AWS のドキュメントの「Data retention - Amazon Bedrock」）。Bedrock は、
+   プロンプトと答えを学習に使わず、モデルの提供元にも渡さない。ただし、モデルによっては安全の確認のために最大30日保持する。
+   保持が要るモデルは `none` では要求がエラーになるので、7. で動くことを確かめる（エラーなら、そのモデルの保持の条件を確かめてから
+   `age_check_model` を選び直す）
+4. **Bedrock の東京で、Anthropic の Claude Haiku 5.5 を使えるようにする**（Anthropic のモデルを初めて使うときは、利用の目的などの
+   申し込みが要る）
+5. **マイグレーション `20261203130000_age_verification_checks.sql` を当ててから、画面とワーカーをデプロイする**（3.7）。
+   画面の「年齢確認の審査」は、この表と関数を読むので、当てる前に新しい画面を出すと、審査のページが開けない
+6. `terraform.tfvars` に `enable_age_checks = true` を足して `terraform apply`（予定・タスク・ロール・セキュリティグループができる）
+7. 確かめる：30分以内に、CloudWatch Logs の `/sakini/production/batch`（ストリームの名前が `age-check/` で始まる）に
+   `age checks finished` の行が出て、`"ok": true` であること。審査待ちの申請に「機械の確認：…」が出ること
+8. 東京の中だけで動いているかを確かめる：数日後に、Cost Explorer で Bedrock の使用タイプ（Usage type）が東京（`APN1` で始まる）の
+   ものだけであること。ほかの地域のものがあれば `age_check_model` を見直す
+
+### 11.2 運用
+
+- 失敗したとき：AWS・Bedrock・Supabase の失敗は「確認できなかった（やり直し待ち）」として残り、30分あけて3回までやり直す。
+  失敗が3件続くと、その回は残りを次の回に回し、タスクの失敗として運営にメール（「定期のタスクの失敗」）と Sentry で知らせる。
+  ログの `error=` の種類（`AccessDeniedException` など）で、権限・モデルの申し込み・データの保持の設定を見直す
+- 同じ申請でタスクが落ち続けるとき：ログの最後の `age check: verification=...` の次の申請が原因のことがある。その申請を目視で
+  審査すれば、審査待ちでなくなるので止まる。大きすぎる画像（6,000万画素を超える）は、広げる前に「画像を開けない」にする
+- 結果の見方：「目視で確かめる点がある」は、理由（書類の生年月日が申告と違う・顔が似ていない・指定と違うポーズ など）を
+  先に見る。「3つとも確かめられた」でも、承認・却下は目視で決める
+- 自動の承認を入れるか（正式公開の前に決める）：「機械の確認と運営の判断」の表で、「3つとも確かめられた」のに運営が却下した数が
+  十分に少ないか（0 に近いか）と、運営が承認したうちの機械も確かめられた割合（目視が減る分）を見る。入れるときは、届出の
+  「児童でないことの確認の方法」（`docs/filings.md`）とプライバシーポリシーの文も変える（変更の届出が要る）
+- 止める：`enable_age_checks = false` で `terraform apply`（予定・タスク・ロールが消える。残した結果は画面に出たまま）
+- 費用：1件ごとに Rekognition を2回（DetectFaces・CompareFaces）、Claude を2回（書類と自撮り。画像1枚ずつと短い答え）呼ぶ。
+  タスクは30分ごとに数分（0.25 vCPU・1 GB）。料金は AWS の料金のページで確かめ、実際の額は Cost Explorer で見る

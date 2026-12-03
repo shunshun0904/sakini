@@ -1,4 +1,4 @@
-# 企業サイト（設計判断 154）。同じロードバランサーに、別のホスト名の証明書と A レコードを足す。
+# 企業サイト（設計判断 177）。同じロードバランサーに、別のホスト名の証明書と A レコードを足す。
 # AWS にはつながず、模擬のプロバイダーで、作られるものを確かめる（search_console.tftest.hcl と同じ模擬）
 mock_provider "aws" {
   mock_data "aws_iam_policy_document" {

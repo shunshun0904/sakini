@@ -161,6 +161,7 @@ def _section(vdir: Path, row: dict[str, Any], conversations: bool) -> list[str]:
         lines.append("- 判定の応答が上限で切れたため、集計に入れていません")
     lines.append("")
     notes = [f"{METRIC_LABELS.get(k, k)}：{v}" for k, v in row.get("explanation", {}).items()]
+    notes += _fact_check_notes(row.get("fact_check"))
     judgments = [
         f"{side.upper()}：{j['decision']}（{j['score']}）"
         + "".join(f"\n  - {r}" for r in j["reasons"])
@@ -185,6 +186,21 @@ def _section(vdir: Path, row: dict[str, Any], conversations: bool) -> list[str]:
                 "",
             ]
     return lines
+
+
+def _fact_check_notes(fact: dict[str, Any] | None) -> list[str]:
+    """作り話の採点（設計判断 157）の注記。採点していない行は何も出さない。"""
+    if not fact:
+        return []
+    if fact.get("status") != "ok":
+        return [f"作り話の採点：採点できなかった（{fact.get('status')}）"]
+    if not fact["claims"]:
+        return ["作り話の採点：人物像にない事実を話した発言はなかった"]
+    return [
+        f"作り話の採点：{c['side'].upper()} {c['turn'] + 1}回目の発言"
+        f"「{c['quote']}」（{c['reason']}）"
+        for c in fact["claims"]
+    ]
 
 
 def _errors(errors: list[dict[str, Any]]) -> list[str]:
