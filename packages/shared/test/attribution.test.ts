@@ -110,7 +110,6 @@ describe("広告の来た元（utm。設計判断 129）", () => {
         privacy: true,
         ai_proxy_conversation: true,
         conversation_log_sharing: true,
-        llm_data_transfer: true,
         message_review: true,
       },
     } as const;

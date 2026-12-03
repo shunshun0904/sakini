@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ALL_AGREEMENTS,
+  CONSENT_ITEMS,
   CONSENT_ITEM_IDS,
   TERMS_VERSION,
   adminReportResolveRequestSchema,
@@ -12,8 +13,8 @@ import {
 } from "../src";
 
 describe("API スキーマ", () => {
-  it("同意は6項目すべてが必要（メッセージの確認への同意を含む）", () => {
-    expect(CONSENT_ITEM_IDS).toHaveLength(6);
+  it("同意は5項目すべてが必要（メッセージの確認への同意を含む）", () => {
+    expect(CONSENT_ITEM_IDS).toHaveLength(5);
     const ok = consentRequestSchema.safeParse({
       termsVersion: TERMS_VERSION,
       agreements: ALL_AGREEMENTS,
@@ -27,6 +28,24 @@ describe("API スキーマ", () => {
       expect(ng.success).toBe(false);
     }
     expect(Object.values(emptyAgreements()).every((v) => v === false)).toBe(true);
+  });
+
+  it("LLM事業者（米国）への送信の同意は、プライバシーポリシーの項目で、送信を含むと明示して取る（設計判断 168）", () => {
+    const privacy = CONSENT_ITEMS.find((item) => item.id === "privacy");
+    expect(privacy?.label).toContain("米国のLLM事業者への送信を含む");
+    expect(privacy?.description).toContain("Anthropic, PBC。米国");
+    expect(privacy?.description).toContain("学習に使われない契約");
+    expect(privacy?.description).toContain("ポリシーの「3. 外部の事業者への送信」");
+    expect(CONSENT_ITEM_IDS).not.toContain("llm_data_transfer");
+  });
+
+  it("以前のアプリが送る llm_data_transfer が付いていても受け付け、取り除く", () => {
+    const parsed = consentRequestSchema.safeParse({
+      termsVersion: TERMS_VERSION,
+      agreements: { ...ALL_AGREEMENTS, llm_data_transfer: true },
+    });
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.agreements).toEqual(ALL_AGREEMENTS);
   });
 
   it("年齢確認は18歳未満の生年月日を受け付けない", () => {

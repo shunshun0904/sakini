@@ -52,14 +52,19 @@ export const consentRequestSchema = z.object({
   termsVersion: z.literal(TERMS_VERSION, {
     error: "規約が更新されています。画面を更新してください",
   }),
+  /**
+   * 同意の項目（CONSENT_ITEMS）。LLM事業者への送信はプライバシーポリシーの項目に含める（設計判断 168）。
+   * 以前のアプリは llm_data_transfer も送るが、知らないキーは取り除いて受け付ける（z.object の既定）
+   */
   agreements: z.object({
     terms: z.literal(true, { error: "利用規約への同意が必要です" }),
-    privacy: z.literal(true, { error: "プライバシーポリシーへの同意が必要です" }),
+    privacy: z.literal(true, {
+      error: "プライバシーポリシー（米国のLLM事業者への送信を含む）への同意が必要です",
+    }),
     ai_proxy_conversation: z.literal(true, {
       error: "あなたのAIが代わりに会話することへの同意が必要です",
     }),
     conversation_log_sharing: z.literal(true, { error: "会話ログの保存と表示への同意が必要です" }),
-    llm_data_transfer: z.literal(true, { error: "LLM事業者への送信への同意が必要です" }),
     message_review: z.literal(true, { error: "メッセージの確認への同意が必要です" }),
   }),
   /** 友だちからの招待コード（任意。招待リンクから来たときは画面に入っている） */
