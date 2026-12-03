@@ -8,6 +8,7 @@ import {
 } from "@sakini/shared";
 import {
   SAMPLE_ANSWERS,
+  addPhoto,
   adminClient,
   completeMember,
   findUserId,
@@ -185,6 +186,71 @@ test("年齢確認で18歳未満と分かったら、登録の内容を消して
   expect(rows).toEqual([{ status: "rejected", reject_reason: AGE_REJECT_REASON_MINOR }]);
 });
 
+test("初めての年齢確認でも、自撮りと見比べるプロフィールの写真が並び、違う人の写真は非表示にできる（設計判断 177）", async ({
+  page,
+  browser,
+}) => {
+  const email = uniqueEmail("e2e-review-compare");
+  await loginWithEmail(page, email);
+  const userId = await findUserId(email);
+  const admin = adminClient();
+  // 同意と居住地は済み、写真を1枚出して審査を待っている
+  const { error } = await admin
+    .from("profiles")
+    .update({
+      consented_at: new Date().toISOString(),
+      terms_version: TERMS_VERSION,
+      prefecture: "13",
+    })
+    .eq("user_id", userId);
+  if (error) throw error;
+  const photoId = await addPhoto(userId, "pending");
+
+  await page.goto("/onboarding/age");
+  await choose(page, /^書類の種類/, "運転免許証");
+  await page.getByLabel(/^生年月日/).fill("1996-06-06");
+  await page.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
+  await page.getByLabel(/^顔認証の自撮り/).setInputFiles("e2e/fixtures/sample-photo.jpg");
+  await page.getByRole("button", { name: "提出する" }).click();
+  await expect(page).toHaveURL(/\/onboarding\/profile$/);
+
+  // 本人確認のやり直しでなくても、審査待ちの写真まで自撮りの横に並ぶ
+  const operatorContext = await browser.newContext();
+  const operator = await operatorContext.newPage();
+  await loginAsOperator(operator);
+  await operator.goto("/admin/age-verifications");
+  const card = operator.locator("section", { hasText: userId });
+  const photos = card.getByRole("region", { name: "プロフィールの写真" });
+  await expect(photos.getByRole("img", { name: "プロフィールの写真（1枚目）" })).toBeVisible();
+  await expect(photos.getByText("審査待ち", { exact: true })).toBeVisible();
+
+  // 自撮りと違う人の写真は、確かめてから非表示にする（本人にはメールで知らせる）
+  await photos.getByRole("button", { name: "非表示にする" }).click();
+  await photos.getByRole("button", { name: "非表示にする" }).click();
+  await expect(
+    photos.getByText("プロフィールの写真はありません（写真は任意です）。"),
+  ).toBeVisible();
+  await waitForMail(email, "プロフィールの写真を非表示にしました");
+  const { data: photo } = await admin
+    .from("photos")
+    .select("review_status, reject_reason")
+    .eq("id", photoId)
+    .single();
+  expect(photo).toEqual({
+    review_status: "rejected",
+    reject_reason: "年齢確認の自撮りと違う人の写真",
+  });
+
+  // 顔が書類の写真と照合できないときの理由を選んで却下でき、その理由が本人に届く
+  await card.getByRole("button", { name: "却下" }).click();
+  await card.getByRole("button", { name: "自撮りの顔が書類の写真と照合できない" }).click();
+  await card.getByRole("button", { name: "却下する" }).click();
+  await expect(operator.locator("section", { hasText: userId })).toHaveCount(0);
+  await operatorContext.close();
+  const mail = await waitForMail(email, "年齢確認をやり直してください");
+  expect(mail.text).toContain("理由：自撮りの顔が書類の写真と照合できない");
+});
+
 test("年齢確認の却下が上限（3回）に達すると、メールと画面でお問い合わせへ案内し、運営が戻すと出し直せる", async ({
   page,
   browser,
@@ -239,7 +305,6 @@ test("年齢確認の却下が上限（3回）に達すると、メールと画�
   await card.getByRole("button", { name: "画像が不鮮明で読み取れない" }).click();
   await card.getByRole("button", { name: "却下する" }).click();
   await expect(operator.locator("section", { hasText: userId })).toHaveCount(0);
-  await operatorContext.close();
 
   // メールは出し直しではなく、お問い合わせへ案内する
   const mail = await waitForMail(email, "年齢確認について、お問い合わせをお願いします");
@@ -267,12 +332,23 @@ test("年齢確認の却下が上限（3回）に達すると、メールと画�
   });
   expect(direct.status()).toBe(403);
 
-  // 運営が確かめて、出し直せるように戻す（それより前の却下は数えない）
-  const { error: resetError } = await admin
-    .from("profiles")
-    .update({ age_retry_reset_at: new Date().toISOString() })
-    .eq("user_id", userId);
-  if (resetError) throw resetError;
+  // 運営がお問い合わせで確かめ、管理画面から出し直せるように戻す（それより前の却下は数えない。設計判断 177）
+  await operator.goto("/admin/age-verifications");
+  await operator.getByRole("link", { name: "出し直しの上限に届いた人" }).click();
+  const blocked = operator.locator("section", { hasText: userId });
+  await expect(blocked.getByText("3回（上限3回）")).toBeVisible();
+  await expect(blocked.getByText(/画像が不鮮明で読み取れない/)).toBeVisible();
+  await blocked.getByRole("button", { name: "出し直せるように戻す" }).click();
+  await blocked.getByRole("button", { name: "出し直せるように戻す" }).click();
+  await expect(operator.locator("section", { hasText: userId })).toHaveCount(0);
+  // 上限に届いていない人の回数は戻さない
+  const again = await operator.request.post(`/api/admin/age-retries/${userId}/reset`);
+  expect(again.status()).toBe(409);
+  // 戻したことは操作の記録に残る
+  await operator.goto(`/admin/audit?user=${userId}`);
+  await expect(operator.getByText("年齢確認の出し直しの回数を戻した")).toBeVisible();
+  await operatorContext.close();
+
   await page.reload();
   await expect(page.getByRole("button", { name: "提出する" })).toBeVisible();
   await expect(page.getByText("理由：画像が不鮮明で読み取れない")).toBeVisible();

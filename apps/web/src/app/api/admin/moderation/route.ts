@@ -78,7 +78,7 @@ export const POST = withErrorHandling(async (request: NextRequest) => {
       await notifyOwner(admin, body.targetId, {
         subject: "【Sakini】本人確認のやり直しのお願い",
         lines: [
-          "プロフィールの写真がご本人のものかを確かめるため、本人確認（年齢確認）のやり直しをお願いしています。",
+          "ご本人であることと年齢をあらためて確かめるため、本人確認（年齢確認）のやり直しをお願いしています。",
           "お手数ですが、次のページから、年齢と生年月日がわかる書類と、自撮り（顔認証）をもう一度提出してください。",
           "運営が確かめ終わるまで、AIマッチングとメッセージはお休みになります。",
           "",

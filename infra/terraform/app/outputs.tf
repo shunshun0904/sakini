@@ -72,6 +72,6 @@ output "alerts_topic_arn" {
 }
 
 output "corporate_url" {
-  description = "企業サイトの URL（設計判断 177。corporate_domain が空なら null）"
+  description = "企業サイトの URL（設計判断 178。corporate_domain が空なら null）"
   value       = local.corporate_enabled ? "https://${var.corporate_domain}" : null
 }

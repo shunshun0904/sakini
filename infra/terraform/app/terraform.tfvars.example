@@ -18,7 +18,7 @@ separate_supabase_secret_keys = true
 # 下の階層にしたときは、次の行を有効にする
 # redirect_www = false
 
-# 企業サイト（株式会社 Agent Dynamics）を、同じロードバランサーと画面のタスクで出すホスト名（設計判断 177。
+# 企業サイト（株式会社 Agent Dynamics）を、同じロードバランサーと画面のタスクで出すホスト名（設計判断 178。
 # docs/deployment.md の 3.14）。domain_name の下の階層にする。書かない間は作らない
 # corporate_domain = "corp.sakini.example.jp"
 

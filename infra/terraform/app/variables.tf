@@ -55,7 +55,7 @@ variable "redirect_www" {
 }
 
 variable "corporate_domain" {
-  description = "企業サイト（株式会社 Agent Dynamics）を出すホスト名（例：corp.sakini.example.jp。設計判断 177）。同じロードバランサーと画面のタスクで出す。空なら作らない。route53_zone_id のゾーンにレコードを作るので、domain_name の下の階層にする"
+  description = "企業サイト（株式会社 Agent Dynamics）を出すホスト名（例：corp.sakini.example.jp。設計判断 178）。同じロードバランサーと画面のタスクで出す。空なら作らない。route53_zone_id のゾーンにレコードを作るので、domain_name の下の階層にする"
   type        = string
   default     = ""
 

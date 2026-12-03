@@ -11,6 +11,7 @@ import nextTs from "eslint-config-next/typescript";
  */
 const SUPABASE_ADMIN_FILES = [
   // 運営の API と管理画面（運営者で二要素認証まで済んだことを確かめてから使う）
+  "src/app/api/admin/age-retries/[userId]/reset/route.ts",
   "src/app/api/admin/age-verifications/[id]/review/route.ts",
   "src/app/api/admin/ai-reports/[id]/resolve/route.ts",
   "src/app/api/admin/areas/route.ts",
@@ -113,7 +114,7 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     "playwright-report/**",
     "test-results/**",
-    // 企業サイトは agent_dynamics のリポジトリから写したまま出す（設計判断 177。scripts/sync-corporate-site.mjs）
+    // 企業サイトは agent_dynamics のリポジトリから写したまま出す（設計判断 178。scripts/sync-corporate-site.mjs）
     "public/corporate/**",
   ]),
 ]);

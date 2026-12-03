@@ -46,13 +46,13 @@ const PROTECTED_PREFIXES = [
 /**
  * サキニのホスト名では、セッションも CSP も付けずにそのまま出すもの（検索エンジン向けの robots.txt とサイトマップ、
  * ホーム画面に追加するときの設定、一番上の階層の画像）。前は matcher で除いていたが、企業サイトのホスト名では
- * 企業サイトのファイルか 404 にするため、proxy まで通す（設計判断 177）
+ * 企業サイトのファイルか 404 にするため、proxy まで通す（設計判断 178）
  */
 const PASS_THROUGH =
   /^\/(?:robots\.txt|sitemap\.xml|manifest\.webmanifest|[^/]+\.(?:svg|png|jpg|jpeg|gif|webp|ico))$/;
 
 /**
- * 企業サイト（設計判断 177）：企業サイトのホスト名で開いたら、一覧にあるファイル（public/corporate）だけを、
+ * 企業サイト（設計判断 178）：企業サイトのホスト名で開いたら、一覧にあるファイル（public/corporate）だけを、
  * ここで読んで返す。サキニの画面・API・Cookie は使わない。CSP は企業サイト用（Google Fonts を許す）
  */
 async function corporateResponse(request: NextRequest): Promise<NextResponse> {
@@ -88,7 +88,7 @@ async function corporateResponse(request: NextRequest): Promise<NextResponse> {
 }
 
 export async function proxy(request: NextRequest) {
-  // 企業サイトのホスト名（CORPORATE_HOST。Terraform の corporate_domain）で開いたときは、企業サイトだけを出す（設計判断 177）
+  // 企業サイトのホスト名（CORPORATE_HOST。Terraform の corporate_domain）で開いたときは、企業サイトだけを出す（設計判断 178）
   if (isCorporateHost(request.headers.get("host"), process.env.CORPORATE_HOST)) {
     return corporateResponse(request);
   }
@@ -173,7 +173,7 @@ export const config = {
     // 静的ファイル・画像最適化・下の階層の画像（企業サイトの public/corporate は除かない）と、ロードバランサーの
     // 見張り（/api/health/live。セッションを見ない）は除く。robots.txt・サイトマップ（設計判断 120）・manifest・
     // 一番上の階層の画像は、企業サイトのホスト名で出し分けるため通し、サキニのホスト名では PASS_THROUGH で
-    // そのまま出す（設計判断 177）
+    // そのまま出す（設計判断 178）
     "/((?!_next/static|_next/image|api/health/live|(?!corporate/)[^/]+/.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

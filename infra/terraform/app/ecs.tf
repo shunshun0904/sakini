@@ -66,7 +66,7 @@ locals {
     GOOGLE_PLAY_PRODUCT_ID   = var.google_play_enabled ? var.google_play_product_id : ""
     # 本番の目印。メールの設定を忘れたとき、宛先と本文をログに出さずに送れなかった扱いにする（設計判断 84）
     APP_ENV = "production"
-    # 企業サイトのホスト名（設計判断 177。corporate.tf）。このホスト名で開いたときだけ、画面が企業サイトを出す。空なら出さない
+    # 企業サイトのホスト名（設計判断 178。corporate.tf）。このホスト名で開いたときだけ、画面が企業サイトを出す。空なら出さない
     CORPORATE_HOST = var.corporate_domain
   }
   web_secrets = concat(
