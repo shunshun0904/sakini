@@ -70,3 +70,8 @@ output "alerts_topic_arn" {
   description = "運営への通知の SNS トピック（確認メールのリンクを開くと届くようになる）"
   value       = local.alerts_topic
 }
+
+output "corporate_url" {
+  description = "企業サイトの URL（設計判断 181。corporate_domain が空なら null）"
+  value       = local.corporate_enabled ? "https://${var.corporate_domain}" : null
+}

@@ -10,6 +10,13 @@ import {
   wantsAppView,
 } from "@sakini/shared";
 import { APP_VIEW_HEADER } from "@/lib/app-view";
+import {
+  corporateContentSecurityPolicy,
+  corporateFileName,
+  isCorporateDirPath,
+  isCorporateHost,
+  readCorporateFile,
+} from "@/lib/corporate-site";
 import { contentSecurityPolicy, createNonce } from "@/lib/csp";
 import { publicEnv } from "@/lib/env";
 import { updateSession } from "@/lib/supabase/proxy";
@@ -36,7 +43,63 @@ const PROTECTED_PREFIXES = [
   "/operator",
 ];
 
+/**
+ * サキニのホスト名では、セッションも CSP も付けずにそのまま出すもの（検索エンジン向けの robots.txt とサイトマップ、
+ * ホーム画面に追加するときの設定、一番上の階層の画像）。前は matcher で除いていたが、企業サイトのホスト名では
+ * 企業サイトのファイルか 404 にするため、proxy まで通す（設計判断 181）
+ */
+const PASS_THROUGH =
+  /^\/(?:robots\.txt|sitemap\.xml|manifest\.webmanifest|[^/]+\.(?:svg|png|jpg|jpeg|gif|webp|ico))$/;
+
+/**
+ * 企業サイト（設計判断 181）：企業サイトのホスト名で開いたら、一覧にあるファイル（public/corporate）だけを、
+ * ここで読んで返す。サキニの画面・API・Cookie は使わない。CSP は企業サイト用（Google Fonts を許す）
+ */
+async function corporateResponse(request: NextRequest): Promise<NextResponse> {
+  const csp = corporateContentSecurityPolicy({ https: publicEnv.siteUrl.startsWith("https://") });
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new NextResponse(null, {
+      status: 405,
+      headers: { Allow: "GET, HEAD", "Content-Security-Policy": csp },
+    });
+  }
+  const name = corporateFileName(request.nextUrl.pathname);
+  if (!name) {
+    return new NextResponse("ページが見つかりません", {
+      status: 404,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Content-Security-Policy": csp },
+    });
+  }
+  const file = await readCorporateFile(name);
+  const headers = {
+    "Content-Type": file.contentType,
+    // public のファイルと同じく、毎回 ETag で新しいかを確かめさせる
+    "Cache-Control": "public, max-age=0",
+    ETag: file.etag,
+    "Content-Security-Policy": csp,
+  };
+  if (request.headers.get("if-none-match") === file.etag) {
+    return new NextResponse(null, { status: 304, headers });
+  }
+  return new NextResponse(request.method === "HEAD" ? null : file.body, {
+    status: 200,
+    headers: { ...headers, "Content-Length": String(file.body.byteLength) },
+  });
+}
+
 export async function proxy(request: NextRequest) {
+  // 企業サイトのホスト名（CORPORATE_HOST。Terraform の corporate_domain）で開いたときは、企業サイトだけを出す（設計判断 181）
+  if (isCorporateHost(request.headers.get("host"), process.env.CORPORATE_HOST)) {
+    return corporateResponse(request);
+  }
+  // サキニのホスト名では、企業サイトのファイルを出さない
+  if (isCorporateDirPath(request.nextUrl.pathname)) {
+    return new NextResponse(null, { status: 404 });
+  }
+  if (PASS_THROUGH.test(request.nextUrl.pathname)) {
+    return NextResponse.next();
+  }
+
   // Content-Security-Policy（設計判断 67）。リクエストごとに nonce を作り、リクエストの見出しに載せると、
   // Next.js が描くときに自分のスクリプトへ同じ nonce を付ける（updateSession がこの見出しを引き継ぐ）
   const nonce = createNonce();
@@ -107,8 +170,10 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // 静的ファイル・画像最適化・ホーム画面に追加するときの設定（manifest）・検索エンジン向けの robots.txt と
-    // サイトマップ（設計判断 120）と、ロードバランサーの見張り（/api/health/live。セッションを見ない）は除く
-    "/((?!_next/static|_next/image|api/health/live|favicon.ico|icon.svg|robots.txt|sitemap.xml|manifest.webmanifest|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    // 静的ファイル・画像最適化・下の階層の画像（企業サイトの public/corporate は除かない）と、ロードバランサーの
+    // 見張り（/api/health/live。セッションを見ない）は除く。robots.txt・サイトマップ（設計判断 120）・manifest・
+    // 一番上の階層の画像は、企業サイトのホスト名で出し分けるため通し、サキニのホスト名では PASS_THROUGH で
+    // そのまま出す（設計判断 181）
+    "/((?!_next/static|_next/image|api/health/live|(?!corporate/)[^/]+/.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };
