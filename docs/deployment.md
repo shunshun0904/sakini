@@ -136,6 +136,11 @@ pnpm exec supabase migration list --remote      # 当てたあと、手元と本
   - WARN「Public Can Execute SECURITY DEFINER Function」（未ログインで呼べる5つ：`app_requirements`・`current_site_notice`・`get_service_area_prefectures`・`referral_code_is_valid`・`service_phase`）と「Signed-In Users Can Execute SECURITY DEFINER Function」（ログイン後に呼べる27）：画面やアプリから RPC として呼ぶ関数で、マイグレーションで明示的に許可している（ほかの関数は、foundation で既定の実行の権限を外している）。数が増えたら、意図して許可したものか確かめる（ログイン後に呼べる関数の一覧は `supabase/tests/database/security_checks.test.sql`。Advisors の一覧と同じになる）
   - INFO「RLS Enabled No Policy」（20のテーブル）：サーバー（service role）と DB の関数だけが使うテーブルで、ポリシーがないので利用者からは読めない
   - INFO「Unused Index」：利用者がまだいないため。公開から数か月たっても使われない索引は見直す。INFO「No Primary Key」（`private.rate_limit_events`）：回数制限の記録で、外からは見えない
+  - 次の2つは Auth の設定についての指摘で、マイグレーションでは増えも減りもしない
+    - WARN「Leaked Password Protection Disabled」（漏れたパスワードとの照合が無効）：パスワードを持つのは運営が作る審査用アカウントだけで
+      （7. の「Google Play の審査用アカウント」）、利用者はパスワードを使わない
+    - INFO「Auth DB Connection Strategy is not Percentage」：Auth が使う DB の接続の上限が、割合ではなく数（10）で決まっている。
+      計算資源（いまは Micro）を大きくするときは、この上限も見直す（数のままだと、大きくしても Auth の接続は増えない）
 - `plan_limits` と `service_settings` の初期値はマイグレーションで入ります（K=3、T=12、提案の期限72時間、提供エリアは全国、日次のトークン上限1000万、サービスの段階は事前登録など）
 
 **CloudShell で実行するとき**
