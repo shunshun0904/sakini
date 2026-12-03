@@ -29,12 +29,14 @@ select results_eq(
     where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
     order by 1$$,
   $$values ('age_verification_retry'), ('app_requirements'), ('block_user'), ('can_message'),
-           ('claim_discover_bonus'), ('claim_referral'), ('consume_my_rate_limit'), ('create_pick'), ('current_site_notice'), ('discover_status'),
+           ('claim_discover_bonus'), ('claim_referral'), ('consume_my_rate_limit'), ('create_pick'), ('current_site_notice'),
+           ('discover_shows'), ('discover_status'),
            ('end_match'), ('get_match_detail'), ('get_proposal_counterpart'),
-           ('get_service_area_prefectures'), ('issue_selfie_pose'), ('list_my_matches'),
+           ('get_service_area_prefectures'), ('hide_discover_user'), ('issue_selfie_pose'), ('list_my_blocks'),
+           ('list_my_discover_hides'), ('list_my_matches'),
            ('list_my_picks'), ('list_my_proposals'), ('mark_match_read'), ('messaging_access'),
            ('my_conversation_count'), ('my_referral_code'), ('referral_code_is_valid'), ('search_discover'), ('service_phase'),
-           ('touch_activity'), ('unread_message_count')$$,
+           ('touch_activity'), ('unblock_user'), ('unhide_discover_user'), ('unread_message_count')$$,
   'ログインした人が呼べる security definer の関数は、この一覧だけ（公開してよい値か、本人・当事者の分だけを返す・変える）'
 );
 

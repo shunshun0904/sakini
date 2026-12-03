@@ -553,6 +553,40 @@ export type Database = {
           },
         ];
       };
+      discover_hides: {
+        Row: {
+          created_at: string;
+          hidden_user_id: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          hidden_user_id: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          hidden_user_id?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "discover_hides_hidden_user_id_fkey";
+            columns: ["hidden_user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "discover_hides_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
       discover_lists: {
         Row: {
           candidate_ids: string[];
@@ -2143,6 +2177,7 @@ export type Database = {
         Returns: Database["public"]["Enums"]["message_caution"];
       };
       discover_member: { Args: { p_user_id: string }; Returns: boolean };
+      discover_shows: { Args: { p_target_id: string }; Returns: boolean };
       discover_status: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -2208,6 +2243,7 @@ export type Database = {
       google_play_account_id: { Args: { p_user_id: string }; Returns: string };
       google_play_plan_months: { Args: { p_base_plan_id: string }; Returns: number };
       hidden_message_body: { Args: Record<PropertyKey, never>; Returns: string };
+      hide_discover_user: { Args: { p_target_id: string }; Returns: undefined };
       is_operator: { Args: Record<PropertyKey, never>; Returns: boolean };
       issue_selfie_pose: { Args: Record<PropertyKey, never>; Returns: string };
       jst_day_start: { Args: Record<PropertyKey, never>; Returns: string };
@@ -2235,6 +2271,22 @@ export type Database = {
           prefecture: string;
           seeking_gender: Database["public"]["Enums"]["gender"];
           style: Json;
+          user_id: string;
+        }[];
+      };
+      list_my_blocks: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          blocked_at: string;
+          display_name: string;
+          user_id: string;
+        }[];
+      };
+      list_my_discover_hides: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          display_name: string;
+          hidden_at: string;
           user_id: string;
         }[];
       };
@@ -2526,6 +2578,8 @@ export type Database = {
       suspend_user: { Args: { p_user_id: string }; Returns: undefined };
       tokens_used_on: { Args: { p_run_date: string }; Returns: number };
       touch_activity: { Args: Record<PropertyKey, never>; Returns: undefined };
+      unblock_user: { Args: { p_blocked_id: string }; Returns: undefined };
+      unhide_discover_user: { Args: { p_target_id: string }; Returns: undefined };
       unread_message_count: { Args: Record<PropertyKey, never>; Returns: number };
       unregister_push_token: { Args: { p_token: string; p_user_id: string }; Returns: undefined };
     };
