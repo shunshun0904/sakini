@@ -655,7 +655,7 @@ export const blockRequestSchema = z.object({
 });
 export type BlockRequest = z.infer<typeof blockRequestSchema>;
 
-// GET /api/blocks、DELETE /api/blocks/{userId}、/api/discover/hidden（設計判断 181） -----
+// GET /api/blocks、DELETE /api/blocks/{userId}、/api/discover/hidden（設計判断 182） -----
 /** ブロックした人・さがすで非表示にした人の一覧の1行（ニックネームと、ブロック・非表示にした日時） */
 export const blockListItemSchema = z.object({
   userId: z.string(),

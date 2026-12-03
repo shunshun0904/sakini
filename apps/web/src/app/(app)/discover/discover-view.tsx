@@ -52,7 +52,7 @@ function BlurredPhoto({ src, name }: { src: string | null; name: string }) {
   );
 }
 
-/** カードの状態：shown 一覧に出ている／hidden 非表示にした（元に戻せる）／blocked ブロックした（設計判断 181） */
+/** カードの状態：shown 一覧に出ている／hidden 非表示にした（元に戻せる）／blocked ブロックした（設計判断 182） */
 type CardStatus = "shown" | "hidden" | "blocked";
 
 function DiscoverCard({

@@ -137,7 +137,7 @@ export const DISCOVER_TEXT = {
     skipped: "今回はAIが話せませんでした",
   } satisfies Record<PickStatus, string>,
   matched: "AIマッチングしました",
-  /** カードの下の小さな操作（設計判断 181） */
+  /** カードの下の小さな操作（設計判断 182） */
   hide: "非表示にする",
   safety: "通報・ブロック",
   hidden: (name: string) =>

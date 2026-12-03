@@ -270,7 +270,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
       /** 自分が選んだお相手（新しい順）と、AI が話したかどうか */
       picks: (): Promise<PicksResponse> => request("GET", "/api/picks", picksResponseSchema),
       /**
-       * さがすで非表示にする（設計判断 181）。自分の一覧に出さないだけで、相手の一覧と毎晩のAIマッチングは変えない。
+       * さがすで非表示にする（設計判断 182）。自分の一覧に出さないだけで、相手の一覧と毎晩のAIマッチングは変えない。
        * 相手には知らせない
        */
       hide: (body: DiscoverHideRequest): Promise<OkResponse> =>
@@ -307,7 +307,7 @@ export function createApiClient(options: ApiClientOptions = {}) {
     block: (body: BlockRequest): Promise<OkResponse> =>
       request("POST", "/api/blocks", okResponseSchema, body),
 
-    /** 自分がブロックした人（新しい順に200人まで。設計判断 181） */
+    /** 自分がブロックした人（新しい順に200人まで。設計判断 182） */
     blocks: (): Promise<BlockListResponse> =>
       request("GET", "/api/blocks", blockListResponseSchema),
 

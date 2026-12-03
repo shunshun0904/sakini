@@ -18,7 +18,7 @@ test.afterEach(async () => {
   await admin.from("picks").delete().in("picker_id", ids);
   await admin.from("discover_lists").delete().in("user_id", ids);
   await admin.from("discover_bonuses").delete().in("user_id", ids);
-  // さがすからの非表示・ブロック・通報（設計判断 181）
+  // さがすからの非表示・ブロック・通報（設計判断 182）
   await admin.from("discover_hides").delete().in("user_id", ids);
   await admin.from("blocks").delete().in("blocker_id", ids);
   await admin.from("reports").delete().in("reporter_id", ids);
@@ -257,7 +257,7 @@ test("さがすの画面：ホームでログインボーナスがたまり、�
   await expect(page.getByRole("link", { name: "設定を開く" })).toBeVisible();
 });
 
-test("さがすの非表示とブロック：カードから非表示にして元に戻す・ブロックし、設定で解除して一覧に戻す（設計判断 181）", async ({
+test("さがすの非表示とブロック：カードから非表示にして元に戻す・ブロックし、設定で解除して一覧に戻す（設計判断 182）", async ({
   page,
   request,
 }) => {

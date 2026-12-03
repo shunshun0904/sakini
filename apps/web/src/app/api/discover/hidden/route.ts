@@ -5,7 +5,7 @@ import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib
 import { enforceRateLimit } from "@/lib/rate-limit";
 
 /**
- * /api/discover/hidden：さがすで非表示（設計判断 181）。自分のさがすの一覧にその人を出さないだけで、相手の一覧と
+ * /api/discover/hidden：さがすで非表示（設計判断 182）。自分のさがすの一覧にその人を出さないだけで、相手の一覧と
  * 毎晩のAIマッチングは変えない。相手には知らせない。DB 関数が本人（auth.uid()）の分だけを扱う。
  *   POST 一覧に今出ている人を非表示にする（hide_discover_user。もう非表示なら、そのまま成功）
  *   GET  自分が非表示にした人（新しい順に200人まで）

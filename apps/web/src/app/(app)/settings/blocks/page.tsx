@@ -10,7 +10,7 @@ import { BlockLists } from "./block-lists";
 export const metadata: Metadata = { title: BLOCK_LIST_TEXT.title };
 
 /**
- * ブロック・非表示にした人（設計判断 181）。設定の画面から開く。
+ * ブロック・非表示にした人（設計判断 182）。設定の画面から開く。
  * 本人のクライアントで、DB 関数が本人の分だけを返す（相手からのブロックや非表示は出さない）
  */
 export default async function BlocksPage() {

@@ -116,7 +116,7 @@ describe("createApiClient", () => {
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer token-123");
   });
 
-  it("ブロックの一覧と解除、さがすで非表示：パスとメソッド（設計判断 181）", async () => {
+  it("ブロックの一覧と解除、さがすで非表示：パスとメソッド（設計判断 182）", async () => {
     const userId = "6f1d0e0a-1111-4222-8333-944455556666";
     const item = { userId, displayName: null, createdAt: "2026-12-03T00:00:00Z" };
     // 一覧（GET）は items を、ほか（POST・DELETE）は ok を返す

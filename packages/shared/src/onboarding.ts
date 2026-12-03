@@ -23,7 +23,7 @@ export const PATHS = {
   /** ご意見を送る（β版の声。設計判断 94） */
   feedback: "/feedback",
   settings: "/settings",
-  /** ブロック・非表示にした人（解除と、表示に戻す。設計判断 181） */
+  /** ブロック・非表示にした人（解除と、表示に戻す。設計判断 182） */
   blocks: "/settings/blocks",
   terms: "/terms",
   privacy: "/privacy",

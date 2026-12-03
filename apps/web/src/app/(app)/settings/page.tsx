@@ -112,7 +112,7 @@ export default async function SettingsPage() {
       </section>
 
       {canPause ? (
-        // ブロックの解除と、さがすで非表示にした人を戻す（設計判断 181）
+        // ブロックの解除と、さがすで非表示にした人を戻す（設計判断 182）
         <section className="space-y-2">
           <h2 className="text-lg font-bold">ブロックと非表示</h2>
           <Card className="p-0">

@@ -1,5 +1,5 @@
 -- =============================================================================
--- ブロックと非表示（オーナーの判断 2026-12-03。設計判断 181）
+-- ブロックと非表示（オーナーの判断 2026-12-03。設計判断 182）
 --
 -- * さがすからブロック・通報：さがすの一覧に今出ている人も、ブロック（block_user）と通報（reports の RLS）が
 --   できるようにする（これまでは、提案かマッチで関わった人だけ。ブロックは、さがすで非表示にした人と通報した人も）。
@@ -23,7 +23,7 @@ create table public.discover_hides (
   constraint discover_hides_distinct_users check (user_id <> hidden_user_id)
 );
 comment on table public.discover_hides is
-  'さがすで非表示にした人（設計判断 181）。本人のさがすの一覧に出さないだけで、相手の一覧と毎晩のAIマッチングは変えない。'
+  'さがすで非表示にした人（設計判断 182）。本人のさがすの一覧に出さないだけで、相手の一覧と毎晩のAIマッチングは変えない。'
   '利用者は直接読み書きできない（関数が本人の分だけを扱う）';
 
 create index discover_hides_hidden_user_id_idx on public.discover_hides (hidden_user_id);
@@ -121,7 +121,7 @@ create policy reports_insert_related
     )
   );
 comment on policy reports_insert_related on public.reports is
-  '提案かマッチで関わった相手と、さがすの一覧に今出ている人を、本人名義で通報（設計判断 181）。付けるマッチは2人のものに限る';
+  '提案かマッチで関わった相手と、さがすの一覧に今出ている人を、本人名義で通報（設計判断 182）。付けるマッチは2人のものに限る';
 
 -- -----------------------------------------------------------------------------
 -- ブロック（前の版は 20261123140000_matching.sql）：提案かマッチで関わった相手に、さがすの一覧に今出ている人と、
@@ -301,8 +301,8 @@ grant execute on function public.list_my_discover_hides() to authenticated, serv
 -- 回数制限（lib/rate-limit.ts の USER_RATE_LIMITS と同じ名前）
 -- -----------------------------------------------------------------------------
 insert into private.rate_limit_rules (name, max_count, window_seconds, description) values
-  ('unblock', 30, 3600, 'ブロックの解除（設計判断 181）'),
-  ('discoverHide', 60, 3600, 'さがすで非表示にする・表示に戻す（設計判断 181）');
+  ('unblock', 30, 3600, 'ブロックの解除（設計判断 182）'),
+  ('discoverHide', 60, 3600, 'さがすで非表示にする・表示に戻す（設計判断 182）');
 
 -- -----------------------------------------------------------------------------
 -- 退会（前の版は 20261127100000_signup_attributions.sql）：さがすで非表示にした・された記録も消す
@@ -382,7 +382,7 @@ begin
   -- 退会は profiles を消さない（匿名にして残す）ので、外部キーの on delete cascade では消えない
   perform public.stop_location_sharing(p_user_id);
 
-  -- さがす（設計判断 122・123・181）：選んだ・選ばれた記録と、一覧の候補、ログインボーナスの残り、非表示にした・された記録
+  -- さがす（設計判断 122・123・182）：選んだ・選ばれた記録と、一覧の候補、ログインボーナスの残り、非表示にした・された記録
   -- （同じく on delete cascade では消えない）
   delete from public.picks where picker_id = p_user_id or target_id = p_user_id;
   delete from public.discover_lists where user_id = p_user_id;

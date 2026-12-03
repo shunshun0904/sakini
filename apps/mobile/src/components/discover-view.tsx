@@ -36,7 +36,7 @@ type Props = {
   onMore: () => void;
   /** お相手を選ぶ。選べなかったら投げる（ApiError なら、その文言を出す） */
   onPick: (item: DiscoverItem) => Promise<void>;
-  /** さがすで非表示にする・元に戻す（設計判断 181）。できなかったら投げる */
+  /** さがすで非表示にする・元に戻す（設計判断 182）。できなかったら投げる */
   onHide: (item: DiscoverItem) => Promise<void>;
   onUnhide: (item: DiscoverItem) => Promise<void>;
   /** 通報する（block なら一緒にブロック）・ブロックする。できなかったら投げる */
@@ -81,7 +81,7 @@ function initial(name: string): string {
 /**
  * さがす（設計判断 122。Web の /discover と同じ）。データを受け取って描くだけ（読み込みは画面がする）。
  * 写真は数十ピクセルにぼかした写しだけが届くので、画面ではさらにぼかして広げる。
- * カードから非表示・通報・ブロックができる（知り合いを見つけたとき。相手には伝わらない。設計判断 181）
+ * カードから非表示・通報・ブロックができる（知り合いを見つけたとき。相手には伝わらない。設計判断 182）
  */
 export function DiscoverView({
   data,
@@ -265,7 +265,7 @@ function BlurredPhoto({ uri, name }: { uri: string | null; name: string }) {
   );
 }
 
-/** カードの状態：shown 一覧に出ている／hidden 非表示にした（元に戻せる）／blocked ブロックした（設計判断 181） */
+/** カードの状態：shown 一覧に出ている／hidden 非表示にした（元に戻せる）／blocked ブロックした（設計判断 182） */
 type CardStatus = "shown" | "hidden" | "blocked";
 
 function DiscoverCard({

@@ -215,7 +215,7 @@ describe("SettingsView", () => {
     );
   });
 
-  it("ブロック・非表示にした人の画面を開ける（設計判断 181）。登録の途中と利用できない人には出さない", async () => {
+  it("ブロック・非表示にした人の画面を開ける（設計判断 182）。登録の途中と利用できない人には出さない", async () => {
     const { onOpenBlocks } = await renderSettings(active);
     expect(screen.getByText(BLOCK_LIST_TEXT.settingsDescription)).toBeTruthy();
     await fireEvent.press(screen.getByRole("link", { name: BLOCK_LIST_TEXT.title }));

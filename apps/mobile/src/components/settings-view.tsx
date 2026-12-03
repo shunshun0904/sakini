@@ -64,7 +64,7 @@ type Props = {
   onManageSubscription?: (() => void) | null;
   /** 位置情報の操作（設計判断 118。画面が API と端末の位置情報をつなぐ）。渡さなければ欄を出さない */
   location?: LocationActions | null;
-  /** 「ブロック・非表示にした人」の画面を開く（設計判断 181）。渡さなければ欄を出さない */
+  /** 「ブロック・非表示にした人」の画面を開く（設計判断 182）。渡さなければ欄を出さない */
   onOpenBlocks?: (() => void) | null;
 };
 
@@ -236,7 +236,7 @@ export function SettingsView({
       )}
 
       {onOpenBlocks && data.canPause && !data.blocked ? (
-        // ブロックの解除と、さがすで非表示にした人を戻す（設計判断 181。Web の設定と同じ条件）
+        // ブロックの解除と、さがすで非表示にした人を戻す（設計判断 182。Web の設定と同じ条件）
         <View style={styles.section}>
           <SectionTitle>ブロックと非表示</SectionTitle>
           <Card>

@@ -22,7 +22,7 @@ async function fetchLists(api: AppApi): Promise<Result> {
 }
 
 /**
- * ブロック・非表示にした人（Web の /settings/blocks と同じ。設計判断 181）。設定から開く。
+ * ブロック・非表示にした人（Web の /settings/blocks と同じ。設計判断 182）。設定から開く。
  * ブロックの解除と、さがすで非表示にした人を表示に戻す・ブロックに替える
  */
 export default function BlocksScreen() {

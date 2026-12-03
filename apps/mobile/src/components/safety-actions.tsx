@@ -25,7 +25,7 @@ function messageOf(e: unknown, fallback: string): string {
  * 通報とブロック（Web の components/safety-actions.tsx と同じ文言と流れ。提案・メッセージ・さがすで共通）。
  * 通報は種類を選び、くわしい内容は任意（「その他」のときは必須。設計判断 75）。
  * ブロックすると成立中のマッチは終了し、以後この相手とはペアになりません（さがすでは、お互いの一覧からも消える。
- * 設計判断 181）。
+ * 設計判断 182）。
  */
 export function SafetyActions({
   counterpartName,

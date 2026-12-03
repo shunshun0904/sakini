@@ -273,7 +273,7 @@ describe("DiscoverView", () => {
     expect(screen.queryByRole("button", { name: DISCOVER_TEXT.more })).toBeNull();
   });
 
-  it("非表示にする：確かめずにすぐ非表示にし、カードを畳んで「元に戻す」を出す（設計判断 181）", async () => {
+  it("非表示にする：確かめずにすぐ非表示にし、カードを畳んで「元に戻す」を出す（設計判断 182）", async () => {
     const { onHide, onUnhide } = await renderDiscover();
     await fireEvent.press(card("u-hina").getByRole("button", { name: DISCOVER_TEXT.hide }));
     expect(onHide).toHaveBeenCalledWith(hina);

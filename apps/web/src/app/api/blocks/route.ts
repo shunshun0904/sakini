@@ -8,8 +8,8 @@ import { enforceRateLimit } from "@/lib/rate-limit";
  * /api/blocks：ブロック（DB 関数が本人の権限で行う）。
  *   POST ブロック。成立中のマッチを終了し、未回答の提案を期限切れにし、以後この2人をペアにしない（block_user）。
  *        相手は、提案かマッチで関わった人と、さがすの一覧に今出ている人・さがすで非表示にした人・通報した人
- *        （設計判断 181）。相手には知らせない
- *   GET  自分がブロックした人（新しい順に200人まで。相手からのブロックは出さない。設計判断 181）
+ *        （設計判断 182）。相手には知らせない
+ *   GET  自分がブロックした人（新しい順に200人まで。相手からのブロックは出さない。設計判断 182）
  * 解除は DELETE /api/blocks/{userId}
  */
 export const POST = withErrorHandling(async (request: Request) => {

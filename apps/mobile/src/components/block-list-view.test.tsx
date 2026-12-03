@@ -46,7 +46,7 @@ async function renderList({
 
 const row = (testId: string) => within(screen.getByTestId(testId));
 
-describe("BlockListView（ブロック・非表示にした人。設計判断 181）", () => {
+describe("BlockListView（ブロック・非表示にした人。設計判断 182）", () => {
   it("ブロックした人と非表示にした人を、名前と日付（日本時間）で出す。名前がなければ「ニックネームなし」", async () => {
     await renderList();
     expect(screen.getByText(BLOCK_LIST_TEXT.blocksTitle)).toBeTruthy();

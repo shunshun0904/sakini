@@ -8,7 +8,7 @@ import { enforceRateLimit } from "@/lib/rate-limit";
 const idSchema = z.uuid();
 
 /**
- * DELETE /api/discover/hidden/{userId}：さがすで非表示にした人を、表示に戻す（設計判断 181）。自分の記録だけを消す
+ * DELETE /api/discover/hidden/{userId}：さがすで非表示にした人を、表示に戻す（設計判断 182）。自分の記録だけを消す
  * （DB 関数 unhide_discover_user が本人の権限で行う。もう戻していても成功にする）。その日の一覧の候補に入っていれば、
  * また一覧に出る
  */
