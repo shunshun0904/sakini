@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { assertSameOrigin } from "@/lib/auth";
 import { HttpError } from "@/lib/http";
+import { redirectToPath } from "@/lib/redirect-response";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 /** POST /auth/signout：ログアウトしてトップへ戻る */
@@ -13,5 +14,5 @@ export async function POST(request: NextRequest) {
   }
   const supabase = await createSupabaseServerClient();
   await supabase.auth.signOut({ scope: "local" });
-  return NextResponse.redirect(new URL("/", request.nextUrl.origin), { status: 303 });
+  return redirectToPath("/", 303);
 }

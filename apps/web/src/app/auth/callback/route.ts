@@ -1,5 +1,6 @@
-import { NextResponse, type NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
 import { safeNextPath } from "@/lib/redirect";
+import { redirectToPath } from "@/lib/redirect-response";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 /** Google ログイン（OAuth、PKCE）から戻ってきたときにセッションを確立する */
@@ -11,9 +12,9 @@ export async function GET(request: NextRequest) {
   if (code) {
     const supabase = await createSupabaseServerClient();
     const { error } = await supabase.auth.exchangeCodeForSession(code);
-    if (!error) return NextResponse.redirect(new URL(next, request.nextUrl.origin));
+    if (!error) return redirectToPath(next);
     console.warn("[auth/callback] exchangeCodeForSession failed", error.message);
   }
 
-  return NextResponse.redirect(new URL("/login?error=oauth_failed", request.nextUrl.origin));
+  return redirectToPath("/login?error=oauth_failed");
 }

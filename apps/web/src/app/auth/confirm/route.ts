@@ -1,8 +1,9 @@
 import { PATHS } from "@sakini/shared";
 import type { EmailOtpType } from "@supabase/supabase-js";
-import { NextResponse, type NextRequest } from "next/server";
+import type { NextRequest } from "next/server";
 import { syncBillingEmail } from "@/lib/billing";
 import { safeNextPath } from "@/lib/redirect";
+import { redirectToPath } from "@/lib/redirect-response";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const OTP_TYPES: readonly EmailOtpType[] = [
@@ -13,10 +14,6 @@ const OTP_TYPES: readonly EmailOtpType[] = [
   "recovery",
   "email_change",
 ];
-
-function redirectTo(request: NextRequest, path: string) {
-  return NextResponse.redirect(new URL(path, request.nextUrl.origin));
-}
 
 /**
  * メールのリンク（/auth/confirm?token_hash=…&type=email）を検証してログインする。
@@ -33,7 +30,7 @@ export async function GET(request: NextRequest) {
   // リンクの形が違うときは、確かめずに無効として扱う。ログインできるかは、必ず下の verifyOtp
   // （Supabase がトークンを確かめる）で決まる
   if (!tokenHash || !type || !OTP_TYPES.includes(type)) {
-    return redirectTo(request, "/login?error=link_invalid");
+    return redirectToPath("/login?error=link_invalid");
   }
 
   const supabase = await createSupabaseServerClient();
@@ -41,8 +38,8 @@ export async function GET(request: NextRequest) {
   if (error) {
     console.warn("[auth/confirm] verifyOtp failed", error.message);
     return type === "email_change"
-      ? redirectTo(request, `${PATHS.emailChanged}?status=invalid`)
-      : redirectTo(request, "/login?error=link_invalid");
+      ? redirectToPath(`${PATHS.emailChanged}?status=invalid`)
+      : redirectToPath("/login?error=link_invalid");
   }
 
   if (type === "email_change") {
@@ -51,8 +48,9 @@ export async function GET(request: NextRequest) {
     // ときは、片方だけでは変わらない（user.new_email が残るか、ログインの状態が返らない）
     const done = Boolean(user?.email) && !user?.new_email && data.session !== null;
     if (done && user?.email) await syncBillingEmail(supabase, user.id, user.email);
-    return redirectTo(request, `${PATHS.emailChanged}${done ? "" : "?status=pending"}`);
+    return redirectToPath(`${PATHS.emailChanged}${done ? "" : "?status=pending"}`);
   }
 
-  return redirectTo(request, next);
+  // 移り先は相対のパスで返す（request.nextUrl.origin はサーバーの内側の 0.0.0.0:3000 になる。設計判断 159）
+  return redirectToPath(next);
 }
