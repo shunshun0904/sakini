@@ -24,9 +24,18 @@ import {
 import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { InsideTabs } from "./tab-bar";
-import { Text } from "./text";
+import { OnPhoto, Text } from "./text";
 import { fontFamily } from "@/fonts";
-import { brandGradient, font, makeStyles, radius, space, useColors, type Palette } from "@/theme";
+import {
+  brandGradient,
+  font,
+  makeStyles,
+  radius,
+  space,
+  useBackdropImageOpacity,
+  useColors,
+  type Palette,
+} from "@/theme";
 
 const ScrollToTopContext = createContext<() => void>(() => {});
 
@@ -69,14 +78,20 @@ export function Screen({
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, []);
   const [backdrop, setBackdrop] = useState<ImageSourcePropType | null>(null);
+  const backdropOpacity = useBackdropImageOpacity();
   return (
     <SafeAreaView style={styles.safe} edges={inTabs ? ["top"] : ["top", "bottom"]}>
       {backdrop ? (
-        // 背景の写真（ぼかした画像）。文字が読めるよう、下に向かって地の色を重ねる
+        // 背景の写真（ぼかした画像）。人が写っていると分かる濃さにし、下に向かって地の色を重ねる。
+        // 写真の上の文字には、ふちを付ける（OnPhoto。設計判断 162）
         <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="screen-backdrop">
-          <Image source={backdrop} resizeMode="cover" style={styles.backdrop} />
+          <Image
+            source={backdrop}
+            resizeMode="cover"
+            style={[styles.backdrop, { opacity: backdropOpacity }]}
+          />
           <LinearGradient
-            colors={[colors.backdropTop, colors.backdropMiddle, colors.canvas]}
+            colors={[colors.backdropTop, colors.backdropMiddle, colors.backdropBottom]}
             locations={[0, 0.55, 1]}
             style={StyleSheet.absoluteFill}
           />
@@ -105,7 +120,9 @@ export function Screen({
         }
       >
         <ScrollToTopContext.Provider value={scrollToTop}>
-          <BackdropContext.Provider value={setBackdrop}>{children}</BackdropContext.Provider>
+          <BackdropContext.Provider value={setBackdrop}>
+            <OnPhoto.Provider value={backdrop !== null}>{children}</OnPhoto.Provider>
+          </BackdropContext.Provider>
         </ScrollToTopContext.Provider>
       </ScrollView>
       {footer}
@@ -136,7 +153,12 @@ export function Title({ title, lead }: { title: string; lead?: string }) {
 
 export function Card({ children }: { children: ReactNode }) {
   const styles = useStyles();
-  return <View style={styles.card}>{children}</View>;
+  // カードには地があるので、写真の上でも文字にふちを付けない（設計判断 162）
+  return (
+    <View style={styles.card}>
+      <OnPhoto.Provider value={false}>{children}</OnPhoto.Provider>
+    </View>
+  );
 }
 
 export function Muted({ children }: { children: ReactNode }) {
@@ -162,6 +184,7 @@ export function Button({
 }: ButtonProps) {
   const colors = useColors();
   const styles = useStyles();
+  const onPhoto = useContext(OnPhoto);
   const inactive = disabled || loading;
   const filled = variant === "primary" || variant === "danger";
   // 塗りの上の文字：主はティールの上の白、取り消せない操作は赤の上の文字の色（ダークでは濃い色）
@@ -194,15 +217,18 @@ export function Button({
       {loading ? (
         <ActivityIndicator color={filled ? onFill : colors.brandText} />
       ) : (
-        <Text
-          style={[
-            styles.buttonLabel,
-            filled ? { color: onFill } : styles.buttonLabelSecondary,
-            variant === "text" && styles.buttonLabelText,
-          ]}
-        >
-          {children}
-        </Text>
+        // 塗りとすりガラスのボタンには地があるので、写真の上でも文字にふちを付けない（設計判断 162）
+        <OnPhoto.Provider value={variant === "text" && onPhoto}>
+          <Text
+            style={[
+              styles.buttonLabel,
+              filled ? { color: onFill } : styles.buttonLabelSecondary,
+              variant === "text" && styles.buttonLabelText,
+            ]}
+          >
+            {children}
+          </Text>
+        </OnPhoto.Provider>
       )}
     </Pressable>
   );
@@ -542,7 +568,6 @@ const useStyles = makeStyles((colors) => ({
     bottom: 0,
     width: "100%",
     height: "100%",
-    opacity: 0.55,
   },
   scroll: { padding: space.xl, gap: space.lg, paddingBottom: space.xxl * 2 },
   // ロゴは欧文のセリフ（設計判断 155）

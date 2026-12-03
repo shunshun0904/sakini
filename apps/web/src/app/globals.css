@@ -642,6 +642,20 @@
     }
   }
 
+  /*
+   * 質問票の背景に写真を敷いている間（[data-question-backdrop]）、写真の上の文字に地の色のふちを付ける
+   * （髪などの濃い所に重なっても読めるように。設計判断 162）。カードと塗りのボタンの中は地があるので付けない
+   */
+  :root:has([data-question-backdrop]) main {
+    text-shadow:
+      0 0 2px var(--color-canvas),
+      0 0 8px var(--color-canvas),
+      0 0 14px var(--color-canvas);
+  }
+  :root:has([data-question-backdrop]) main :is(.glass, .sheen, .bg-danger) {
+    text-shadow: none;
+  }
+
   /* 光のグラデーションの文字（大きな見出しに使う） */
   .text-aurora {
     background: linear-gradient(

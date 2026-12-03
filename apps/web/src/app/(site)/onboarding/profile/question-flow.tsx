@@ -62,6 +62,8 @@ const subscribeNothing = () => () => undefined;
 
 /**
  * 背景の写真（架空の人物をぼかした画像。オーナーの判断。設計判断 136）。
+ * 人が写っていると分かる濃さにし、上に重ねる地の色は薄くする（濃さと重ねはアプリの theme.ts と同じ値。設計判断 162）。
+ * 写真の上の文字には、globals.css で地の色のふちを付ける（[data-question-backdrop] がある間だけ）。
  * ページの移り変わりの動き（transform）の影響を受けないよう、body の直下に置く（サーバーでは描かない）
  */
 function Backdrop({ name }: { name: string | null }) {
@@ -72,12 +74,16 @@ function Backdrop({ name }: { name: string | null }) {
   );
   if (!inBrowser || !name) return null;
   return createPortal(
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 -z-10">
+    <div
+      aria-hidden="true"
+      data-question-backdrop=""
+      className="pointer-events-none fixed inset-0 -z-10"
+    >
       <div
-        className="absolute inset-0 bg-cover bg-center opacity-50 transition-opacity duration-700 dark:opacity-35"
+        className="absolute inset-0 bg-cover bg-center opacity-85 transition-opacity duration-700 dark:opacity-80"
         style={{ backgroundImage: `url(/backdrops/${name}.jpg)` }}
       />
-      <div className="absolute inset-0 bg-gradient-to-b from-canvas/30 via-canvas/70 to-canvas" />
+      <div className="absolute inset-0 bg-gradient-to-b from-canvas/10 via-canvas/35 to-canvas/80 dark:from-canvas/15 dark:via-canvas/45 dark:to-canvas/85" />
     </div>,
     document.body,
   );
