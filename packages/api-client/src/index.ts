@@ -11,6 +11,7 @@ import {
   agentRefreshResponseSchema,
   areaResponseSchema,
   consentResponseSchema,
+  termsVersionResponseSchema,
   discoverBonusResponseSchema,
   discoverResponseSchema,
   googlePlayAccountResponseSchema,
@@ -59,6 +60,7 @@ import {
   type GooglePlayPurchaseResponse,
   type ConsentRequest,
   type ConsentResponse,
+  type TermsVersionResponse,
   type ContactRequest,
   type DeviceReportRequest,
   type DiscoverBonusResponse,
@@ -187,6 +189,10 @@ export function createApiClient(options: ApiClientOptions = {}) {
     /** 同意日時と規約バージョンを記録 */
     consent: (body: ConsentRequest): Promise<ConsentResponse> =>
       request("POST", "/api/consent", consentResponseSchema, body),
+
+    /** いまの規約の版（ログインしていなくても読める。設計判断 175） */
+    termsVersion: (): Promise<TermsVersionResponse> =>
+      request("GET", "/api/consent", termsVersionResponseSchema),
 
     /** 居住地を保存。提供エリア外なら待機リストに入る */
     setArea: (body: AreaRequest): Promise<AreaResponse> =>

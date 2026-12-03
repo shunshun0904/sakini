@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { PATHS, TERMS_VERSION, canAccess, resolveNextPath, type OnboardingState } from "../src";
+import {
+  PATHS,
+  TERMS_VERSION,
+  canAccess,
+  hasCurrentConsent,
+  isConsentRenewal,
+  isInServiceFlow,
+  isTermsVersionCurrent,
+  resolveNextPath,
+  type OnboardingState,
+} from "../src";
 
 function state(
   overrides: Partial<OnboardingState["profile"]> = {},
@@ -95,6 +105,66 @@ describe("resolveNextPath", () => {
   it("利用停止・退会済みは利用不可の画面", () => {
     expect(resolveNextPath(state({ ...consented, status: "banned" }))).toBe(PATHS.unavailable);
     expect(resolveNextPath(state({ status: "deleted" }))).toBe(PATHS.unavailable);
+  });
+});
+
+describe("規約の版（設計判断 175）", () => {
+  /** 前の版に同意した人 */
+  const outdated = { consented_at: "2026-01-01T00:00:00Z", terms_version: "2026-01-01" };
+
+  it("同意した版が、いまの版と同じか新しければ同意済み。古い版・形の違う値は同意し直す", () => {
+    expect(isTermsVersionCurrent("2026-11-30", "2026-11-30")).toBe(true);
+    // Web とアプリ（または入れ替え中の新旧の Web）で版がずれても、新しい版に同意した人には出し直さない
+    expect(isTermsVersionCurrent("2026-12-10", "2026-11-30")).toBe(true);
+    expect(isTermsVersionCurrent("2026-11-29", "2026-11-30")).toBe(false);
+    expect(isTermsVersionCurrent(null, "2026-11-30")).toBe(false);
+    expect(isTermsVersionCurrent("old", "2026-11-30")).toBe(false);
+    expect(isTermsVersionCurrent("2026-11-30x", "2026-11-30")).toBe(false);
+  });
+
+  it("いまの規約に同意済みなら、同意の画面は開けない（戻る操作・直接開いたときに出さない）", () => {
+    expect(canAccess(PATHS.consent, state())).toBe(true);
+    expect(canAccess(PATHS.consent, state(outdated))).toBe(true);
+    expect(canAccess(PATHS.consent, state(consented))).toBe(false);
+    const registered = {
+      ...consented,
+      status: "active" as const,
+      prefecture: "13",
+      age_verified_at: "2026-11-24T00:00:00Z",
+      questionnaire_completed_at: "2026-11-23T00:00:00Z",
+    };
+    expect(
+      canAccess(
+        PATHS.consent,
+        state(registered, { latestAgeVerificationStatus: "approved", hasActivePersona: true }),
+      ),
+    ).toBe(false);
+  });
+
+  it("サーバーから読んだ版（state.termsVersion）があれば、それで判定する", () => {
+    const agreed = { consented_at: "2026-11-23T00:00:00Z", terms_version: "2026-11-30" };
+    // サーバーで改定されていたら、同意し直す
+    expect(resolveNextPath(state(agreed, { termsVersion: "2026-12-10" }))).toBe(PATHS.consent);
+    expect(canAccess(PATHS.consent, state(agreed, { termsVersion: "2026-12-10" }))).toBe(true);
+    expect(canAccess(PATHS.area, state(agreed, { termsVersion: "2026-12-10" }))).toBe(false);
+    // アプリに組み込んだ版のほうが新しくても、サーバーの版に同意済みなら先へ進む
+    expect(resolveNextPath(state(agreed, { termsVersion: "2026-11-30" }))).toBe(PATHS.area);
+    expect(canAccess(PATHS.consent, state(agreed, { termsVersion: "2026-11-30" }))).toBe(false);
+  });
+
+  it("同意済みか・手続きを進められるかは、渡した版で判定する（渡さなければ TERMS_VERSION）", () => {
+    const inService = { ...consented, prefecture: "13" };
+    expect(hasCurrentConsent(state(consented).profile)).toBe(true);
+    expect(hasCurrentConsent(state(consented).profile, "2099-01-01")).toBe(false);
+    expect(isInServiceFlow(state(inService).profile)).toBe(true);
+    expect(isInServiceFlow(state(inService).profile, "2099-01-01")).toBe(false);
+  });
+
+  it("改定の案内（「規約が改定されました」）は、前の版に同意した人だけ", () => {
+    expect(isConsentRenewal(state().profile)).toBe(false);
+    expect(isConsentRenewal(state(outdated).profile)).toBe(true);
+    expect(isConsentRenewal(state(consented).profile)).toBe(false);
+    expect(isConsentRenewal(state(consented).profile, "2099-01-01")).toBe(true);
   });
 });
 

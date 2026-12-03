@@ -461,6 +461,51 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
       .eq("body", reason);
     expect(reasons).toEqual([{ user_id: null, reasons: ["price", "other"], body: reason }]);
   });
+
+  test("規約の同意は、同意したあと戻っても開き直しても出さず、改定したときだけ1回出す（設計判断 175）", async ({
+    page,
+  }) => {
+    const email = uniqueEmail("terms");
+    await loginWithEmail(page, email);
+    await expect(page).toHaveURL(/\/onboarding\/consent$/);
+    await expect(page.getByRole("heading", { name: "はじめに、ご確認ください" })).toBeVisible();
+    for (const checkbox of await page.getByRole("checkbox").all()) await checkbox.check();
+    await page.getByRole("button", { name: "同意して次へ" }).click();
+    await expect(page).toHaveURL(/\/onboarding\/area$/);
+
+    // 戻る操作でも、直接開いても、済んだ同意の画面（「規約が改定されました」）は出さない。
+    // 同意の画面は履歴に残さない（Web は router.replace）ので、戻ると同意の前の画面になる
+    await page.goBack({ waitUntil: "commit" });
+    await expect(page).not.toHaveURL(/\/onboarding\/consent$/);
+    await expect(page.getByRole("heading", { name: "規約が改定されました" })).toHaveCount(0);
+    await page.goto("/onboarding/consent");
+    await expect(page).toHaveURL(/\/onboarding\/area$/);
+    await expect(page.getByRole("heading", { name: "規約が改定されました" })).toHaveCount(0);
+
+    // 規約を改定した（前の版に同意した人になる）ときは、1回だけ同意し直してもらう
+    const userId = await findUserId(email);
+    const { error } = await adminClient()
+      .from("profiles")
+      .update({ terms_version: "2026-01-01" })
+      .eq("user_id", userId);
+    if (error) throw error;
+    await page.goto("/onboarding/area");
+    await expect(page).toHaveURL(/\/onboarding\/consent$/);
+    await expect(page.getByRole("heading", { name: "規約が改定されました" })).toBeVisible();
+    // 同意し直すときは、招待コードの欄を出さない
+    await expect(page.getByLabel("招待コード（お持ちの方）")).toHaveCount(0);
+    for (const checkbox of await page.getByRole("checkbox").all()) await checkbox.check();
+    await page.getByRole("button", { name: "同意して次へ" }).click();
+    await expect(page).toHaveURL(/\/onboarding\/area$/);
+    await page.goto("/onboarding/consent");
+    await expect(page).toHaveURL(/\/onboarding\/area$/);
+    const { data: profile } = await adminClient()
+      .from("profiles")
+      .select("terms_version")
+      .eq("user_id", userId)
+      .single();
+    expect(profile?.terms_version).toBe(TERMS_VERSION);
+  });
 });
 
 test.describe("Expo アプリ向けの API", () => {
@@ -510,10 +555,13 @@ test.describe("Expo アプリ向けの API", () => {
       fetch: fetchWithoutCookies,
     });
 
+    // アプリは、いまの規約の版をサーバーから読み、その版で同意する（設計判断 175）
+    const { termsVersion } = await api.termsVersion();
+    expect(termsVersion).toBe(TERMS_VERSION);
     // アプリは、Google Play の参照元から読んだ来た元を、登録の同意に付けて送る（設計判断 129）
     const installedAt = new Date(Date.now() - 2 * 86_400_000).toISOString();
     const consent = await api.consent({
-      termsVersion: TERMS_VERSION,
+      termsVersion,
       agreements: ALL_AGREEMENTS,
       attribution: { source: "google-play", medium: "organic", landedAt: installedAt },
     });
@@ -534,7 +582,7 @@ test.describe("Expo アプリ向けの API", () => {
     const area = await api.setArea({ prefecture: "12" });
     expect(area).toMatchObject({ inServiceArea: true, next: "/onboarding/profile" });
 
-    // トークンがなければ拒否される
+    // トークンがなければ拒否される（いまの規約の版は、ログインしていなくても読める）
     const noToken = createApiClient({
       baseUrl: baseURL ?? "http://localhost:3000",
       fetch: fetchWithoutCookies,
@@ -542,6 +590,7 @@ test.describe("Expo アプリ向けの API", () => {
     await expect(noToken.setArea({ prefecture: "12" })).rejects.toMatchObject({
       code: "unauthorized",
     });
+    await expect(noToken.termsVersion()).resolves.toEqual({ termsVersion: TERMS_VERSION });
     await http.dispose();
   });
 });

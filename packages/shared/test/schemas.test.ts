@@ -10,6 +10,7 @@ import {
   consentRequestSchema,
   emptyAgreements,
   proposalRespondRequestSchema,
+  termsVersionResponseSchema,
 } from "../src";
 
 describe("API スキーマ", () => {
@@ -37,6 +38,28 @@ describe("API スキーマ", () => {
     expect(privacy?.description).toContain("学習に使われない契約");
     expect(privacy?.description).toContain("ポリシーの「3. 外部の事業者への送信」");
     expect(CONSENT_ITEM_IDS).not.toContain("llm_data_transfer");
+  });
+
+  it("同意で送る版が、サーバーのいまの版でなければ断る（設計判断 175）", () => {
+    for (const termsVersion of ["2026-01-01", "old", 20261130]) {
+      const parsed = consentRequestSchema.safeParse({ termsVersion, agreements: ALL_AGREEMENTS });
+      expect(parsed.success).toBe(false);
+      expect(parsed.error?.issues[0]?.path).toEqual(["termsVersion"]);
+      expect(parsed.error?.issues[0]?.message).toBe(
+        "規約が更新されています。画面を更新してください",
+      );
+    }
+  });
+
+  it("いまの規約の版（GET /api/consent）は、改定した日の形（YYYY-MM-DD）だけ受け付ける（設計判断 175）", () => {
+    expect(termsVersionResponseSchema.safeParse({ termsVersion: TERMS_VERSION }).success).toBe(
+      true,
+    );
+    expect(termsVersionResponseSchema.safeParse({ termsVersion: "old" }).success).toBe(false);
+    expect(termsVersionResponseSchema.safeParse({ termsVersion: "2026-11-30x" }).success).toBe(
+      false,
+    );
+    expect(termsVersionResponseSchema.safeParse({}).success).toBe(false);
   });
 
   it("以前のアプリが送る llm_data_transfer が付いていても受け付け、取り除く", () => {

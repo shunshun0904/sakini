@@ -47,7 +47,8 @@ export function ConsentForm({
         termsVersion: TERMS_VERSION,
         agreements: ALL_AGREEMENTS,
       });
-      router.push(result.next);
+      // 同意の画面を履歴に残さない（戻る操作で、済んだ同意の画面を出さない。設計判断 175）
+      router.replace(result.next);
       router.refresh();
     } catch (e) {
       if (e instanceof ApiError && e.details?.inviteCode) {

@@ -2,11 +2,13 @@ import { cookies } from "next/headers";
 import {
   ATTRIBUTION_COOKIE,
   REFERRAL_COOKIE,
+  TERMS_VERSION,
   consentRequestSchema,
   normalizeReferralCode,
   resolveNextPath,
   type ConsentResponse,
   type ReferralClaimResult,
+  type TermsVersionResponse,
 } from "@sakini/shared";
 import { requireRequestAuth } from "@/lib/auth";
 import { recordAccountSignals } from "@/lib/account-signals";
@@ -15,6 +17,15 @@ import { loadOnboardingState } from "@/lib/onboarding";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { recordSignupAttribution, signupAttributionOf } from "@/lib/signup-attribution";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+
+/**
+ * GET /api/consent：いまの規約の版を返す（ログイン不要。DB は読まない）。
+ * アプリは、組み込んだ版ではなくこの版で同意済みかを判定し、同意のときにこの版を送る。
+ * 規約を改定して Web を出し直せば、古いアプリの人にも同意の画面が出る（設計判断 175）
+ */
+export const GET = withErrorHandling(async () =>
+  jsonResponse<TermsVersionResponse>({ termsVersion: TERMS_VERSION }),
+);
 
 /**
  * POST /api/consent：同意日時と規約バージョンを記録する。
