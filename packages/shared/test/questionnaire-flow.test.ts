@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   ALL_QUESTIONS,
   BACKDROPS,
+  BACKDROP_BUBBLES,
+  BACKDROP_BUBBLE_SPOTS,
   BACKDROP_EVERY,
   MATCHING_COUNT_MIN,
   QUESTIONNAIRE,
@@ -9,7 +11,7 @@ import {
   advancesOnSelect,
   aiReaction,
   aiUnderstanding,
-  backdropName,
+  backdropNames,
   birthDateRangeForAges,
   findQuestion,
   flowIndexOf,
@@ -178,25 +180,42 @@ describe("1問ずつ進める質問票（設計判断 136）", () => {
     );
   });
 
-  it("背景の写真は、お相手に希望する性別で選び、4問ごとに替える。その他・未回答なら出さない", () => {
+  it("背景のシャボン玉の写真は、お相手に希望する性別で選び、4問ごとに次の組に替える。その他・未回答なら出さない（設計判断 173）", () => {
     expect(BACKDROP_EVERY).toBe(4);
-    expect(backdropName({}, 0)).toBeNull();
-    expect(backdropName({ seeking_gender: "other" }, 0)).toBeNull();
+    expect(BACKDROP_BUBBLES).toBe(4);
+    expect(backdropNames({}, 0)).toEqual([]);
+    expect(backdropNames({ seeking_gender: "other" }, 0)).toEqual([]);
     const female = { seeking_gender: "female" };
-    // 1〜4問目は1枚目、5〜8問目は2枚目
-    expect(backdropName(female, 0)).toBe(BACKDROPS.female[0]);
-    expect(backdropName(female, 3)).toBe(BACKDROPS.female[0]);
-    expect(backdropName(female, 4)).toBe(BACKDROPS.female[1]);
+    // 1〜4問目は1〜4枚目、5〜8問目は5〜8枚目
+    expect(backdropNames(female, 0)).toEqual(BACKDROPS.female.slice(0, 4));
+    expect(backdropNames(female, 3)).toEqual(BACKDROPS.female.slice(0, 4));
+    expect(backdropNames(female, 4)).toEqual(BACKDROPS.female.slice(4, 8));
     // 一周したら最初に戻る
-    expect(backdropName(female, BACKDROP_EVERY * BACKDROPS.female.length)).toBe(
-      BACKDROPS.female[0],
-    );
-    expect(backdropName({ seeking_gender: "male" }, 7)).toBe(BACKDROPS.male[1]);
-    expect(backdropName({ seeking_gender: "male" }, 8)).toBe(BACKDROPS.male[0]);
-    // 31問を通すと、替わる回数の分だけ（画像が足りれば）違う画像を見られる
-    const seen = new Set(QUESTION_FLOW.map((_, i) => backdropName(female, i)));
+    expect(backdropNames(female, BACKDROP_EVERY * 2)).toEqual(BACKDROPS.female.slice(0, 4));
+    // 画像が玉の数より少なければ、あるだけを出す（足りない分は、画面で写真のない玉にする）
+    const male = { seeking_gender: "male" };
+    expect(backdropNames(male, 0)).toEqual([...BACKDROPS.male].slice(0, BACKDROP_BUBBLES));
+    expect(backdropNames(male, 7)).toEqual(backdropNames(male, 0));
+    // 31問を通すと、どの組にも同じ写真は2つ入らず、（画像が足りれば）全部の写真を見られる
+    const sets = QUESTION_FLOW.map((_, i) => backdropNames(female, i));
+    for (const set of sets) expect(new Set(set).size).toBe(set.length);
     const slots = Math.ceil(QUESTION_FLOW.length / BACKDROP_EVERY);
-    expect(seen.size).toBe(Math.min(BACKDROPS.female.length, slots));
+    expect(new Set(sets.flat()).size).toBe(
+      Math.min(BACKDROPS.female.length, slots * BACKDROP_BUBBLES),
+    );
+  });
+
+  it("シャボン玉の場所は、写真の玉が一度に浮かべる数とそろい、どの玉も左か右の一方から置く（設計判断 173）", () => {
+    const photos = BACKDROP_BUBBLE_SPOTS.flatMap((spot) =>
+      spot.photo === undefined ? [] : [spot.photo],
+    );
+    expect([...photos].sort()).toEqual(Array.from({ length: BACKDROP_BUBBLES }, (_, i) => i));
+    for (const spot of BACKDROP_BUBBLE_SPOTS) {
+      expect((spot.left === undefined) !== (spot.right === undefined)).toBe(true);
+      expect(spot.top).toBeGreaterThanOrEqual(0);
+      expect(spot.top).toBeLessThan(100);
+      expect(spot.float).toBeGreaterThan(0);
+    }
   });
 
   it("条件に合う人数は、下限より少なければ出さない", () => {

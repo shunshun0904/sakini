@@ -240,12 +240,12 @@ export const SELF_INTRO_DRAFT_HINT =
   "下書きに、好きなことの具体的な話（最近行った場所、はまっていることなど）を足すと、あなたらしさが伝わります。100文字以上がおすすめです。";
 
 /**
- * 背景の写真（架空の人物。オーナーの判断。設計判断 136）。
- * Canva の AI 画像生成で作った画像を、ぼかした版だけ置く（270×480 に真ん中を切り出し、ぼかしは人が写っていると
- * 分かる弱さの半径2。JPEG の品質72、位置情報などのメタデータなし。設計判断 162）。
+ * 背景のシャボン玉に入れる写真（架空の人物。オーナーの判断。設計判断 136・173）。
+ * Canva の AI 画像生成で作った画像から、顔のまわりを正方形に切り出し、ぼかした版だけ置く（240×240、ぼかしは
+ * 人だと分かる弱さの半径3。JPEG の品質72、位置情報などのメタデータなし。設計判断 173）。
  * お相手に希望する性別で選び、その他・未回答なら出さない。
- * 服装・髪型・場所・全身か上半身かを変えた男女8枚ずつに作り直す（女性は8枚そろった。男性は Canva の無料の回数が
- * 月に数枚のため、前の2枚のまま。作れた分から入れ替える）。
+ * 服装・髪型・場所を変えた男女8枚ずつにする（女性は8枚そろった。男性は Canva の無料の回数が月に数枚のため、
+ * 前の2枚のまま。作れた分から足す）。
  * 足すときは、Web の public/backdrops とアプリの assets/backdrops に同じ画像を置き、アプリの lib/backdrops.ts にも足す
  */
 export const BACKDROPS = {
@@ -264,7 +264,41 @@ export const BACKDROPS = {
 
 export type BackdropKind = keyof typeof BACKDROPS;
 
-/** 背景の写真を替える間隔（何問ごとか。オーナーの判断 2026-11-28。31問で8回替わる） */
+/**
+ * 一度に浮かべる、写真のシャボン玉の数（オーナーの判断 2026-12-03。設計判断 173）。
+ * 写真が足りなければ、足りない分は画面で写真のない玉にする
+ */
+export const BACKDROP_BUBBLES = 4;
+
+/**
+ * シャボン玉を置く場所（Web とアプリで同じ。画面の端に寄せる。設計判断 173）。
+ * size は幅390の画面での直径（px。狭い画面では幅に合わせて小さくし、広い画面でも大きくしない）。
+ * top は高さに対する %、left・right は幅に対する %（負なら画面の外へはみ出す）。
+ * photo は入れる写真の順（backdropNames の何番目か。写真が足りなければ、写真のない玉にする。小さい玉はいつも写真なし）。
+ * float は上下に1往復する秒数、delay は動き出しの遅れ（秒）。玉ごとに変えて、そろって動かないようにする
+ */
+export type BackdropBubbleSpot = {
+  size: number;
+  top: number;
+  left?: number;
+  right?: number;
+  photo?: number;
+  float: number;
+  delay: number;
+};
+
+export const BACKDROP_BUBBLE_SPOTS: readonly BackdropBubbleSpot[] = [
+  { photo: 0, size: 104, top: 13, right: -4, float: 7.2, delay: 0 },
+  { photo: 1, size: 92, top: 77, left: 9, float: 8.4, delay: 1.2 },
+  { photo: 2, size: 80, top: 35, left: -7, float: 6.6, delay: 0.6 },
+  { photo: 3, size: 68, top: 72, right: 16, float: 9, delay: 1.8 },
+  { size: 26, top: 28, right: 8, float: 5.4, delay: 0.3 },
+  { size: 18, top: 70, left: 38, float: 7.8, delay: 1.5 },
+  { size: 22, top: 90, right: 7, float: 6.2, delay: 0.9 },
+  { size: 14, top: 24, left: 10, float: 8.8, delay: 2.1 },
+];
+
+/** 背景の写真の組を替える間隔（何問ごとか。オーナーの判断 2026-11-28。31問で8回替わる） */
 export const BACKDROP_EVERY = 4;
 
 /** 背景の写真の表示（実在の人物・利用者ではないことを、見える大きさで書く） */
@@ -272,15 +306,17 @@ export const BACKDROP_NOTE =
   "背景の写真は、AIで作ったイメージです（実在の人物・利用者ではありません）。";
 
 /**
- * 背景の写真の名前（1問ずつ並べた順の位置 flowIndex で、4問ごとに替える。一周したら最初に戻る）。
- * 出さないときは null
+ * 背景のシャボン玉に入れる写真の名前（1問ずつ並べた順の位置 flowIndex で、4問ごとに次の組に替える。
+ * 一周したら最初に戻る）。出さないときは空
  */
-export function backdropName(answers: Answers, flowIndex: number): string | null {
+export function backdropNames(answers: Answers, flowIndex: number): string[] {
   const seeking = answers.seeking_gender;
-  if (seeking !== "female" && seeking !== "male") return null;
-  const names = BACKDROPS[seeking];
+  if (seeking !== "female" && seeking !== "male") return [];
+  const names: readonly string[] = BACKDROPS[seeking];
+  const count = Math.min(BACKDROP_BUBBLES, names.length);
   const slot = Math.floor(Math.max(0, flowIndex) / BACKDROP_EVERY);
-  return names[slot % names.length] ?? null;
+  const start = (slot * count) % names.length;
+  return [...names.slice(start), ...names.slice(0, start)].slice(0, count);
 }
 
 /** 条件に合う人数を出す下限（少ないときは出さない。細かい条件で人を絞り込めないように） */

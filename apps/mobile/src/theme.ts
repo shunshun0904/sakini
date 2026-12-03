@@ -35,11 +35,11 @@ const light = {
   glassLine: "rgba(221, 231, 230, 0.75)",
   /** 画面の上のほうに、ティールの光がにじむ（オーロラの代わり） */
   auroraTop: "#d6f0ec",
-  // 質問票の背景の写真に重ねる地の色（上は薄く、下に向かって濃く。人が写っていると分かる薄さにする。
-  // Web の question-flow.tsx と同じ値。設計判断 136・162）
-  backdropTop: "rgba(244,248,248,0.1)",
-  backdropMiddle: "rgba(244,248,248,0.35)",
-  backdropBottom: "rgba(244,248,248,0.8)",
+  // 質問票の背景のシャボン玉（写真のない玉の地・白いふち・影。Web の globals.css の .question-bubble と同じ値。
+  // 設計判断 173）
+  bubbleFill: "rgba(255,255,255,0.18)",
+  bubbleEdge: "rgba(255,255,255,0.9)",
+  bubbleShadow: "0px 10px 26px rgba(14,124,118,0.22)",
   /** 本マッチングのお祝いの背景の終わり（ティールから紫へ。白い文字が読める濃さ） */
   celebrationEnd: "#4c3a9e",
   white: "#ffffff",
@@ -74,9 +74,9 @@ const dark: Palette = {
   glass: "rgba(15, 27, 30, 0.82)",
   glassLine: "rgba(31, 50, 54, 0.75)",
   auroraTop: "#0b2b2b",
-  backdropTop: "rgba(7,16,18,0.15)",
-  backdropMiddle: "rgba(7,16,18,0.45)",
-  backdropBottom: "rgba(7,16,18,0.85)",
+  bubbleFill: "rgba(94,230,214,0.06)",
+  bubbleEdge: "rgba(190,255,247,0.55)",
+  bubbleShadow: "0px 0px 24px rgba(20,184,166,0.3)",
   celebrationEnd: "#3b2a85",
   white: "#ffffff",
 };
@@ -91,14 +91,6 @@ export function brandGradient(colors: Palette): [string, string] {
 /** いまの端末の明暗に合わせた色 */
 export function useColors(): Palette {
   return useColorScheme() === "dark" ? palettes.dark : palettes.light;
-}
-
-/** 質問票の背景の写真の濃さ（明暗ごと。Web の question-flow.tsx の opacity と同じ値。設計判断 162） */
-export const BACKDROP_IMAGE_OPACITY = { light: 0.85, dark: 0.8 } as const;
-
-/** いまの端末の明暗に合わせた、背景の写真の濃さ */
-export function useBackdropImageOpacity(): number {
-  return useColorScheme() === "dark" ? BACKDROP_IMAGE_OPACITY.dark : BACKDROP_IMAGE_OPACITY.light;
 }
 
 /** StyleSheet.create に渡せる形（React Native の型から取り出す） */
