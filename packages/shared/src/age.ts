@@ -1,3 +1,4 @@
+import { DOCUMENT_TYPES, documentTypeLabel, type DocumentType } from "./constants/labels";
 import { MINIMUM_AGE } from "./constants/legal";
 
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -71,6 +72,27 @@ export const AGE_STEP_TEXT = {
     "審査が終わるとメールでお知らせします。審査を待つ間に、質問票とあなたのAIの準備を進められます。",
   pendingReady:
     "審査が終わるとメールでお知らせします。あなたのAIの準備はできています。承認されたら、ホームから始められます。",
+} as const;
+
+/**
+ * 書類の画像の欄の案内（Web とアプリで共通。設計判断 167）。
+ * 法律が求めるのは、生年月日・書類の名称・発行者の名称が書かれた部分だけなので、裏面（住所の変更や臓器提供の
+ * 意思表示）は受け取らない。裏表の2枚が要ると思って迷わないよう、要らない所も書く。
+ * 書類を選ぶ前は、パスポートの撮る所も添える
+ */
+export function documentImageHelp(type: DocumentType | null): string {
+  const doc = DOCUMENT_TYPES.find((d) => d.value === type);
+  const side = doc?.side ?? "表面（パスポートは顔写真のページ）";
+  const skip = doc?.skip ?? "裏面";
+  return `生年月日、書類の名前、発行したところ（公安委員会など）が読み取れるように、${side}の全体を撮影してください。${skip}は要りません。画像は審査が終わりしだい削除します。`;
+}
+
+/**
+ * 書類の種類の案内（Web とアプリで共通。設計判断 167）。
+ * マイナ免許証は、カードの表面に免許の情報が書かれないので、マイナンバーカードとして出してもらう
+ */
+export const ID_DOCUMENT_TEXT = {
+  myNaLicense: `マイナ免許証（運転免許の情報を入れたマイナンバーカード）だけをお持ちの方は、「${documentTypeLabel("my_number_card")}」を選んでください。`,
 } as const;
 
 /**

@@ -1,5 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { AGE_RETRY_BLOCKED_TEXT, AGE_STEP_TEXT, PATHS, REVERIFICATION_TEXT } from "@sakini/shared";
+import {
+  AGE_RETRY_BLOCKED_TEXT,
+  AGE_STEP_TEXT,
+  ID_DOCUMENT_TEXT,
+  PATHS,
+  REVERIFICATION_TEXT,
+  documentImageHelp,
+} from "@sakini/shared";
 import type { PickResult } from "@/lib/images";
 import { AgeBlockedView, AgeFormView, AgeStatusView } from "./age-view";
 
@@ -50,8 +57,12 @@ describe("AgeFormView", () => {
     await fireEvent.press(submit);
     expect(props.onSubmit).not.toHaveBeenCalled();
 
+    // 撮る所と要らない所は、選んだ書類で変わる（設計判断 167）
+    expect(screen.getByText(ID_DOCUMENT_TEXT.myNaLicense)).toBeTruthy();
+    expect(screen.getByText(documentImageHelp(null))).toBeTruthy();
     await fireEvent.press(screen.getByRole("radio", { name: "マイナンバーカード（表面のみ）" }));
     expect(screen.getByText("裏面（個人番号）は撮影しないでください")).toBeTruthy();
+    expect(screen.getByText(/表面の全体を撮影してください。裏面は要りません。/)).toBeTruthy();
     await chooseBirthDate("1995年", "4月", "3日");
     await fireEvent.press(screen.getByRole("button", { name: "書類を撮影する" }));
     expect(props.onPickDocument).toHaveBeenCalledWith("camera");
@@ -112,6 +123,7 @@ describe("AgeFormView", () => {
     // 前に入れた生年月日が入っている
     expect(screen.getByRole("button", { name: "生まれた年：1990年" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("radio", { name: "パスポート" }));
+    expect(screen.getByText(/顔写真のページの全体を撮影してください。/)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "書類を撮影する" }));
     await fireEvent.press(screen.getByRole("button", { name: "自撮りを撮影する" }));
     await fireEvent.press(screen.getByRole("button", { name: "提出する" }));
