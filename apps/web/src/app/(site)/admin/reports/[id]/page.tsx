@@ -14,7 +14,7 @@ import { Alert } from "@/components/ui/alert";
 import { Card, PageTitle } from "@/components/ui/card";
 import { requireOperatorPage } from "@/lib/admin-page";
 import { formatDateTime } from "@/lib/format";
-import { ModerationButton } from "./moderation-button";
+import { ModerationButton } from "../../moderation-button";
 import { ResolveButtons } from "./resolve-buttons";
 import { recordOperatorAction } from "@/lib/audit";
 
@@ -142,7 +142,8 @@ export default async function ReportDetailPage(props: PageProps<"/admin/reports/
         </dl>
         {report.status === "open" && isUrgentReport(report.category) ? (
           <Alert tone="danger" title="18歳未満の疑い（至急）">
-            この人は、この通報に対応するまで日次バッチの対象から外れています。年齢確認の書類と写真、メッセージを確かめ、18歳未満と確かめたら利用停止にしてください。
+            この人は、この通報に対応するまで日次バッチの対象から外れています。年齢確認の書類と自撮りの画像は審査の時点で消しているため、見られません。写真とメッセージを確かめ、18歳未満と確かめたら利用停止にしてください。確かめきれないときは、下の「本人確認のやり直しを頼む」で書類と自撮りを出し直してもらい、年齢確認の審査で確かめてください（設計判断
+            177）。
           </Alert>
         ) : null}
         <div>
@@ -245,8 +246,8 @@ export default async function ReportDetailPage(props: PageProps<"/admin/reports/
         <div>
           <p className="font-bold">本人確認のやり直し</p>
           <p className="text-xs text-muted">
-            写真がご本人のものか疑わしいとき（なりすましの通報など）に頼みます（設計判断
-            83）。本人にメールで知らせ、年齢確認（書類と指定のポーズの自撮り）を出し直してもらいます。「年齢確認の審査」で、新しい自撮りとプロフィールの写真を見比べてください。承認するまで、AIマッチングとメッセージはお休みになります。
+            写真がご本人のものか疑わしいとき（なりすましの通報など）や、18歳未満の疑いを確かめきれないときに頼みます（設計判断
+            83・177）。本人にメールで知らせ、年齢確認（書類と指定のポーズの自撮り）を出し直してもらいます。「年齢確認の審査」で、新しい書類と自撮り、プロフィールの写真を見比べてください。承認するまで、AIマッチングとメッセージはお休みになります。
           </p>
         </div>
         {reported?.reverification_requested_at ? (

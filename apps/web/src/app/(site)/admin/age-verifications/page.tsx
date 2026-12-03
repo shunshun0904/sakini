@@ -1,10 +1,13 @@
+import Link from "next/link";
 import {
   MINIMUM_AGE,
+  REVIEW_STATUS_LABELS,
   STORAGE_BUCKETS,
   calculateAge,
   documentTypeLabel,
   prefectureName,
   selfiePoseOf,
+  type ReviewStatus,
 } from "@sakini/shared";
 import type { Database } from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
@@ -17,6 +20,7 @@ import {
   detectedPoseLabel,
   type AgeCheckOutcome,
 } from "@/lib/age-check";
+import { ModerationButton } from "../moderation-button";
 import { ReviewButtons } from "../review-buttons";
 import { recordOperatorActions } from "@/lib/audit";
 
@@ -24,6 +28,9 @@ import { recordOperatorActions } from "@/lib/audit";
 const SIGNED_URL_TTL = 120;
 
 type AgeCheck = Database["public"]["Tables"]["age_verification_checks"]["Row"];
+
+/** 自撮りと見比べるプロフィールの写真 */
+type ComparePhoto = { id: string; url: string; status: ReviewStatus };
 
 export default async function AgeVerificationQueue() {
   const { admin, operator } = await requireOperatorPage();
@@ -57,17 +64,15 @@ export default async function AgeVerificationQueue() {
           .in("user_id", userIds)
       : { data: [] };
   const profileById = new Map((profiles ?? []).map((p) => [p.user_id, p]));
-  // 本人確認のやり直し（設計判断 83）は、自撮りとプロフィールの写真を見比べる
-  const reverifyIds = (profiles ?? [])
-    .filter((p) => p.reverification_requested_at !== null)
-    .map((p) => p.user_id);
+  // 自撮りの顔と、プロフィールの写真（承認済み・審査待ち）を見比べる。本人確認のやり直し（設計判断 83）だけでなく、
+  // 初めての年齢確認でも並べ、他人の写真を登録の時点で見つける（設計判断 177）
   const { data: profilePhotos, error: photoError } =
-    reverifyIds.length > 0
+    userIds.length > 0
       ? await admin
           .from("photos")
-          .select("user_id, storage_path")
-          .in("user_id", reverifyIds)
-          .eq("review_status", "approved")
+          .select("id, user_id, storage_path, review_status")
+          .in("user_id", userIds)
+          .in("review_status", ["approved", "pending"])
           .order("sort_order")
       : { data: [], error: null };
   if (photoError) throw photoError;
@@ -79,10 +84,14 @@ export default async function AgeVerificationQueue() {
         )
       : { data: [] };
   const photoUrlByPath = new Map((photoSigned ?? []).map((s) => [s.path, s.signedUrl]));
-  const photosByUser = new Map<string, string[]>();
+  const photosByUser = new Map<string, ComparePhoto[]>();
   for (const photo of profilePhotos ?? []) {
     const url = photoUrlByPath.get(photo.storage_path);
-    if (url) photosByUser.set(photo.user_id, [...(photosByUser.get(photo.user_id) ?? []), url]);
+    if (!url) continue;
+    photosByUser.set(photo.user_id, [
+      ...(photosByUser.get(photo.user_id) ?? []),
+      { id: photo.id, url, status: photo.review_status },
+    ]);
   }
   // これまでの却下の回数（上限に達すると、本人は画面から出し直せない。設計判断 80）
   const { data: retries, error: retryError } =
@@ -124,6 +133,16 @@ export default async function AgeVerificationQueue() {
         title="年齢確認の審査"
         lead={`次の3つを確かめてください。①書類の生年月日と申告の生年月日が一致し、${MINIMUM_AGE}歳以上である（書類の名称と発行者も写っていること）②自撮りの顔が、書類の写真と同じ人である ③自撮りが、指定したポーズになっている。審査が済むと、書類と自撮りの画像は削除されます。`}
       />
+      <p className="text-sm">
+        却下が上限に届き、画面から出し直せなくなった人は「
+        <Link
+          href="/admin/age-verifications/retries"
+          className="font-bold text-brand-strong underline"
+        >
+          出し直しの上限に届いた人
+        </Link>
+        」で確かめ、出し直せるように戻せます（手順は docs/review-guide.md）。
+      </p>
       {anyChecks ? <AgreementTable agreement={agreement} /> : null}
       {(rows ?? []).length === 0 ? (
         <Alert tone="ok">審査待ちはありません。</Alert>
@@ -171,31 +190,7 @@ export default async function AgeVerificationQueue() {
                       却下すると出し直しの上限に達し、本人は画面から出し直せなくなります（メールと画面でお問い合わせへ案内します）。
                     </Alert>
                   ) : null}
-                  {reverify ? (
-                    <div className="space-y-3">
-                      <Alert tone="warn" title="本人確認のやり直し（なりすましの通報など）">
-                        自撮りの顔が、プロフィールの写真と同じ人かも確かめてください。違うときは却下し、通報の画面から写真を非表示にするか、利用停止にしてください。
-                      </Alert>
-                      {comparePhotos.length > 0 ? (
-                        <ul className="grid grid-cols-3 gap-2">
-                          {comparePhotos.map((url, index) => (
-                            <li key={url}>
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img
-                                src={url}
-                                alt={`プロフィールの写真（${index + 1}枚目）`}
-                                className="aspect-square w-full rounded-xl bg-line object-cover"
-                              />
-                            </li>
-                          ))}
-                        </ul>
-                      ) : (
-                        <p className="text-sm text-muted">
-                          承認済みのプロフィールの写真はありません。
-                        </p>
-                      )}
-                    </div>
-                  ) : null}
+                  <ComparePhotos photos={comparePhotos} reverify={reverify} />
                   {age !== null && age < MINIMUM_AGE ? (
                     <Alert tone="danger">
                       申告の生年月日では{MINIMUM_AGE}歳未満です。承認できません。
@@ -233,6 +228,52 @@ export default async function AgeVerificationQueue() {
         </ul>
       )}
     </div>
+  );
+}
+
+/**
+ * 自撮りと見比べるプロフィールの写真（承認済み・審査待ち。設計判断 83・177）。
+ * 違う人の写真は、ここから非表示にできる（審査の状態が「却下」になり、本人にメールで知らせる）。
+ * 本人確認のやり直しで違う人だったときは、年齢確認も却下する
+ */
+function ComparePhotos({ photos, reverify }: { photos: ComparePhoto[]; reverify: boolean }) {
+  return (
+    <section className="space-y-3" aria-label="プロフィールの写真">
+      {reverify ? (
+        <Alert tone="warn" title="本人確認のやり直し（なりすましの通報など）">
+          自撮りの顔が、プロフィールの写真と同じ人かも確かめてください。違うときは却下し、写真を非表示にするか、通報の画面から利用停止にしてください。
+        </Alert>
+      ) : (
+        <p className="text-sm">
+          自撮りの顔と、プロフィールの写真の人が同じかも見てください。違う人の写真は「非表示にする」で外します（年齢確認の承認・却下は、書類と自撮りで決めます）。
+        </p>
+      )}
+      {photos.length > 0 ? (
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {photos.map((photo, index) => (
+            <li key={photo.id} className="space-y-1">
+              {/* 署名URLの画像は最適化サーバーを通さない */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={photo.url}
+                alt={`プロフィールの写真（${index + 1}枚目）`}
+                className="aspect-square w-full rounded-xl bg-line object-cover"
+              />
+              <p className="text-xs text-muted">{REVIEW_STATUS_LABELS[photo.status]}</p>
+              <ModerationButton
+                action="hide_photo"
+                targetId={photo.id}
+                reason="年齢確認の自撮りと違う人の写真"
+                label="非表示にする"
+                confirm="この写真を非表示にします。本人にはメールで知らせます（非表示にした写真は、本人が登録し直すまで戻せません）。"
+              />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted">プロフィールの写真はありません（写真は任意です）。</p>
+      )}
+    </section>
   );
 }
 

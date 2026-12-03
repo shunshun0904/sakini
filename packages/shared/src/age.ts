@@ -1,4 +1,9 @@
-import { DOCUMENT_TYPES, documentTypeLabel, type DocumentType } from "./constants/labels";
+import {
+  DOCUMENT_TYPES,
+  documentTypeLabel,
+  type DocumentType,
+  type ProfileStatus,
+} from "./constants/labels";
 import { MINIMUM_AGE } from "./constants/legal";
 
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -59,6 +64,16 @@ export const AGE_RETRY_BLOCKED_TEXT = {
 } as const;
 
 /**
+ * 出し直しの回数を運営が戻せる利用者の状態（設計判断 80・177）。年齢確認を出せる状態と同じ
+ * （申請の RLS の age_verifications_insert_own_pending）。利用停止・退会・待機中の人は戻さない
+ */
+export const AGE_RETRY_RESETTABLE_STATUSES: readonly ProfileStatus[] = [
+  "onboarding",
+  "active",
+  "paused",
+];
+
+/**
  * 年齢確認の画面の文言（Web とアプリで共通）。
  * 登録では、あなたのAIができてから年齢確認に進む（設計判断 135）ので、そのときは最後の手続きだと伝える
  */
@@ -103,11 +118,12 @@ export const AGE_REJECT_REASON_MINOR = "18歳未満のため、ご利用いた�
 
 /**
  * 本人確認のやり直しを頼まれたときの文言（Web とアプリで共通。設計判断 83）。
- * なりすましなどの通報を運営が確かめ、疑わしいときに頼む。済むまで AIマッチングとメッセージはお休み
+ * なりすましや18歳未満の疑いの通報を運営が確かめ、確かめきれないときに頼む（設計判断 177）。
+ * どちらで頼んだかは本人に言わない。済むまで AIマッチングとメッセージはお休み
  */
 export const REVERIFICATION_TEXT = {
   title: "本人確認のやり直しをお願いしています",
-  body: "プロフィールの写真がご本人のものかを確かめるため、年齢と生年月日がわかる書類と、自撮り（顔認証）をもう一度提出してください。運営が確かめ終わるまで、AIマッチングとメッセージはお休みになります。",
+  body: "ご本人であることと年齢をあらためて確かめるため、年齢と生年月日がわかる書類と、自撮り（顔認証）をもう一度提出してください。運営が確かめ終わるまで、AIマッチングとメッセージはお休みになります。",
   pendingTitle: "本人確認のやり直しを審査中です",
   pendingBody:
     "運営が確かめ終わると、メールでお知らせします。それまで、AIマッチングとメッセージはお休みになります。",
