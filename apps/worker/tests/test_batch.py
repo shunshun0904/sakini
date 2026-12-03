@@ -451,15 +451,44 @@ def test_ai_matching_runs_during_beta(repo: FakeBatchRepository) -> None:
     assert report.created_sessions == 1
 
 
-def test_referral_ai_bonus_adds_one_conversation_per_night(repo: FakeBatchRepository) -> None:
+def test_referral_ai_bonus_doubles_conversations_per_night(repo: FakeBatchRepository) -> None:
+    # 友だち紹介の特典の期間中は、1晩に話す人数が2倍（K=3 なら6人。設計判断 164）
     add_man(repo, "b")
-    for i in range(6):
+    add_man(repo, "c")
+    for i in range(8):
         repo.add_candidate(f"a{i}")
-    repo.ai_bonus.add("b")  # 友だち紹介の特典の期間中
+    repo.ai_bonus.add("b")
 
     batch_run(repo)
 
-    assert sum(1 for s in repo.sessions if "b" in (s["user_a"], s["user_b"])) == 4  # K=3 に1回足す
+    def sessions_of(user_id: str) -> int:
+        return sum(1 for s in repo.sessions if user_id in (s["user_a"], s["user_b"]))
+
+    # 話せる相手が8人いても6人まで。特典のない人は3人のまま
+    assert (sessions_of("b"), sessions_of("c")) == (6, 3)
+
+
+def test_referral_ai_bonus_stops_at_the_pending_limit(repo: FakeBatchRepository) -> None:
+    # 特典の期間中の人は、返事待ちの上限（5人）に届くまでは2倍の枠をそのまま使い
+    # （上限を超えることがある）、届いたら、ほかの人と同じく止める
+    # （オーナーの判断。設計判断 124・164）
+    repo.add_candidate("bonus_full", pending_proposals=5)
+    repo.add_candidate("bonus_almost", pending_proposals=4)
+    repo.add_candidate("almost", pending_proposals=4)
+    for i in range(8):
+        add_man(repo, f"m{i}")
+    repo.ai_bonus.update({"bonus_full", "bonus_almost"})
+
+    batch_run(repo)
+
+    def sessions_of(user_id: str) -> int:
+        return sum(1 for s in repo.sessions if user_id in (s["user_a"], s["user_b"]))
+
+    assert (sessions_of("bonus_full"), sessions_of("bonus_almost"), sessions_of("almost")) == (
+        0,
+        6,
+        1,
+    )
 
 
 def batch_run(repo: FakeBatchRepository, **settings):

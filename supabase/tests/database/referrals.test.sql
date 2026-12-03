@@ -107,9 +107,9 @@ select is(
   '紹介した女性には、AIの会話が増える特典'
 );
 select ok(
-  (select ai_bonus_until between now() + interval '29 days' and now() + interval '31 days'
+  (select ai_bonus_until between now() + interval '59 days' and now() + interval '61 days'
    from public.referral_rewards where user_id = 'c1000000-0000-0000-0000-000000000001'),
-  'AIの会話が増えるのは30日間'
+  'AIの会話が2倍になるのは60日間（設計判断 164）'
 );
 
 -- F（女性）も、写真がなくても年齢確認が済めば成立し、W の特典の期間が延びる（写真は男女とも任意）
@@ -126,9 +126,9 @@ select is(
   '招待された女性には、AIの会話が増える特典'
 );
 select ok(
-  (select max(ai_bonus_until) > now() + interval '59 days'
+  (select max(ai_bonus_until) between now() + interval '119 days' and now() + interval '121 days'
    from public.referral_rewards where user_id = 'c1000000-0000-0000-0000-000000000001'),
-  '特典の期間中にもう1人成立すると、AIの会話が増える期間が30日延びる'
+  '特典の期間中にもう1人成立すると、AIの会話が2倍になる期間が60日延びる'
 );
 
 -- -----------------------------------------------------------------------------

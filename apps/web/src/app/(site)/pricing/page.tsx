@@ -8,9 +8,13 @@ import {
   MEMBERSHIP_PRICE_INLINE,
   MEMBERSHIP_PRICE_LABEL,
   MEMBERSHIP_REFUND_FORMULA,
+  NIGHTLY_AI_SESSIONS,
   PATHS,
   PLAN_COLUMNS,
   PLAN_ROWS,
+  REFERRAL_AI_BONUS_DAYS,
+  REFERRAL_AI_BONUS_MULTIPLIER,
+  REFERRAL_MONTHLY_LIMIT,
   SERVICE_PHASE_LABELS,
   formatYen,
   isFreePhase,
@@ -145,7 +149,7 @@ const FAQ: Faq[] = [
   },
   {
     q: "友だちを紹介すると、特典はありますか？",
-    a: "はい。マイページの招待リンクから友だちが登録し、年齢確認が済むと、あなたと友だちの両方に特典があります。男性・その他の方は有料会員が1か月無料、女性は30日間、毎晩のAIの会話が1回増えます。紹介した人が受け取れる特典は、1か月に5人分までです。",
+    a: `はい。マイページの招待リンクから友だちが登録し、年齢確認が済むと、あなたと友だちの両方に特典があります。男性・その他の方は有料会員が1か月無料、女性は${REFERRAL_AI_BONUS_DAYS}日間、毎晩のAIの会話が${REFERRAL_AI_BONUS_MULTIPLIER}倍（1晩に最大${NIGHTLY_AI_SESSIONS}回→${NIGHTLY_AI_SESSIONS * REFERRAL_AI_BONUS_MULTIPLIER}回）になります。紹介した人が受け取れる特典は、1か月に${REFERRAL_MONTHLY_LIMIT}人分までです。`,
   },
   {
     q: "登録したあとで、性別を変えられますか？",

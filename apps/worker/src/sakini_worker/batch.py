@@ -59,8 +59,9 @@ DEFAULT_PLAN = {
     "proposal_ttl_hours": 72,
     "max_pending_proposals": 5,
 }
-# 友だち紹介の特典（女性）：期間中は毎晩のAIの会話が増える
-REFERRAL_AI_BONUS_SESSIONS = 1
+# 友だち紹介の特典（女性）：期間中は毎晩のAIの会話が2倍（設計判断 164。共有の
+# REFERRAL_AI_BONUS_MULTIPLIER と合わせる。期間の日数は DB が決める）
+REFERRAL_AI_BONUS_MULTIPLIER = 2
 # 事前登録の間の挙動テスト（設計判断 141）：架空の利用者が自動で「いいね」する割合と、
 # 本人らしさの評価の幅
 TEST_AGENT_LIKE_RATE = 0.6
@@ -221,10 +222,11 @@ class DailyMatchingBatch:
             load[row["user_a"]] += 1
             load[row["user_b"]] += 1
         bonus = self._ai_bonus_users(now)
-        # 毎晩の枠の残り（1晩に話す人数から、今日すでに作った会話を引く）
+        # 毎晩の枠の残り（1晩に話す人数から、今日すでに作った会話を引く）。
+        # 友だち紹介の特典の期間中は、1晩に話す人数が2倍になる
         daily_left = {
             c.user_id: int(plans[c.plan]["daily_sessions"])
-            + (REFERRAL_AI_BONUS_SESSIONS if c.user_id in bonus else 0)
+            * (REFERRAL_AI_BONUS_MULTIPLIER if c.user_id in bonus else 1)
             - load[c.user_id]
             for c in candidates
         }
@@ -243,7 +245,14 @@ class DailyMatchingBatch:
         if not test_only:
             excluded |= self._schedule_picks(by_id, excluded, run_date, now, report, room)
 
-        quota = {uid: max(0, min(left, room[uid])) for uid, left in daily_left.items()}
+        # 友だち紹介の特典の期間中の人は、返事待ちが上限に届くまでは、2倍の枠をそのまま使う
+        # （上限を「超えない線」ではなく「止める線」として使う。その晩の会話が全部
+        # AIマッチングになると、上限を超えることがある。上限に届いたら、ほかの人と同じく止める。
+        # オーナーの判断。設計判断 164）
+        quota = {
+            uid: max(0, left if uid in bonus and room[uid] > 0 else min(left, room[uid]))
+            for uid, left in daily_left.items()
+        }
         pairs = select_pairs(candidates, excluded, quota, run_date)
         report.created_sessions = repo.create_agent_sessions(
             [
