@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { fontFamily } from "@/fonts";
 import { palettes } from "@/theme";
-import { Text } from "./text";
+import { OnPhoto, Text } from "./text";
 
 const mockScheme = jest.fn<"light" | "dark" | null, []>(() => "light");
 jest.mock("react-native/Libraries/Utilities/useColorScheme", () => ({
@@ -83,5 +83,40 @@ describe("Text の書体（設計判断 155）", () => {
     expect(fontOf("inherit").family).toBeUndefined();
     expect(fontOf("thin").family).toBe(fontFamily.regular);
     expect(fontOf("display").family).toBe(fontFamily.display);
+  });
+});
+
+describe("写真の上の文字のふち（設計判断 162）", () => {
+  afterEach(() => mockScheme.mockReturnValue("light"));
+
+  function haloOf(testID: string): { color: unknown; radius: unknown } {
+    const style = StyleSheet.flatten(screen.getByTestId(testID).props.style);
+    return { color: style?.textShadowColor, radius: style?.textShadowRadius };
+  }
+
+  it("写真の上では、外の文字に地の色のふちを付ける（中の文字は外のふちを受け継ぐ）", async () => {
+    await render(
+      <OnPhoto.Provider value={true}>
+        <Text testID="outer">
+          外<Text testID="inner">中</Text>
+        </Text>
+      </OnPhoto.Provider>,
+    );
+    expect(haloOf("outer")).toEqual({ color: palettes.light.canvas, radius: 6 });
+    expect(haloOf("inner")).toEqual({ color: undefined, radius: undefined });
+  });
+
+  it("ダークモードでは暗い地の色のふちになり、写真の外の文字には付けない", async () => {
+    mockScheme.mockReturnValue("dark");
+    await render(
+      <>
+        <OnPhoto.Provider value={true}>
+          <Text testID="photo">写真の上</Text>
+        </OnPhoto.Provider>
+        <Text testID="plain">ふつう</Text>
+      </>,
+    );
+    expect(haloOf("photo")).toEqual({ color: palettes.dark.canvas, radius: 6 });
+    expect(haloOf("plain")).toEqual({ color: undefined, radius: undefined });
   });
 });
