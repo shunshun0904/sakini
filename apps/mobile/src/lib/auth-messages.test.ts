@@ -1,6 +1,6 @@
+import { isLoginCodeFormat } from "@sakini/shared";
 import {
   CAPTCHA_ERROR_MESSAGE,
-  isValidCode,
   normalizeCode,
   passwordLoginErrorMessage,
   sendCodeErrorMessage,
@@ -12,11 +12,12 @@ describe("確認コード", () => {
     expect(normalizeCode("012345")).toBe("012345");
   });
 
-  it("6桁の数字だけを受け付ける", () => {
-    expect(isValidCode("012345")).toBe(true);
-    expect(isValidCode("12345")).toBe(false);
-    expect(isValidCode("1234567")).toBe(false);
-    expect(isValidCode("12a456")).toBe(false);
+  it("全角や空白の混じった8桁のコードも、整えると受け付ける（設計判断 183）", () => {
+    expect(isLoginCodeFormat(normalizeCode(" １２３４ ５６７８ "))).toBe(true);
+    // 移る間は6〜10桁を受け付ける。それより短い・長いものは受け付けない
+    expect(isLoginCodeFormat(normalizeCode("12 345"))).toBe(false);
+    expect(isLoginCodeFormat(normalizeCode("1234 5678 901"))).toBe(false);
+    expect(isLoginCodeFormat(normalizeCode("1234567a"))).toBe(false);
   });
 });
 

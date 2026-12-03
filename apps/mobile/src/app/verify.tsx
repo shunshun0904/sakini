@@ -1,14 +1,14 @@
+import {
+  LOGIN_CODE_MAX_LENGTH,
+  LOGIN_TEXT,
+  isLoginCodeFormat,
+  verifyCodeErrorText,
+} from "@sakini/shared";
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useCaptcha } from "@/components/captcha";
 import { Brand, Button, Card, Muted, Notice, Screen, TextField, Title } from "@/components/ui";
-import {
-  CAPTCHA_ERROR_MESSAGE,
-  VERIFY_ERROR_MESSAGE,
-  isValidCode,
-  normalizeCode,
-  sendCodeErrorMessage,
-} from "@/lib/auth-messages";
+import { CAPTCHA_ERROR_MESSAGE, normalizeCode, sendCodeErrorMessage } from "@/lib/auth-messages";
 import { useServices } from "@/lib/services";
 
 /** 確認コードを入れてログインする。成功するとセッションが入り、ホームへ移る（src/app/_layout.tsx） */
@@ -36,8 +36,8 @@ export default function VerifyScreen() {
 
   async function verify() {
     const token = normalizeCode(code);
-    if (!isValidCode(token)) {
-      setError("メールに記載の6桁の数字を入力してください。");
+    if (!isLoginCodeFormat(token)) {
+      setError(LOGIN_TEXT.codeFormat);
       return;
     }
     setError(null);
@@ -48,7 +48,8 @@ export default function VerifyScreen() {
       type: "email",
     });
     setPending(false);
-    if (verifyError) setError(VERIFY_ERROR_MESSAGE);
+    // 確かめが続いて Supabase に止められた（429）ときは、時間をおくよう伝える（設計判断 183）
+    if (verifyError) setError(verifyCodeErrorText(verifyError.status));
   }
 
   async function resend() {
@@ -78,14 +79,14 @@ export default function VerifyScreen() {
       <Title title="確認コードを入力" lead={`${address} にメールを送りました。`} />
       <Card>
         <TextField
-          label="確認コード（6桁）"
-          help="メールに記載の6桁のコードを入力してください。"
+          label={LOGIN_TEXT.codeLabel}
+          help={LOGIN_TEXT.codeHelp}
           value={code}
           onChangeText={setCode}
           keyboardType="number-pad"
           autoComplete="one-time-code"
           textContentType="oneTimeCode"
-          maxLength={6}
+          maxLength={LOGIN_CODE_MAX_LENGTH}
           returnKeyType="done"
           onSubmitEditing={() => void verify()}
         />

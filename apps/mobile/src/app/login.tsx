@@ -1,4 +1,4 @@
-import { EMAIL_CHANGE_TEXT, PATHS } from "@sakini/shared";
+import { EMAIL_CHANGE_TEXT, LOGIN_CODE_DIGITS, PATHS } from "@sakini/shared";
 import { router } from "expo-router";
 import { useState } from "react";
 import { z } from "zod";
@@ -79,7 +79,7 @@ export default function LoginScreen() {
         <Brand />
         <Title
           title="登録・ログイン"
-          lead="メールアドレスに届く6桁の確認コードで、登録とログインができます。パスワードは不要です。"
+          lead={`メールアドレスに届く${LOGIN_CODE_DIGITS}桁の確認コードで、登録とログインができます。パスワードは不要です。`}
         />
         <SignedOutNotice />
         <Card>

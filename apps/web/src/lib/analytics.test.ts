@@ -24,6 +24,9 @@ describe("Google アナリティクスに送る内容（設計判断 121）", ()
     expect(isAnalyticsExcluded("/admin")).toBe(true);
     expect(isAnalyticsExcluded("/admin/reports/1")).toBe(true);
     expect(isAnalyticsExcluded("/operator/mfa")).toBe(true);
+    // メールのリンクを開いた画面は、URL にリンクのトークンが入る（設計判断 183）
+    expect(isAnalyticsExcluded("/auth/confirm")).toBe(true);
+    expect(isAnalyticsExcluded("/authors")).toBe(false);
     expect(isAnalyticsExcluded("/administrator")).toBe(false);
     expect(isAnalyticsExcluded("/home")).toBe(false);
     expect(isAnalyticsExcluded("/")).toBe(false);

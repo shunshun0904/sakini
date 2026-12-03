@@ -3,7 +3,12 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
-import { TERMS_VERSION, type ServicePhase } from "@sakini/shared";
+import {
+  LOGIN_CODE_DIGITS,
+  LOGIN_LINK_TEXT,
+  TERMS_VERSION,
+  type ServicePhase,
+} from "@sakini/shared";
 
 const PHOTO_FIXTURE = fileURLToPath(new URL("./fixtures/sample-photo.jpg", import.meta.url));
 
@@ -45,7 +50,18 @@ export function extractLoginLink(html: string): string {
   return match[1].replaceAll("&amp;", "&");
 }
 
-/** メールアドレスでログインする（メールのリンクを開く） */
+/** メールの確認コード（8桁。設計判断 183）を取り出す */
+export function extractLoginCode(html: string): string {
+  const text = html.replace(/<[^>]+>/g, " ");
+  const match = new RegExp(`(?<!\\d)(\\d{${LOGIN_CODE_DIGITS}})(?!\\d)`).exec(text);
+  if (!match?.[1]) throw new Error("login code not found");
+  return match[1];
+}
+
+/**
+ * メールアドレスでログインする（メールのリンクを開き、開いた画面のボタンを押す。
+ * ボタンを押すと、ブラウザが Supabase に確かめてから移る。設計判断 183）
+ */
 export async function loginWithEmail(page: Page, email: string): Promise<void> {
   await page.goto("/login");
   await page.getByLabel("メールアドレス").fill(email);
@@ -53,6 +69,8 @@ export async function loginWithEmail(page: Page, email: string): Promise<void> {
   await expect(page.getByText("メールを送りました")).toBeVisible();
   const mail = await waitForMail(email, "ログイン用のリンク");
   await page.goto(extractLoginLink(mail.html));
+  await page.getByRole("button", { name: LOGIN_LINK_TEXT.loginButton }).click();
+  await page.waitForURL((url) => url.pathname !== "/auth/confirm");
 }
 
 /** service role の Supabase クライアント（テストの確認用） */

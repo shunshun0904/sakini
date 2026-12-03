@@ -1,6 +1,7 @@
 # 手元の診断（設計判断 115）を受けた守り：ロードバランサーのアクセスの記録と、VPC の既定のセキュリティグループ。
 # 構成とリスクの資料から選んだ守り：コンテナの根のファイルシステムを読み取り専用にする（設計判断 149）、
-# 管理画面の入口を絞る（設計判断 150）、Supabase の secret キーを部品ごとに分ける（設計判断 152）。
+# 管理画面の入口を絞る（設計判断 150）、Supabase の secret キーを部品ごとに分ける（設計判断 152）、
+# 同じ IP からの多すぎるアクセスを WAF が止めたら運営へ知らせる（設計判断 183）。
 # AWS にはつながず、模擬のプロバイダーで、作られるものを確かめる（www_redirect.tftest.hcl と同じ模擬）
 mock_provider "aws" {
   mock_data "aws_iam_policy_document" {
@@ -260,6 +261,34 @@ run "admin_cidrs_must_be_ipv4" {
   }
 
   expect_failures = [var.admin_allowed_cidrs]
+}
+
+# WAF が同じ IP からの多すぎるアクセスを止めたら、運営へ知らせる（設計判断 183）。
+# アラームの数える指標の名前が、WAF とそのルールの指標の名前とそろっている（ずれると、止めても知らせない）
+run "waf_rate_limit_alarm" {
+  command = plan
+
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.waf_rate_limited[0].dimensions["WebACL"] == aws_wafv2_web_acl.web.visibility_config[0].metric_name
+    error_message = "アラームが、この WAF の指標を数えていない"
+  }
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.waf_rate_limited[0].dimensions["Rule"] == one([for rule in aws_wafv2_web_acl.web.rule : rule if rule.name == "rate-limit"]).visibility_config[0].metric_name
+    error_message = "アラームが、同じ IP からの多すぎるアクセスを止めるルールの指標を数えていない"
+  }
+  assert {
+    condition     = aws_cloudwatch_metric_alarm.waf_rate_limited[0].dimensions["Region"] == "ap-northeast-1"
+    error_message = "アラームが、WAF のある地域の指標を数えていない"
+  }
+  assert {
+    condition = alltrue([
+      aws_cloudwatch_metric_alarm.waf_rate_limited[0].namespace == "AWS/WAFV2",
+      aws_cloudwatch_metric_alarm.waf_rate_limited[0].metric_name == "BlockedRequests",
+      aws_cloudwatch_metric_alarm.waf_rate_limited[0].threshold == 1,
+      aws_cloudwatch_metric_alarm.waf_rate_limited[0].treat_missing_data == "notBreaching",
+    ])
+    error_message = "止めた数が1回でもあれば知らせ、止めていない間（値がない間）は正常とする形になっていない"
+  }
 }
 
 # Supabase の secret キー（設計判断 152）：分ける前は、どの部品も画面と同じ鍵を使う。入れ物は先に作っておく

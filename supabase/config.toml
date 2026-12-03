@@ -240,7 +240,8 @@ secure_password_change = false
 # Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
 max_frequency = "1s"
 # Number of characters used in the email OTP.
-otp_length = 6
+# ログインの確認コードは8桁（総当たりで当たる見込みを6桁の100分の1にする。設計判断 183。本番はダッシュボードで同じ値にする）
+otp_length = 8
 # Number of seconds before the email OTP expires (defaults to 1 hour).
 # ログインのコードとリンクの有効期限は1時間のまま（オーナーの判断。設計判断 108。本番はダッシュボードで同じ値にする）
 otp_expiry = 3600
@@ -255,8 +256,8 @@ otp_expiry = 3600
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
 
-# Sakiniのメールテンプレート。リンクは /auth/confirm で token_hash を検証する方式
-# （別のブラウザで開いても使える）。Expo版のために6桁のコードも併記する。
+# Sakiniのメールテンプレート。リンクは /auth/confirm を開き、ボタンを押すとブラウザが token_hash を確かめる方式
+# （別のブラウザで開いても使える。設計判断 183）。アプリのために確認コード（8桁）も併記する。
 [auth.email.template.confirmation]
 subject = "【Sakini】ログイン用のリンク"
 content_path = "./supabase/templates/magic_link.html"

@@ -20,11 +20,11 @@ delete from private.rate_limit_denials;
 select is(
   (select array_agg(name order by name collate "C") from private.rate_limit_rules),
   array['accountDelete', 'ageVerification', 'agentCreate', 'agentGenerate', 'agentPreview', 'aiReport', 'area',
-        'billingCheckout', 'billingPortal', 'block', 'consent', 'deviceReport', 'discover',
+        'billingCheckout', 'billingEmail', 'billingPortal', 'block', 'consent', 'deviceReport', 'discover',
         'discoverBonus', 'discoverHide', 'endMatch', 'feedback', 'googlePlayPurchase', 'location', 'matchingCount',
         'messagePush', 'pick', 'proposalRespond', 'pushToken', 'questionnaire', 'report', 'settings',
         'unblock', 'withdrawalChoice'],
-  '回数制限の決まりは29個（お問い合わせは IP で数えるので、ここにはない）'
+  '回数制限の決まりは30個（お問い合わせは IP で数えるので、ここにはない）'
 );
 select is(
   (select max_count || '/' || window_seconds from private.rate_limit_rules where name = 'messagePush'),

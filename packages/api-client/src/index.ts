@@ -338,6 +338,12 @@ export function createApiClient(options: ApiClientOptions = {}) {
       /** お支払い方法の変更・解約（Stripe のカスタマーポータルの URL を返す） */
       portal: (): Promise<BillingSessionResponse> =>
         request("POST", "/api/billing/portal", billingSessionResponseSchema, {}),
+      /**
+       * 決済サービスの顧客のメールアドレスを、本人の今のメールアドレスにそろえる
+       * （Web でメールアドレスの変更を確かめたあと。設計判断 82・183）
+       */
+      syncEmail: (): Promise<OkResponse> =>
+        request("POST", "/api/billing/email", okResponseSchema, {}),
     },
 
     referrals: {
