@@ -3,7 +3,10 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import {
+  CHAT_EVENTS,
   CHAT_MESSAGE_COLUMNS,
+  chatEventMessageId,
+  chatTopic,
   mergeChatMessages,
   messageSendErrorText,
   replaceChatMessage,
@@ -16,10 +19,11 @@ import type { AppSupabase } from "./supabase";
 
 /**
  * 本マッチング後のやり取り（Web の messages/[matchId]/chat-room.tsx と同じ流れ）。
- * 送信は RLS 付きで messages に直接書き、お相手の送信と運営の非表示は Realtime で受け取る。
- * 画面を開いている間に届いたものは既読にする。アプリでは次も行う：
+ * 送信は RLS 付きで messages に直接書き、お相手の送信と運営の非表示は Realtime の知らせ（非公開チャンネル。
+ * 設計判断 179）を受けて読み直す。画面を開いている間に届いたものは既読にする。アプリでは次も行う：
  *   - 画面を離れている間（プロフィールを開いたときなど）は購読をやめ、既読にしない
- *   - アプリが前面に戻ったら、届いていた分を取り直して既読にする（裏にいる間は接続が切れることがある）
+ *   - アプリが前面に戻ったら、届いていた分を取り直して既読にする（裏にいる間は接続が切れることがある。
+ *     ほかの端末から自分が送った分も、新しいメッセージの知らせはお相手にだけ届くので、ここで取る）
  *   - 開いている間に届いた、このチャットのプッシュ通知は画面の上に出さない（設計判断 178）
  *   - 送れたら、お相手の端末へすぐプッシュ通知で知らせるよう API に頼む（設計判断 178）
  * 読む権利がない（鍵の画面）ときは、本文を受け取れないので購読も既読もしない。
@@ -79,39 +83,43 @@ export function useChatRoom({
         if (data.some((m) => m.sender_id !== me)) markRead();
       };
 
+      // 知らせの id のメッセージを、RLS 付きで読む（本文は Realtime に流さない。読む権利がなければ何も返らない）
+      const fetchMessage = async (id: string) => {
+        const { data } = await supabase
+          .from("messages")
+          .select(CHAT_MESSAGE_COLUMNS)
+          .eq("id", id)
+          .eq("match_id", matchId)
+          .maybeSingle();
+        return cancelled ? null : data;
+      };
+
       const subscribe = async () => {
-        // ログイン中のトークンを Realtime に渡してから購読する（渡す前だと匿名として扱われ、RLS で届かない）
+        // ログイン中のトークンを Realtime に渡してから購読する。非公開のチャンネルは、渡したトークンの本人の分しか
+        // 購読できない（渡す前だと匿名として扱われ、断られる）
         await supabase.realtime.setAuth();
         if (cancelled) return;
         channel = supabase
-          // wait：サーバー側で変更の配信が始まってから SUBSCRIBED を返させる（取りこぼしを防ぐ）
-          .channel(`match:${matchId}`, { config: { postgres_changes_options: { wait: true } } })
-          .on(
-            "postgres_changes",
-            {
-              event: "INSERT",
-              schema: "public",
-              table: "messages",
-              filter: `match_id=eq.${matchId}`,
-            },
-            (payload) => {
-              const row = payload.new as ChatMessage;
+          // この本マッチングで自分が受け取る非公開のチャンネル（設計判断 179）。DB のトリガーが id だけを送ってくる
+          .channel(chatTopic(matchId, me), { config: { private: true } })
+          .on("broadcast", { event: CHAT_EVENTS.created }, ({ payload }) => {
+            const id = chatEventMessageId(payload);
+            // 取り直しで先に読めていれば、読み直さない
+            if (!id || messagesRef.current.some((m) => m.id === id)) return;
+            void fetchMessage(id).then((row) => {
+              if (!row) return;
               addMessages([row]);
               if (row.sender_id !== me) markRead();
-            },
-          )
-          .on(
-            "postgres_changes",
-            {
-              event: "UPDATE",
-              schema: "public",
-              table: "messages",
-              filter: `match_id=eq.${matchId}`,
-            },
-            // 利用者はメッセージを書き換えられない。届くのは運営の非表示と、その取り消しだけ
-            (payload) =>
-              setMessages((prev) => replaceChatMessage(prev, payload.new as ChatMessage)),
-          )
+            });
+          })
+          // 利用者はメッセージを書き換えられない。届くのは運営の非表示と、その取り消しだけ
+          .on("broadcast", { event: CHAT_EVENTS.updated }, ({ payload }) => {
+            const id = chatEventMessageId(payload);
+            if (!id) return;
+            void fetchMessage(id).then((row) => {
+              if (row) setMessages((prev) => replaceChatMessage(prev, row));
+            });
+          })
           .subscribe((status) => {
             if (cancelled) return;
             if (status === "SUBSCRIBED") {

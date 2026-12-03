@@ -5,7 +5,7 @@ export type MessageCaution = Database["public"]["Enums"]["message_caution"];
 
 /**
  * 本マッチング後のメッセージ（Web とアプリで共通）。
- * 送信は RLS 付きで messages に直接書き、お相手の送信と運営の非表示は Realtime で受け取る。
+ * 送信は RLS 付きで messages に直接書き、お相手の送信と運営の非表示は Realtime の知らせ（chatTopic）で受け取る。
  */
 export type ChatMessage = {
   id: string;
@@ -18,8 +18,38 @@ export type ChatMessage = {
   caution: MessageCaution | null;
 };
 
-/** 最初の表示・Realtime・送信で同じ列を読む */
+/** 最初の表示・Realtime の知らせ・送信で同じ列を読む */
 export const CHAT_MESSAGE_COLUMNS = "id, sender_id, body, created_at, hidden_at, caution";
+
+/**
+ * やり取りの受け取り（Realtime の Broadcast・非公開チャンネル。設計判断 179）。
+ * DB のトリガー（private.broadcast_message_change）が、新しいメッセージはお相手のチャンネルに、運営の非表示と
+ * その取り消しは2人のチャンネルに、メッセージの id だけを送る。画面はその id のメッセージを RLS 付きで読み直す
+ * （本文は Realtime に流さない。読む権利がなければ何も返らない）
+ */
+export const CHAT_EVENTS = {
+  /** 新しいメッセージが届いた */
+  created: "message_created",
+  /** 運営がメッセージを非表示にした・元に戻した */
+  updated: "message_updated",
+} as const;
+
+/**
+ * この本マッチングで、この人が受け取るチャンネル（非公開。DB のトリガーと realtime.messages の RLS と同じ形）。
+ * 購読できるのは、ログインした本人の id で終わるチャンネルだけ
+ */
+export function chatTopic(matchId: string, userId: string): string {
+  return `chat:${matchId.toLowerCase()}:${userId.toLowerCase()}`;
+}
+
+const MESSAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Realtime で届いた知らせから、メッセージの id を取り出す（形が違えば null） */
+export function chatEventMessageId(payload: unknown): string | null {
+  if (typeof payload !== "object" || payload === null) return null;
+  const id = (payload as { id?: unknown }).id;
+  return typeof id === "string" && MESSAGE_ID.test(id) ? id : null;
+}
 
 /** 注意の種類の名前（運営の画面） */
 export const MESSAGE_CAUTION_LABELS: Record<MessageCaution, string> = {
