@@ -145,6 +145,22 @@ export const AGENT_START_TEXT = {
 } as const;
 
 /**
+ * あなたのAIの画面の、回答を直すボタンと同じ回答で作り直すボタン（Web とアプリで共通。設計判断 170）。
+ * 「質問票を直す」「質問票の内容で作り直す」では、質問そのものを作り直すのか、AI を作り直すのかが
+ * 分かりにくかったため、直すのは回答だと分かる名前にし、押すと何が変わるかを下に添える。
+ * 同じ回答で作り直して変わるのは、Claude が書く設定の文章（人物像）だけ。話し方と譲れない条件は
+ * 回答から決まるので変わらない（apps/worker の persona/claude.py）
+ */
+export const AGENT_ACTION_TEXT = {
+  /** 画面の上の説明 */
+  lead: "質問票の回答から、あなたの代わりにお相手と話すAIを作ります。サンプル会話を見て、あなたらしいか確かめてください。違和感があれば、回答を直すか、同じ回答のままAIを作り直せます。",
+  editAnswers: "回答を直す",
+  editAnswersNote: "質問票の回答を直すと、新しい回答でAIを作り直します",
+  regenerate: "同じ回答でAIを作り直す",
+  regenerateNote: "回答はそのままで、AIの設定の文章だけを書き直します（話し方は変わりません）",
+} as const;
+
+/**
  * あなたのAIのすぐの作り直し（初めて作るときも含む）と、サンプル会話の上限（24時間あたり。設計判断 153）。
  * どちらも Claude を呼ぶので、費用が積み上がらないようにする。数えるのは DB の決まり（private.rate_limit_rules の
  * agentGenerate・agentPreview）で、ここの数は画面の文言に使う（そろっているかは apps/web の security-checks.test.ts が
@@ -153,12 +169,12 @@ export const AGENT_START_TEXT = {
 export const AGENT_DAILY_LIMITS = { regenerate: 3, preview: 3 } as const;
 
 export const AGENT_LIMIT_TEXT = {
-  /** あなたのAIの画面の、作り直しとサンプル会話のボタンのそば */
-  note: `すぐの作り直しとサンプル会話は、それぞれ1日${AGENT_DAILY_LIMITS.regenerate}回までです（24時間で数えます。サンプル会話を作れなかった分は数えません）。それより多く質問票を直したときは、夜の処理（毎晩1回）であなたのAIに反映します。`,
-  /** 質問票を直す画面 */
+  /** あなたのAIの画面の、作り直しとサンプル会話のボタンのそば。回答を直したときの作り直しも同じ回数に数える */
+  note: `AIの作り直し（回答を直したときを含む）とサンプル会話は、それぞれ1日${AGENT_DAILY_LIMITS.regenerate}回までです（24時間で数えます。サンプル会話を作れなかった分は数えません）。それより多く回答を直したときは、夜の処理（毎晩1回）であなたのAIに反映します。`,
+  /** 質問票の回答を直す画面 */
   editNote: `すぐの作り直しは1日${AGENT_DAILY_LIMITS.regenerate}回までです。それより多く直したときは、夜の処理（毎晩1回）で反映します。`,
-  /** 「質問票の内容で作り直す」が上限に当たったとき */
-  regenerateLimited: `あなたのAIをすぐ作り直せるのは1日${AGENT_DAILY_LIMITS.regenerate}回までです。質問票を直した内容は、夜の処理（毎晩1回）であなたのAIに反映します。`,
+  /** 「同じ回答でAIを作り直す」が上限に当たったとき（夜の処理が作り直すのは、回答を直した人だけ） */
+  regenerateLimited: `あなたのAIをすぐ作り直せるのは1日${AGENT_DAILY_LIMITS.regenerate}回までです。時間をおいてお試しください。直した回答は、夜の処理（毎晩1回）であなたのAIに反映します。`,
   /** 質問票の編集を終えたが、作り直しが上限に当たって夜に回ったとき */
   deferred: `直した内容は保存しました。あなたのAIをすぐ作り直せるのは1日${AGENT_DAILY_LIMITS.regenerate}回までなので、夜の処理（毎晩1回）で反映します。`,
   /** サンプル会話が上限に当たったとき */

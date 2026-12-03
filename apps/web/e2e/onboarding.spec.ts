@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import {
+  AGENT_ACTION_TEXT,
   ALL_AGREEMENTS,
   BACKDROP_NOTE,
   ID_DOCUMENT_TEXT,
@@ -226,6 +227,13 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await expect(page.getByText("ひよりさんの代わりに話すAIです。")).toBeVisible();
     await expect(page.getByText("テスト相手：ミナト")).toBeVisible();
     await expect(page.getByText(/あなたのAIの判定：/)).toBeVisible();
+    // 直すのは回答か、同じ回答のまま AI だけを作り直すのかを、名前と説明で分ける（設計判断 170）
+    await expect(
+      page.getByRole("link", { name: AGENT_ACTION_TEXT.editAnswers }),
+    ).toHaveAccessibleDescription(AGENT_ACTION_TEXT.editAnswersNote);
+    await expect(
+      page.getByRole("button", { name: AGENT_ACTION_TEXT.regenerate }),
+    ).toHaveAccessibleDescription(AGENT_ACTION_TEXT.regenerateNote);
 
     // サンプル会話を画像にしてシェア（ストーリーズ向け 1080×1920、投稿向け 1080×1350）
     await page.getByRole("button", { name: "画像にしてシェア" }).click();

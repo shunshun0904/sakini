@@ -42,16 +42,24 @@ export function Button({
   );
 }
 
-type ButtonLinkProps = { href: string; variant?: Variant; className?: string; children: ReactNode };
+type ButtonLinkProps = {
+  href: string;
+  variant?: Variant;
+  className?: string;
+  /** 押すと何が起きるかを説明する文の id（aria-describedby） */
+  describedBy?: string;
+  children: ReactNode;
+};
 
 export function ButtonLink({
   href,
   variant = "primary",
   className = "",
+  describedBy,
   children,
 }: ButtonLinkProps) {
   return (
-    <Link href={href} className={buttonClass(variant, className)}>
+    <Link href={href} className={buttonClass(variant, className)} aria-describedby={describedBy}>
       {children}
     </Link>
   );

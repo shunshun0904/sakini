@@ -90,7 +90,7 @@ test("プロフィールの充実度：ホームで次にやることを勧め�
   await expect(page.getByRole("region", { name: "プロフィールの充実度" })).toHaveCount(0);
 });
 
-test("質問票を直すと、編集を終えたときに、あなたのAIを作り直す（変わっていなければ作り直さない）", async ({
+test("質問票の回答を直すと、編集を終えたときに、あなたのAIを作り直す（変わっていなければ作り直さない）", async ({
   page,
 }) => {
   const email = uniqueEmail("e2e-refresh");
@@ -189,7 +189,7 @@ test("あなたのAIのすぐの作り直しは1日3回まで：超えたら保�
   await page.getByRole("button", { name: "わかりました" }).click();
   await expect(page).not.toHaveURL(/\/onboarding\/profile/);
 
-  // 「質問票の内容で作り直す」も、上限の理由を伝えて止める
+  // 「同じ回答でAIを作り直す」も、上限の理由を伝えて止める
   const generate = await page.request.post("/api/agent/generate", { data: {} });
   expect(generate.status()).toBe(429);
   expect((await generate.json()).error.message).toBe(AGENT_LIMIT_TEXT.regenerateLimited);

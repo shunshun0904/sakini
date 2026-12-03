@@ -1,5 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import type { AgentPreviewResponse, Persona } from "@sakini/shared";
+import {
+  AGENT_ACTION_TEXT,
+  AGENT_LIMIT_TEXT,
+  type AgentPreviewResponse,
+  type Persona,
+} from "@sakini/shared";
 import { AgentView } from "./agent-view";
 
 const persona: Persona = {
@@ -74,8 +79,25 @@ describe("AgentView", () => {
     expect(screen.queryByText(/シェア/)).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "このAIではじめる" }));
     expect(props.onStart).toHaveBeenCalledWith(null);
-    await fireEvent.press(screen.getByRole("button", { name: "質問票を直す" }));
+    await fireEvent.press(screen.getByRole("button", { name: "回答を直す" }));
     expect(props.onEditQuestionnaire).toHaveBeenCalled();
+  });
+
+  it("回答を直すのか、同じ回答のまま AI を作り直すのかを、名前と説明で分ける（設計判断 170）", async () => {
+    const { props, view } = renderAgent();
+    await view;
+    expect(screen.getByRole("button", { name: "回答を直す" })).toBeTruthy();
+    expect(screen.getByText(AGENT_ACTION_TEXT.editAnswersNote)).toBeTruthy();
+    expect(screen.getByText(AGENT_ACTION_TEXT.regenerateNote)).toBeTruthy();
+    expect(screen.getByText(AGENT_LIMIT_TEXT.note)).toBeTruthy();
+    // 質問そのものを作り直すと読める名前は使わない
+    expect(screen.queryByRole("button", { name: /質問票/ })).toBeNull();
+
+    await fireEvent.press(screen.getByRole("button", { name: "同じ回答でAIを作り直す" }));
+    expect(props.onGenerate).toHaveBeenCalledTimes(1);
+    expect(props.onEditQuestionnaire).not.toHaveBeenCalled();
+    // 作り直したら、続けてサンプル会話も作る
+    expect(await screen.findByText(/仮の会話エンジン/)).toBeTruthy();
   });
 
   it("あなたのAIの設定とサンプル会話を、画面に出ていた内容とともに報告できる", async () => {
@@ -116,7 +138,7 @@ describe("AgentView", () => {
     await view;
     await fireEvent.press(screen.getByRole("button", { name: "サンプル会話を見る" }));
     expect(await screen.findByText("サンプル会話を作れませんでした。")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "質問票の内容で作り直す" }));
+    await fireEvent.press(screen.getByRole("button", { name: "同じ回答でAIを作り直す" }));
     expect(await screen.findByText("AIを作れませんでした。")).toBeTruthy();
   });
 });
