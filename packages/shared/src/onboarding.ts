@@ -154,7 +154,7 @@ export const AGENT_DAILY_LIMITS = { regenerate: 3, preview: 3 } as const;
 
 export const AGENT_LIMIT_TEXT = {
   /** あなたのAIの画面の、作り直しとサンプル会話のボタンのそば */
-  note: `すぐの作り直しとサンプル会話は、それぞれ1日${AGENT_DAILY_LIMITS.regenerate}回までです（24時間で数えます）。それより多く質問票を直したときは、夜の処理（毎晩1回）であなたのAIに反映します。`,
+  note: `すぐの作り直しとサンプル会話は、それぞれ1日${AGENT_DAILY_LIMITS.regenerate}回までです（24時間で数えます。サンプル会話を作れなかった分は数えません）。それより多く質問票を直したときは、夜の処理（毎晩1回）であなたのAIに反映します。`,
   /** 質問票を直す画面 */
   editNote: `すぐの作り直しは1日${AGENT_DAILY_LIMITS.regenerate}回までです。それより多く直したときは、夜の処理（毎晩1回）で反映します。`,
   /** 「質問票の内容で作り直す」が上限に当たったとき */
@@ -163,6 +163,14 @@ export const AGENT_LIMIT_TEXT = {
   deferred: `直した内容は保存しました。あなたのAIをすぐ作り直せるのは1日${AGENT_DAILY_LIMITS.regenerate}回までなので、夜の処理（毎晩1回）で反映します。`,
   /** サンプル会話が上限に当たったとき */
   previewLimited: `サンプル会話は1日${AGENT_DAILY_LIMITS.preview}回までです。時間をおいてお試しください。`,
+} as const;
+
+/**
+ * サンプル会話を作っている間の案内（Web とアプリ）。12回の発言と2回の判定で20〜30秒かかり、
+ * ボタンが回るだけではどのくらい待つか分からないため（設計判断 166）
+ */
+export const AGENT_PREVIEW_TEXT = {
+  waiting: "AIどうしが話しています。30秒ほどかかります。",
 } as const;
 
 /**
