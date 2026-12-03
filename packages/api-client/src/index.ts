@@ -5,6 +5,7 @@ import {
   adminSiteNoticeEmailResponseSchema,
   adminSiteNoticeResponseSchema,
   billingSessionResponseSchema,
+  blockListResponseSchema,
   ageVerificationResponseSchema,
   agentGenerateResponseSchema,
   agentPreviewResponseSchema,
@@ -50,6 +51,7 @@ import {
   type AgentRefreshResponse,
   type AiReportRequest,
   type ApiErrorCode,
+  type BlockListResponse,
   type BlockRequest,
   type AreaRequest,
   type AreaResponse,
@@ -64,6 +66,7 @@ import {
   type ContactRequest,
   type DeviceReportRequest,
   type DiscoverBonusResponse,
+  type DiscoverHideRequest,
   type DiscoverQuery,
   type DiscoverResponse,
   type PushTokenDeleteRequest,
@@ -266,6 +269,18 @@ export function createApiClient(options: ApiClientOptions = {}) {
         request("POST", "/api/picks", pickResponseSchema, body),
       /** 自分が選んだお相手（新しい順）と、AI が話したかどうか */
       picks: (): Promise<PicksResponse> => request("GET", "/api/picks", picksResponseSchema),
+      /**
+       * さがすで非表示にする（設計判断 181）。自分の一覧に出さないだけで、相手の一覧と毎晩のAIマッチングは変えない。
+       * 相手には知らせない
+       */
+      hide: (body: DiscoverHideRequest): Promise<OkResponse> =>
+        request("POST", "/api/discover/hidden", okResponseSchema, body),
+      /** 非表示にした人を、表示に戻す */
+      unhide: (userId: string): Promise<OkResponse> =>
+        request("DELETE", `/api/discover/hidden/${encodeURIComponent(userId)}`, okResponseSchema),
+      /** 自分が非表示にした人（新しい順に200人まで） */
+      hidden: (): Promise<BlockListResponse> =>
+        request("GET", "/api/discover/hidden", blockListResponseSchema),
     },
 
     /** AIマッチングしたお相手への回答（いいね／見送る と、本人らしさの5段階評価） */
@@ -288,9 +303,17 @@ export function createApiClient(options: ApiClientOptions = {}) {
     reportAiContent: (body: AiReportRequest): Promise<OkResponse> =>
       request("POST", "/api/ai-reports", okResponseSchema, body),
 
-    /** ブロック（マッチを終了し、以後ペアにしない） */
+    /** ブロック（マッチを終了し、以後ペアにしない。お互いのさがすにも出なくなる） */
     block: (body: BlockRequest): Promise<OkResponse> =>
       request("POST", "/api/blocks", okResponseSchema, body),
+
+    /** 自分がブロックした人（新しい順に200人まで。設計判断 181） */
+    blocks: (): Promise<BlockListResponse> =>
+      request("GET", "/api/blocks", blockListResponseSchema),
+
+    /** ブロックを解除する（終えた本マッチングと、期限切れにした提案は戻らない。相手には知らせない） */
+    unblock: (userId: string): Promise<OkResponse> =>
+      request("DELETE", `/api/blocks/${encodeURIComponent(userId)}`, okResponseSchema),
 
     /** 本マッチングを終える（お互いにメッセージを送れなくなる。理由は聞かず、運営にも知らせない） */
     endMatch: (matchId: string): Promise<OkResponse> =>

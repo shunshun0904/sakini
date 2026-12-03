@@ -13,9 +13,9 @@ delete from public.picks;
 delete from public.discover_lists;
 delete from public.discover_hides;
 
--- 利用者：A（女性、男性を希望）と、男性の B・C・H・M・P・E
+-- 利用者：A（女性、男性を希望）と、男性の B・C・H・M・P・E・K
 --   B・H：A の一覧に出る（A も B・H の一覧に出る）／C：さがすに出ていない（一覧の候補にはある）／
---   M：A と本マッチング中／P：A との提案が返事待ち／E：A をブロックした
+--   M：A と本マッチング中／P：A との提案が返事待ち／E：A をブロックした／K：あとで A の一覧に足す
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
                         raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 select '00000000-0000-0000-0000-000000000000', id::uuid, 'authenticated', 'authenticated', email, '', now(),
@@ -27,7 +27,8 @@ from (values
   ('bb400000-0000-0000-0000-000000000004', 'block-h@example.com'),
   ('bb500000-0000-0000-0000-000000000005', 'block-m@example.com'),
   ('bb600000-0000-0000-0000-000000000006', 'block-p@example.com'),
-  ('bb700000-0000-0000-0000-000000000007', 'block-e@example.com')
+  ('bb700000-0000-0000-0000-000000000007', 'block-e@example.com'),
+  ('bb800000-0000-0000-0000-000000000008', 'block-k@example.com')
 ) as u(id, email);
 
 update public.profiles p
@@ -41,7 +42,8 @@ from (values
   ('bb400000-0000-0000-0000-000000000004', 'はる', 'male', 'female'),
   ('bb500000-0000-0000-0000-000000000005', 'みなと', 'male', 'female'),
   ('bb600000-0000-0000-0000-000000000006', 'ひなた', 'male', 'female'),
-  ('bb700000-0000-0000-0000-000000000007', 'えいじ', 'male', 'female')
+  ('bb700000-0000-0000-0000-000000000007', 'えいじ', 'male', 'female'),
+  ('bb800000-0000-0000-0000-000000000008', 'かい', 'male', 'female')
 ) as v(id, name, gender, seeking)
 where p.user_id = v.id::uuid;
 
@@ -49,7 +51,7 @@ select public.create_persona_version(u.id::uuid, '人物像', '{}', '{}', 'templ
 from (values ('bb100000-0000-0000-0000-000000000001'), ('bb200000-0000-0000-0000-000000000002'),
              ('bb300000-0000-0000-0000-000000000003'), ('bb400000-0000-0000-0000-000000000004'),
              ('bb500000-0000-0000-0000-000000000005'), ('bb600000-0000-0000-0000-000000000006'),
-             ('bb700000-0000-0000-0000-000000000007')) as u(id);
+             ('bb700000-0000-0000-0000-000000000007'), ('bb800000-0000-0000-0000-000000000008')) as u(id);
 
 update public.profiles set discoverable = false where user_id = 'bb300000-0000-0000-0000-000000000003';
 insert into public.blocks (blocker_id, blocked_id)
@@ -291,6 +293,23 @@ select is(
   'お相手の側の提案も、期限切れのまま'
 );
 
+-- 18歳未満の疑いで通報すると、通報された人はさがすから外れる。それでも通報と一緒にブロックできる
+update public.discover_lists
+set candidate_ids = candidate_ids || 'bb800000-0000-0000-0000-000000000008'::uuid
+where user_id = 'bb100000-0000-0000-0000-000000000001';
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"bb100000-0000-0000-0000-000000000001","role":"authenticated"}';
+select lives_ok(
+  $$ insert into public.reports (reporter_id, reported_id, category)
+     values ('bb100000-0000-0000-0000-000000000001', 'bb800000-0000-0000-0000-000000000008', 'minor') $$,
+  'さがすの一覧に出ている人を、18歳未満の疑いで通報できる'
+);
+select is(public.discover_shows('bb800000-0000-0000-0000-000000000008'), false,
+          '前提：18歳未満の疑いで通報された人は、さがすの一覧から外れる');
+select lives_ok($$ select public.block_user('bb800000-0000-0000-0000-000000000008') $$,
+                '通報した人は、一覧から外れたあとでもブロックできる（通報と一緒にブロックするとき）');
+reset role;
+
 -- -----------------------------------------------------------------------------
 -- ログインしていない人
 -- -----------------------------------------------------------------------------
@@ -341,7 +360,11 @@ select is(
 select * from public.purge_user_data('bb200000-0000-0000-0000-000000000002');
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"bb100000-0000-0000-0000-000000000001","role":"authenticated"}';
-select is_empty($$ select * from public.list_my_blocks() $$, '退会した人は、ブロックの一覧に出ない');
+select results_eq(
+  $$ select user_id from public.list_my_blocks() $$,
+  $$ values ('bb800000-0000-0000-0000-000000000008'::uuid) $$,
+  '退会した人（B）は、ブロックの一覧に出ない'
+);
 reset role;
 
 select * from finish();

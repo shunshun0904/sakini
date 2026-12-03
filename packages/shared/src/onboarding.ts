@@ -23,6 +23,8 @@ export const PATHS = {
   /** ご意見を送る（β版の声。設計判断 94） */
   feedback: "/feedback",
   settings: "/settings",
+  /** ブロック・非表示にした人（解除と、表示に戻す。設計判断 181） */
+  blocks: "/settings/blocks",
   terms: "/terms",
   privacy: "/privacy",
   about: "/about",
@@ -264,6 +266,7 @@ export function canAccess(path: AppPath, state: OnboardingState): boolean {
         state.hasActivePersona
       );
     case PATHS.settings:
+    case PATHS.blocks:
       return true;
     default:
       return true;

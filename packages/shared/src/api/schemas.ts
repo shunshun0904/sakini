@@ -655,6 +655,27 @@ export const blockRequestSchema = z.object({
 });
 export type BlockRequest = z.infer<typeof blockRequestSchema>;
 
+// GET /api/blocks、DELETE /api/blocks/{userId}、/api/discover/hidden（設計判断 181） -----
+/** ブロックした人・さがすで非表示にした人の一覧の1行（ニックネームと、ブロック・非表示にした日時） */
+export const blockListItemSchema = z.object({
+  userId: z.string(),
+  /** ニックネーム（運営が非表示にした名前などは null） */
+  displayName: z.string().nullable(),
+  /** ブロック・非表示にした日時 */
+  createdAt: z.string(),
+});
+export type BlockListItem = z.infer<typeof blockListItemSchema>;
+
+/** ブロックした人・さがすで非表示にした人の一覧（新しい順に200人まで。退会した人は出さない） */
+export const blockListResponseSchema = z.object({ items: z.array(blockListItemSchema) });
+export type BlockListResponse = z.infer<typeof blockListResponseSchema>;
+
+/** さがすで非表示にする（一覧に今出ている人だけ） */
+export const discoverHideRequestSchema = z.object({
+  userId: z.uuid({ error: "お相手が正しくありません" }),
+});
+export type DiscoverHideRequest = z.infer<typeof discoverHideRequestSchema>;
+
 // POST /api/billing/checkout、POST /api/billing/portal -------------------------
 /**
  * 有料会員の申し込み。returnTo は支払いの後に戻る画面（サイト内のパスだけ）。

@@ -7,7 +7,8 @@ import { enforceRateLimit } from "@/lib/rate-limit";
 import { serverEnv } from "@/lib/server-env";
 
 /**
- * POST /api/reports：通報（設計書「安全対策」）。相手は提案かマッチで関わった人に限る（RLS）。
+ * POST /api/reports：通報（設計書「安全対策」）。相手は提案かマッチで関わった人と、さがすの一覧に今出ている人に限る
+ * （RLS。設計判断 181）。一緒にブロックするときは、通報のあとに block_user を呼ぶ（通報した人はブロックできる）。
  * 同じ相手への未対応の通報が一定数を超えると、その人は日次バッチの対象から外れる。
  * 18歳未満の疑いは1件で外れ、運営に至急のメールを送る（設計判断 75）
  */

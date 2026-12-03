@@ -116,6 +116,37 @@ describe("createApiClient", () => {
     expect((init.headers as Record<string, string>).Authorization).toBe("Bearer token-123");
   });
 
+  it("ブロックの一覧と解除、さがすで非表示：パスとメソッド（設計判断 181）", async () => {
+    const userId = "6f1d0e0a-1111-4222-8333-944455556666";
+    const item = { userId, displayName: null, createdAt: "2026-12-03T00:00:00Z" };
+    // 一覧（GET）は items を、ほか（POST・DELETE）は ok を返す
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) =>
+      jsonResponse(200, init.method === "GET" ? { items: [item] } : { ok: true }),
+    );
+    const client = createApiClient({
+      baseUrl: "https://sakini.example",
+      getAccessToken: async () => "token-123",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(client.blocks()).resolves.toEqual({ items: [item] });
+    await expect(client.unblock(userId)).resolves.toEqual({ ok: true });
+    await expect(client.discover.hide({ userId })).resolves.toEqual({ ok: true });
+    await expect(client.discover.unhide(userId)).resolves.toEqual({ ok: true });
+    await expect(client.discover.hidden()).resolves.toEqual({ items: [item] });
+
+    const calls = (fetchMock.mock.calls as unknown as [string, RequestInit][]).map(
+      ([url, init]) => [init.method, url.replace("https://sakini.example", ""), init.body ?? null],
+    );
+    expect(calls).toEqual([
+      ["GET", "/api/blocks", null],
+      ["DELETE", `/api/blocks/${userId}`, null],
+      ["POST", "/api/discover/hidden", JSON.stringify({ userId })],
+      ["DELETE", `/api/discover/hidden/${userId}`, null],
+      ["GET", "/api/discover/hidden", null],
+    ]);
+  });
+
   it("API のエラー形式を ApiError にする", async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse(400, {
