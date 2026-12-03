@@ -431,7 +431,7 @@ class SupabaseRepository:
         return [row["user_id"] for row in rows]
 
     def list_ai_bonus_users(self, now: datetime) -> set[str]:
-        """友だち紹介の特典（女性）で、今夜のAIの会話が1回増える人。"""
+        """友だち紹介の特典（女性）で、今夜のAIの会話が2倍になる人（設計判断 164）。"""
         rows = self._get_all(
             "/referral_rewards",
             {

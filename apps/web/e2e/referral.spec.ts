@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { REFERRAL_BENEFITS } from "@sakini/shared";
 import { adminClient, completeMember, findUserId, loginWithEmail, uniqueEmail } from "./helpers";
 
 /**
@@ -29,7 +30,8 @@ test("招待リンクから登録すると、年齢確認が済んだときに�
   await loginWithEmail(page, inviterEmail);
   await page.goto("/mypage");
   const card = page.getByRole("region", { name: "友だちを招待" });
-  await expect(card.getByText("30日間、AIの会話が1回増える")).toBeVisible();
+  // 女性の特典：60日間、毎晩のAIの会話が2倍（設計判断 164）
+  await expect(card.getByText(REFERRAL_BENEFITS.ai_bonus.title)).toBeVisible();
   const code = (await card.getByText(/^[A-HJ-NP-Z2-9]{8}$/).textContent())?.trim() ?? "";
   expect(code).toMatch(/^[A-HJ-NP-Z2-9]{8}$/);
 
@@ -72,10 +74,10 @@ test("招待リンクから登録すると、年齢確認が済んだときに�
     { user_id: created.user.id, kind: "ai_bonus", status: "applied" },
   ]);
 
-  // 4. 紹介した人のマイページ：登録した友だちが1人、AIの会話が1回多い期間
+  // 4. 紹介した人のマイページ：登録した友だちが1人、AIの会話が2倍の期間
   await page.reload();
   await expect(card.getByText("1人", { exact: true })).toBeVisible();
-  await expect(card.getByText("AIの会話が1回多い")).toBeVisible();
+  await expect(card.getByText("AIの会話が2倍", { exact: true })).toBeVisible();
   if (process.env.SCREENSHOTS_DIR) {
     await card.screenshot({ path: `${process.env.SCREENSHOTS_DIR}/ref-03-inviter-card.png` });
   }

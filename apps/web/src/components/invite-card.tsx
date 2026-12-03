@@ -132,7 +132,7 @@ export function InviteCard({
         ) : null}
         {aiBonusUntilLabel ? (
           <div className="flex justify-between gap-3 px-4 py-2.5">
-            <dt className="text-muted">AIの会話が1回多い</dt>
+            <dt className="text-muted">AIの会話が2倍</dt>
             <dd className="text-right font-bold">
               {phase === "prelaunch" ? "β版の公開の日から数えます" : `${aiBonusUntilLabel}まで`}
             </dd>

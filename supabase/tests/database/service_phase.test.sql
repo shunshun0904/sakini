@@ -100,8 +100,8 @@ select results_eq(
   $$ select ai_bonus_until from public.referral_rewards
      where user_id = 'd1000000-0000-0000-0000-000000000001' and kind = 'ai_bonus'
      order by created_at $$,
-  $$ values (now() + interval '30 days'), (now() + interval '60 days') $$,
-  '特典は事前登録が終わる日から、1つにつき30日を続けてつなぐ'
+  $$ values (now() + interval '60 days'), (now() + interval '120 days') $$,
+  '特典は事前登録が終わる日から、1つにつき60日を続けてつなぐ（設計判断 164）'
 );
 
 -- 事前登録からの切り替えでなければ、特典の期間は変えない
