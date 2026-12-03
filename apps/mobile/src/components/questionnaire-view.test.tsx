@@ -7,9 +7,12 @@ import {
   QUESTIONNAIRE_INTRO,
   QUESTION_FLOW,
   SELF_INTRO_DRAFT_HINT,
+  aiUnderstanding,
   matchingCountText,
   questionnaireSizeText,
+  questionnaireThanks,
   selfIntroDraft,
+  stepCheer,
   type Answers,
 } from "@sakini/shared";
 import type { ReactElement } from "react";
@@ -229,17 +232,38 @@ describe("QuestionnaireView：初めて答えるときは1問ずつ（設計判�
     expect(client.logQuestionnaireQuestion).toHaveBeenLastCalledWith(1, "basic");
   });
 
+  it("段を答え終えたら、あなたのAIが励ます（任意の設問を空のまま進んでも。設計判断 161）", async () => {
+    await renderView({ initialAnswers: answeredBefore("self_intro") }).view;
+    const intro = QUESTION_FLOW[indexOf("self_intro")]?.question.label ?? "";
+    await fireEvent.changeText(screen.getByLabelText(intro), "あ".repeat(40));
+    await fireEvent.press(screen.getByRole("button", { name: "次へ" }));
+    expect(await screen.findByText(stepCheer(indexOf("self_intro")) ?? "")).toBeTruthy();
+    expect(screen.getByText(progressText(indexOf("self_intro") + 1))).toBeTruthy();
+
+    // 価値観の最後（任意）は、話し方の最初から戻って、空のまま進む
+    await renderView({ initialAnswers: answeredBefore("tone") }).view;
+    await fireEvent.press(screen.getByRole("button", { name: "戻る" }));
+    expect(screen.getByText(progressText(indexOf("values_note")))).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "次へ" }));
+    expect(await screen.findByText(stepCheer(indexOf("values_note")) ?? "")).toBeTruthy();
+    expect(screen.getByText(/もうちょっとです！$/)).toBeTruthy();
+  });
+
   it("最後の設問を保存したら写真へ進み、「あなたのAIを作る」で次の画面へ移る", async () => {
     const { props, view } = renderView({
       initialAnswers: answeredBefore(),
       onSave: jest.fn().mockResolvedValue({ ok: true, next: "/onboarding/agent" }),
     });
     await view;
-    expect(screen.getByText("最後の質問です")).toBeTruthy();
+    expect(screen.getByText("最後の質問です！")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "保存して写真へ" }));
     const last = QUESTION_FLOW[QUESTION_FLOW.length - 1]?.question;
     expect(props.onSave).toHaveBeenCalledWith({ [last?.id ?? ""]: "" });
     expect(await screen.findByText("5 / 5")).toBeTruthy();
+    // 答え終えたら、写真の画面の上でお礼を言う（設計判断 161）
+    const thanks = questionnaireThanks(aiUnderstanding(answeredBefore()));
+    expect(screen.getByText(thanks.title)).toBeTruthy();
+    for (const line of thanks.lines) expect(screen.getByText(line)).toBeTruthy();
     expect(screen.getByText(/^写真 0枚/)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "あなたのAIを作る" }));
     expect(props.onFinish).toHaveBeenCalledWith("/onboarding/agent");
@@ -288,6 +312,8 @@ describe("QuestionnaireView：登録のあとの直しは段ごと", () => {
       avoid_topics: "",
     });
     expect(screen.getByText("5 / 5")).toBeTruthy();
+    // 直すときは、お礼を出さない（初めて答え終えたときだけ）
+    expect(screen.queryByText(/おつかれさまでした/)).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "保存して戻る" }));
     expect(props.onFinish).toHaveBeenCalledWith("/onboarding/agent");
   });

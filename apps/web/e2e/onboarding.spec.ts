@@ -91,8 +91,11 @@ async function fillQuestionnaire(page: Page) {
     .fill("都内でデザインの仕事をしています。休日はカフェ巡りや美術館に行くことが多いです。");
   await next();
 
-  // 2. 希望条件
+  // 2. 希望条件（段を答え終えるたびに、あなたのAIが励ます。設計判断 161）
   await expect(page.getByText(/^希望条件・/)).toBeVisible();
+  await expect(
+    page.getByText("基本情報はここまでです。ありがとうございます！次は、お相手への希望です。"),
+  ).toBeVisible();
   await page.getByLabel("お相手の年齢（下限）").selectOption("28");
   await page.getByLabel("お相手の年齢（上限）").selectOption("40");
   await next();
@@ -120,6 +123,7 @@ async function fillQuestionnaire(page: Page) {
   // 任意の設問は空のまま進める
   await expect(page.getByLabel(/^その他、譲れない条件/)).toBeVisible();
   await next();
+  await expect(page.getByText("半分を過ぎました！次は、あなたの価値観です。")).toBeVisible();
 
   // 希望条件を答え終えると、条件に合う人数を聞く（10人以上のときだけ画面に出す）
   const counted = await page.request.get("/api/questionnaire/matching-count");
@@ -138,6 +142,7 @@ async function fillQuestionnaire(page: Page) {
   await pick(page, /^仲良くなるペース/, "ふつう");
   await expect(page.getByLabel(/^大切にしている考えや、こだわり/)).toBeVisible();
   await next();
+  await expect(page.getByText("残りは話し方の6問です。もうちょっとです！")).toBeVisible();
 
   // 4. 会話スタイル
   await pick(page, /^口調/, "丁寧語");
@@ -146,7 +151,7 @@ async function fillQuestionnaire(page: Page) {
   await pick(page, /^冗談やユーモア/, "ほどほど");
   await expect(page.getByRole("group", { name: /^話したい話題/ })).toBeVisible();
   await next();
-  await expect(page.getByText("最後の質問です")).toBeVisible();
+  await expect(page.getByText("最後の質問です！")).toBeVisible();
   await page.getByRole("button", { name: "保存して写真へ" }).click();
 }
 
@@ -183,6 +188,10 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     ).toBeVisible();
     const userId = await findUserId(email);
     await fillQuestionnaire(page);
+
+    // 答え終えたら、写真の画面の上でお礼を言う（設計判断 161）
+    await expect(page.getByText(`${QUESTION_FLOW.length}問、おつかれさまでした！`)).toBeVisible();
+    await expect(page.getByText("答えてくれて、ありがとうございました。")).toBeVisible();
 
     // プロフィール写真（男女とも任意。おすすめの枚数を案内する）
     await expect(page.getByRole("heading", { name: /^プロフィール写真/ })).toBeVisible();

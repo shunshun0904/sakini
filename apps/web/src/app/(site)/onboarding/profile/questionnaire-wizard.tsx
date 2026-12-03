@@ -22,6 +22,7 @@ import { api } from "@/lib/api-client";
 import { PhotoManager, type OwnPhoto } from "./photo-manager";
 import { QuestionFlow } from "./question-flow";
 import { QuestionInput } from "./question-input";
+import { QuestionnaireThanks } from "./questionnaire-thanks";
 
 const PHOTO_STEP = QUESTIONNAIRE.length;
 const TOTAL_STEPS = QUESTIONNAIRE.length + 1;
@@ -89,6 +90,8 @@ export function QuestionnaireWizard({
   // すぐの作り直しが1日の上限に当たり、夜の処理に回ったとき（設計判断 153）
   const [deferred, setDeferred] = useState(false);
   const [nextPath, setNextPath] = useState<string>(PATHS.agent);
+  // 1問ずつの質問を答え終えて写真へ来たら、上にお礼を出す（設計判断 161）
+  const [thanked, setThanked] = useState(false);
   // 初めて答えるときは1問ずつ進め、閉じても答えたところの次から始める（設計判断 136）
   const guided = !alreadyCompleted;
   const [flowIndex, setFlowIndex] = useState(() => resumeFlowIndex(initialAnswers));
@@ -198,6 +201,7 @@ export function QuestionnaireWizard({
             onMove={setFlowIndex}
             onFinished={(next) => {
               setNextPath(next);
+              setThanked(true);
               setStepIndex(PHOTO_STEP);
               window.scrollTo({ top: 0 });
             }}
@@ -206,6 +210,8 @@ export function QuestionnaireWizard({
       ) : (
         <>
           {stepIndex === 0 && intro ? intro : null}
+          {/* 写真の画面のいちばん上（段の数と見出しは離さない） */}
+          {thanked && stepIndex === PHOTO_STEP ? <QuestionnaireThanks answers={answers} /> : null}
           <p className="text-sm font-bold text-brand-strong">
             {Math.min(stepIndex + 1, TOTAL_STEPS)} / {TOTAL_STEPS}
           </p>

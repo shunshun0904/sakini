@@ -9,16 +9,18 @@ import {
   QUESTION_FLOW,
   SELF_INTRO_DRAFT_HINT,
   advancesOnSelect,
-  aiReaction,
   aiUnderstanding,
   answerSchema,
   backdropName,
   flowProgress,
+  flowReaction,
+  flowRemainingText,
   isEmptyAnswer,
   matchingCountText,
   selfIntroDraft,
   type AnswerValue,
   type Answers,
+  type FlowReaction,
   type Question,
 } from "@sakini/shared";
 import { AiOrb } from "@/components/ai-orb";
@@ -84,6 +86,7 @@ function Backdrop({ name }: { name: string | null }) {
 /**
  * 初めて答える人の質問票：1問ずつ進め、答えるたびに保存する（閉じても続きから。設計判断 136）。
  * 選ぶ設問は選ぶと次へ進む。答えると「あなたのAI」がひとこと返し、理解度が上がる。
+ * 段（基本情報・希望条件・価値観）を答え終えたら、あなたのAIが励ます（設計判断 161）。
  * 自己紹介は、それまでの答えから下書きを作れる。希望条件を答え終えたら、条件に合う人数を出す（10人以上のとき）
  */
 export function QuestionFlow({
@@ -109,7 +112,7 @@ export function QuestionFlow({
   const [error, setError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [reaction, setReaction] = useState<string | null>(null);
+  const [reaction, setReaction] = useState<FlowReaction | null>(null);
   const [count, setCount] = useState<number | null>(null);
   const [drafted, setDrafted] = useState(false);
   const timer = useRef<number | null>(null);
@@ -164,7 +167,7 @@ export function QuestionFlow({
           [question.id]: value === undefined || isEmptyAnswer(value) ? emptyFor(question) : value,
         },
       });
-      setReaction(aiReaction(question, value));
+      setReaction(flowReaction(flowIndex, value));
       setDrafted(false);
       if (last) {
         onFinished(result.next);
@@ -214,9 +217,7 @@ export function QuestionFlow({
           <p className="font-bold text-brand-strong">
             {step?.title}・{progress.number} / {progress.total}
           </p>
-          <p className="text-muted">
-            {progress.left > 0 ? `あと${progress.left}問` : "最後の質問です"}
-          </p>
+          <p className="text-muted">{flowRemainingText(flowIndex)}</p>
         </div>
         <div
           role="progressbar"
@@ -239,8 +240,11 @@ export function QuestionFlow({
           <p className="text-xs font-bold text-muted">
             あなたのAIの理解度 <span className="text-brand-strong">{understanding}%</span>
           </p>
-          <p className="text-sm" aria-live="polite">
-            {reaction ?? "答えるほど、あなたのAIはあなたらしく話します。"}
+          <p
+            className={reaction?.cheer ? "text-sm font-bold text-brand-strong" : "text-sm"}
+            aria-live="polite"
+          >
+            {reaction?.text ?? "答えるほど、あなたのAIはあなたらしく話します。"}
           </p>
         </div>
       </section>
