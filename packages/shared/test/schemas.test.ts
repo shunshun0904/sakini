@@ -34,7 +34,9 @@ describe("API スキーマ", () => {
   it("LLM事業者（米国）への送信の同意は、プライバシーポリシーの項目で、送信を含むと明示して取る（設計判断 168）", () => {
     const privacy = CONSENT_ITEMS.find((item) => item.id === "privacy");
     expect(privacy?.label).toContain("米国のLLM事業者への送信を含む");
-    expect(privacy?.description).toContain("Anthropic, PBC。米国");
+    expect(privacy?.description).toContain("米国のLLM事業者のAPIへ送ります");
+    // 事業者の名前は書かず、国と役割で書く（設計判断 180）
+    expect(privacy?.description).not.toContain("Anthropic");
     expect(privacy?.description).toContain("学習に使われない契約");
     expect(privacy?.description).toContain("ポリシーの「3. 外部の事業者への送信」");
     expect(CONSENT_ITEM_IDS).not.toContain("llm_data_transfer");
