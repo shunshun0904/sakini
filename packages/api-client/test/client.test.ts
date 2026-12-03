@@ -97,6 +97,25 @@ describe("createApiClient", () => {
     expect((init.headers as Record<string, string>).Authorization).toBeUndefined();
   });
 
+  it("送れたメッセージをすぐ知らせる：POST /api/messages/{id}/notify（設計判断 178）", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(200, { ok: true }));
+    const client = createApiClient({
+      baseUrl: "https://sakini.example",
+      getAccessToken: async () => "token-123",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(client.notifyMessage("6f1d0e0a-1111-4222-8333-944455556666")).resolves.toEqual({
+      ok: true,
+    });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(
+      "https://sakini.example/api/messages/6f1d0e0a-1111-4222-8333-944455556666/notify",
+    );
+    expect(init.method).toBe("POST");
+    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer token-123");
+  });
+
   it("API のエラー形式を ApiError にする", async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse(400, {

@@ -100,6 +100,7 @@ function ChatRoom({
   const { supabase, api } = useServices();
   const { messages, send } = useChatRoom({
     supabase,
+    api,
     matchId: data.matchId,
     me,
     initialMessages: data.messages,

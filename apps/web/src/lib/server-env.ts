@@ -68,4 +68,15 @@ export const serverEnv = {
   get googlePlayServiceAccountJson(): string {
     return process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON ?? "";
   },
+  /**
+   * アプリのプッシュ通知（設計判断 102・178）。true のときだけ、送ったメッセージをお相手の端末へすぐ知らせる
+   * （ワーカーの PUSH_ENABLED と同じ値にする）
+   */
+  get pushEnabled(): boolean {
+    return process.env.PUSH_ENABLED?.trim().toLowerCase() === "true";
+  },
+  /** Expo のプッシュ通知の安全の設定を強めたときだけ使う（ワーカーと同じ値。ないときは付けない） */
+  get expoAccessToken(): string {
+    return process.env.EXPO_ACCESS_TOKEN?.trim() ?? "";
+  },
 };

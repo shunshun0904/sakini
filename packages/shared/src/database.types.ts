@@ -2034,6 +2034,17 @@ export type Database = {
           unread_count: number;
         }[];
       };
+      claim_message_push: {
+        Args: { p_message_id: string; p_sender_id: string };
+        Returns: {
+          counterpart_name: string;
+          match_id: string;
+          push_tokens: string[];
+          pushed_at: string;
+          recipient_id: string;
+          unread_count: number;
+        }[];
+      };
       claim_ops_alerts: {
         Args: { p_now?: string };
         Returns: {
@@ -2448,6 +2459,10 @@ export type Database = {
       };
       release_message_notification: {
         Args: { p_match_id: string; p_notified_at: string; p_recipient_id: string };
+        Returns: undefined;
+      };
+      release_message_push: {
+        Args: { p_match_id: string; p_pushed_at: string; p_recipient_id: string };
         Returns: undefined;
       };
       release_ops_alert: { Args: { p_kind: string; p_notified_at: string }; Returns: undefined };
