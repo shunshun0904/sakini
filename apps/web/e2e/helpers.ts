@@ -175,6 +175,27 @@ export async function setServicePhase(phase: ServicePhase): Promise<void> {
   if (error) throw error;
 }
 
+/** プロフィールの写真を1枚登録する（保存先に置き、審査の状態を決める）。写真の ID を返す */
+export async function addPhoto(
+  userId: string,
+  reviewStatus: "pending" | "approved",
+  name = "face",
+): Promise<string> {
+  const admin = adminClient();
+  const path = `${userId}/${name}.jpg`;
+  const { error: uploadError } = await admin.storage
+    .from("photos")
+    .upload(path, readFileSync(PHOTO_FIXTURE), { contentType: "image/jpeg", upsert: true });
+  if (uploadError) throw uploadError;
+  const { data, error } = await admin
+    .from("photos")
+    .insert({ user_id: userId, storage_path: path, review_status: reviewStatus })
+    .select("id")
+    .single();
+  if (error) throw error;
+  return data.id;
+}
+
 /** 利用中の会員にする（年齢確認・質問票・あなたのAIまで済んだ状態。女性には承認済みの写真も1枚付ける） */
 export async function completeMember(
   id: string,
@@ -184,17 +205,7 @@ export async function completeMember(
   const admin = adminClient();
   const now = new Date().toISOString();
   const seeking = gender === "female" ? "male" : "female";
-  if (gender === "female") {
-    const path = `${id}/face.jpg`;
-    const { error: uploadError } = await admin.storage
-      .from("photos")
-      .upload(path, readFileSync(PHOTO_FIXTURE), { contentType: "image/jpeg", upsert: true });
-    if (uploadError) throw uploadError;
-    const { error: photoError } = await admin
-      .from("photos")
-      .insert({ user_id: id, storage_path: path, review_status: "approved" });
-    if (photoError) throw photoError;
-  }
+  if (gender === "female") await addPhoto(id, "approved");
   const { error } = await admin
     .from("profiles")
     .update({

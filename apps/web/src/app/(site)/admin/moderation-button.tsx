@@ -8,7 +8,7 @@ import { Button, Spinner } from "@/components/ui/button";
 import { api } from "@/lib/api-client";
 
 /**
- * 運営による非表示の小さなボタン（通報の詳細で使う）。
+ * 運営による非表示の小さなボタン（通報の詳細と、年齢確認の審査で使う）。
  * confirm を渡すと、押したあとに文言で確かめてから実行する。
  * 画面を読み直し終えるまで押せないままにする（二度押しで別の操作にならないように）。
  */
@@ -16,12 +16,16 @@ export function ModerationButton({
   action,
   targetId,
   reportId,
+  reason,
   label,
   confirm,
 }: {
   action: ModerationAction;
   targetId: string;
-  reportId: string;
+  /** 対応のもとになった通報（通報の詳細から使うとき） */
+  reportId?: string;
+  /** 運営の記録に残す理由（省くと、通報があれば「通報への対応」、なければ「運営の判断」） */
+  reason?: string;
   label: string;
   confirm?: string;
 }) {
@@ -36,7 +40,7 @@ export function ModerationButton({
     setSaving(true);
     setError(null);
     try {
-      await api.admin.moderate({ action, targetId, reportId });
+      await api.admin.moderate({ action, targetId, reportId, reason });
       setConfirming(false);
       startTransition(() => router.refresh());
     } catch (e) {

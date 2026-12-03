@@ -368,6 +368,13 @@ export function createApiClient(options: ApiClientOptions = {}) {
           okResponseSchema,
           body,
         ),
+      /** 年齢確認の却下が上限に届いた人を、もう一度出せるようにする（設計判断 177） */
+      resetAgeRetry: (userId: string): Promise<OkResponse> =>
+        request(
+          "POST",
+          `/api/admin/age-retries/${encodeURIComponent(userId)}/reset`,
+          okResponseSchema,
+        ),
       /** 運営による非表示（メッセージ・写真・表示名）。メッセージは元に戻せる */
       moderate: (body: AdminModerationRequest): Promise<OkResponse> =>
         request("POST", "/api/admin/moderation", okResponseSchema, body),
