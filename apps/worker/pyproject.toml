@@ -15,7 +15,7 @@ dependencies = [
     "sentry-sdk[fastapi]==2.75.0",
     "boto3>=1.44,<2",
     "google-auth[requests]==2.63.1",
-    "pillow>=12,<13",
+    "pillow>=13,<14",
     "pillow-heif>=1,<2",
 ]
 
