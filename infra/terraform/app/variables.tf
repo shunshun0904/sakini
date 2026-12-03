@@ -138,6 +138,18 @@ variable "worker_desired_count" {
   default     = 1
 }
 
+variable "worker_request_timeout_seconds" {
+  description = "画面からワーカーの内部API への1回の要求を、間の Service Connect が待つ秒数。指定しないと15秒で切れ、サンプル会話（20〜33秒）が毎回失敗する。画面が待つ60秒（apps/web/src/lib/worker.ts）より長くし、打ち切りは画面に任せる（設計判断 165）"
+  type        = number
+  default     = 120
+
+  validation {
+    # 画面が待つ60秒以下だと、画面より先に切れる。HTTP のつなぎっぱなしの既定（5分）を超えると、そちらで切れる
+    condition     = var.worker_request_timeout_seconds > 60 && var.worker_request_timeout_seconds <= 300
+    error_message = "worker_request_timeout_seconds は61〜300秒にしてください（画面が待つ60秒より長く、5分以下）。"
+  }
+}
+
 variable "batch_cpu" {
   description = "日次バッチのタスクの CPU"
   type        = number
