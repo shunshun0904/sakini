@@ -4,9 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, AppState, Linking } from "react-native";
 import { SettingsView } from "@/components/settings-view";
 import { Button, Notice, Screen, Title } from "@/components/ui";
-import { forgetPushToken } from "@/lib/push";
 import { locationPermission, readApproximateCell } from "@/lib/location";
 import { useServices, useSession } from "@/lib/services";
+import { signOutHere } from "@/lib/sign-out";
 import { loadSettings, type SettingsData } from "@/lib/settings";
 import { useSubscriptionManagement } from "@/lib/store-billing";
 import { openWebPage } from "@/lib/web";
@@ -74,9 +74,8 @@ export default function SettingsScreen() {
   }
 
   async function signOut() {
-    // この端末のプッシュ通知の宛先を先に消す（ログアウトの後は、本人として消せないため。設計判断 102）
-    await forgetPushToken(api);
-    await supabase.auth.signOut();
+    // プッシュ通知の宛先を消してからログアウトし、ログインの画面に「ログアウトしました」と出す（設計判断 102・160）
+    await signOutHere(supabase, api);
   }
 
   async function deleteAccount(reasons: WithdrawalReason[], comment: string) {

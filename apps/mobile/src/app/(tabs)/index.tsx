@@ -8,9 +8,10 @@ import { PhaseFrame } from "@/components/phase-badge";
 import { Brand, Button, Notice, Screen } from "@/components/ui";
 import { loadHome, type HomeData } from "@/lib/home";
 import { refreshLocationIfDue } from "@/lib/location";
-import { forgetPushToken, registerForPush } from "@/lib/push";
+import { registerForPush } from "@/lib/push";
 import { setTabState } from "@/lib/tab-state";
 import { useServices, useSession } from "@/lib/services";
+import { signOutHere } from "@/lib/sign-out";
 import type { AppSupabase } from "@/lib/supabase";
 import { openWebPage } from "@/lib/web";
 import { useColors } from "@/theme";
@@ -93,8 +94,7 @@ export default function HomeScreen() {
   }
 
   async function signOut() {
-    await forgetPushToken(api);
-    await supabase.auth.signOut();
+    await signOutHere(supabase, api);
   }
 
   return (

@@ -3,7 +3,7 @@
  * route handler の request.nextUrl は、ロードバランサーの裏ではサーバーの起動の設定（https://0.0.0.0:3000）
  * から作られる。転送先にそのアドレスを出さず、相対のパスで返すことを確かめる
  */
-import { PATHS } from "@sakini/shared";
+import { PATHS, SIGNED_OUT_LOGIN_PATH } from "@sakini/shared";
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -91,11 +91,12 @@ describe("/auth/callback（Google ログインの戻り）", () => {
 });
 
 describe("/auth/signout（ログアウト）", () => {
-  it("ログアウトして、トップへ相対で移す（303）", async () => {
+  it("ログアウトして、ログインの画面（ログアウトしました）へ相対で移す（303。設計判断 160）", async () => {
     auth.signOut.mockResolvedValue({ error: null });
     const response = await signout(new NextRequest(`${INSIDE}/auth/signout`, { method: "POST" }));
     expect(response.status).toBe(303);
-    expect(location(response)).toBe("/");
+    expect(location(response)).toBe(SIGNED_OUT_LOGIN_PATH);
+    expect(SIGNED_OUT_LOGIN_PATH).toBe("/login?signed_out=1");
     expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
   });
 });

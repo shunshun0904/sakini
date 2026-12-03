@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
-import { EMAIL_CHANGE_TEXT, PATHS } from "@sakini/shared";
+import { EMAIL_CHANGE_TEXT, PATHS, SIGNED_OUT_TEXT } from "@sakini/shared";
 import { PhaseBadge } from "@/components/phase-badge";
 import { PageTitle } from "@/components/ui/card";
 import { Alert } from "@/components/ui/alert";
@@ -22,6 +22,8 @@ export default async function LoginPage(props: PageProps<"/login">) {
   const [searchParams, phase] = await Promise.all([props.searchParams, getServicePhase()]);
   const next = safeNextPath(typeof searchParams.next === "string" ? searchParams.next : null);
   const errorKey = typeof searchParams.error === "string" ? searchParams.error : null;
+  // ログアウトのあとに移ってきたとき（/auth/signout。設計判断 160）
+  const signedOut = searchParams.signed_out === "1";
 
   return (
     <div>
@@ -33,6 +35,10 @@ export default async function LoginPage(props: PageProps<"/login">) {
       {errorKey && ERROR_MESSAGES[errorKey] ? (
         <div className="mb-4">
           <Alert tone="danger">{ERROR_MESSAGES[errorKey]}</Alert>
+        </div>
+      ) : signedOut ? (
+        <div className="mb-4">
+          <Alert tone="ok">{SIGNED_OUT_TEXT}</Alert>
         </div>
       ) : null}
       <LoginForm
