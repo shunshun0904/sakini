@@ -60,6 +60,11 @@ export type OnboardingState = {
   latestAgeVerificationStatus: ReviewStatus | null;
   /** 有効なペルソナ（あなたのAI）があるか */
   hasActivePersona: boolean;
+  /**
+   * いまの規約の版（Web のサーバーの TERMS_VERSION）。アプリはサーバーから読んで入れる（設計判断 175）。
+   * 入れないときは、このパッケージの TERMS_VERSION を使う（Web のサーバーは同じ値）
+   */
+  termsVersion?: string;
 };
 
 /** 利用できない状態（利用停止・退会済み） */
@@ -67,15 +72,48 @@ export function isBlockedStatus(status: ProfileStatus): boolean {
   return status === "banned" || status === "deleted";
 }
 
-/** 現行の規約に同意済みか */
-export function hasCurrentConsent(profile: OnboardingProfile): boolean {
-  return profile.consented_at !== null && profile.terms_version === TERMS_VERSION;
+/** 状態に入っている、いまの規約の版（入っていなければこのパッケージの TERMS_VERSION） */
+function currentTermsVersionOf(state: OnboardingState): string {
+  return state.termsVersion ?? TERMS_VERSION;
+}
+
+/** 規約の版の形（改定した日。YYYY-MM-DD） */
+const TERMS_VERSION_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * 同意した版が、いまの版と同じか新しいか。版は改定した日なので、文字の並びで新旧を比べられる。
+ * 新しい版も「同意済み」に数えるのは、Web とアプリ（または入れ替え中の新旧の Web）で版がずれても、
+ * 新しい版に同意した人に、古い版の同意を出し直さないため（設計判断 175）
+ */
+export function isTermsVersionCurrent(version: string | null, current: string): boolean {
+  return version !== null && TERMS_VERSION_PATTERN.test(version) && version >= current;
+}
+
+/** いまの規約に同意済みか（current はいまの版。省くとこのパッケージの TERMS_VERSION） */
+export function hasCurrentConsent(
+  profile: OnboardingProfile,
+  current: string = TERMS_VERSION,
+): boolean {
+  return profile.consented_at !== null && isTermsVersionCurrent(profile.terms_version, current);
+}
+
+/**
+ * 規約の改定で、同意し直してもらうところか（前に同意していて、いまの版にはまだ同意していない）。
+ * 同意の画面の見出しを「規約が改定されました」にする。はじめての同意（登録）では false
+ */
+export function isConsentRenewal(profile: OnboardingProfile, current: string = TERMS_VERSION) {
+  return profile.consented_at !== null && !hasCurrentConsent(profile, current);
 }
 
 /** 提供エリア内として手続きを進められるか（居住地を登録済みで、待機リストでない） */
-export function isInServiceFlow(profile: OnboardingProfile): boolean {
+export function isInServiceFlow(
+  profile: OnboardingProfile,
+  current: string = TERMS_VERSION,
+): boolean {
   return (
-    hasCurrentConsent(profile) && profile.prefecture !== null && profile.status !== "waitlisted"
+    hasCurrentConsent(profile, current) &&
+    profile.prefecture !== null &&
+    profile.status !== "waitlisted"
   );
 }
 
@@ -111,7 +149,7 @@ export function resolveNextPath(state: OnboardingState): AppPath {
   const { profile } = state;
 
   if (isBlockedStatus(profile.status)) return PATHS.unavailable;
-  if (!hasCurrentConsent(profile)) return PATHS.consent;
+  if (!hasCurrentConsent(profile, currentTermsVersionOf(state))) return PATHS.consent;
   if (profile.prefecture === null) return PATHS.area;
   if (profile.status === "waitlisted") return PATHS.waitlist;
   if (isReverificationRequested(profile)) return PATHS.age;
@@ -196,19 +234,22 @@ export const AGENT_PREVIEW_TEXT = {
 export function canAccess(path: AppPath, state: OnboardingState): boolean {
   const { profile } = state;
   if (isBlockedStatus(profile.status)) return path === PATHS.unavailable;
+  const current = currentTermsVersionOf(state);
+  const inServiceFlow = isInServiceFlow(profile, current);
 
   switch (path) {
     case PATHS.consent:
-      return true;
+      // いまの規約に同意済みなら開かない（戻る操作や直接開いたときに、改定の同意を出さない。設計判断 175）
+      return !hasCurrentConsent(profile, current);
     case PATHS.area:
-      return hasCurrentConsent(profile);
+      return hasCurrentConsent(profile, current);
     case PATHS.waitlist:
-      return hasCurrentConsent(profile) && profile.status === "waitlisted";
+      return hasCurrentConsent(profile, current) && profile.status === "waitlisted";
     case PATHS.age:
     case PATHS.profile:
-      return isInServiceFlow(profile);
+      return inServiceFlow;
     case PATHS.agent:
-      return isInServiceFlow(profile) && profile.questionnaire_completed_at !== null;
+      return inServiceFlow && profile.questionnaire_completed_at !== null;
     case PATHS.home:
     case PATHS.discover:
     case PATHS.proposals:
@@ -216,7 +257,7 @@ export function canAccess(path: AppPath, state: OnboardingState): boolean {
     case PATHS.mypage:
     case PATHS.feedback:
       return (
-        isInServiceFlow(profile) &&
+        inServiceFlow &&
         profile.age_verified_at !== null &&
         !isReverificationRequested(profile) &&
         profile.questionnaire_completed_at !== null &&

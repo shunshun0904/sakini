@@ -27,12 +27,15 @@ const LINKS: Partial<Record<ConsentItemId, { page: AppWebPage; label: string }>>
 export function ConsentView({
   isRenewal,
   initialInviteCode = "",
+  notice,
   onOpenPage,
   onSubmit,
 }: {
   isRenewal: boolean;
   /** 招待リンクでアプリを開いたときのコード（設計判断 99） */
   initialInviteCode?: string;
+  /** 見出しの下に出す案内（同意の画面を開いている間に、規約が改定されたときなど） */
+  notice?: string;
   onOpenPage: (page: AppWebPage) => void;
   /** 同意を送る。うまくいけば null（画面は呼ぶ側が移す） */
   onSubmit: (inviteCode: string) => Promise<ConsentError | null>;
@@ -62,6 +65,7 @@ export function ConsentView({
         title={isRenewal ? "規約が改定されました" : "はじめに、ご確認ください"}
         lead="Sakiniでは、「あなたのAI」があなたの代わりにお相手のAIと先に会話します。次の内容を確認し、すべてに同意してください。"
       />
+      {notice ? <Notice>{notice}</Notice> : null}
       {CONSENT_ITEMS.map((item) => {
         const link = LINKS[item.id];
         return (

@@ -168,6 +168,17 @@ describe("loadSettings", () => {
     ).toMatchObject({ canOpenAgent: false });
   });
 
+  it("登録が済んでいるかは、サーバーから読んだいまの規約の版で判定する（設計判断 175）", async () => {
+    const agreed = { ...activeProfile, terms_version: "2026-11-30" };
+    expect(
+      await loadSettings(fakeSupabase(agreed), "u1", Promise.resolve("2026-11-30")),
+    ).toMatchObject({ inService: true });
+    // サーバーで改定されていたら、同意し直すまでプロフィールの変更の案内は出さない
+    expect(
+      await loadSettings(fakeSupabase(agreed), "u1", Promise.resolve("2026-12-10")),
+    ).toMatchObject({ inService: false });
+  });
+
   it("お休み中も切り替えられる。利用停止なら blocked", async () => {
     expect(
       await loadSettings(fakeSupabase({ ...activeProfile, status: "paused" }), "u1"),

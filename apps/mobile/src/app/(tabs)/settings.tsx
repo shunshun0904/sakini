@@ -9,6 +9,7 @@ import { useServices, useSession } from "@/lib/services";
 import { signOutHere } from "@/lib/sign-out";
 import { loadSettings, type SettingsData } from "@/lib/settings";
 import { useSubscriptionManagement } from "@/lib/store-billing";
+import { currentTermsVersion } from "@/lib/terms-version";
 import { openWebPage } from "@/lib/web";
 import { useColors } from "@/theme";
 
@@ -36,12 +37,12 @@ export default function SettingsScreen() {
   const fetchSettings = useCallback(async (): Promise<Result | null> => {
     if (!userId) return null;
     try {
-      const data = await loadSettings(supabase, userId);
+      const data = await loadSettings(supabase, userId, currentTermsVersion(api));
       return data ? { status: "ready", data } : { status: "missing" };
     } catch {
       return { status: "error" };
     }
-  }, [supabase, userId]);
+  }, [supabase, api, userId]);
 
   useEffect(() => {
     let active = true;

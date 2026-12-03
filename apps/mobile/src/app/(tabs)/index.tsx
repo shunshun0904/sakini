@@ -6,6 +6,7 @@ import { HomeView } from "@/components/home-view";
 import { LoginBonusNotice } from "@/components/login-bonus";
 import { PhaseFrame } from "@/components/phase-badge";
 import { Brand, Button, Notice, Screen } from "@/components/ui";
+import type { AppApi } from "@/lib/api";
 import { loadHome, type HomeData } from "@/lib/home";
 import { refreshLocationIfDue } from "@/lib/location";
 import { registerForPush } from "@/lib/push";
@@ -13,14 +14,16 @@ import { setTabState } from "@/lib/tab-state";
 import { useServices, useSession } from "@/lib/services";
 import { signOutHere } from "@/lib/sign-out";
 import type { AppSupabase } from "@/lib/supabase";
+import { currentTermsVersion } from "@/lib/terms-version";
 import { openWebPage } from "@/lib/web";
 import { useColors } from "@/theme";
 
 type Result = { status: "ready"; data: HomeData } | { status: "missing" } | { status: "error" };
 
-async function fetchHome(supabase: AppSupabase, userId: string): Promise<Result> {
+async function fetchHome(supabase: AppSupabase, api: AppApi, userId: string): Promise<Result> {
   try {
-    const data = await loadHome(supabase, userId);
+    // 同意済みかは、サーバーのいまの規約の版で判定する（設計判断 175）
+    const data = await loadHome(supabase, userId, { termsVersion: currentTermsVersion(api) });
     return data ? { status: "ready", data } : { status: "missing" };
   } catch {
     return { status: "error" };
@@ -62,13 +65,13 @@ export default function HomeScreen() {
     useCallback(() => {
       if (!userId) return;
       let active = true;
-      void fetchHome(supabase, userId).then((next) => {
+      void fetchHome(supabase, api, userId).then((next) => {
         if (active) setResult(next);
       });
       return () => {
         active = false;
       };
-    }, [supabase, userId]),
+    }, [supabase, api, userId]),
   );
 
   // 登録の手続きが済んだ人がホームを開いたら、ログインボーナスを受け取る（付くかは DB が決める）
@@ -89,7 +92,7 @@ export default function HomeScreen() {
   async function refresh() {
     if (!userId) return;
     setRefreshing(true);
-    setResult(await fetchHome(supabase, userId));
+    setResult(await fetchHome(supabase, api, userId));
     setRefreshing(false);
   }
 

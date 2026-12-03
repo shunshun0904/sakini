@@ -72,4 +72,18 @@ describe("ConsentView", () => {
     await fireEvent.press(screen.getByRole("button", { name: "同意して次へ" }));
     expect(onSubmit).toHaveBeenCalledWith("");
   });
+
+  it("案内があれば見出しの下に出す（開いている間に規約が改定されたときなど。設計判断 175）", async () => {
+    await render(
+      <ConsentView
+        isRenewal
+        notice="規約が改定されました。内容を確かめて、もう一度同意してください。"
+        onOpenPage={jest.fn()}
+        onSubmit={jest.fn()}
+      />,
+    );
+    expect(
+      screen.getByText("規約が改定されました。内容を確かめて、もう一度同意してください。"),
+    ).toBeTruthy();
+  });
 });
