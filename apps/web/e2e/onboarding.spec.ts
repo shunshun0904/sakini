@@ -7,6 +7,7 @@ import {
   ID_DOCUMENT_TEXT,
   MEANINGLESS_ANSWER_TEXT,
   PREFECTURE_CODES,
+  QUESTIONNAIRE_INTRO,
   QUESTION_FLOW,
   TERMS_VERSION,
   selfiePoseOf,
@@ -205,6 +206,8 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await expect(
       page.getByText(/文章を書くのは、ニックネームと自己紹介の2つだけです/),
     ).toBeVisible();
+    // 1問ごとに自動で保存し、閉じても続きから始まることを伝える（設計判断 171）
+    await expect(page.getByText(QUESTIONNAIRE_INTRO.resume)).toBeVisible();
     const userId = await findUserId(email);
     await fillQuestionnaire(page);
 

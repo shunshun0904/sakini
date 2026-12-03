@@ -115,6 +115,8 @@ describe("QuestionnaireView：初めて答えるときは1問ずつ（設計判�
   it("最初の設問に、じっくり派への案内と進み具合を出す。直すときは段ごとで、案内は出さない（設計判断 135）", async () => {
     await renderView().view;
     expect(screen.getByText(QUESTIONNAIRE_INTRO.title)).toBeTruthy();
+    // 1問ごとに自動で保存し、閉じても続きから始まることを伝える（設計判断 171）
+    expect(screen.getByText(QUESTIONNAIRE_INTRO.resume)).toBeTruthy();
     expect(screen.getByText(questionnaireSizeText())).toBeTruthy();
     expect(screen.getByText(progressText(0))).toBeTruthy();
     expect(screen.getByText(`あと${QUESTION_FLOW.length - 1}問`)).toBeTruthy();
@@ -122,6 +124,9 @@ describe("QuestionnaireView：初めて答えるときは1問ずつ（設計判�
     await renderView({ alreadyCompleted: true }).view;
     expect(screen.queryByText(QUESTIONNAIRE_INTRO.title)).toBeNull();
     expect(screen.getByText("1 / 5")).toBeTruthy();
+    // 直すときは段ごとに保存し、開き直すと最初の段から始まるので、保存のことは書かない（設計判断 171）
+    expect(screen.getByText(QUESTIONNAIRE_INTRO.editLead)).toBeTruthy();
+    expect(screen.queryByText(QUESTIONNAIRE_INTRO.resume)).toBeNull();
   });
 
   it("必須の設問は、答えずに進めない", async () => {
