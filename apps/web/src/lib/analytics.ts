@@ -14,8 +14,11 @@ export function measurementIdOf(value: string | undefined): string {
   return /^G-[A-Z0-9]{4,20}$/.test(id) ? id : "";
 }
 
-/** 読み込まない画面（管理画面と、運営者の二要素認証） */
-const EXCLUDED_PREFIXES = ["/admin", "/operator"];
+/**
+ * 読み込まない画面（管理画面と、運営者の二要素認証。メールのリンクを開いた画面（/auth/confirm）は、
+ * URL にリンクのトークンが入るので測らない。設計判断 183）
+ */
+const EXCLUDED_PREFIXES = ["/admin", "/operator", "/auth"];
 
 export function isAnalyticsExcluded(pathname: string): boolean {
   return EXCLUDED_PREFIXES.some(

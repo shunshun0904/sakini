@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { EMAIL_CHANGE_TEXT } from "@sakini/shared";
+import { EMAIL_CHANGE_TEXT, LOGIN_LINK_TEXT } from "@sakini/shared";
 import {
   adminClient,
   completeMember,
@@ -54,17 +54,25 @@ test("設定から新しいメールアドレスで確かめて変えると、�
   await expect(page.getByText(EMAIL_CHANGE_TEXT.pending(newEmail))).toBeVisible();
   await expect(page.getByText(oldEmail, { exact: true })).toBeVisible();
 
-  // 届いたメールのボタンを押す（アプリの人のように、ログインしていない別のブラウザで開いても変わる）
+  // 届いたメールのボタンで開き、開いた画面のボタンを押す（アプリの人のように、ログインしていない別のブラウザで
+  // 開いても変わる）。開いただけでは変わらない（メールの安全確認の仕組みが先に開いても、リンクは残る。設計判断 183）
   const mail = await waitForMail(newEmail, "メールアドレスの変更の確認");
   const link = extractLoginLink(mail.html);
   expect(link).toContain("type=email_change");
   const otherContext = await browser.newContext();
   const other = await otherContext.newPage();
   await other.goto(link);
+  await expect(
+    other.getByRole("heading", { name: LOGIN_LINK_TEXT.emailChangeTitle }),
+  ).toBeVisible();
+  const { data: opened } = await admin.auth.admin.getUserById(created.user.id);
+  expect(opened.user?.email).toBe(oldEmail);
+  await other.getByRole("button", { name: LOGIN_LINK_TEXT.emailChangeButton }).click();
   await expect(other).toHaveURL(/\/email-changed$/);
   await expect(other.getByText("メールアドレスを変更しました")).toBeVisible();
   // 同じリンクはもう使えない
   await other.goto(link);
+  await other.getByRole("button", { name: LOGIN_LINK_TEXT.emailChangeButton }).click();
   await expect(other).toHaveURL(/\/email-changed\?status=invalid$/);
   await expect(other.getByText("リンクが無効か、有効期限が切れています")).toBeVisible();
   await otherContext.close();

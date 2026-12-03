@@ -20,6 +20,7 @@ export * from "./face-check";
 export * from "./interests";
 export * from "./likeness-review";
 export * from "./location";
+export * from "./login";
 export * from "./log-safety";
 export * from "./matching-limits";
 export * from "./membership-terms";

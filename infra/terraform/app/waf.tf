@@ -16,6 +16,10 @@ locals {
   admin_path_regex      = "^/(admin|api/admin|operator)(/|$)"
   admin_limit_countries = length(var.admin_allowed_countries) > 0
   admin_limit_ips       = length(var.admin_allowed_cidrs) > 0
+
+  # CloudWatch の指標の名前。連続アクセスを止めたことを知らせるアラームが、同じ名前で数える（alerts.tf。設計判断 183）
+  waf_web_metric        = "${local.name}-web"
+  waf_rate_limit_metric = "${local.name}-rate-limit"
 }
 
 resource "aws_wafv2_ip_set" "admin" {
@@ -53,7 +57,7 @@ resource "aws_wafv2_web_acl" "web" {
 
     visibility_config {
       cloudwatch_metrics_enabled = true
-      metric_name                = "${local.name}-rate-limit"
+      metric_name                = local.waf_rate_limit_metric
       sampled_requests_enabled   = true
     }
   }
@@ -186,7 +190,7 @@ resource "aws_wafv2_web_acl" "web" {
 
   visibility_config {
     cloudwatch_metrics_enabled = true
-    metric_name                = "${local.name}-web"
+    metric_name                = local.waf_web_metric
     sampled_requests_enabled   = true
   }
 }

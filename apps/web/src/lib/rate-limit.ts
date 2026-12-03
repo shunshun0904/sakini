@@ -42,6 +42,7 @@ export const USER_RATE_LIMITS = [
   "billingCheckout",
   "googlePlayPurchase",
   "billingPortal",
+  "billingEmail",
 ] as const;
 
 export type UserRateLimit = (typeof USER_RATE_LIMITS)[number];

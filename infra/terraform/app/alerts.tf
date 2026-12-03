@@ -1,5 +1,5 @@
-# 運営への通知：異常（画面の 5xx、画面やワーカーのタスクが動いていない、夜のバッチの失敗、GuardDuty の重い検出）と、
-# 費用（AWS Budgets）。宛先は alert_email（空なら mail_operator_to）。
+# 運営への通知：異常（画面の 5xx、画面やワーカーのタスクが動いていない、WAF が同じ IP からの多すぎるアクセスを止めた、
+# 夜のバッチの失敗、GuardDuty の重い検出）と、費用（AWS Budgets）。宛先は alert_email（空なら mail_operator_to）。
 # SNS のメールは、最初に届く確認メールのリンクを開くまで届かない（docs/deployment.md 3.3）。
 # 通知に個人の情報は入らないので、トピックは暗号化しない（EventBridge や CloudWatch から送るには、
 # AWS の管理する鍵ではなく自前の鍵が要るため）
@@ -131,6 +131,26 @@ resource "aws_cloudwatch_metric_alarm" "worker_not_running" {
   threshold           = 1
   comparison_operator = "LessThanThreshold"
   treat_missing_data  = "breaching"
+  alarm_actions       = [local.alerts_topic]
+  ok_actions          = [local.alerts_topic]
+}
+
+# WAF が、同じ IP からの多すぎるアクセス（waf.tf の rate-limit）を止めた（設計判断 183）。
+# ログインの総当たりや、画面の連続した読み込みの目安になる。止めた数の指標は、止めたときだけ届く
+# （0 の間は値がない）ので、値がない間は正常として扱う
+resource "aws_cloudwatch_metric_alarm" "waf_rate_limited" {
+  count               = var.enable_alerts ? 1 : 0
+  alarm_name          = "${local.name}-waf-rate-limited"
+  alarm_description   = "同じ IP から5分間に${var.waf_rate_limit}回を超えるアクセスがあり、WAF が止めた。CloudWatch Logs の ${aws_cloudwatch_log_group.waf.name} で IP と道を確かめる。携帯回線などで多くの人が同じ IP を使っているだけなら、waf_rate_limit を上げる"
+  namespace           = "AWS/WAFV2"
+  metric_name         = "BlockedRequests"
+  dimensions          = { WebACL = local.waf_web_metric, Rule = local.waf_rate_limit_metric, Region = var.region }
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
   alarm_actions       = [local.alerts_topic]
   ok_actions          = [local.alerts_topic]
 }

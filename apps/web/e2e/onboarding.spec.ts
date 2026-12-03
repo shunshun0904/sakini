@@ -19,6 +19,7 @@ import {
   choose,
   completeOperatorMfa,
   ensureOperator,
+  extractLoginCode,
   findUserId,
   loginAsOperator,
   loginWithEmail,
@@ -517,7 +518,7 @@ test.describe("Expo アプリ向けの API", () => {
     const { createApiClient } = await import("@sakini/api-client");
     const email = uniqueEmail("mobile");
 
-    // アプリと同じく、メールの6桁コードでログインしてアクセストークンを得る
+    // アプリと同じく、メールの確認コード（8桁。設計判断 183）でログインしてアクセストークンを得る
     const supabase = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL ?? "",
       process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "",
@@ -526,11 +527,10 @@ test.describe("Expo アプリ向けの API", () => {
     const { error: otpError } = await supabase.auth.signInWithOtp({ email });
     expect(otpError).toBeNull();
     const mail = await waitForMail(email, "ログイン用のリンク");
-    const code = /(\d{6})/.exec(mail.html.replace(/<[^>]+>/g, " "))?.[1];
-    expect(code).toBeTruthy();
+    const code = extractLoginCode(mail.html);
     const { data: session, error: verifyError } = await supabase.auth.verifyOtp({
       email,
-      token: code ?? "",
+      token: code,
       type: "email",
     });
     expect(verifyError).toBeNull();

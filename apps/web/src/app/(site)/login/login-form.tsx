@@ -2,6 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import {
+  LOGIN_CODE_MAX_LENGTH,
+  LOGIN_CODE_PATTERN,
+  LOGIN_TEXT,
+  verifyCodeErrorText,
+} from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -83,7 +89,8 @@ export function LoginForm({
     });
     setPending(false);
     if (verifyError) {
-      setError("確認コードが正しくないか、有効期限が切れています。");
+      // 確かめが続いて Supabase に止められた（429）ときは、時間をおくよう伝える（設計判断 183）
+      setError(verifyCodeErrorText(verifyError.status));
       return;
     }
     router.replace(next);
@@ -108,18 +115,14 @@ export function LoginForm({
         </Alert>
         <Card>
           <form method="post" onSubmit={verifyCode} className="space-y-4">
-            <Field
-              id="code"
-              label="確認コードでログインする"
-              help="メールに記載の6桁のコードを入力してください。"
-            >
+            <Field id="code" label="確認コードでログインする" help={LOGIN_TEXT.codeHelp}>
               <TextInput
                 id="code"
                 name="code"
                 inputMode="numeric"
                 autoComplete="one-time-code"
-                pattern="[0-9]{6}"
-                maxLength={6}
+                pattern={LOGIN_CODE_PATTERN}
+                maxLength={LOGIN_CODE_MAX_LENGTH}
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 required
