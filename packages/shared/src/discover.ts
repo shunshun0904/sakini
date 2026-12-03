@@ -137,6 +137,13 @@ export const DISCOVER_TEXT = {
     skipped: "今回はAIが話せませんでした",
   } satisfies Record<PickStatus, string>,
   matched: "AIマッチングしました",
+  /** カードの下の小さな操作（設計判断 182） */
+  hide: "非表示にする",
+  safety: "通報・ブロック",
+  hidden: (name: string) =>
+    `${name}さんを非表示にしました。あなたのさがすに出なくなります（相手には伝わりません）。設定の「ブロック・非表示にした人」から戻せます。`,
+  undoHide: "元に戻す",
+  blocked: (name: string) => `${name}さんをブロックしました。今後この方とはペアになりません。`,
   settingLabel: "さがすに出る",
   settingDescription:
     "オンにすると、互いの条件に合う人の「さがす」に、ぼかした写真・ニックネーム・年齢・居住地・AIがまとめた紹介文の冒頭などが出ます。オフにすると、あなたもさがすを使えません。毎晩のAIマッチングは続きます。",

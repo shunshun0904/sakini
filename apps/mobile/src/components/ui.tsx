@@ -379,10 +379,25 @@ export function SwitchRow({
 }
 
 /** 小さな文字のボタン（通報・報告を開くなど、目立たせたくない操作） */
-export function TextLink({ label, onPress }: { label: string; onPress: () => void }) {
+export function TextLink({
+  label,
+  onPress,
+  disabled = false,
+}: {
+  label: string;
+  onPress: () => void;
+  disabled?: boolean;
+}) {
   const styles = useStyles();
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={space.sm}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={space.sm}
+      style={({ pressed }) => (pressed || disabled) && styles.buttonDimmed}
+    >
       <Text style={styles.textLink}>{label}</Text>
     </Pressable>
   );

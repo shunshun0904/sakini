@@ -47,6 +47,7 @@ function loadErrorText(error: unknown): string {
 /**
  * さがす（設計判断 122。Web の /discover と同じ）：毎晩のバッチが選んだ、互いの条件に合う人の一覧。
  * 選んだお相手とは、毎晩のAIの会話で、あなたのAIが話す（1日に選べる人数まで。選ばれた人には知らせない）。
+ * カードから非表示・通報・ブロックができる（設計判断 182。非表示にした人とブロックした人は、読み直すと一覧から消える）。
  * タブを開くたびに、いまの絞り込みで読み直す（設定で「さがすに出る」を変えて戻ったときなど）
  */
 export default function DiscoverScreen() {
@@ -144,6 +145,18 @@ export default function DiscoverScreen() {
           onApply={(next) => void load({ ...next, page: 0 }, false)}
           onMore={() => void load({ ...query, page: result.data.nextPage ?? 0 }, true)}
           onPick={pick}
+          onHide={async (item) => {
+            await api.discover.hide({ userId: item.userId });
+          }}
+          onUnhide={async (item) => {
+            await api.discover.unhide(item.userId);
+          }}
+          onReport={async (item, input) => {
+            await api.report({ reportedId: item.userId, ...input });
+          }}
+          onBlock={async (item) => {
+            await api.block({ blockedId: item.userId });
+          }}
           onOpenSettings={() => router.push("/settings")}
           onOpenProposal={(id) => router.push({ pathname: "/proposals/[id]", params: { id } })}
         />

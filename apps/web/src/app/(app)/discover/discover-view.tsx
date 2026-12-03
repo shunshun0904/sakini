@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { ApiError } from "@sakini/api-client";
 import {
+  BLOCK_LIST_TEXT,
   DISCOVER_AGE_CHOICES,
   DISCOVER_TEXT,
   PATHS,
@@ -18,6 +19,7 @@ import {
 import { PhotoPlaceholder } from "@/components/avatar";
 import { SparkleIcon } from "@/components/icons";
 import { LoginBonus } from "@/components/login-bonus";
+import { SafetyActions } from "@/components/safety-actions";
 import { Alert } from "@/components/ui/alert";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { api } from "@/lib/api-client";
@@ -50,6 +52,9 @@ function BlurredPhoto({ src, name }: { src: string | null; name: string }) {
   );
 }
 
+/** カードの状態：shown 一覧に出ている／hidden 非表示にした（元に戻せる）／blocked ブロックした（設計判断 182） */
+type CardStatus = "shown" | "hidden" | "blocked";
+
 function DiscoverCard({
   item,
   canPick,
@@ -60,9 +65,50 @@ function DiscoverCard({
   onPicked: (picksLeft: number, bonusPicks: number) => void;
 }) {
   const name = item.displayName ?? "お相手";
+  const [status, setStatus] = useState<CardStatus>("shown");
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
+  const [hidePending, setHidePending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  /** 非表示にする・元に戻す（確かめずにすぐ行い、元に戻せるようにする） */
+  async function setHidden(hidden: boolean) {
+    setHidePending(true);
+    setError(null);
+    try {
+      if (hidden) await api.discover.hide({ userId: item.userId });
+      else await api.discover.unhide(item.userId);
+      setStatus(hidden ? "hidden" : "shown");
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : BLOCK_LIST_TEXT.actionFailed);
+    } finally {
+      setHidePending(false);
+    }
+  }
+
+  if (status !== "shown") {
+    return (
+      <article
+        className="glass space-y-3 rounded-[var(--radius-card)] p-5 text-sm"
+        aria-label={name}
+      >
+        <p role="status">
+          {status === "hidden" ? DISCOVER_TEXT.hidden(name) : DISCOVER_TEXT.blocked(name)}
+        </p>
+        {status === "hidden" ? (
+          <Button
+            type="button"
+            variant="secondary"
+            loading={hidePending}
+            onClick={() => setHidden(false)}
+          >
+            {DISCOVER_TEXT.undoHide}
+          </Button>
+        ) : null}
+        {error ? <Alert tone="danger">{error}</Alert> : null}
+      </article>
+    );
+  }
 
   async function pick() {
     setPending(true);
@@ -149,6 +195,26 @@ function DiscoverCard({
           </Button>
         )}
         {error ? <Alert tone="danger">{error}</Alert> : null}
+        <div className="border-t border-line pt-3">
+          <SafetyActions
+            counterpartId={item.userId}
+            counterpartName={name}
+            context="discover"
+            onDone={({ blocked }) => {
+              if (blocked) setStatus("blocked");
+            }}
+            leading={
+              <button
+                type="button"
+                className="text-muted underline disabled:opacity-50"
+                disabled={hidePending}
+                onClick={() => setHidden(true)}
+              >
+                {DISCOVER_TEXT.hide}
+              </button>
+            }
+          />
+        </div>
       </div>
     </article>
   );

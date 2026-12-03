@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
+  BLOCK_LIST_TEXT,
   EMAIL_CHANGE_TEXT,
   PATHS,
   PROFILE_STATUS_LABELS,
@@ -109,6 +110,21 @@ export default async function SettingsPage() {
           discoverable={profile.discoverable}
         />
       </section>
+
+      {canPause ? (
+        // ブロックの解除と、さがすで非表示にした人を戻す（設計判断 182）
+        <section className="space-y-2">
+          <h2 className="text-lg font-bold">ブロックと非表示</h2>
+          <Card className="p-0">
+            <Link href={PATHS.blocks} className="block px-5 py-4">
+              <span className="block">{BLOCK_LIST_TEXT.title}</span>
+              <span className="mt-1 block text-sm text-muted">
+                {BLOCK_LIST_TEXT.settingsDescription}
+              </span>
+            </Link>
+          </Card>
+        </section>
+      ) : null}
 
       <section className="space-y-2">
         <h2 className="text-lg font-bold">{RESEARCH_TEXT.sectionTitle}</h2>

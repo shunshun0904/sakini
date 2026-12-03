@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { BLOCK_LIST_TEXT, DISCOVER_TEXT, SAFETY_TEXT } from "@sakini/shared";
 import { adminClient, completeMember, findUserId, loginWithEmail, uniqueEmail } from "./helpers";
 
 /**
@@ -17,6 +18,10 @@ test.afterEach(async () => {
   await admin.from("picks").delete().in("picker_id", ids);
   await admin.from("discover_lists").delete().in("user_id", ids);
   await admin.from("discover_bonuses").delete().in("user_id", ids);
+  // さがすからの非表示・ブロック・通報（設計判断 182）
+  await admin.from("discover_hides").delete().in("user_id", ids);
+  await admin.from("blocks").delete().in("blocker_id", ids);
+  await admin.from("reports").delete().in("reporter_id", ids);
   await admin
     .from("profiles")
     .update({ status: "paused" })
@@ -250,4 +255,97 @@ test("さがすの画面：ホームでログインボーナスがたまり、�
   await page.goto("/discover");
   await expect(page.getByText("「さがすに出る」がオフになっています。")).toBeVisible();
   await expect(page.getByRole("link", { name: "設定を開く" })).toBeVisible();
+});
+
+test("さがすの非表示とブロック：カードから非表示にして元に戻す・ブロックし、設定で解除して一覧に戻す（設計判断 182）", async ({
+  page,
+  request,
+}) => {
+  // ログインしていなければ使えない
+  expect((await request.get("/api/blocks")).status()).toBe(401);
+  expect((await request.get("/api/discover/hidden")).status()).toBe(401);
+
+  const email = uniqueEmail("discover-block");
+  await loginWithEmail(page, email);
+  const me = await findUserId(email);
+  createdIds.push(me);
+  await completeMember(me, "けんと", "male");
+  const hina = await member("discover-block-hina", "ひな", "female");
+  const mio = await member("discover-block-mio", "みお", "female");
+  const outside = await member("discover-block-outside", "そら", "female");
+
+  const { error } = await adminClient()
+    .from("discover_lists")
+    .insert({
+      user_id: me,
+      candidate_ids: [hina, mio],
+      computed_on: new Date().toISOString().slice(0, 10),
+    });
+  if (error) throw error;
+
+  // 一覧にいない人は非表示にできない。正しくない相手は見つからない扱い
+  const notListed = await page.request.post("/api/discover/hidden", {
+    data: { userId: outside },
+  });
+  expect(notListed.status()).toBe(404);
+  expect((await page.request.delete("/api/blocks/not-a-uuid")).status()).toBe(404);
+
+  await page.goto("/discover");
+  const hinaCard = page.getByRole("article", { name: "ひな" });
+  const mioCard = page.getByRole("article", { name: "みお" });
+  await expect(hinaCard).toBeVisible();
+
+  // 非表示にする：すぐ畳み、元に戻せる
+  await hinaCard.getByRole("button", { name: DISCOVER_TEXT.hide }).click();
+  await expect(hinaCard.getByText(DISCOVER_TEXT.hidden("ひな"))).toBeVisible();
+  await hinaCard.getByRole("button", { name: DISCOVER_TEXT.undoHide }).click();
+  await expect(hinaCard.getByRole("button", { name: DISCOVER_TEXT.pick })).toBeVisible();
+  await hinaCard.getByRole("button", { name: DISCOVER_TEXT.hide }).click();
+  await expect(hinaCard.getByText(DISCOVER_TEXT.hidden("ひな"))).toBeVisible();
+
+  // ブロックする：さがすの文言で確かめる
+  await mioCard.getByRole("button", { name: SAFETY_TEXT.block }).click();
+  await expect(mioCard.getByText(SAFETY_TEXT.blockConfirm.discover("みお"))).toBeVisible();
+  await mioCard.getByRole("button", { name: SAFETY_TEXT.block }).click();
+  await expect(mioCard.getByText(DISCOVER_TEXT.blocked("みお"))).toBeVisible();
+
+  // 読み直すと、非表示にした人とブロックした人は一覧に出ない
+  await page.reload();
+  await expect(page.getByText(DISCOVER_TEXT.empty)).toBeVisible();
+  await expect(hinaCard).toHaveCount(0);
+  await expect(mioCard).toHaveCount(0);
+  const blocks = await (await page.request.get("/api/blocks")).json();
+  expect(blocks.items).toEqual([
+    { userId: mio, displayName: "みお", createdAt: expect.any(String) },
+  ]);
+  const hides = await (await page.request.get("/api/discover/hidden")).json();
+  expect(hides.items).toEqual([
+    { userId: hina, displayName: "ひな", createdAt: expect.any(String) },
+  ]);
+
+  // 設定から「ブロック・非表示にした人」を開き、ブロックを解除し、非表示を戻す
+  await page.goto("/settings");
+  await page.getByRole("link", { name: new RegExp(BLOCK_LIST_TEXT.title) }).click();
+  await expect(page).toHaveURL(/\/settings\/blocks$/);
+  await expect(page.getByRole("heading", { name: BLOCK_LIST_TEXT.title, level: 1 })).toBeVisible();
+
+  const blockList = page.getByRole("region", { name: BLOCK_LIST_TEXT.blocksTitle });
+  const hideList = page.getByRole("region", { name: BLOCK_LIST_TEXT.hidesTitle });
+  await expect(blockList.getByText("みお")).toBeVisible();
+  await expect(hideList.getByText("ひな")).toBeVisible();
+
+  await blockList.getByRole("button", { name: BLOCK_LIST_TEXT.unblock }).click();
+  await expect(blockList.getByText(BLOCK_LIST_TEXT.unblockConfirm("みお"))).toBeVisible();
+  await blockList.getByRole("button", { name: BLOCK_LIST_TEXT.unblock }).click();
+  await expect(page.getByText(BLOCK_LIST_TEXT.unblocked("みお"))).toBeVisible();
+  await expect(blockList.getByText(BLOCK_LIST_TEXT.blocksEmpty)).toBeVisible();
+
+  await hideList.getByRole("button", { name: BLOCK_LIST_TEXT.unhide }).click();
+  await expect(page.getByText(BLOCK_LIST_TEXT.unhidden("ひな"))).toBeVisible();
+  await expect(hideList.getByText(BLOCK_LIST_TEXT.hidesEmpty)).toBeVisible();
+
+  // さがすの一覧に戻る
+  await page.goto("/discover");
+  await expect(hinaCard).toBeVisible();
+  await expect(mioCard).toBeVisible();
 });

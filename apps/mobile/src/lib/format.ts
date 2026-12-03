@@ -20,6 +20,12 @@ function jst(value: string | Date): Date {
   return new Date(new Date(value).getTime() + JST_OFFSET_MS);
 }
 
+/** 日付だけ（Web の formatDate と同じ「2026/01/05」の形。ブロックした日など） */
+export function formatDate(iso: string): string {
+  const d = jst(iso);
+  return `${d.getUTCFullYear()}/${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())}`;
+}
+
 /** 時刻（Web と同じ「09:05」の形） */
 export function formatTime(iso: string): string {
   const d = jst(iso);

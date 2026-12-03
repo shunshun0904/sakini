@@ -1,7 +1,13 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { ApiError } from "@sakini/api-client";
-import { REPORT_CATEGORIES, reportNeedsReason, type ReportCategory } from "@sakini/shared";
+import {
+  REPORT_CATEGORIES,
+  SAFETY_TEXT,
+  reportNeedsReason,
+  type ReportCategory,
+  type SafetyContext,
+} from "@sakini/shared";
 import { font, makeStyles, radius, space } from "@/theme";
 import { Button, Checkbox, Field, Notice, RadioRow, TextField, TextLink } from "./ui";
 import { Text } from "./text";
@@ -16,21 +22,31 @@ function messageOf(e: unknown, fallback: string): string {
 }
 
 /**
- * 通報とブロック（Web の components/safety-actions.tsx と同じ文言と流れ）。
+ * 通報とブロック（Web の components/safety-actions.tsx と同じ文言と流れ。提案・メッセージ・さがすで共通）。
  * 通報は種類を選び、くわしい内容は任意（「その他」のときは必須。設計判断 75）。
- * ブロックすると成立中のマッチは終了し、以後この相手とはペアになりません。
+ * ブロックすると成立中のマッチは終了し、以後この相手とはペアになりません（さがすでは、お互いの一覧からも消える。
+ * 設計判断 182）。
  */
 export function SafetyActions({
   counterpartName,
   canBlock = true,
+  context = "match",
   onReport,
   onBlock,
+  onDone,
+  leading,
 }: {
   counterpartName: string;
   /** false のときは通報だけを出す（終了したマッチなど） */
   canBlock?: boolean;
+  /** 出す場所（文言を出し分ける）。match：提案と本マッチング、discover：さがすの一覧 */
+  context?: SafetyContext;
   onReport: (input: ReportInput) => Promise<void>;
   onBlock: () => Promise<void>;
+  /** 通報・ブロックのあと。blocked はブロックしたか */
+  onDone?: (result: { blocked: boolean }) => void;
+  /** 「通報する」の前に並べる操作（さがすの「非表示にする」） */
+  leading?: ReactNode;
 }) {
   const styles = useStyles();
   const [mode, setMode] = useState<Mode>("idle");
@@ -41,13 +57,19 @@ export function SafetyActions({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
 
-  async function run(action: () => Promise<void>, doneMessage: string, fallback: string) {
+  async function run(
+    action: () => Promise<void>,
+    doneMessage: string,
+    fallback: string,
+    blocked: boolean,
+  ) {
     setPending(true);
     setError(null);
     try {
       await action();
       setDone(doneMessage);
       setMode("idle");
+      onDone?.({ blocked });
     } catch (e) {
       setError(messageOf(e, fallback));
     } finally {
@@ -55,7 +77,16 @@ export function SafetyActions({
     }
   }
 
-  if (done) return <Notice tone="ok">{done}</Notice>;
+  if (done) {
+    return leading ? (
+      <View style={styles.stack}>
+        <Notice tone="ok">{done}</Notice>
+        <View style={styles.links}>{leading}</View>
+      </View>
+    ) : (
+      <Notice tone="ok">{done}</Notice>
+    );
+  }
 
   const block = canBlock && alsoBlock;
   const reasonRequired = category !== null && reportNeedsReason(category);
@@ -65,17 +96,17 @@ export function SafetyActions({
     <View style={styles.stack} accessibilityLabel="通報とブロック">
       {mode === "idle" ? (
         <View style={styles.links}>
-          <TextLink label="通報する" onPress={() => setMode("report")} />
-          {canBlock ? <TextLink label="ブロックする" onPress={() => setMode("block")} /> : null}
+          {leading}
+          <TextLink label={SAFETY_TEXT.report} onPress={() => setMode("report")} />
+          {canBlock ? (
+            <TextLink label={SAFETY_TEXT.block} onPress={() => setMode("block")} />
+          ) : null}
         </View>
       ) : null}
 
       {mode === "report" ? (
         <View style={styles.box}>
-          <Field
-            label={`${counterpartName}さんを通報する理由`}
-            help="運営だけが確認します。相手に通報したことは伝わりません。"
-          >
+          <Field label={SAFETY_TEXT.reportLegend(counterpartName)} help={SAFETY_TEXT.reportHelp}>
             <View style={styles.choices} accessibilityRole="radiogroup">
               {REPORT_CATEGORIES.map((c) => (
                 <RadioRow
@@ -101,7 +132,7 @@ export function SafetyActions({
           />
           {canBlock ? (
             <Checkbox
-              label="この方をブロックする（メッセージは終了し、今後ペアになりません）"
+              label={SAFETY_TEXT.alsoBlock[context]}
               checked={alsoBlock}
               onChange={setAlsoBlock}
             />
@@ -114,42 +145,32 @@ export function SafetyActions({
               if (category === null) return;
               void run(
                 () => onReport({ category, ...(detail ? { reason: detail } : {}), block }),
-                block
-                  ? "通報を受け付け、ブロックしました。運営が内容を確認します。"
-                  : "通報を受け付けました。運営が内容を確認します。",
-                "送信できませんでした。",
+                block ? SAFETY_TEXT.reportedAndBlocked : SAFETY_TEXT.reported,
+                SAFETY_TEXT.reportFailed,
+                block,
               );
             }}
           >
-            通報する
+            {SAFETY_TEXT.report}
           </Button>
           <Button variant="text" disabled={pending} onPress={() => setMode("idle")}>
-            やめる
+            {SAFETY_TEXT.cancel}
           </Button>
         </View>
       ) : null}
 
       {mode === "block" ? (
         <View style={styles.box}>
-          <Text style={styles.body}>
-            {counterpartName}
-            さんをブロックしますか？メッセージは終了し、今後この方とはペアになりません。相手にブロックしたことは通知されません。
-          </Text>
+          <Text style={styles.body}>{SAFETY_TEXT.blockConfirm[context](counterpartName)}</Text>
           <Button
             variant="danger"
             loading={pending}
-            onPress={() =>
-              void run(
-                onBlock,
-                "ブロックしました。今後この方とはペアになりません。",
-                "ブロックできませんでした。",
-              )
-            }
+            onPress={() => void run(onBlock, SAFETY_TEXT.blocked, SAFETY_TEXT.blockFailed, true)}
           >
-            ブロックする
+            {SAFETY_TEXT.block}
           </Button>
           <Button variant="text" disabled={pending} onPress={() => setMode("idle")}>
-            やめる
+            {SAFETY_TEXT.cancel}
           </Button>
         </View>
       ) : null}
@@ -161,7 +182,7 @@ export function SafetyActions({
 
 const useStyles = makeStyles((colors) => ({
   stack: { gap: space.md },
-  links: { flexDirection: "row", gap: space.xl },
+  links: { flexDirection: "row", flexWrap: "wrap", columnGap: space.xl, rowGap: space.sm },
   box: {
     gap: space.md,
     borderColor: colors.line,

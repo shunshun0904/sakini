@@ -130,6 +130,7 @@ export default function SettingsScreen() {
             if (error) throw new Error(emailChangeErrorText(error));
           }}
           onManageSubscription={manageSubscription ? () => void manageSubscription() : null}
+          onOpenBlocks={() => router.push("/blocks")}
           location={{
             // 説明に同意したあとに、はじめて端末の許可を求める（設計判断 118）
             start: async () =>
