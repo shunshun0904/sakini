@@ -147,6 +147,56 @@ describe("createApiClient", () => {
     ]);
   });
 
+  it("AIとの会話：パスとメソッド（設計判断 190）", async () => {
+    const proposalId = "6f1d0e0a-1111-4222-8333-944455556666";
+    const usage = { turnsToday: 1, turnsPerDay: 10, peopleToday: 1, peoplePerDay: 3 };
+    const turn = {
+      id: 7,
+      question: "休日は何をしていますか？",
+      answer: "カフェ巡りが好きです。",
+      createdAt: "2026-12-04T10:00:00Z",
+      answeredAt: "2026-12-04T10:00:03Z",
+    };
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+      if (init.method === "GET") {
+        return jsonResponse(200, {
+          talk: { enabled: true, available: true, enjoyed: false, turns: [turn], usage },
+          received: [],
+        });
+      }
+      if (init.method === "POST") return jsonResponse(200, { turn, usage });
+      return jsonResponse(200, { enjoyed: true });
+    });
+    const client = createApiClient({
+      baseUrl: "https://sakini.example",
+      getAccessToken: async () => "token-123",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(client.aiChat.get(proposalId)).resolves.toMatchObject({
+      talk: { turns: [turn], usage },
+    });
+    await expect(
+      client.aiChat.send(proposalId, { question: "休日は何をしていますか？" }),
+    ).resolves.toEqual({ turn, usage });
+    await expect(client.aiChat.setEnjoyed(proposalId, { enjoyed: true })).resolves.toEqual({
+      enjoyed: true,
+    });
+
+    const calls = (fetchMock.mock.calls as unknown as [string, RequestInit][]).map(
+      ([url, init]) => [init.method, url.replace("https://sakini.example", ""), init.body ?? null],
+    );
+    expect(calls).toEqual([
+      ["GET", `/api/proposals/${proposalId}/ai-chat`, null],
+      [
+        "POST",
+        `/api/proposals/${proposalId}/ai-chat`,
+        JSON.stringify({ question: "休日は何をしていますか？" }),
+      ],
+      ["PUT", `/api/proposals/${proposalId}/ai-chat/enjoyed`, JSON.stringify({ enjoyed: true })],
+    ]);
+  });
+
   it("API のエラー形式を ApiError にする", async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse(400, {

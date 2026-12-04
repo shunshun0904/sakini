@@ -45,6 +45,7 @@ async function renderSettings(
           pushNotifications: body.pushNotifications ?? data.pushNotifications,
           discoverable: body.discoverable ?? data.discoverable,
           researchParticipation: body.researchParticipation ?? data.researchParticipation,
+          aiChatOpen: true,
           status:
             body.agentPaused === undefined ? data.status : body.agentPaused ? "paused" : "active",
         }) satisfies SettingsResponse,

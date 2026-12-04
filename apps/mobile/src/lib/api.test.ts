@@ -27,6 +27,7 @@ describe("createAppApi", () => {
             pushNotifications: true,
             discoverable: true,
             researchParticipation: true,
+            aiChatOpen: true,
             status: "active",
           }),
           { status: 200 },
@@ -41,6 +42,7 @@ describe("createAppApi", () => {
       pushNotifications: true,
       discoverable: true,
       researchParticipation: true,
+      aiChatOpen: true,
       status: "active",
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);

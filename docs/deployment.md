@@ -137,15 +137,15 @@ pnpm exec supabase migration list --remote      # 当てたあと、手元と本
 - Supabase CLI 3.x の `db push` は、何も付けないとローカルの DB が対象です。本番には `--remote` を付けます
 - DB に直接つなげる IP を絞ったあと（下の「DB・API キー・組織の守り」）は、`db push` の前に、作業するパソコン（CloudShell なら CloudShell）の IP を許可に足し、終わったら外します
 - 適用後、ダッシュボードの Advisors（Security・Performance）で、次の想定どおりのもの以外に指摘がないことを確かめます。CI でも、マイグレーションを全部当てた DB で守りの検査を毎回動かしています（設計判断 108）
-  - WARN「Public Can Execute SECURITY DEFINER Function」（未ログインで呼べる5つ：`app_requirements`・`current_site_notice`・`get_service_area_prefectures`・`referral_code_is_valid`・`service_phase`）と「Signed-In Users Can Execute SECURITY DEFINER Function」（ログイン後に呼べる27）：画面やアプリから RPC として呼ぶ関数で、マイグレーションで明示的に許可している（ほかの関数は、foundation で既定の実行の権限を外している）。数が増えたら、意図して許可したものか確かめる（ログイン後に呼べる関数の一覧は `supabase/tests/database/security_checks.test.sql`。Advisors の一覧と同じになる）
-  - INFO「RLS Enabled No Policy」（20のテーブル）：サーバー（service role）と DB の関数だけが使うテーブルで、ポリシーがないので利用者からは読めない
+  - WARN「Public Can Execute SECURITY DEFINER Function」（未ログインで呼べる5つ：`app_requirements`・`current_site_notice`・`get_service_area_prefectures`・`referral_code_is_valid`・`service_phase`）と「Signed-In Users Can Execute SECURITY DEFINER Function」（ログイン後に呼べる38）：画面やアプリから RPC として呼ぶ関数で、マイグレーションで明示的に許可している（ほかの関数は、foundation で既定の実行の権限を外している）。数が増えたら、意図して許可したものか確かめる（ログイン後に呼べる関数の一覧は `supabase/tests/database/security_checks.test.sql`。Advisors の一覧と同じになる）
+  - INFO「RLS Enabled No Policy」（23のテーブル）：サーバー（service role）と DB の関数だけが使うテーブルで、ポリシーがないので利用者からは読めない
   - INFO「Unused Index」：利用者がまだいないため。公開から数か月たっても使われない索引は見直す。INFO「No Primary Key」（`private.rate_limit_events`）：回数制限の記録で、外からは見えない
   - 次の2つは Auth の設定についての指摘で、マイグレーションでは増えも減りもしない
     - WARN「Leaked Password Protection Disabled」（漏れたパスワードとの照合が無効）：パスワードを持つのは運営が作る審査用アカウントだけで
       （7. の「Google Play の審査用アカウント」）、利用者はパスワードを使わない
     - INFO「Auth DB Connection Strategy is not Percentage」：Auth が使う DB の接続の上限が、割合ではなく数（10）で決まっている。
       計算資源（いまは Micro）を大きくするときは、この上限も見直す（数のままだと、大きくしても Auth の接続は増えない）
-- `plan_limits` と `service_settings` の初期値はマイグレーションで入ります（K=3、T=12、提案の期限72時間、提供エリアは全国、日次のトークン上限1000万、サービスの段階は事前登録など）
+- `plan_limits` と `service_settings` の初期値はマイグレーションで入ります（K=3、T=12、提案の期限72時間、提供エリアは全国、日次のトークン上限1000万、サービスの段階は事前登録、AIとの会話は止めておく（`ai_chat_enabled` が false）など）
 
 **CloudShell で実行するとき**
 
@@ -1275,6 +1275,17 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
       'Realtime.Tenants.Cache.distributed_invalidate_tenant_cache("realtime-dev")'
     ```
 
+- AIとの会話（設計判断 190）：提案を受けた人が、返事をする前にお相手の AI に質問できる。画面と規約がそろうまで
+  `service_settings` の `ai_chat_enabled` を false にしておき、そろったらオーナーが true にする（false の間は、画面に話す欄を
+  出さず、API は「いまは、お相手のAIと話せません。」を返す。止めたいときも false にする）。上限は次で変える
+  - `ai_chat_turns_per_day`（既定10回）：1人のお相手の AI と1日に話せる回数。`ai_chat_people_per_day`（既定3人）：1日に話せる人数。
+    どちらも日本時間の0時に戻る
+  - `ai_chat_daily_token_limit`（既定500万）：全員の分を合わせた1日（日本時間）のトークンの上限で、毎晩の会話の
+    `daily_token_limit` とは別に数える。超えたらその日は新しい質問を受け付けず、「今日はAIとの会話が混み合っています。…」と出る。
+    使った量は `private.ai_chat_daily_usage` で見られる
+  - 返事は、持ち主の人物像とプロフィール、AIどうしの会話だけをもとに作る（ワーカーの `engine/chat.py`）。連絡先や URL の
+    ある質問は Claude に送らずにはじく。返事を作れなかった質問は消し、1日の回数に数えない
+
 - 毎晩のAIの会話の上限（設計判断 124）：返事をしていないAIマッチングが `plan_limits` の `max_pending_proposals`（既定5人）に
   達した人には、返事をするか期限が切れるまで会話を作らない。`service_settings` の `matching_inactive_days`（既定7日）Web も
   アプリも開いていない人は、日次バッチの対象とさがすの一覧から外れ、開くと翌晩から戻る。どちらも SQL で値を変えられる。
@@ -1303,6 +1314,10 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
   - 審査の滞留：24時間（`review_backlog_hours`）以上待っている年齢確認・写真の審査がある
   - 注意のメッセージ（設計判断 79）：お金・投資・副業の話や外部への誘導を含み、運営がまだ確かめていないメッセージがある。
     管理画面の「注意のメッセージ」で、問題なしか非表示にする（非表示は通報のときと同じく、元の本文は運営だけが見られる）
+  - AIとの会話の確かめてほしい質問（設計判断 190）：提案のお相手の AI に話しかけた人の質問に、勧誘・差別・性的な内容・
+    攻撃的な言い方・18歳未満の疑い・勧誘の前ぶれが見つかり、運営がまだ確かめていないものがある。管理画面の
+    「AIとの会話の確かめ」（`/admin/ai-chat-flags`。#231-2 で作る）で確かめ、必要なら利用停止にする。
+    その質問と返事は、話しかけられた AI の持ち主には見せていない（勧誘の前ぶれだけは見せる）
   - 同じ通知は24時間（`ops_alert_cooldown_hours`）送り直さない。基準はどれも `service_settings` で変える
 - 年齢確認の出し直しの上限（設計判断 80）：却下が3回（`age_verification_max_rejections`）に達した人は、画面から出し直せず、
   メールと画面でお問い合わせ（種類：登録・ログイン・退会）へ案内される。審査の画面には、これまでの却下の回数と、
