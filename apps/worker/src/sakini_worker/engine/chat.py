@@ -146,7 +146,7 @@ class ClaudeAiChatResponder:
     name = "claude"
 
     def __init__(
-        self, client: Any, model: str = DEFAULT_MODEL, max_tokens: int = 1000, prompt: str = "v1"
+        self, client: Any, model: str = DEFAULT_MODEL, max_tokens: int = 1000, prompt: str = "v3"
     ) -> None:
         if prompt not in AI_CHAT_PROMPT_VERSIONS:
             known = ", ".join(AI_CHAT_PROMPT_VERSIONS)
