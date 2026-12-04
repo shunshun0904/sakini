@@ -360,6 +360,163 @@ export type Database = {
           },
         ];
       };
+      ai_chat_flags: {
+        Row: {
+          category: Database["public"]["Enums"]["conversation_flag_category"];
+          created_at: string;
+          excerpt: string;
+          flagged_user_id: string;
+          id: string;
+          resolved_at: string | null;
+          resolved_by: string | null;
+          status: Database["public"]["Enums"]["report_status"];
+          turn_id: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          category: Database["public"]["Enums"]["conversation_flag_category"];
+          created_at?: string;
+          excerpt: string;
+          flagged_user_id: string;
+          id?: string;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          status?: Database["public"]["Enums"]["report_status"];
+          turn_id?: number | null;
+        };
+        Update: {
+          category?: Database["public"]["Enums"]["conversation_flag_category"];
+          created_at?: string;
+          excerpt?: string;
+          flagged_user_id?: string;
+          id?: string;
+          resolved_at?: string | null;
+          resolved_by?: string | null;
+          status?: Database["public"]["Enums"]["report_status"];
+          turn_id?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_chat_flags_flagged_user_id_fkey";
+            columns: ["flagged_user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "ai_chat_flags_turn_id_fkey";
+            columns: ["turn_id"];
+            isOneToOne: false;
+            referencedRelation: "ai_chat_turns";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      ai_chat_turns: {
+        Row: {
+          answer: string | null;
+          answered_at: string | null;
+          chat_id: string;
+          created_at: string;
+          hidden_from_owner: boolean;
+          id: number;
+          question: string;
+          token_usage: NonNullable<Json>;
+        };
+        ComputedFields: never;
+        Insert: {
+          answer?: string | null;
+          answered_at?: string | null;
+          chat_id: string;
+          created_at?: string;
+          hidden_from_owner?: boolean;
+          id?: never;
+          question: string;
+          token_usage?: NonNullable<Json>;
+        };
+        Update: {
+          answer?: string | null;
+          answered_at?: string | null;
+          chat_id?: string;
+          created_at?: string;
+          hidden_from_owner?: boolean;
+          id?: never;
+          question?: string;
+          token_usage?: NonNullable<Json>;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_chat_turns_chat_id_fkey";
+            columns: ["chat_id"];
+            isOneToOne: false;
+            referencedRelation: "ai_chats";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      ai_chats: {
+        Row: {
+          created_at: string;
+          enjoyed_at: string | null;
+          id: string;
+          last_turn_at: string | null;
+          owner_id: string;
+          proposal_id: string;
+          session_id: string;
+          talker_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          enjoyed_at?: string | null;
+          id?: string;
+          last_turn_at?: string | null;
+          owner_id: string;
+          proposal_id: string;
+          session_id: string;
+          talker_id: string;
+        };
+        Update: {
+          created_at?: string;
+          enjoyed_at?: string | null;
+          id?: string;
+          last_turn_at?: string | null;
+          owner_id?: string;
+          proposal_id?: string;
+          session_id?: string;
+          talker_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_chats_owner_id_fkey";
+            columns: ["owner_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+          {
+            foreignKeyName: "ai_chats_proposal_id_fkey";
+            columns: ["proposal_id"];
+            isOneToOne: true;
+            referencedRelation: "proposals";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_chats_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "agent_sessions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_chats_talker_id_fkey";
+            columns: ["talker_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
       ai_content_reports: {
         Row: {
           category: Database["public"]["Enums"]["ai_report_category"];
@@ -1185,6 +1342,7 @@ export type Database = {
         Row: {
           age_retry_reset_at: string | null;
           age_verified_at: string | null;
+          ai_chat_open: boolean;
           answers_updated_at: string | null;
           birth_date: string | null;
           consented_at: string | null;
@@ -1212,6 +1370,7 @@ export type Database = {
         Insert: {
           age_retry_reset_at?: string | null;
           age_verified_at?: string | null;
+          ai_chat_open?: boolean;
           answers_updated_at?: string | null;
           birth_date?: string | null;
           consented_at?: string | null;
@@ -1238,6 +1397,7 @@ export type Database = {
         Update: {
           age_retry_reset_at?: string | null;
           age_verified_at?: string | null;
+          ai_chat_open?: boolean;
           answers_updated_at?: string | null;
           birth_date?: string | null;
           consented_at?: string | null;
@@ -2049,6 +2209,24 @@ export type Database = {
           rejections: number;
         }[];
       };
+      ai_chat_context: { Args: { p_turn_id: number }; Returns: Json };
+      ai_chat_status: {
+        Args: { p_proposal_id: string };
+        Returns: {
+          available: boolean;
+          chat_id: string;
+          enabled: boolean;
+          enjoyed: boolean;
+          people_per_day: number;
+          people_today: number;
+          turns_per_day: number;
+          turns_today: number;
+        }[];
+      };
+      answer_ai_chat_turn: {
+        Args: { p_answer: string; p_concerns: Json; p_token_usage: Json; p_turn_id: number };
+        Returns: boolean;
+      };
       app_requirements: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -2072,8 +2250,20 @@ export type Database = {
           total_tokens: number;
         }[];
       };
+      begin_ai_chat_turn: {
+        Args: { p_proposal_id: string; p_question: string };
+        Returns: {
+          chat_id: string;
+          people_per_day: number;
+          people_today: number;
+          turn_id: number;
+          turns_per_day: number;
+          turns_today: number;
+        }[];
+      };
       block_user: { Args: { p_blocked_id: string }; Returns: undefined };
       can_message: { Args: Record<PropertyKey, never>; Returns: boolean };
+      cancel_my_ai_chat_turn: { Args: { p_turn_id: number }; Returns: undefined };
       claim_discover_bonus: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -2210,6 +2400,10 @@ export type Database = {
       detect_message_caution: {
         Args: { p_body: string };
         Returns: Database["public"]["Enums"]["message_caution"];
+      };
+      discard_ai_chat_turn: {
+        Args: { p_token_usage?: Json; p_turn_id: number };
+        Returns: undefined;
       };
       discover_member: { Args: { p_user_id: string }; Returns: boolean };
       discover_shows: { Args: { p_target_id: string }; Returns: boolean };
@@ -2624,6 +2818,10 @@ export type Database = {
         }[];
       };
       service_phase: { Args: Record<PropertyKey, never>; Returns: string };
+      set_ai_chat_enjoyed: {
+        Args: { p_enjoyed: boolean; p_proposal_id: string };
+        Returns: undefined;
+      };
       set_service_phase: { Args: { p_operator: string; p_phase: string }; Returns: string };
       skip_picks: { Args: { p_ids: string[] }; Returns: number };
       stop_location_sharing: { Args: { p_user_id: string }; Returns: undefined };

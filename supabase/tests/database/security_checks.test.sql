@@ -28,7 +28,8 @@ select results_eq(
   $$select p.proname::text collate "default" from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
     order by 1$$,
-  $$values ('age_verification_retry'), ('app_requirements'), ('block_user'), ('can_message'),
+  $$values ('age_verification_retry'), ('ai_chat_status'), ('app_requirements'), ('begin_ai_chat_turn'),
+           ('block_user'), ('can_message'), ('cancel_my_ai_chat_turn'),
            ('claim_discover_bonus'), ('claim_referral'), ('consume_my_rate_limit'), ('create_pick'), ('current_site_notice'),
            ('discover_shows'), ('discover_status'),
            ('end_match'), ('get_match_detail'), ('get_proposal_counterpart'),
@@ -36,6 +37,7 @@ select results_eq(
            ('list_my_discover_hides'), ('list_my_matches'),
            ('list_my_picks'), ('list_my_proposals'), ('mark_match_read'), ('messaging_access'),
            ('my_conversation_count'), ('my_duplicate_account'), ('my_referral_code'), ('referral_code_is_valid'), ('search_discover'), ('service_phase'),
+           ('set_ai_chat_enjoyed'),
            ('touch_activity'), ('unblock_user'), ('unhide_discover_user'), ('unread_message_count')$$,
   'ログインした人が呼べる security definer の関数は、この一覧だけ（公開してよい値か、本人・当事者の分だけを返す・変える）'
 );
@@ -52,9 +54,9 @@ select is(
    from information_schema.column_privileges
    where grantee = 'authenticated' and table_schema = 'public' and table_name = 'profiles'
      and privilege_type = 'UPDATE'),
-  array['discoverable', 'display_name', 'email_notifications', 'gender', 'push_notifications',
+  array['ai_chat_open', 'discoverable', 'display_name', 'email_notifications', 'gender', 'push_notifications',
         'research_participation', 'seeking_gender'],
-  '利用者が自分で書き換えられるプロフィールの列は、この7つだけ（通知の設定と、さがすに出るか（設計判断 122）、研究・分析への協力（設計判断 147）を含む。状態・年齢確認・本人確認のやり直し・研究・分析への協力を切り替えた日時などはサーバーだけ）'
+  '利用者が自分で書き換えられるプロフィールの列は、この8つだけ（通知の設定と、さがすに出るか（設計判断 122）、研究・分析への協力（設計判断 147）、提案のお相手が自分の AI と話せるか（設計判断 190）を含む。状態・年齢確認・本人確認のやり直し・研究・分析への協力を切り替えた日時などはサーバーだけ）'
 );
 
 select is(

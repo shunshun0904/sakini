@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AI_CHAT_ERROR_TEXT, AI_CHAT_QUESTION_MAX } from "../ai-chat";
 import { AI_REPORT_CATEGORY_VALUES, AI_REPORT_EXCERPT_MAX } from "../ai-report";
 import { PERSON_NAME_MAX_LENGTH, isAdult } from "../age";
 import { MEMBERSHIP_PLAN_MONTHS } from "../billing";
@@ -418,6 +419,8 @@ export const settingsUpdateRequestSchema = z
     discoverable: z.boolean().optional(),
     /** 研究・分析への協力（設計判断 147。既定はオン） */
     researchParticipation: z.boolean().optional(),
+    /** 提案のお相手が、自分の AI と話せるか（AIとの会話。設計判断 190。既定はオン） */
+    aiChatOpen: z.boolean().optional(),
   })
   .refine(
     (v) =>
@@ -425,7 +428,8 @@ export const settingsUpdateRequestSchema = z
       v.pushNotifications !== undefined ||
       v.agentPaused !== undefined ||
       v.discoverable !== undefined ||
-      v.researchParticipation !== undefined,
+      v.researchParticipation !== undefined ||
+      v.aiChatOpen !== undefined,
     { error: "変更する項目がありません" },
   );
 export type SettingsUpdateRequest = z.infer<typeof settingsUpdateRequestSchema>;
@@ -435,6 +439,7 @@ export const settingsResponseSchema = z.object({
   pushNotifications: z.boolean(),
   discoverable: z.boolean(),
   researchParticipation: z.boolean(),
+  aiChatOpen: z.boolean(),
   status: z.string(),
 });
 export type SettingsResponse = z.infer<typeof settingsResponseSchema>;
@@ -621,6 +626,67 @@ export const proposalRespondResponseSchema = z.object({
   matchId: z.string().nullable(),
 });
 export type ProposalRespondResponse = z.infer<typeof proposalRespondResponseSchema>;
+
+// GET・POST /api/proposals/{id}/ai-chat、PUT /api/proposals/{id}/ai-chat/enjoyed --------------
+// AIとの会話（設計判断 190）：提案のお相手の AI に質問する。会話はお相手（持ち主）が読める
+export const aiChatQuestionRequestSchema = z.object({
+  question: z
+    .string({ error: "質問を入力してください" })
+    .trim()
+    .min(1, { error: "質問を入力してください" })
+    .max(AI_CHAT_QUESTION_MAX, { error: AI_CHAT_ERROR_TEXT.questionLength }),
+});
+export type AiChatQuestionRequest = z.infer<typeof aiChatQuestionRequestSchema>;
+
+/** 質問と AI の返事（返事を作っている間は answer と answeredAt が null） */
+export const aiChatTurnSchema = z.object({
+  id: z.number().int(),
+  question: z.string(),
+  answer: z.string().nullable(),
+  createdAt: z.string(),
+  answeredAt: z.string().nullable(),
+});
+export type AiChatTurn = z.infer<typeof aiChatTurnSchema>;
+
+/** 今日話した回数（このお相手の AI と）と人数。上限は運営が変えられる（日本時間の0時に戻る） */
+export const aiChatUsageSchema = z.object({
+  turnsToday: z.number().int(),
+  turnsPerDay: z.number().int(),
+  peopleToday: z.number().int(),
+  peoplePerDay: z.number().int(),
+});
+export type AiChatUsage = z.infer<typeof aiChatUsageSchema>;
+
+export const aiChatResponseSchema = z.object({
+  /** 自分が、お相手の AI と話す */
+  talk: z.object({
+    /** 運営がこの機能を使えるようにしているか（false なら、話す画面を出さない） */
+    enabled: z.boolean(),
+    /** いま話せるか（話せない理由は分けて返さない） */
+    available: z.boolean(),
+    /** 「楽しかった」を付けたか */
+    enjoyed: z.boolean(),
+    /** これまでの質問と返事（古い順） */
+    turns: z.array(aiChatTurnSchema),
+    usage: aiChatUsageSchema,
+  }),
+  /** お相手が、自分の AI と話した会話（返事が済んだもの。運営が確かめる内容が見つかった質問は除く。古い順） */
+  received: z.array(aiChatTurnSchema),
+});
+export type AiChatResponse = z.infer<typeof aiChatResponseSchema>;
+
+export const aiChatSendResponseSchema = z.object({
+  turn: aiChatTurnSchema,
+  usage: aiChatUsageSchema,
+});
+export type AiChatSendResponse = z.infer<typeof aiChatSendResponseSchema>;
+
+/** 「楽しかった」を付ける・外す（返事が1つ以上ある会話だけ） */
+export const aiChatEnjoyedRequestSchema = z.object({ enjoyed: z.boolean() });
+export type AiChatEnjoyedRequest = z.infer<typeof aiChatEnjoyedRequestSchema>;
+
+export const aiChatEnjoyedResponseSchema = z.object({ enjoyed: z.boolean() });
+export type AiChatEnjoyedResponse = z.infer<typeof aiChatEnjoyedResponseSchema>;
 
 // POST /api/reports、POST /api/blocks ------------------------------------------
 export const reportRequestSchema = z

@@ -69,6 +69,9 @@
 | `GET /api/health`                                        | 追加（死活監視の窓口。DB に届くかも確かめる）             |
 | `GET /api/health/live`                                   | 追加（ロードバランサーの見張り。DB は見ない）             |
 | `POST /api/proposals/{id}/respond`                       | 済                                                        |
+| `GET /api/proposals/{id}/ai-chat`                        | 追加（AIとの会話。話せるか・回数・会話。設計判断 190）    |
+| `POST /api/proposals/{id}/ai-chat`                       | 追加（お相手の AI に質問し、返事を受け取る）              |
+| `PUT /api/proposals/{id}/ai-chat/enjoyed`                | 追加（AIとの会話に「楽しかった」を付ける・外す）          |
 | `POST /api/reports`, `POST /api/blocks`                  | 済（通報の種類。設計判断 75）                             |
 | `GET /api/blocks`, `DELETE /api/blocks/{userId}`         | 追加（ブロックした人の一覧と解除。設計判断 182）          |
 | `POST /api/ai-reports`                                   | 追加（AI が作った内容の報告。設計判断 74）                |
@@ -99,6 +102,7 @@
 | `POST /internal/persona/generate`                        | 済（Claude またはテンプレート）                           |
 | `POST /internal/sessions/preview`                        | 済（設定した会話エンジン）                                |
 | `POST /internal/monitoring/agents`                       | 追加（運営の画面「AIの様子」の集計）                      |
+| `POST /internal/ai-chats/reply`                          | 追加（AIとの会話の返事を作る。設計判断 190）              |
 | バッチ `run_daily_matching`                              | 済（下記「日次バッチ」）                                  |
 
 利用者向けAPIは、Web の Cookie と、Expo を想定した `Authorization: Bearer <アクセストークン>` の両方で認証します。
@@ -106,7 +110,7 @@
 
 ## データモデル（設計書「データモデル」）
 
-設計書の15テーブルに、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）、運営の非表示（hidden_messages・moderation_actions）、運営への通知の記録（ops_alerts）、障害などのお知らせ（site_notices）、AI が作った内容の報告（ai_content_reports）、審査用アカウント（review_accounts）、注意のメッセージの確認（message_caution_reviews）、運営者の操作の記録（operator_audit_log）、日ごとの利用状況の数（daily_counts）、利用者の声（feedback）、端末と通信元の記録（account_signals）、会話の不適切な内容（conversation_flags）、プッシュ通知の宛先（push_tokens）、Google Play に渡す ID と購入（store_accounts・google_play_purchases）、位置情報（user_locations）、さがす（discover_lists・picks・photo_previews・discover_bonuses）、退会の手前で選ばれたもの（withdrawal_choices）、広告の来た元（signup_attributions）を加えた42テーブルをマイグレーションで定義し、すべてで RLS を有効にしています（`supabase/migrations/`）。利用者が読めない `private` スキーマには、回数制限の決まり（rate_limit_rules）などのほか、同じ受信箱に届くメールアドレスをそろえた鍵（user_email_keys。設計判断 185）、年齢確認の氏名と生年月日の符号（identity_name_keys。設計判断 188）、年齢確認の自撮りの顔の数値の照らし合わせ（identity_faces・identity_face_matches・identity_face_deletions。設計判断 189）を置いています。
+設計書の15テーブルに、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）、運営の非表示（hidden_messages・moderation_actions）、運営への通知の記録（ops_alerts）、障害などのお知らせ（site_notices）、AI が作った内容の報告（ai_content_reports）、審査用アカウント（review_accounts）、注意のメッセージの確認（message_caution_reviews）、運営者の操作の記録（operator_audit_log）、日ごとの利用状況の数（daily_counts）、利用者の声（feedback）、端末と通信元の記録（account_signals）、会話の不適切な内容（conversation_flags）、プッシュ通知の宛先（push_tokens）、Google Play に渡す ID と購入（store_accounts・google_play_purchases）、位置情報（user_locations）、さがす（discover_lists・picks・photo_previews・discover_bonuses・discover_hides）、退会の手前で選ばれたもの（withdrawal_choices）、広告の来た元（signup_attributions）、年齢確認の機械の確認（age_verification_checks）、AIとの会話（ai_chats・ai_chat_turns・ai_chat_flags。設計判断 190）を加えた47テーブルをマイグレーションで定義し、すべてで RLS を有効にしています（`supabase/migrations/`）。利用者が読めない `private` スキーマには、回数制限の決まり（rate_limit_rules）などのほか、同じ受信箱に届くメールアドレスをそろえた鍵（user_email_keys。設計判断 185）、年齢確認の氏名と生年月日の符号（identity_name_keys。設計判断 188）、年齢確認の自撮りの顔の数値の照らし合わせ（identity_faces・identity_face_matches・identity_face_deletions。設計判断 189）、AIとの会話の日ごとの使った量（ai_chat_daily_usage。設計判断 190）を置いています。
 設計書の「利用者からの参照（RLS）」は、行は RLS ポリシー、列は GRANT で実現しています。
 たとえば利用者は profiles の表示名などは変えられますが、plan、status、居住地、生年月日、同意・審査の記録は変えられません。
 
@@ -304,6 +308,7 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
 | 187 | アプリ（Android）の画面の幅への合わせ方（設計判断 186 のアプリ版。iPhone は `supportsTablet: false` で iPad でも iPhone の大きさ）。①大きい画面（タブレット・折りたたみ・横向き）では、画面の中身をスマホの幅（480。左右の余白を含む）で中央に置く（`theme.ts` の `SCREEN_MAX_WIDTH`・`columnStyle`）。`Screen` の中身・下のタブ・返事のボタンの帯・下から出る選択の面に上限を付け、地と線と背景の光は画面いっぱいのまま。やり取りの画面は、上のバー・やり取り・入力欄の左右の余白を広げる（`useSideInset`）。提案の写真もスマホと同じ大きさ②短い文言（見出し・ボタン・選択肢・札・設定の行・文中のリンクなど）は、区切りの良い所でだけ改行する。Web と同じ `splitPhrases` のまとまりの中の文字の間に、見えない WORD JOINER（U+2060）を入れる（`@sakini/shared` の `joinWithinPhrases`、`components/text.tsx` の `PhraseText`）。まとまりが1つの文言はそのまま。読み上げには元の文言を渡す（`accessibilityLabel`。押せる部品に名前があるときは重ねない）③質問票の2列の選択肢（趣味・都道府県など）は、いちばん長いまとまりが1マスに入らない幅なら1列にする（端末の文字の大きさの設定も含める。`components/choice-grid.tsx`）④画面のテストでは区切りの文字を入れない（`jest.setup.js`。出ていないことを文言で確かめるテストが素通りしないため）                       | オーナーの判断（2026-12-04）。Android 16 では、targetSdk 36 のアプリは最小幅 600dp 以上の画面で向きの固定とサイズ変更の制限が効かない（Android Developers の資料）。React Native 0.88 は targetSdk 36 のため、横長の画面いっぱいに伸びないようにする。React Native の Android には文節で改行する設定がない（`lineBreakStrategyIOS` は iOS だけ）。区切りの文字を入れる動きは `phrase-text.test.tsx` で確かめ、見え方は実機（Expo Go）で確かめる                                                   |
 | 188 | 同じ人の二重登録を、年齢確認の氏名と生年月日で見つける（二重登録の対策の2つめ。顔は別に作る）。①年齢確認で、書類のとおりの姓・名を入れてもらう（`age_verifications.family_name`・`given_name`。名は書類にない人だけ空欄。数字と記号は不可）。運営が書類と照らし合わせ、違えば却下する（審査で確かめる4つめ）②承認したときだけ、表記の揺れ（全角と半角・大文字と小文字・かな・アクセント・旧字体・区切り）をならした氏名と生年月日を、鍵付きのハッシュ（HMAC-SHA256。鍵は `ACCOUNT_SIGNAL_SECRET`）にして、姓・名と名・姓の2つの順で `private.identity_name_keys` に残す（`lib/identity-keys.ts`）。氏名は、審査が済むと DB のトリガーが消す③審査の画面に、同じ符号の別のアカウント（`age_verification_name_matches`）と、並んだ審査待ちどうしの一致を「同じ人の可能性」として、相手の写真と出す。決めるのは運営④同じ人と確かめたら「すでに登録されています」（利用停止の人なら「ご利用いただけません」）で却下し、回数の上限を待たずに出し直せなくする（`blocks_retry`。「出し直せるように戻す」で戻せる）⑤退会したら符号を消す。利用停止の人の符号は、登録し直しを止めるため退会後も残す（`retained_at`。期間は弁護士の確認 #19 で決める）⑥規約とプライバシーポリシーに書き、規約の版を上げる（顔の数値の記載も先に入れ、同意し直しを1回にする）                    | オーナーの判断（2026-12-04。氏名は利用者が書類のとおりに入れ、運営が確かめる。同じ人と確かめたら出し直せなくする。氏名は審査が済んだら消す）。書類の画像は審査が済むと消すので、あとから照らし合わせるには文字の氏名が要る。符号だけなら、漏れても氏名は分からない（鍵も漏れたときは `docs/incident-response.md`）。同姓同名で誕生日が同じ別の人もいるので、自動では止めない。2つの順で残すのは、外国の書類は姓と名の順が違うため。この前に承認した人の符号はない                                 |
 | 189 | 同じ人の二重登録を、年齢確認の自撮りの顔の数値で見つける（二重登録の対策の3つめ）。①年齢確認のタスク（`python -m sakini_worker.age_check`）が、機械の確認より先に、審査待ちの自撮りを Amazon Rekognition（東京）のコレクションで照らし合わせ（SearchFacesByImage。似ている度合い90以上を20人まで）、自撮りの顔を登録する（IndexFaces。外部の ID は申請の ID）。結果は `private.identity_faces`・`identity_face_matches` に残す。コレクションに残るのは顔の画像に戻せない数値だけ②審査の画面に「顔が似ている人」として、相手の区分・似ている度合い・写真を出す（`age_verification_face_checks`。あとの人の照らし合わせで見つかった分も）。決めるのは運営で、同じ人なら設計判断 188 と同じ理由で却下する③却下した申請と、ふつうに退会した人の顔は、トリガーが消す順番待ち（`private.identity_face_deletions`）に入れ、タスクが消す（登録の途中で止まった顔は申請の ID で探す）。利用停止の人の顔は退会後も残す（`retained_at`）④機械の確認とは別に有効にする（Terraform の `enable_face_matching`。既定は止める）。タスクのロールは決めたコレクションだけを扱える⑤運営者と審査用のアカウントは照らし合わせない                                                                                                                                                         | オーナーの判断（2026-12-04。二重登録の対策を先に。却下と退会では顔を消し、利用停止の人の分は残す）。氏名と生年月日は、別の書類や偽りの氏名では見つからない。画像は審査が済むと消すので、審査待ちのうちに数値にする。親子・きょうだいも似るので自動では止めない。費用は1人2回の呼び出し（東京で1枚 0.0013 ドル）と、顔1,000件の保存で月 0.013 ドル（AWS の価格表。2026-09-11 版）                                                                                                                  |
+| 190 | 人が、提案のお相手の AI と話す（AIとの会話。#231 の1つめ。サーバー側）。①話せるのは、自分宛ての提案が返事待ちで期限内のお相手の AI だけ。見送られていても話せる（伝えない）。年齢確認が済んだ人どうしで、持ち主の設定（`profiles.ai_chat_open`）・ブロック・利用停止・本人確認のやり直し・お休みで話せないときは、理由を分けて伝えない②1人のお相手の AI と1日10回・1日3人まで、全員の分で1日500万トークンまで（`service_settings`。日本時間の0時に戻る）。全体のスイッチ `ai_chat_enabled` は画面と規約がそろうまで止める③Web（`POST /api/proposals/{id}/ai-chat`）が DB 関数 `begin_ai_chat_turn`（本人のトークン）で質問を残し、ワーカー（`POST /internal/ai-chats/reply`・`engine/chat.py`）が、持ち主の人物像・プロフィール・AIどうしの会話だけをもとに返事を作る。連絡先や URL のある質問は Claude に送らずにはじく④話す人の質問は、返事と同じ Claude の呼び出しで確かめ（判定の指示 v4 と同じ種類）、見つかったら `ai_chat_flags` に残して運営に知らせ、その質問と返事は持ち主に見せない（勧誘の前ぶれは見せる）⑤持ち主は、自分宛ての提案から返事の済んだ会話を読める（知らせない）。話す人は「楽しかった」を付けられる（AI のモテに使い、持ち主には個別に見せない）⑥返事を作れなかった質問は消し、回数に数えない。画面・報告・規約は #231-2 から              | オーナーの判断（2026-12-04。提案のお相手の AI だけ・持ち主は会話を読める（話す人に先に伝える）・持ち主には知らせない・質問は返事と同じ呼び出しで確かめる・見送っていても話せる）。返事を待つ間に人となりを確かめられ、AI のモテと本人のモテの2軸を測れる。確かめを別に呼ばないので費用が増えない。人物像にないことは作らず本人に聞くよう答える                                                                                                                                                    |
 
 ## 会話エンジン
 
@@ -335,6 +340,10 @@ pgTAP のテスト（`supabase/tests/database/`）で、各テーブルの参照
   両方の版を、記録するエンジンの版に `0.1.0+judge-v1.agent-v1` のように付ける
 - 会話ログは保存前に連絡先（電話・メール・SNS・URL）を検査し、見つかればそのセッションを破棄する
 - 全セッションに engine_name、engine_version、トークン数を記録するので、新旧エンジンの結果を比べられる
+- AIとの会話（設計判断 190）の返事は `engine/chat.py` が作る。会話エンジンと同じ `CONVERSATION_ENGINE` で切り替え、
+  `simple` は Claude（会話と同じ `CONVERSATION_MODEL`。thinking なし。指示は `AI_CHAT_PROMPT_VERSION` の `v1`）、
+  `mock` は LLM を使わない仮の返事。持ち主の人物像・プロフィール・AIどうしの会話だけをもとに答え、書かれていないことは
+  本人に聞くよう答える。同じ呼び出しの構造化出力で、話す人の質問に出るべきでない内容（判定の指示 `v4` と同じ種類）を書き出させる
 
 ## 日次バッチ（設計書「マッチング処理フロー」）
 

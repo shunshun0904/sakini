@@ -42,8 +42,8 @@ select is(
 
 select is(
   (select count(*) from pg_tables where schemaname = 'public'),
-  44::bigint,
-  'public のテーブルは設計書の15個と、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）、運営の非表示（hidden_messages・moderation_actions）、運営への通知の記録（ops_alerts）、障害などのお知らせ（site_notices）、AI が作った内容の報告（ai_content_reports）、審査用アカウント（review_accounts）、注意のメッセージの確認（message_caution_reviews）、運営者の操作の記録（operator_audit_log）、日ごとの利用状況の数（daily_counts）、利用者の声（feedback）、端末と通信元の記録（account_signals）、会話の不適切な内容（conversation_flags）、プッシュ通知の宛先（push_tokens）、Google Play に渡す ID（store_accounts）、Google Play の購入（google_play_purchases）、位置情報（user_locations）、さがす（discover_lists・picks・photo_previews・discover_bonuses・discover_hides）、退会の手前で選ばれたもの（withdrawal_choices）、広告の来た元（signup_attributions）、年齢確認の機械の確認の結果（age_verification_checks）の44個'
+  47::bigint,
+  'public のテーブルは設計書の15個と、有料会員（subscriptions）、友だち紹介（referral_codes・referrals・referral_rewards）、顔認証のポーズの指定（selfie_challenges）、運営の非表示（hidden_messages・moderation_actions）、運営への通知の記録（ops_alerts）、障害などのお知らせ（site_notices）、AI が作った内容の報告（ai_content_reports）、審査用アカウント（review_accounts）、注意のメッセージの確認（message_caution_reviews）、運営者の操作の記録（operator_audit_log）、日ごとの利用状況の数（daily_counts）、利用者の声（feedback）、端末と通信元の記録（account_signals）、会話の不適切な内容（conversation_flags）、プッシュ通知の宛先（push_tokens）、Google Play に渡す ID（store_accounts）、Google Play の購入（google_play_purchases）、位置情報（user_locations）、さがす（discover_lists・picks・photo_previews・discover_bonuses・discover_hides）、退会の手前で選ばれたもの（withdrawal_choices）、広告の来た元（signup_attributions）、年齢確認の機械の確認の結果（age_verification_checks）、AI との会話（ai_chats・ai_chat_turns・ai_chat_flags）の47個'
 );
 
 -- A と B は同意済み・提供エリア内（東京・神奈川）
@@ -283,7 +283,7 @@ select throws_ok(
   '運営者のトークンでも service_settings を書き換えられない（段階は管理画面から set_service_phase で変え、操作を記録する）'
 );
 reset role;
-select is((select count(*) from public.service_settings), 14::bigint, 'service_settings は14個（運営への通知の基準4つ、アプリの最低バージョン、年齢確認の却下の上限、しばらく開いていないとみなす日数、挙動テストの入り切りを含む）');
+select is((select count(*) from public.service_settings), 18::bigint, 'service_settings は18個（運営への通知の基準4つ、アプリの最低バージョン、年齢確認の却下の上限、しばらく開いていないとみなす日数、挙動テストの入り切り、AI との会話の4つ（入り切り・1日の往復と人数・1日のトークンの上限）を含む）');
 
 -- 二要素認証をしていない（aal1 の）運営者は、運営者として扱わない
 set local role authenticated;

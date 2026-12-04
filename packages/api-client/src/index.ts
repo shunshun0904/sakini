@@ -1,5 +1,8 @@
 import {
   DEFAULT_ERROR_MESSAGES,
+  aiChatEnjoyedResponseSchema,
+  aiChatResponseSchema,
+  aiChatSendResponseSchema,
   adminAreasResponseSchema,
   adminPhaseResponseSchema,
   adminSiteNoticeEmailResponseSchema,
@@ -49,6 +52,11 @@ import {
   type AgentGenerateResponse,
   type AgentPreviewResponse,
   type AgentRefreshResponse,
+  type AiChatEnjoyedRequest,
+  type AiChatEnjoyedResponse,
+  type AiChatQuestionRequest,
+  type AiChatResponse,
+  type AiChatSendResponse,
   type AiReportRequest,
   type ApiErrorCode,
   type BlockListResponse,
@@ -294,6 +302,39 @@ export function createApiClient(options: ApiClientOptions = {}) {
         proposalRespondResponseSchema,
         body,
       ),
+
+    /**
+     * AIとの会話（設計判断 190）：自分宛ての提案のお相手の AI に、返事をする前に質問する。
+     * 会話はお相手が読める（話す画面で先に伝える）。運営が止めているときは get の talk.enabled が false
+     */
+    aiChat: {
+      /** 話せるか・今日の回数・これまでの質問と返事と、お相手が自分の AI と話した会話 */
+      get: (proposalId: string): Promise<AiChatResponse> =>
+        request(
+          "GET",
+          `/api/proposals/${encodeURIComponent(proposalId)}/ai-chat`,
+          aiChatResponseSchema,
+        ),
+      /** 質問を送り、お相手の AI の返事を受け取る（返事を作るのに数秒かかる） */
+      send: (proposalId: string, body: AiChatQuestionRequest): Promise<AiChatSendResponse> =>
+        request(
+          "POST",
+          `/api/proposals/${encodeURIComponent(proposalId)}/ai-chat`,
+          aiChatSendResponseSchema,
+          body,
+        ),
+      /** 「楽しかった」を付ける・外す（返事が1つ以上ある会話だけ） */
+      setEnjoyed: (
+        proposalId: string,
+        body: AiChatEnjoyedRequest,
+      ): Promise<AiChatEnjoyedResponse> =>
+        request(
+          "PUT",
+          `/api/proposals/${encodeURIComponent(proposalId)}/ai-chat/enjoyed`,
+          aiChatEnjoyedResponseSchema,
+          body,
+        ),
+    },
 
     /** 通報（同時にブロックもできる） */
     report: (body: ReportRequest): Promise<OkResponse> =>

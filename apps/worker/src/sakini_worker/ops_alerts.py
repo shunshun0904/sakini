@@ -1,6 +1,7 @@
 """運営への通知：通報の急増と、審査待ちの滞留（設計判断 66。設計書「非機能要件」）。
 
-注意が出たメッセージ（詐欺・勧誘の対策。設計判断 79）も、運営が確かめていなければ知らせる。
+注意が出たメッセージ（詐欺・勧誘の対策。設計判断 79）と、AIとの会話で話す人の質問に見つかった
+出るべきでない内容（設計判断 190）も、運営が確かめていなければ知らせる。
 
 EventBridge Scheduler が1時間ごとに ECS のタスクとして起動する。
 
@@ -114,6 +115,21 @@ def alert_mail(alert: OpsAlert, site_url: str) -> tuple[str, str]:
             f"{alert.item_count}件あります（最も古いもの：{_format_jst(alert.oldest_at)}）。\n\n"
             "詐欺や勧誘に当たるかを確かめ、当たるものは非表示にしてください。\n"
             f"{site}/admin/message-cautions\n\n"
+            f"{footer}"
+        )
+        return subject, text
+    if alert.kind == "ai_chat_flag":
+        # AIとの会話で、話す人の質問に出るべきでない内容が見つかった（設計判断 190）。
+        # 抜き書きはメールに書かず、管理画面で確かめる
+        subject = f"【Sakini運営】AIとの会話で確かめてほしい質問があります（{alert.item_count}件）"
+        text = (
+            "提案のお相手のAIに話しかけた方の質問に、勧誘・差別・性的な内容・攻撃的な言い方・"
+            "18歳未満の疑い・勧誘の前ぶれのどれかが見つかったものが"
+            f"{alert.item_count}件あります（最も古いもの：{_format_jst(alert.oldest_at)}）。\n\n"
+            "内容を確かめ、必要なら利用停止などの対応をしてください。"
+            "この質問とAIの返事は、話しかけられたAIの持ち主には見せていません"
+            "（勧誘の前ぶれだけは見せています）。\n"
+            f"{site}/admin/ai-chat-flags\n\n"
             f"{footer}"
         )
         return subject, text

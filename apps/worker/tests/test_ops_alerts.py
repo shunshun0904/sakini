@@ -131,6 +131,18 @@ def test_message_caution_mail_has_the_count_and_the_admin_link_without_the_text(
     assert "副業" not in text  # メッセージの本文は書かない
 
 
+def test_ai_chat_flag_mail_has_the_count_and_the_admin_link() -> None:
+    """AIとの会話で見つかった質問（設計判断 190）。抜き書きは書かず、管理画面へ案内する。"""
+    alert = backlog(
+        kind="ai_chat_flag", item_count=3, age_count=0, photo_count=0, threshold=1, window_hours=0
+    )
+    subject, text = oa.alert_mail(alert, SITE)
+    assert subject == "【Sakini運営】AIとの会話で確かめてほしい質問があります（3件）"
+    assert "https://sakini.example.jp/admin/ai-chat-flags" in text
+    assert "2026年11月23日 9:30" in text  # 日本時間
+    assert "持ち主には見せていません" in text
+
+
 def test_repository_reads_the_claimed_alerts(monkeypatch: pytest.MonkeyPatch) -> None:
     repo = SupabaseRepository("http://127.0.0.1:1", "secret")
     calls: list[tuple[str, dict[str, Any]]] = []

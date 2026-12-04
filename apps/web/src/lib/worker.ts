@@ -13,8 +13,13 @@ export const WORKER_TIMEOUT_SECONDS = 60;
 /**
  * Python ワーカーの内部API（/internal/*）を呼ぶ。内部APIは公開せず、Next.js のサーバーから
  * 共有シークレット（X-Internal-Secret）を付けて呼ぶ（設計書「API一覧」）。
+ * errors：ワーカーの状態の番号ごとに、利用者に返すエラー（API ごとに文言を替えるとき。ない番号は下の既定のとおり）
  */
-export async function callWorker<T>(path: `/internal/${string}`, body: unknown): Promise<T> {
+export async function callWorker<T>(
+  path: `/internal/${string}`,
+  body: unknown,
+  errors: Partial<Record<number, HttpError>> = {},
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${serverEnv.workerUrl}${path}`, {
@@ -36,6 +41,8 @@ export async function callWorker<T>(path: `/internal/${string}`, body: unknown):
     // 応答の本文は残さない（入力の確かめの失敗では、質問票の回答などがそのまま返ることがある。設計判断 84）
     await response.body?.cancel().catch(() => undefined);
     console.error("[worker] error response", path, response.status);
+    const mapped = errors[response.status];
+    if (mapped) throw mapped;
     if (response.status === 404) throw new HttpError("not_found");
     if (response.status === 409 || response.status === 412) {
       throw new HttpError("precondition_failed");

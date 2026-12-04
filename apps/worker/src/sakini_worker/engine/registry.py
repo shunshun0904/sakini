@@ -1,4 +1,6 @@
-"""会話エンジンとペルソナ生成の登録。CONVERSATION_ENGINE / PERSONA_GENERATOR で切り替える。
+"""会話エンジン・ペルソナ生成・AIとの会話の返事の登録。
+
+CONVERSATION_ENGINE / PERSONA_GENERATOR で切り替える（AIとの会話の返事は CONVERSATION_ENGINE）。
 
   mock    LLM を使わない仮のエンジン（テストとローカル開発用）
   simple  設計書の簡易版 v0.1（Claude と LangGraph）
@@ -19,6 +21,7 @@ from sakini_worker.persona.template import TemplatePersonaGenerator
 
 if TYPE_CHECKING:
     from sakini_worker.config import Settings
+    from sakini_worker.engine.chat import AiChatResponder
 
 
 def _claude_client(settings: Settings | None):
@@ -81,3 +84,21 @@ def get_persona_generator(name: str, settings: Settings | None = None) -> Person
             model=(settings.persona_model if settings else None) or DEFAULT_MODEL,
         )
     raise ValueError(f"unknown persona generator: {name} (known: claude, template)")
+
+
+def get_ai_chat_responder(name: str, settings: Settings | None = None) -> AiChatResponder:
+    """AIとの会話の返事（設計判断 190）。会話エンジンと同じ名前（mock / simple）で切り替え、
+    simple のときは会話と同じモデル（CONVERSATION_MODEL）で返事を作る。"""
+    if name == "mock":
+        from sakini_worker.engine.chat import MockAiChatResponder
+
+        return MockAiChatResponder()
+    if name == "simple":
+        from sakini_worker.engine.chat import ClaudeAiChatResponder
+        from sakini_worker.engine.claude import DEFAULT_MODEL
+
+        return ClaudeAiChatResponder(
+            client=_claude_client(settings),
+            model=(settings.conversation_model if settings else None) or DEFAULT_MODEL,
+        )
+    raise ValueError(f"unknown conversation engine: {name} (known: mock, simple)")
