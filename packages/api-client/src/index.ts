@@ -32,6 +32,8 @@ import {
   settingsResponseSchema,
   type AccountDeleteRequest,
   type AdminAiReportResolveRequest,
+  type AdminAiChatFlagResolveRequest,
+  type AdminAiChatSettingsRequest,
   type AdminConversationFlagResolveRequest,
   type AdminMessageCautionReviewRequest,
   type AdminAreasRequest,
@@ -519,6 +521,17 @@ export function createApiClient(options: ApiClientOptions = {}) {
         request(
           "POST",
           `/api/admin/conversation-flags/${encodeURIComponent(id)}/resolve`,
+          okResponseSchema,
+          body,
+        ),
+      /** AIとの会話を使えるようにする・止める（設計判断 190） */
+      setAiChatEnabled: (body: AdminAiChatSettingsRequest): Promise<OkResponse> =>
+        request("PUT", "/api/admin/ai-chat", okResponseSchema, body),
+      /** AIとの会話の確かめ（話す人の質問に見つかった内容）の対応 */
+      resolveAiChatFlag: (id: string, body: AdminAiChatFlagResolveRequest): Promise<OkResponse> =>
+        request(
+          "POST",
+          `/api/admin/ai-chat-flags/${encodeURIComponent(id)}/resolve`,
           okResponseSchema,
           body,
         ),

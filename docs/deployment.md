@@ -137,7 +137,7 @@ pnpm exec supabase migration list --remote      # 当てたあと、手元と本
 - Supabase CLI 3.x の `db push` は、何も付けないとローカルの DB が対象です。本番には `--remote` を付けます
 - DB に直接つなげる IP を絞ったあと（下の「DB・API キー・組織の守り」）は、`db push` の前に、作業するパソコン（CloudShell なら CloudShell）の IP を許可に足し、終わったら外します
 - 適用後、ダッシュボードの Advisors（Security・Performance）で、次の想定どおりのもの以外に指摘がないことを確かめます。CI でも、マイグレーションを全部当てた DB で守りの検査を毎回動かしています（設計判断 108）
-  - WARN「Public Can Execute SECURITY DEFINER Function」（未ログインで呼べる5つ：`app_requirements`・`current_site_notice`・`get_service_area_prefectures`・`referral_code_is_valid`・`service_phase`）と「Signed-In Users Can Execute SECURITY DEFINER Function」（ログイン後に呼べる38）：画面やアプリから RPC として呼ぶ関数で、マイグレーションで明示的に許可している（ほかの関数は、foundation で既定の実行の権限を外している）。数が増えたら、意図して許可したものか確かめる（ログイン後に呼べる関数の一覧は `supabase/tests/database/security_checks.test.sql`。Advisors の一覧と同じになる）
+  - WARN「Public Can Execute SECURITY DEFINER Function」（未ログインで呼べる5つ：`app_requirements`・`current_site_notice`・`get_service_area_prefectures`・`referral_code_is_valid`・`service_phase`）と「Signed-In Users Can Execute SECURITY DEFINER Function」（ログイン後に呼べる39）：画面やアプリから RPC として呼ぶ関数で、マイグレーションで明示的に許可している（ほかの関数は、foundation で既定の実行の権限を外している）。数が増えたら、意図して許可したものか確かめる（ログイン後に呼べる関数の一覧は `supabase/tests/database/security_checks.test.sql`。Advisors の一覧と同じになる）
   - INFO「RLS Enabled No Policy」（23のテーブル）：サーバー（service role）と DB の関数だけが使うテーブルで、ポリシーがないので利用者からは読めない
   - INFO「Unused Index」：利用者がまだいないため。公開から数か月たっても使われない索引は見直す。INFO「No Primary Key」（`private.rate_limit_events`）：回数制限の記録で、外からは見えない
   - 次の2つは Auth の設定についての指摘で、マイグレーションでは増えも減りもしない
@@ -1275,9 +1275,19 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
       'Realtime.Tenants.Cache.distributed_invalidate_tenant_cache("realtime-dev")'
     ```
 
-- AIとの会話（設計判断 190）：提案を受けた人が、返事をする前にお相手の AI に質問できる。画面と規約がそろうまで
-  `service_settings` の `ai_chat_enabled` を false にしておき、そろったらオーナーが true にする（false の間は、画面に話す欄を
-  出さず、API は「いまは、お相手のAIと話せません。」を返す。止めたいときも false にする）。上限は次で変える
+- AIとの会話（設計判断 190・191）：提案を受けた人が、返事をする前にお相手の AI に質問できる。`service_settings` の
+  `ai_chat_enabled` が false の間は、画面に話す欄と設定の切り替えを出さず、API は「いまは、お相手のAIと話せません。」を返す
+  （これまでの会話は、持ち主の提案の画面で読める）。使えるようにするときは、1.〜3. の順に進める
+  1. 規約・プライバシーポリシー・同意画面に AIとの会話を書き足した版（規約の版 2026-12-05。設計判断 191）を出してあること
+     （まだ 2026-12-04 の版を出していなければ、まとめて出すと同意の取り直しが1回で済む）。弁護士の確認（#19）は正式公開の後に
+     回している（2026-11-26 のオーナーの判断）ので、それより前に使えるようにするときは、#19 に書いた論点（質問を持ち主が読むことと、
+     運営の確認への同意が、通信の秘密の同意として足りるか など）のおそれを踏まえて、オーナーが決める
+  2. 費用の見込み（1往復ごとに Claude を1回呼ぶ。上限は下の `ai_chat_daily_token_limit`）を確かめる
+  3. 管理画面の「AIとの会話の確かめ」（`/admin/ai-chat-flags`）の「使えるようにする」で true にする（運営者の操作の記録に残る）。
+     止めるときも同じ画面の「AIとの会話を止める」
+  4. 上限を変えるときは、SQL（Supabase の SQL Editor）で次の値を変える（例：
+     `update public.service_settings set value = '5' where key = 'ai_chat_turns_per_day';`）。今の値と今日（日本時間）の返事の数は、
+     同じ管理画面で見られる
   - `ai_chat_turns_per_day`（既定10回）：1人のお相手の AI と1日に話せる回数。`ai_chat_people_per_day`（既定3人）：1日に話せる人数。
     どちらも日本時間の0時に戻る
   - `ai_chat_daily_token_limit`（既定500万）：全員の分を合わせた1日（日本時間）のトークンの上限で、毎晩の会話の
@@ -1305,7 +1315,7 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
   - 通報の詳細の画面から、通報された人のメッセージ・写真・ニックネームを非表示にできる（設計判断 65）。
     メッセージは元に戻せる（元の本文は運営だけが見られる）。写真とニックネームは本人にメールで知らせる。
     操作はすべて `moderation_actions` に、誰が・いつ・何を・なぜと一緒に残り、通報の詳細の画面の「非表示の記録」で見られる
-- AI の内容の報告（設計判断 74）：利用者が AIどうしの会話・自己紹介・あなたのAIを報告すると、運営にメールが届く。
+- AI の内容の報告（設計判断 74）：利用者が AIどうしの会話・自己紹介・あなたのAI・AIとの会話の返事（設計判断 191）を報告すると、運営にメールが届く。
   管理画面の「AIの報告」で、報告したときの内容を見て対応済みか問題なしにする。同じ傾向の報告が続くときは、会話の指示や検査を直す
 - メッセージの通知：新しいメッセージを15分読まなかった人に、メールで1回知らせる（同じお相手からは、読むまで次を送らない。設計判断 64）。
   10分ごとのタスク（`python -m sakini_worker.message_notifications`）で、ログは `/sakini/production/batch`。失敗すると運営に通知が届く
@@ -1316,7 +1326,7 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
     管理画面の「注意のメッセージ」で、問題なしか非表示にする（非表示は通報のときと同じく、元の本文は運営だけが見られる）
   - AIとの会話の確かめてほしい質問（設計判断 190）：提案のお相手の AI に話しかけた人の質問に、勧誘・差別・性的な内容・
     攻撃的な言い方・18歳未満の疑い・勧誘の前ぶれが見つかり、運営がまだ確かめていないものがある。管理画面の
-    「AIとの会話の確かめ」（`/admin/ai-chat-flags`。#231-2 で作る）で確かめ、必要なら利用停止にする。
+    「AIとの会話の確かめ」（`/admin/ai-chat-flags`）で確かめ、必要なら利用停止にする。
     その質問と返事は、話しかけられた AI の持ち主には見せていない（勧誘の前ぶれだけは見せる）
   - 同じ通知は24時間（`ops_alert_cooldown_hours`）送り直さない。基準はどれも `service_settings` で変える
 - 年齢確認の出し直しの上限（設計判断 80）：却下が3回（`age_verification_max_rejections`）に達した人は、画面から出し直せず、

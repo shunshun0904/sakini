@@ -35,6 +35,9 @@ export const OPERATOR_ACTION_LABELS = {
   cancel_referral: "止めた紹介を取り消した",
   view_conversation_flags: "会話の不適切な内容を見た",
   resolve_conversation_flag: "会話の不適切な内容に対応した",
+  change_ai_chat: "AIとの会話を切り替えた",
+  view_ai_chat_flags: "AIとの会話の確かめる質問を見た",
+  resolve_ai_chat_flag: "AIとの会話の確かめる質問に対応した",
 } as const;
 
 export type OperatorAction = keyof typeof OPERATOR_ACTION_LABELS;

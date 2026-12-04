@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   AI_CHAT_ERROR_TEXT,
   AI_CHAT_QUESTION_MAX,
+  adminAiChatFlagResolveRequestSchema,
+  adminAiChatSettingsRequestSchema,
   aiChatEnjoyedRequestSchema,
+  aiChatLimitText,
   aiChatQuestionRequestSchema,
   aiChatResponseSchema,
   aiChatTurnsLeft,
@@ -78,6 +81,31 @@ describe("AIとの会話（設計判断 190）", () => {
     expect(
       aiChatTurnsLeft({ turnsToday: 8, turnsPerDay: 5, peopleToday: 1, peoplePerDay: 3 }),
     ).toBe(0);
+  });
+
+  it("今日はもう話せないときは、回数と人数のどちらの上限かを伝える", () => {
+    expect(
+      aiChatLimitText({ turnsToday: 3, turnsPerDay: 10, peopleToday: 3, peoplePerDay: 3 }),
+    ).toBeNull();
+    expect(
+      aiChatLimitText({ turnsToday: 10, turnsPerDay: 10, peopleToday: 3, peoplePerDay: 3 }),
+    ).toBe(AI_CHAT_ERROR_TEXT.turnsLimited);
+    expect(
+      aiChatLimitText({ turnsToday: 0, turnsPerDay: 10, peopleToday: 3, peoplePerDay: 3 }),
+    ).toBe(AI_CHAT_ERROR_TEXT.peopleLimited);
+  });
+
+  it("運営は、使えるようにするかを切り替え、確かめる質問に対応する（問題なしでは利用停止にできない）", () => {
+    expect(adminAiChatSettingsRequestSchema.safeParse({ enabled: true }).success).toBe(true);
+    expect(adminAiChatSettingsRequestSchema.safeParse({ enabled: "true" }).success).toBe(false);
+    expect(
+      adminAiChatFlagResolveRequestSchema.safeParse({ decision: "resolved", suspendUser: true })
+        .success,
+    ).toBe(true);
+    expect(
+      adminAiChatFlagResolveRequestSchema.safeParse({ decision: "dismissed", suspendUser: true })
+        .success,
+    ).toBe(false);
   });
 
   it("設定で、提案のお相手が自分の AI と話せるかを変えられる", () => {

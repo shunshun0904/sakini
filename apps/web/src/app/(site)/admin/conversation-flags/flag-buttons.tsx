@@ -9,16 +9,21 @@ import { api } from "@/lib/api-client";
 
 type Action = "resolved" | "suspend" | "dismissed";
 
-/** 会話の不適切な内容の対応（対応済み／発言した AI の本人を利用停止して対応済み／問題なし） */
+/**
+ * 会話の不適切な内容（kind=conversation。設計判断 101）と、AIとの会話の確かめる質問（kind=ai_chat。設計判断 190）の
+ * 対応（対応済み／見つかった本人を利用停止して対応済み／問題なし）
+ */
 export function FlagButtons({
   flagId,
   flaggedName,
   canSuspend,
+  kind = "conversation",
 }: {
   flagId: string;
   flaggedName: string;
   /** 利用停止にできる（退会・利用停止の済んだ人には出さない） */
   canSuspend: boolean;
+  kind?: "conversation" | "ai_chat";
 }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
@@ -29,10 +34,13 @@ export function FlagButtons({
     setPending(action);
     setError(null);
     try {
-      await api.admin.resolveConversationFlag(flagId, {
-        decision: action === "dismissed" ? "dismissed" : "resolved",
+      const body = {
+        decision: action === "dismissed" ? ("dismissed" as const) : ("resolved" as const),
         suspendUser: action === "suspend",
-      });
+      };
+      await (kind === "ai_chat"
+        ? api.admin.resolveAiChatFlag(flagId, body)
+        : api.admin.resolveConversationFlag(flagId, body));
       router.refresh();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "保存できませんでした。");

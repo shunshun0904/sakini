@@ -45,3 +45,50 @@ export function aiChatTurnsLeft(usage: AiChatUsage): number {
   if (usage.turnsToday === 0 && usage.peopleToday >= usage.peoplePerDay) return 0;
   return Math.max(0, usage.turnsPerDay - usage.turnsToday);
 }
+
+/** 今日はもう話せないときの文言（回数か人数の上限。まだ話せるなら null） */
+export function aiChatLimitText(usage: AiChatUsage): string | null {
+  if (aiChatTurnsLeft(usage) > 0) return null;
+  return usage.turnsToday === 0 && usage.peopleToday >= usage.peoplePerDay
+    ? AI_CHAT_ERROR_TEXT.peopleLimited
+    : AI_CHAT_ERROR_TEXT.turnsLimited;
+}
+
+/** 画面の文言（Web とアプリで共通。name はお相手のニックネーム） */
+export const AI_CHAT_TEXT = {
+  /** 話す欄（自分宛ての提案の画面） */
+  title: (name: string) => `${name}さんのAIと話す`,
+  lead: (name: string) =>
+    `いいね・見送るを決める前に、${name}さんのAIに質問できます。AIは、${name}さんの質問票の回答とプロフィールをもとに答えます。返事は${name}さん本人の言葉ではありません。`,
+  /** 話す前に伝えること（会話は持ち主が読める） */
+  notice: (name: string) => `この会話は、${name}さんも読めます。連絡先やURLは送れません。`,
+  questionLabel: "AIへの質問",
+  placeholder: "例：休みの日は、どんなふうに過ごしていますか？",
+  send: "送る",
+  /** 返事を待つ間 */
+  replying: "返事を作っています…",
+  you: "あなた",
+  counterpartAi: (name: string) => `${name}さんのAI`,
+  turnsLeft: (count: number) => `今日は、あと${count}回話せます。`,
+  /** 話して楽しかったか（AIのモテに使う。お相手には知らせない） */
+  enjoyed: "楽しかった",
+  enjoyedHelp: "お相手には通知されません（いいねとは別です）。",
+  /** 話したあと、本人へつなぐ */
+  continueWithPerson: (name: string) =>
+    `続きは${name}さん本人と。気になったら「いいね」を送りましょう。`,
+  sendFailed: "送れませんでした。もう一度お試しください。",
+  /** お相手が自分の AI と話した会話（持ち主が読む） */
+  receivedTitle: (name: string) => `${name}さんが、あなたのAIと話しました`,
+  receivedLead: (name: string) =>
+    `${name}さんの質問に、あなたのAIが答えた会話です。あなたが読んだかどうかは、${name}さんに伝わりません。`,
+  receivedReport: "気になる質問があったときは、下の「通報する」から運営に知らせてください。",
+  myAi: "あなたのAI",
+  counterpart: (name: string) => `${name}さん`,
+  /** AI の返事の報告（AI が作った内容の報告。設計判断 74） */
+  reportAnswer: "この返事を報告する",
+  /** 設定 */
+  settingTitle: "AIとの会話",
+  settingLabel: "お相手があなたのAIと話せる",
+  settingDescription:
+    "AIマッチングしたお相手が、いいね・見送るを決める前に、あなたのAIに質問できます。あなたのAIは、質問票の回答とプロフィールをもとに答えます。会話は、そのお相手のプロフィールの画面で読めます。オフにすると、新しく話せなくなります。",
+} as const;

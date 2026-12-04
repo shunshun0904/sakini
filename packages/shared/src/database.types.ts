@@ -519,6 +519,7 @@ export type Database = {
       };
       ai_content_reports: {
         Row: {
+          ai_chat_turn_id: number | null;
           category: Database["public"]["Enums"]["ai_report_category"];
           created_at: string;
           detail: string | null;
@@ -534,6 +535,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          ai_chat_turn_id?: number | null;
           category: Database["public"]["Enums"]["ai_report_category"];
           created_at?: string;
           detail?: string | null;
@@ -548,6 +550,7 @@ export type Database = {
           turn?: number | null;
         };
         Update: {
+          ai_chat_turn_id?: number | null;
           category?: Database["public"]["Enums"]["ai_report_category"];
           created_at?: string;
           detail?: string | null;
@@ -562,6 +565,13 @@ export type Database = {
           turn?: number | null;
         };
         Relationships: [
+          {
+            foreignKeyName: "ai_content_reports_ai_chat_turn_id_fkey";
+            columns: ["ai_chat_turn_id"];
+            isOneToOne: false;
+            referencedRelation: "ai_chat_turns";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "ai_content_reports_reporter_id_fkey";
             columns: ["reporter_id"];
@@ -2210,6 +2220,7 @@ export type Database = {
         }[];
       };
       ai_chat_context: { Args: { p_turn_id: number }; Returns: Json };
+      ai_chat_enabled: { Args: Record<PropertyKey, never>; Returns: boolean };
       ai_chat_status: {
         Args: { p_proposal_id: string };
         Returns: {
@@ -2836,7 +2847,7 @@ export type Database = {
     Enums: {
       ai_report_category:
         "offensive" | "sexual" | "discriminatory" | "personal_info" | "not_me" | "other";
-      ai_report_source: "conversation" | "profile" | "preview" | "persona";
+      ai_report_source: "conversation" | "profile" | "preview" | "persona" | "ai_chat";
       conversation_flag_category:
         "solicitation" | "discrimination" | "sexual" | "harassment" | "minor" | "solicitation_sign";
       distance_band: "within_5km" | "within_10km" | "within_30km" | "within_50km" | "over_50km";
@@ -2973,7 +2984,7 @@ export const Constants = {
         "not_me",
         "other",
       ],
-      ai_report_source: ["conversation", "profile", "preview", "persona"],
+      ai_report_source: ["conversation", "profile", "preview", "persona", "ai_chat"],
       conversation_flag_category: [
         "solicitation",
         "discrimination",

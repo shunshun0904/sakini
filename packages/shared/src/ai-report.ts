@@ -29,6 +29,7 @@ export const AI_REPORT_SOURCE_LABELS: Record<AiReportSource, string> = {
   profile: "お相手の自己紹介",
   preview: "あなたのAIのサンプル会話",
   persona: "あなたのAIの設定",
+  ai_chat: "AIとの会話（人の質問への AI の返事）",
 };
 
 /** 報告とともに残す内容の上限（文字数） */
@@ -49,6 +50,14 @@ export function conversationExcerpt(turns: readonly Turn[]): string {
   return truncateAiReportExcerpt(
     turns.map((t) => `${t.turn + 1}. [${t.speaker === "a" ? "A" : "B"}] ${t.content}`).join("\n"),
   );
+}
+
+/**
+ * AIとの会話（設計判断 190）の1往復を、報告とともに残す文字にする（人の質問と、AI の返事）。
+ * サーバーが、報告した人が読める会話（RLS）から写す
+ */
+export function aiChatReportExcerpt(turn: { question: string; answer: string }): string {
+  return truncateAiReportExcerpt(`質問：${turn.question}\nAIの返事：${turn.answer}`);
 }
 
 /**
