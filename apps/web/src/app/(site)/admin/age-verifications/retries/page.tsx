@@ -1,5 +1,9 @@
 import Link from "next/link";
-import { AGE_RETRY_RESETTABLE_STATUSES, PROFILE_STATUS_LABELS } from "@sakini/shared";
+import {
+  AGE_RETRY_RESETTABLE_STATUSES,
+  PROFILE_STATUS_LABELS,
+  isBlockingAgeRejection,
+} from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
 import { Card, PageTitle } from "@/components/ui/card";
 import { requireOperatorPage } from "@/lib/admin-page";
@@ -13,7 +17,8 @@ const RECENT_REJECTIONS = 1000;
  * 出し直しの上限に届いた人（設計判断 80・177）。年齢確認の却下が上限に届くと、本人は画面から出し直せず、
  * メールと画面でお問い合わせへ案内される。運営はお問い合わせで撮り方を伝え、本人の書類で出し直せそうなら、
  * ここで回数を戻す（それより前の却下は数えない）。他人の書類が疑わしいときは戻さず、利用停止を考える。
- * 手順は docs/review-guide.md
+ * 同じ人の登録（すでに登録されている・利用停止の人と同じ）として却下した人も、上限を待たずにここに出る
+ * （設計判断 188）。手順は docs/review-guide.md
  */
 export default async function AgeRetriesPage() {
   const { admin } = await requireOperatorPage();
@@ -68,7 +73,7 @@ export default async function AgeRetriesPage() {
     <div className="space-y-6">
       <PageTitle
         title="出し直しの上限に届いた人"
-        lead="年齢確認の却下が上限に届くと、本人は画面から出し直せず、お問い合わせへ案内されます。お問い合わせで却下の理由と撮り方を伝え、本人の書類で出し直せそうなときだけ回数を戻してください（それより前の却下は数えなくなります）。他人の書類を試している疑いがあるときは戻さず、利用停止を考えてください。"
+        lead="年齢確認の却下が上限に届くと、本人は画面から出し直せず、お問い合わせへ案内されます。お問い合わせで却下の理由と撮り方を伝え、本人の書類で出し直せそうなときだけ回数を戻してください（それより前の却下は数えなくなります）。他人の書類を試している疑いがあるときは戻さず、利用停止を考えてください。同じ人の登録として却下した人も、回数の上限を待たずにここに出ます。前のアカウントの人とは別の人だと分かったときだけ戻してください。"
       />
       <p className="text-sm">
         <Link href="/admin/age-verifications" className="font-bold text-brand-strong underline">
@@ -90,6 +95,9 @@ export default async function AgeRetriesPage() {
                   <dt className="text-muted">却下</dt>
                   <dd>
                     {person.rejections}回（上限{person.max_rejections}回）
+                    {isBlockingAgeRejection(person.latest.reason)
+                      ? "・同じ人の登録として却下したので、上限の前に止めています"
+                      : ""}
                   </dd>
                   <dt className="text-muted">最後の却下</dt>
                   <dd>

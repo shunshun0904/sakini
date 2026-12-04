@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  AGE_DUPLICATE_TEXT,
+  AGE_REJECT_REASON_DUPLICATE,
+  AGE_REJECT_REASON_MINOR,
+  AGE_REJECT_REASON_NAME_MISMATCH,
+  AGE_REJECT_REASON_UNAVAILABLE,
+  AGE_RETRY_BLOCKED_TEXT,
+  AGE_UNAVAILABLE_TEXT,
   ID_DOCUMENT_TEXT,
+  ageRetryBlockedText,
   calculateAge,
   documentImageHelp,
   isAdult,
+  isBlockingAgeRejection,
   parseIsoDate,
   todayInJapan,
 } from "../src/age";
@@ -99,5 +108,28 @@ describe("todayInJapan", () => {
   it("UTC の15時以降は日本の翌日になる", () => {
     expect(todayInJapan(new Date("2026-11-23T14:59:59Z"))).toBe("2026-11-23");
     expect(todayInJapan(new Date("2026-11-23T15:00:00Z"))).toBe("2026-11-24");
+  });
+});
+
+describe("同じ人の登録として却下したとき（設計判断 188）", () => {
+  it("すでに登録している・利用停止の人と同じ、の2つだけが出し直しを止める", () => {
+    expect(isBlockingAgeRejection(AGE_REJECT_REASON_DUPLICATE)).toBe(true);
+    expect(isBlockingAgeRejection(` ${AGE_REJECT_REASON_UNAVAILABLE} `)).toBe(true);
+    expect(isBlockingAgeRejection(AGE_REJECT_REASON_NAME_MISMATCH)).toBe(false);
+    expect(isBlockingAgeRejection(AGE_REJECT_REASON_MINOR)).toBe(false);
+    expect(isBlockingAgeRejection("画像が不鮮明で読み取れない")).toBe(false);
+    expect(isBlockingAgeRejection(null)).toBe(false);
+  });
+
+  it("出し直せないときの文言を、最後の却下の理由で分ける", () => {
+    expect(ageRetryBlockedText(AGE_REJECT_REASON_DUPLICATE)).toBe(AGE_DUPLICATE_TEXT);
+    expect(ageRetryBlockedText(AGE_REJECT_REASON_UNAVAILABLE)).toBe(AGE_UNAVAILABLE_TEXT);
+    expect(ageRetryBlockedText("画像が不鮮明で読み取れない")).toBe(AGE_RETRY_BLOCKED_TEXT);
+    expect(ageRetryBlockedText(undefined)).toBe(AGE_RETRY_BLOCKED_TEXT);
+    // 利用停止の人には、理由の中身（利用停止の人と同じ）を書かない
+    expect(AGE_UNAVAILABLE_TEXT.body).not.toContain("停止");
+    // どちらもお問い合わせへ案内する
+    expect(AGE_DUPLICATE_TEXT.body).toContain("お問い合わせフォーム");
+    expect(AGE_UNAVAILABLE_TEXT.body).toContain("お問い合わせフォーム");
   });
 });

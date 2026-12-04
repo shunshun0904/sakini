@@ -3,6 +3,7 @@ import {
   SAMPLE_ANSWERS,
   choose,
   ensureOperator,
+  fillAgeName,
   findUserId,
   loginAsOperator,
   loginWithEmail,
@@ -49,6 +50,7 @@ test.describe("スクリーンショット", () => {
 
     await expect(page).toHaveURL(/\/onboarding\/age$/);
     await choose(page, /^書類の種類/, "運転免許証");
+    await fillAgeName(page);
     await page.getByLabel(/^生年月日/).fill("1995-04-01");
     await page.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
     await page.getByLabel(/^顔認証の自撮り/).setInputFiles("e2e/fixtures/sample-photo.jpg");

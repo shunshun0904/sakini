@@ -406,8 +406,8 @@ unset value
   設計判断 152）。部品ごとに分けると、どれかから漏れたときに、その鍵だけを作り直せばよい（Supabase も部品ごとに分けるよう勧めている）。
   `terraform.tfvars` の `separate_supabase_secret_keys = true`（`terraform.tfvars.example` のとおり）で、部品ごとの鍵を使う
 - `worker-shared-secret` と `account-signal-secret` は、それぞれ `openssl rand -hex 32` で作った値。
-  `account-signal-secret` は端末と通信元を鍵付きのハッシュにする鍵（設計判断 100）。変えると、それまでの記録と
-  照らし合わせられなくなるので、一度入れたら変えない
+  `account-signal-secret` は端末と通信元と、年齢確認の氏名と生年月日を鍵付きのハッシュにする鍵（設計判断 100・188）。
+  変えると、それまでの記録や、承認した人と利用停止の人の氏名の符号と照らし合わせられなくなるので、一度入れたら変えない
 - `mail-smtp-url` は次の「メール（Amazon SES）」で作る。Stripe の2つは「4. Stripe」で作る（まだなら仮の値を入れ、後で入れ直す）
 - `database-url` は Supabase の DB の接続先（Session pooler。パスワード入り）。毎晩のバックアップだけが読む（10.1）
 - 値を変えたら、ECS のタスクを入れ替える（3.7 のワークフローか、`aws ecs update-service --force-new-deployment`）。動いているタスクは古い値のまま
@@ -1138,6 +1138,14 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
   「特典を渡す」か「取り消す」を選ぶ。同じ通信元は、家族や職場、携帯電話の回線でも起きるので、端末と合わせて見る
   - Google Play Console のデータ セーフティで、「Device or other IDs」を集めることを申告する
     （目的は「Fraud prevention, security, and compliance」。共有しない）。プライバシーポリシーの追記は弁護士の確認へ
+- 同じ人の二重登録（設計判断 185・188）：同じ受信箱の別名のメールアドレスは、ログインした後に止める（185）。
+  年齢確認では書類のとおりの氏名を入れてもらい、審査の画面の「同じ人の可能性」で運営が確かめる（188。手順は
+  `docs/review-guide.md` の 2.8）。氏名は審査が済むと消し、承認した人の氏名と生年月日の符号だけを
+  `private.identity_name_keys` に残す（鍵は `account-signal-secret`。3.4）。利用停止の人の符号は、退会のあとも残す
+  （残す期間は弁護士の確認 #19 で決め、決まったら消す仕組みを足す）
+  - Google Play Console のデータ セーフティで、「Personal info」の「Name」（ニックネームも含む）に、目的
+    「Fraud prevention, security, and compliance」を足す（共有しない。審査が済むまで保存するので、すぐ消す扱いにはしない。
+    [Google Play Console ヘルプ](https://support.google.com/googleplay/android-developer/answer/10787469)、2026年12月4日に確かめた）
 - 会話の不適切な内容（設計判断 101）：判定の指示 v3 以降（既定は v4。Terraform の `judge_prompt`。ワーカーの `JUDGE_PROMPT`）では、
   毎晩の判定の AI が、相手の AI の発言から、会話に出るべきでない内容（勧誘・売り込み、差別、性的な内容、
   攻撃的な言い方、18歳未満の疑い）を抜き書きとともに挙げる。挙がった会話からは提案を作らず、運営の画面

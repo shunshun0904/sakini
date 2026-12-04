@@ -118,9 +118,11 @@ select throws_ok(
 );
 select isnt(public.issue_selfie_pose(), null, '自撮りのポーズの指定を受けられる');
 select lives_ok(
-  $$insert into public.age_verifications (user_id, document_type, storage_path, selfie_path)
+  $$insert into public.age_verifications (user_id, document_type, storage_path, selfie_path,
+                                          family_name, given_name)
     values ('4e7e0000-0000-0000-0000-000000000001', 'passport',
-            '4e7e0000-0000-0000-0000-000000000001/doc.jpg', '4e7e0000-0000-0000-0000-000000000001/selfie.jpg')$$,
+            '4e7e0000-0000-0000-0000-000000000001/doc.jpg', '4e7e0000-0000-0000-0000-000000000001/selfie.jpg',
+            'YAMADA', 'TAKUMI')$$,
   '年齢確認（書類と自撮り）を出し直せる'
 );
 reset role;

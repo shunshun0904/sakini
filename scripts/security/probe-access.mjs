@@ -919,6 +919,8 @@ async function probe() {
         storagePath: doc,
         selfiePath: selfie,
         birthDate: "1990-01-01",
+        // 入力の不足ではじかれないように、書類のとおりの姓も付ける（設計判断 188）
+        familyName: "Probe",
       },
       async () => {
         const r = must(

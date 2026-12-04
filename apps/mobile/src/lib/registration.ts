@@ -54,7 +54,10 @@ export type AgeData =
       next: AppPath;
     }
   | {
-      /** 却下が上限に達した（出し直しのフォームの代わりに、お問い合わせへ案内する。設計判断 80） */
+      /**
+       * 却下が上限に達した・同じ人の登録として却下した（出し直しのフォームの代わりに、お問い合わせへ案内する。
+       * 設計判断 80・188）
+       */
       kind: "blocked";
       rejectReason: string | null;
     };
@@ -115,6 +118,9 @@ export async function loadAgeData(
 export type AgeSubmission = {
   documentType: DocumentType;
   birthDate: string;
+  /** 書類のとおりの姓・名（名がない方は空。設計判断 188） */
+  familyName: string;
+  givenName: string;
   document: PickedImage;
   selfie: PickedImage;
 };
@@ -166,6 +172,8 @@ export async function submitAgeVerification({
       storagePath,
       selfiePath,
       birthDate: submission.birthDate,
+      familyName: submission.familyName,
+      givenName: submission.givenName,
     });
     return { ok: true, next: result.next };
   } catch (e) {

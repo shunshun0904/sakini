@@ -8,6 +8,7 @@ import {
   BACKDROP_NOTE,
   ID_DOCUMENT_TEXT,
   MEANINGLESS_ANSWER_TEXT,
+  PERSON_NAME_TEXT,
   PREFECTURE_CODES,
   QUESTIONNAIRE_INTRO,
   QUESTION_FLOW,
@@ -20,6 +21,7 @@ import {
   completeOperatorMfa,
   ensureOperator,
   extractLoginCode,
+  fillAgeName,
   findUserId,
   loginAsOperator,
   loginWithEmail,
@@ -301,6 +303,9 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     ).toBeVisible();
     await choose(page, /^書類の種類/, "運転免許証");
     await expect(page.getByText(/表面の全体を撮影してください。裏面は要りません。/)).toBeVisible();
+    // 書類のとおりのお名前（運営が書類と照らし合わせる。設計判断 188）
+    await expect(page.getByText(PERSON_NAME_TEXT.help)).toBeVisible();
+    const familyName = await fillAgeName(page, undefined, "Hiyori");
     await page.getByLabel(/^生年月日/).fill("1995-04-01");
     await page.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
     // 自撮りがないと提出できない
@@ -336,6 +341,8 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await operator.goto("/admin/age-verifications");
     const card = operator.locator("section", { hasText: userId });
     await expect(card.getByText("1995-04-01")).toBeVisible();
+    await expect(card.getByText(familyName)).toBeVisible();
+    await expect(card.getByText("Hiyori")).toBeVisible();
     await expect(card.getByRole("img", { name: "提出された書類" })).toBeVisible();
     await expect(card.getByRole("img", { name: "顔認証の自撮り" })).toBeVisible();
     await expect(card.getByText(`指定したポーズ：${pose?.mark} ${pose?.label}`)).toBeVisible();
@@ -356,16 +363,20 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     // 画面下のタブ
     await expect(page.getByRole("navigation", { name: "メイン" })).toBeVisible();
 
-    // 審査が済んだ身分証と自撮りの画像は削除され、審査記録（指定したポーズを含む）は残る
+    // 審査が済んだ身分証と自撮りの画像と、申告のお名前は削除され、審査記録（指定したポーズを含む）は残る
     const admin = adminClient();
     const { data: verification } = await admin
       .from("age_verifications")
-      .select("status, storage_path, selfie_path, selfie_pose, reviewed_by, image_deleted_at")
+      .select(
+        "status, storage_path, selfie_path, selfie_pose, family_name, given_name, reviewed_by, image_deleted_at",
+      )
       .eq("user_id", userId)
       .single();
     expect(verification?.status).toBe("approved");
     expect(verification?.storage_path).toBeNull();
     expect(verification?.selfie_path).toBeNull();
+    expect(verification?.family_name).toBeNull();
+    expect(verification?.given_name).toBeNull();
     expect(verification?.selfie_pose).toBe(pose?.value);
     expect(verification?.image_deleted_at).not.toBeNull();
     const { data: objects } = await admin.storage.from("id-documents").list(userId);

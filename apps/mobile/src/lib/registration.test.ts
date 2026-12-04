@@ -211,6 +211,8 @@ describe("submitAgeVerification", () => {
   const submission = {
     documentType: "drivers_license" as const,
     birthDate: "1995-04-03",
+    familyName: "山田",
+    givenName: "太郎",
     document: { uri: "file:///document.jpg", width: 4000, height: 3000 },
     selfie: { uri: "file:///selfie.jpg", width: 3000, height: 4000 },
   };
@@ -246,6 +248,8 @@ describe("submitAgeVerification", () => {
       storagePath: "u1/document.jpg",
       selfiePath: "u1/selfie.jpg",
       birthDate: "1995-04-03",
+      familyName: "山田",
+      givenName: "太郎",
     });
   });
 

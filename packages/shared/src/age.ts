@@ -125,6 +125,65 @@ export const ID_DOCUMENT_TEXT = {
 export const AGE_REJECT_REASON_MINOR = "18歳未満のため、ご利用いただけません";
 
 /**
+ * 同じ人がすでに登録していると分かったときの却下の理由（運営の審査で選ぶ。設計判断 188）。
+ * 氏名と生年月日の符号が同じアカウントを、運営が同じ人と確かめたときに選ぶ。選ぶと、却下の回数の上限
+ * （設計判断 80）を待たずに、画面から出し直せなくする（運営は「出し直せるように戻す」で戻せる）
+ */
+export const AGE_REJECT_REASON_DUPLICATE = "すでに登録されています";
+
+/** 利用停止の人と同じ人と分かったときの却下の理由（設計判断 188）。選ぶと、画面から出し直せなくする */
+export const AGE_REJECT_REASON_UNAVAILABLE = "ご利用いただけません";
+
+/** 入れた氏名が書類と違うときの却下の理由（出し直せる。設計判断 188） */
+export const AGE_REJECT_REASON_NAME_MISMATCH = "お名前が書類と一致しない";
+
+/** 画面から出し直せなくする却下の理由か（同じ人の登録として却下した。設計判断 188） */
+export function isBlockingAgeRejection(reason: string | null | undefined): boolean {
+  const value = reason?.trim();
+  return value === AGE_REJECT_REASON_DUPLICATE || value === AGE_REJECT_REASON_UNAVAILABLE;
+}
+
+/** 同じ人がすでに登録していたときの文言（Web とアプリで共通。設計判断 188） */
+export const AGE_DUPLICATE_TEXT = {
+  title: "すでに登録されています",
+  body: "提出いただいた書類のお名前と生年月日で、すでにご登録があります。Sakini は、お一人につき1つのアカウントでご利用いただけます。前のアカウントでログインしてください。お心当たりがない場合や、前のアカウントにログインできない場合は、お問い合わせフォーム（種類：登録・ログイン・退会）からご連絡ください。",
+} as const;
+
+/** 利用停止の人と同じ人だったときの文言（Web とアプリで共通。理由の中身は書かない。設計判断 188） */
+export const AGE_UNAVAILABLE_TEXT = {
+  title: "ご利用いただけません",
+  body: "提出いただいた書類では、Sakini をご利用いただけません。ご不明な点は、お問い合わせフォーム（種類：登録・ログイン・退会）からご連絡ください。",
+} as const;
+
+/**
+ * 画面から出し直せないときの文言（Web とアプリで共通）。最後の却下の理由で分ける：同じ人がすでに登録している・
+ * 利用停止の人と同じ人（設計判断 188）、それ以外は却下の回数の上限（設計判断 80）
+ */
+export function ageRetryBlockedText(lastRejectReason: string | null | undefined): {
+  readonly title: string;
+  readonly body: string;
+} {
+  const reason = lastRejectReason?.trim();
+  if (reason === AGE_REJECT_REASON_DUPLICATE) return AGE_DUPLICATE_TEXT;
+  if (reason === AGE_REJECT_REASON_UNAVAILABLE) return AGE_UNAVAILABLE_TEXT;
+  return AGE_RETRY_BLOCKED_TEXT;
+}
+
+/** 書類のとおりの姓・名の長さの上限（DB の age_verifications と同じ。設計判断 188） */
+export const PERSON_NAME_MAX_LENGTH = 50;
+
+/**
+ * 年齢確認の氏名の欄の案内（Web とアプリで共通。設計判断 188）。
+ * 運営が書類と照らし合わせ、同じ人の二重登録を見つけるために使う。氏名は審査が済んだら消す
+ */
+export const PERSON_NAME_TEXT = {
+  familyLabel: "姓",
+  givenLabel: "名",
+  help: "書類に書かれているとおりに入れてください（パスポートはローマ字のとおり）。運営が書類と照らし合わせます。お名前は審査が終わりしだい削除し、同じ方の二重登録を見つけるための、元に戻せない符号だけを残します。",
+  givenHelp: "書類に名がない方は、空欄のままにしてください。",
+} as const;
+
+/**
  * 本人確認のやり直しを頼まれたときの文言（Web とアプリで共通。設計判断 83）。
  * なりすましや18歳未満の疑いの通報を運営が確かめ、確かめきれないときに頼む（設計判断 177）。
  * どちらで頼んだかは本人に言わない。済むまで AIマッチングとメッセージはお休み

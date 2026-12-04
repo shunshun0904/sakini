@@ -3,7 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiError } from "@sakini/api-client";
-import { AGE_REJECT_REASON_MINOR } from "@sakini/shared";
+import {
+  AGE_REJECT_REASON_DUPLICATE,
+  AGE_REJECT_REASON_MINOR,
+  AGE_REJECT_REASON_NAME_MISMATCH,
+  AGE_REJECT_REASON_UNAVAILABLE,
+  isBlockingAgeRejection,
+} from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { TextInput } from "@/components/ui/field";
@@ -17,8 +23,13 @@ const REJECT_REASONS = [
   // 確かめる3点の②（顔）と③（ポーズ）。利用者にもメールと画面でそのまま伝わる（設計判断 177）
   "自撮りの顔が書類の写真と照合できない",
   "自撮りが指定のポーズになっていない",
+  // 確かめる4点の④（申告のお名前が書類の氏名と同じ）。出し直せる（設計判断 188）
+  AGE_REJECT_REASON_NAME_MISMATCH,
   // 選ぶと、登録の内容を消してログインできなくする（設計判断 135）
   AGE_REJECT_REASON_MINOR,
+  // 同じ人の登録と確かめたとき。選ぶと、画面から出し直せなくする（設計判断 188）
+  AGE_REJECT_REASON_DUPLICATE,
+  AGE_REJECT_REASON_UNAVAILABLE,
 ];
 
 /** 承認・却下のボタン（年齢確認と写真で共通） */
@@ -29,6 +40,7 @@ export function ReviewButtons({ kind, id }: { kind: "age" | "photo"; id: string 
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const minor = kind === "age" && reason.trim() === AGE_REJECT_REASON_MINOR;
+  const blocking = kind === "age" && isBlockingAgeRejection(reason);
 
   async function review(decision: "approved" | "rejected") {
     setPending(true);
@@ -73,6 +85,11 @@ export function ReviewButtons({ kind, id }: { kind: "age" | "photo"; id: string 
               質問票・あなたのAI・写真などを消し、この人はログインできなくなります。元に戻せません（審査の記録は残ります）。
             </Alert>
           ) : null}
+          {blocking ? (
+            <Alert tone="warn" title="この理由で却下すると、画面から出し直せなくなります">
+              却下の回数の上限を待たずに、本人の画面とメールでお問い合わせへ案内します。同じ人と確かめたときだけ選んでください（間違えたときは「出し直しの上限に届いた人」から戻せます）。
+            </Alert>
+          ) : null}
           <Button
             type="button"
             variant="danger"
@@ -80,7 +97,7 @@ export function ReviewButtons({ kind, id }: { kind: "age" | "photo"; id: string 
             disabled={!reason.trim()}
             onClick={() => review("rejected")}
           >
-            {minor ? "却下して登録を消す" : "却下する"}
+            {minor ? "却下して登録を消す" : blocking ? "却下して出し直せなくする" : "却下する"}
           </Button>
           <Button type="button" variant="ghost" onClick={() => setRejecting(false)}>
             戻る

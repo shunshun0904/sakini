@@ -9,11 +9,15 @@ import {
   ID_DOCUMENT_TEXT,
   MAX_UPLOAD_BYTES,
   MINIMUM_AGE,
+  PERSON_NAME_MAX_LENGTH,
+  PERSON_NAME_TEXT,
   PHOTO_MIME_TYPES,
   SELFIE_TIPS,
   STORAGE_BUCKETS,
   buildUserObjectPath,
   documentImageHelp,
+  familyNameSchema,
+  givenNameSchema,
   isAdult,
   selfiePoseOf,
   todayInJapan,
@@ -40,6 +44,12 @@ function checkImage(selected: File, mimeTypes: readonly string[], formats: strin
   return null;
 }
 
+/** 氏名の欄の入力を確かめる（API と同じ決まり。設計判断 188）。問題がなければ undefined */
+function nameError(schema: typeof familyNameSchema, value: string): string | undefined {
+  const result = schema.safeParse(value);
+  return result.success ? undefined : result.error.issues[0]?.message;
+}
+
 export function AgeVerificationForm({
   userId,
   initialBirthDate,
@@ -53,6 +63,9 @@ export function AgeVerificationForm({
   const router = useRouter();
   const [documentType, setDocumentType] = useState<DocumentType | "">("");
   const [birthDate, setBirthDate] = useState(initialBirthDate ?? "");
+  const [familyName, setFamilyName] = useState("");
+  const [givenName, setGivenName] = useState("");
+  const [nameErrors, setNameErrors] = useState<{ familyName?: string; givenName?: string }>({});
   const [file, setFile] = useState<File | null>(null);
   const [selfie, setSelfie] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -93,6 +106,15 @@ export function AgeVerificationForm({
       setError(`${MINIMUM_AGE}歳未満の方はご利用いただけません。`);
       return;
     }
+    const errors = {
+      familyName: nameError(familyNameSchema, familyName),
+      givenName: nameError(givenNameSchema, givenName),
+    };
+    setNameErrors(errors);
+    if (errors.familyName || errors.givenName) {
+      setError("お名前の欄を確かめてください。");
+      return;
+    }
     setPending(true);
     setError(null);
 
@@ -111,6 +133,8 @@ export function AgeVerificationForm({
         storagePath: path,
         selfiePath,
         birthDate,
+        familyName: familyName.trim(),
+        givenName: givenName.trim(),
       });
       router.push(result.next);
       router.refresh();
@@ -140,6 +164,45 @@ export function AgeVerificationForm({
         </div>
       </ChoiceFieldset>
       {selectedDocument?.note ? <Alert tone="warn">{selectedDocument.note}</Alert> : null}
+
+      {/* 書類のとおりの姓・名（運営が書類と照らし合わせる。審査が済んだら消し、符号だけ残す。設計判断 188） */}
+      <ChoiceFieldset legend="お名前（書類のとおり）" help={PERSON_NAME_TEXT.help}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field
+            id="familyName"
+            label={PERSON_NAME_TEXT.familyLabel}
+            error={nameErrors.familyName}
+            required
+          >
+            <TextInput
+              id="familyName"
+              name="familyName"
+              autoComplete="family-name"
+              maxLength={PERSON_NAME_MAX_LENGTH}
+              value={familyName}
+              onChange={(e) => setFamilyName(e.target.value)}
+              aria-invalid={nameErrors.familyName ? true : undefined}
+              required
+            />
+          </Field>
+          <Field
+            id="givenName"
+            label={PERSON_NAME_TEXT.givenLabel}
+            help={PERSON_NAME_TEXT.givenHelp}
+            error={nameErrors.givenName}
+          >
+            <TextInput
+              id="givenName"
+              name="givenName"
+              autoComplete="given-name"
+              maxLength={PERSON_NAME_MAX_LENGTH}
+              value={givenName}
+              onChange={(e) => setGivenName(e.target.value)}
+              aria-invalid={nameErrors.givenName ? true : undefined}
+            />
+          </Field>
+        </div>
+      </ChoiceFieldset>
 
       <Field
         id="birthDate"
@@ -233,7 +296,7 @@ export function AgeVerificationForm({
       <Button
         type="submit"
         loading={pending}
-        disabled={!documentType || !file || !selfie || !birthDate}
+        disabled={!documentType || !file || !selfie || !birthDate || !familyName.trim()}
       >
         提出する
       </Button>

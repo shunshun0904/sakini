@@ -8,6 +8,8 @@ import {
   adminReviewRequestSchema,
   ageVerificationRequestSchema,
   consentRequestSchema,
+  familyNameSchema,
+  givenNameSchema,
   emptyAgreements,
   proposalRespondRequestSchema,
   termsVersionResponseSchema,
@@ -74,7 +76,12 @@ describe("API スキーマ", () => {
   });
 
   it("年齢確認は18歳未満の生年月日を受け付けない", () => {
-    const base = { documentType: "drivers_license", storagePath: "u/a.jpg", selfiePath: "u/b.jpg" };
+    const base = {
+      documentType: "drivers_license",
+      storagePath: "u/a.jpg",
+      selfiePath: "u/b.jpg",
+      familyName: "山田",
+    };
     expect(
       ageVerificationRequestSchema.safeParse({ ...base, birthDate: "1990-01-01" }).success,
     ).toBe(true);
@@ -88,6 +95,7 @@ describe("API スキーマ", () => {
       documentType: "drivers_license",
       storagePath: "u/a.jpg",
       birthDate: "1990-01-01",
+      familyName: "山田",
     };
     expect(ageVerificationRequestSchema.safeParse(base).success).toBe(false);
     const same = ageVerificationRequestSchema.safeParse({ ...base, selfiePath: "u/a.jpg" });
@@ -96,6 +104,55 @@ describe("API スキーマ", () => {
     expect(ageVerificationRequestSchema.safeParse({ ...base, selfiePath: "u/b.jpg" }).success).toBe(
       true,
     );
+  });
+
+  it("年齢確認には、書類のとおりの姓が要る（名は空でもよい。設計判断 188）", () => {
+    const base = {
+      documentType: "passport",
+      storagePath: "u/a.jpg",
+      selfiePath: "u/b.jpg",
+      birthDate: "1990-01-01",
+    };
+    expect(ageVerificationRequestSchema.safeParse(base).success).toBe(false);
+    const blank = ageVerificationRequestSchema.safeParse({ ...base, familyName: "  " });
+    expect(blank.error?.issues[0]?.path).toEqual(["familyName"]);
+    expect(blank.error?.issues[0]?.message).toBe("姓を入れてください");
+    const parsed = ageVerificationRequestSchema.parse({ ...base, familyName: " SUKARNO " });
+    expect(parsed.familyName).toBe("SUKARNO");
+    expect(parsed.givenName).toBe("");
+    expect(
+      ageVerificationRequestSchema.parse({ ...base, familyName: "山田", givenName: "太郎" })
+        .givenName,
+    ).toBe("太郎");
+  });
+
+  it("氏名はどの国の文字でもよく、区切りの記号も使える。数字や記号だけははじく", () => {
+    for (const name of [
+      "山田",
+      "やまだ",
+      "ヤマダ",
+      "YAMADA",
+      "O'Neil",
+      "Mary-Jane",
+      "Mary Jane",
+      "ジョン・スミス",
+      "ジョン＝スミス",
+      "José",
+      "김",
+      "Nguyễn",
+      "髙橋",
+      "𠮷田",
+    ]) {
+      expect(familyNameSchema.safeParse(name).success, name).toBe(true);
+    }
+    for (const name of ["12345", "山田1", "-山田", "・", "山田!", "山田\n太郎", "a".repeat(51)]) {
+      expect(familyNameSchema.safeParse(name).success, name).toBe(false);
+    }
+    expect(familyNameSchema.safeParse("山田1").error?.issues[0]?.message).toBe(
+      "姓は、書類に書かれているとおりに文字で入れてください（数字や記号は使えません）",
+    );
+    expect(givenNameSchema.safeParse("").success).toBe(true);
+    expect(givenNameSchema.safeParse("太郎2").error?.issues[0]?.message).toContain("名は");
   });
 
   it("却下には理由が必要", () => {

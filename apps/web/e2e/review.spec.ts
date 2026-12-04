@@ -1,5 +1,7 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
+  AGE_DUPLICATE_TEXT,
+  AGE_REJECT_REASON_DUPLICATE,
   AGE_REJECT_REASON_MINOR,
   AGE_RETRY_BLOCKED_TEXT,
   REVERIFICATION_TEXT,
@@ -11,10 +13,12 @@ import {
   addPhoto,
   adminClient,
   completeMember,
+  fillAgeName,
   findUserId,
   loginAsOperator,
   loginWithEmail,
   uniqueEmail,
+  uniqueFamilyName,
   waitForMail,
   choose,
 } from "./helpers";
@@ -46,6 +50,7 @@ test("年齢確認を却下されたら、理由のメールが届き、ポー�
     await page.goto("/onboarding/age");
     await expect(page.getByRole("note", { name: "自撮りのポーズ" })).toBeVisible();
     await choose(page, /^書類の種類/, "運転免許証");
+    await fillAgeName(page);
     await page.getByLabel(/^生年月日/).fill("1996-06-06");
     await page.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
     await page.getByLabel(/^顔認証の自撮り/).setInputFiles("e2e/fixtures/sample-photo.jpg");
@@ -139,6 +144,7 @@ test("年齢確認で18歳未満と分かったら、登録の内容を消して
 
   await page.goto("/onboarding/age");
   await choose(page, /^書類の種類/, "運転免許証");
+  await fillAgeName(page);
   await page.getByLabel(/^生年月日/).fill("1996-06-06");
   await page.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
   await page.getByLabel(/^顔認証の自撮り/).setInputFiles("e2e/fixtures/sample-photo.jpg");
@@ -208,6 +214,7 @@ test("初めての年齢確認でも、自撮りと見比べるプロフィー�
 
   await page.goto("/onboarding/age");
   await choose(page, /^書類の種類/, "運転免許証");
+  await fillAgeName(page);
   await page.getByLabel(/^生年月日/).fill("1996-06-06");
   await page.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
   await page.getByLabel(/^顔認証の自撮り/).setInputFiles("e2e/fixtures/sample-photo.jpg");
@@ -287,6 +294,7 @@ test("年齢確認の却下が上限（3回）に達すると、メールと画�
   await page.goto("/onboarding/age");
   await expect(page.getByText("理由：書類の文字が読めません（2回目）")).toBeVisible();
   await choose(page, /^書類の種類/, "運転免許証");
+  await fillAgeName(page);
   await page.getByLabel(/^生年月日/).fill("1996-06-06");
   await page.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
   await page.getByLabel(/^顔認証の自撮り/).setInputFiles("e2e/fixtures/sample-photo.jpg");
@@ -328,6 +336,7 @@ test("年齢確認の却下が上限（3回）に達すると、メールと画�
       storagePath: `${userId}/document.jpg`,
       selfiePath: `${userId}/selfie.jpg`,
       birthDate: "1996-06-06",
+      familyName: "Yamada",
     },
   });
   expect(direct.status()).toBe(403);
@@ -353,6 +362,105 @@ test("年齢確認の却下が上限（3回）に達すると、メールと画�
   await expect(page.getByRole("button", { name: "提出する" })).toBeVisible();
   await expect(page.getByText("理由：画像が不鮮明で読み取れない")).toBeVisible();
   await expect(page.getByText(AGE_RETRY_BLOCKED_TEXT.title)).toHaveCount(0);
+});
+
+test("同じ氏名と生年月日の人がすでに登録していると、審査の画面に「同じ人の可能性」が出て、出し直せなくする却下ができる（設計判断 188）", async ({
+  page,
+  browser,
+}) => {
+  const admin = adminClient();
+  const familyName = uniqueFamilyName();
+  const birthDate = "1994-04-04";
+  // 同意と居住地は済んだところから始める
+  const prepare = async (target: Page, email: string) => {
+    await loginWithEmail(target, email);
+    const id = await findUserId(email);
+    const { error } = await admin
+      .from("profiles")
+      .update({
+        consented_at: new Date().toISOString(),
+        terms_version: TERMS_VERSION,
+        prefecture: "13",
+      })
+      .eq("user_id", id);
+    if (error) throw error;
+    return id;
+  };
+  const submit = async (target: Page, family: string, given: string) => {
+    await target.goto("/onboarding/age");
+    await choose(target, /^書類の種類/, "運転免許証");
+    await fillAgeName(target, family, given);
+    await target.getByLabel(/^生年月日/).fill(birthDate);
+    await target.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
+    await target.getByLabel(/^顔認証の自撮り/).setInputFiles("e2e/fixtures/sample-photo.jpg");
+    await target.getByRole("button", { name: "提出する" }).click();
+    await expect(target).toHaveURL(/\/onboarding\/profile$/);
+  };
+
+  // 先に登録した人。承認すると、氏名は消え、氏名と生年月日の符号だけが残る
+  const firstContext = await browser.newContext();
+  const first = await firstContext.newPage();
+  const firstId = await prepare(first, uniqueEmail("e2e-review-dup-first"));
+  await submit(first, familyName, "Taro");
+  await firstContext.close();
+  const operatorContext = await browser.newContext();
+  const operator = await operatorContext.newPage();
+  await loginAsOperator(operator);
+  await operator.goto("/admin/age-verifications");
+  const firstCard = operator.locator("section", { hasText: firstId });
+  await expect(firstCard.getByRole("region", { name: "同じ人の可能性" })).toHaveCount(0);
+  await firstCard.getByRole("button", { name: "承認" }).click();
+  await expect(operator.locator("section", { hasText: firstId })).toHaveCount(0);
+
+  // 同じ人が別のメールアドレスで登録し直す（大文字と小文字や、姓と名の順が違っても見つかる）
+  const email = uniqueEmail("e2e-review-dup-second");
+  const userId = await prepare(page, email);
+  await submit(page, "TARO", familyName.toUpperCase());
+
+  await operator.goto("/admin/age-verifications");
+  const card = operator.locator("section", { hasText: userId });
+  const matches = card.getByRole("region", { name: "同じ人の可能性" });
+  await expect(
+    matches.getByText("同じ人の可能性：氏名と生年月日が同じ人が1人います"),
+  ).toBeVisible();
+  await expect(matches.getByText("登録済みのアカウント")).toBeVisible();
+  await expect(matches.getByText(firstId.slice(0, 8))).toBeVisible();
+
+  // 同じ人と確かめたら、出し直せなくする理由で却下する
+  await card.getByRole("button", { name: "却下" }).click();
+  await card.getByRole("button", { name: AGE_REJECT_REASON_DUPLICATE, exact: true }).click();
+  await expect(card.getByText("この理由で却下すると、画面から出し直せなくなります")).toBeVisible();
+  await card.getByRole("button", { name: "却下して出し直せなくする" }).click();
+  await expect(operator.locator("section", { hasText: userId })).toHaveCount(0);
+
+  const mail = await waitForMail(email, AGE_DUPLICATE_TEXT.title);
+  expect(mail.text).toContain("前のアカウントでログインしてください");
+  expect(mail.text).toContain("/contact");
+
+  // 却下の回数の上限（3回）を待たずに、画面から出し直せなくなる（理由は「前回の理由」として出さない）
+  await page.goto("/onboarding/age");
+  await expect(page.getByText(AGE_DUPLICATE_TEXT.title)).toBeVisible();
+  await expect(page.getByRole("button", { name: "提出する" })).toHaveCount(0);
+  await expect(page.getByText(/前回の理由/)).toHaveCount(0);
+  const direct = await page.request.post("/api/age-verifications", {
+    data: {
+      documentType: "drivers_license",
+      storagePath: `${userId}/document.jpg`,
+      selfiePath: `${userId}/selfie.jpg`,
+      birthDate,
+      familyName,
+    },
+  });
+  expect(direct.status()).toBe(403);
+
+  // 運営の「出し直しの上限に届いた人」にも出る（別の人と分かったときは、ここから戻せる）
+  await operator.goto("/admin/age-verifications/retries");
+  await expect(
+    operator
+      .locator("section", { hasText: userId })
+      .getByText(/同じ人の登録として却下したので、上限の前に止めています/),
+  ).toBeVisible();
+  await operatorContext.close();
 });
 
 test("なりすましの通報で本人確認のやり直しを頼むと、出し直して承認されるまでお休みになる", async ({
@@ -410,6 +518,7 @@ test("なりすましの通報で本人確認のやり直しを頼むと、出�
 
     // 書類と自撮りを出し直すと、やり直しの審査中になる
     await choose(page, /^書類の種類/, "運転免許証");
+    await fillAgeName(page);
     await page.getByLabel(/^生年月日/).fill("1993-03-03");
     await page.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
     await page.getByLabel(/^顔認証の自撮り/).setInputFiles("e2e/fixtures/sample-photo.jpg");

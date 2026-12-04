@@ -21,6 +21,17 @@ export function uniqueEmail(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@example.com`;
 }
 
+/**
+ * テストの利用者ごとに違う姓（年齢確認の書類のとおりのお名前）。ほかのテストの利用者と
+ * 「同じ人の可能性」（設計判断 188）にならないように、ランダムなローマ字で作る（数字は使えない）
+ */
+export function uniqueFamilyName(): string {
+  const letters = "abcdefghijklmnopqrstuvwxyz";
+  let name = "Test";
+  for (let i = 0; i < 12; i += 1) name += letters[Math.floor(Math.random() * letters.length)];
+  return name;
+}
+
 /** 指定の宛先・件名のメールが届くまで待ち、本文（HTML とテキスト）を返す */
 export async function waitForMail(
   to: string,
@@ -179,6 +190,18 @@ export async function completeOperatorMfa(page: Page): Promise<void> {
 /** fieldset（legend）の中の選択肢を選ぶ */
 export async function choose(page: Page, legend: RegExp, label: string): Promise<void> {
   await page.getByRole("group", { name: legend }).getByLabel(label, { exact: true }).check();
+}
+
+/** 年齢確認の申請の「お名前（書類のとおり）」を入れる（設計判断 188）。入れた姓を返す */
+export async function fillAgeName(
+  page: Page,
+  familyName: string = uniqueFamilyName(),
+  givenName = "",
+): Promise<string> {
+  const names = page.getByRole("group", { name: /^お名前/ });
+  await names.getByLabel(/^姓/).fill(familyName);
+  if (givenName) await names.getByLabel(/^名/).fill(givenName);
+  return familyName;
 }
 
 /**

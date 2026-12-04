@@ -1,6 +1,9 @@
 import Link from "next/link";
 import {
+  AGE_REJECT_REASON_DUPLICATE,
+  AGE_REJECT_REASON_UNAVAILABLE,
   MINIMUM_AGE,
+  PROFILE_STATUS_LABELS,
   REVIEW_STATUS_LABELS,
   STORAGE_BUCKETS,
   calculateAge,
@@ -23,6 +26,13 @@ import {
 import { ModerationButton } from "../moderation-button";
 import { ReviewButtons } from "../review-buttons";
 import { recordOperatorActions } from "@/lib/audit";
+import { formatDateTime } from "@/lib/format";
+import {
+  collectNameMatches,
+  identityKeySecret,
+  identityNameKeys,
+  type NameMatch,
+} from "@/lib/identity-keys";
 
 /** 署名URLの有効期間（秒）。身分証の画像は短くする */
 const SIGNED_URL_TTL = 120;
@@ -32,12 +42,22 @@ type AgeCheck = Database["public"]["Tables"]["age_verification_checks"]["Row"];
 /** 自撮りと見比べるプロフィールの写真 */
 type ComparePhoto = { id: string; url: string; status: ReviewStatus };
 
+/** 同じ人の可能性の相手（設計判断 188） */
+type MatchedPerson = {
+  user_id: string;
+  display_name: string | null;
+  status: keyof typeof PROFILE_STATUS_LABELS;
+  created_at: string;
+};
+
 export default async function AgeVerificationQueue() {
   const { admin, operator } = await requireOperatorPage();
 
   const { data: rows, error } = await admin
     .from("age_verifications")
-    .select("id, user_id, document_type, storage_path, selfie_path, selfie_pose, created_at")
+    .select(
+      "id, user_id, document_type, storage_path, selfie_path, selfie_pose, family_name, given_name, created_at",
+    )
     .eq("status", "pending")
     .order("created_at")
     .limit(20);
@@ -64,14 +84,51 @@ export default async function AgeVerificationQueue() {
           .in("user_id", userIds)
       : { data: [] };
   const profileById = new Map((profiles ?? []).map((p) => [p.user_id, p]));
+
+  // 氏名と生年月日の符号で、同じ人の登録を探す（設計判断 188）。審査待ちの符号は、ここで作って比べるだけで残さない。
+  // DB には承認済みの人と、利用停止のまま退会した人の符号が残っている
+  const keySecret = identityKeySecret();
+  const pendingKeys = (rows ?? []).flatMap((row) => {
+    const birthDate = profileById.get(row.user_id)?.birth_date;
+    if (!keySecret || !row.family_name || !birthDate) return [];
+    const keys = identityNameKeys(
+      { familyName: row.family_name, givenName: row.given_name, birthDate },
+      keySecret,
+    );
+    return [{ verificationId: row.id, userId: row.user_id, keys }];
+  });
+  const pairs = pendingKeys.flatMap((p) => p.keys.map((key) => [p.verificationId, key] as const));
+  const { data: storedMatches, error: matchError } =
+    pairs.length > 0
+      ? await admin.rpc("age_verification_name_matches", {
+          p_verification_ids: pairs.map(([id]) => id),
+          p_name_keys: pairs.map(([, key]) => key),
+        })
+      : { data: [], error: null };
+  if (matchError) throw matchError;
+  const matchesById = collectNameMatches(pendingKeys, storedMatches ?? []);
+  const matchedIds = [...new Set([...matchesById.values()].flat().map((m) => m.userId))];
+  const { data: matchedProfiles, error: matchedError } =
+    matchedIds.length > 0
+      ? await admin
+          .from("profiles")
+          .select("user_id, display_name, status, created_at")
+          .in("user_id", matchedIds)
+      : { data: [], error: null };
+  if (matchedError) throw matchedError;
+  const matchedById = new Map<string, MatchedPerson>(
+    (matchedProfiles ?? []).map((p) => [p.user_id, p]),
+  );
   // 自撮りの顔と、プロフィールの写真（承認済み・審査待ち）を見比べる。本人確認のやり直し（設計判断 83）だけでなく、
   // 初めての年齢確認でも並べ、他人の写真を登録の時点で見つける（設計判断 177）
+  // 同じ人の可能性の相手の写真も、自撮りと見比べられるように並べる（設計判断 188）
+  const photoUserIds = [...new Set([...userIds, ...matchedIds])];
   const { data: profilePhotos, error: photoError } =
-    userIds.length > 0
+    photoUserIds.length > 0
       ? await admin
           .from("photos")
           .select("id, user_id, storage_path, review_status")
-          .in("user_id", userIds)
+          .in("user_id", photoUserIds)
           .in("review_status", ["approved", "pending"])
           .order("sort_order")
       : { data: [], error: null };
@@ -131,7 +188,7 @@ export default async function AgeVerificationQueue() {
     <div className="space-y-6">
       <PageTitle
         title="年齢確認の審査"
-        lead={`次の3つを確かめてください。①書類の生年月日と申告の生年月日が一致し、${MINIMUM_AGE}歳以上である（書類の名称と発行者も写っていること）②自撮りの顔が、書類の写真と同じ人である ③自撮りが、指定したポーズになっている。審査が済むと、書類と自撮りの画像は削除されます。`}
+        lead={`次の4つを確かめてください。①書類の生年月日と申告の生年月日が一致し、${MINIMUM_AGE}歳以上である（書類の名称と発行者も写っていること）②自撮りの顔が、書類の写真と同じ人である ③自撮りが、指定したポーズになっている ④申告のお名前が、書類の氏名と同じである。「同じ人の可能性」が出たら、相手と同じ人かも確かめてください。審査が済むと、書類と自撮りの画像と、申告のお名前は削除されます。`}
       />
       <p className="text-sm">
         却下が上限に届き、画面から出し直せなくなった人は「
@@ -143,6 +200,11 @@ export default async function AgeVerificationQueue() {
         </Link>
         」で確かめ、出し直せるように戻せます（手順は docs/review-guide.md）。
       </p>
+      {!keySecret ? (
+        <Alert tone="warn" title="氏名と生年月日の照合をしていません">
+          照合の鍵（ACCOUNT_SIGNAL_SECRET）が設定されていないため、同じ人の登録を探せず、承認しても符号を残しません（docs/deployment.md）。
+        </Alert>
+      ) : null}
       {anyChecks ? <AgreementTable agreement={agreement} /> : null}
       {(rows ?? []).length === 0 ? (
         <Alert tone="ok">審査待ちはありません。</Alert>
@@ -157,6 +219,7 @@ export default async function AgeVerificationQueue() {
             const reverify = Boolean(profile?.reverification_requested_at);
             const comparePhotos = photosByUser.get(row.user_id) ?? [];
             const retry = retryById.get(row.user_id);
+            const nameMatches = matchesById.get(row.id) ?? [];
             return (
               <li key={row.id}>
                 <Card className="space-y-4">
@@ -171,6 +234,17 @@ export default async function AgeVerificationQueue() {
                     </dd>
                     <dt className="text-muted">書類</dt>
                     <dd>{documentTypeLabel(row.document_type)}</dd>
+                    <dt className="text-muted">お名前（申告）</dt>
+                    <dd className="font-bold">
+                      {row.family_name ? (
+                        <>
+                          <span>{row.family_name}</span>
+                          <span className="ml-3">{row.given_name ?? "（名なし）"}</span>
+                        </>
+                      ) : (
+                        <span className="font-normal text-muted">—（氏名の欄を足す前の申請）</span>
+                      )}
+                    </dd>
                     <dt className="text-muted">申告の生年月日</dt>
                     <dd className="font-bold">
                       {profile?.birth_date ?? "未入力"}
@@ -190,6 +264,11 @@ export default async function AgeVerificationQueue() {
                       却下すると出し直しの上限に達し、本人は画面から出し直せなくなります（メールと画面でお問い合わせへ案内します）。
                     </Alert>
                   ) : null}
+                  <NameMatches
+                    matches={nameMatches}
+                    people={matchedById}
+                    photosByUser={photosByUser}
+                  />
                   <ComparePhotos photos={comparePhotos} reverify={reverify} />
                   {age !== null && age < MINIMUM_AGE ? (
                     <Alert tone="danger">
@@ -228,6 +307,82 @@ export default async function AgeVerificationQueue() {
         </ul>
       )}
     </div>
+  );
+}
+
+const MATCH_LABELS: Record<NameMatch["kind"], string> = {
+  unavailable: "利用停止の人（退会後も含む）",
+  registered: "登録済みのアカウント",
+  pending: "審査待ちの別の申請",
+};
+
+/**
+ * 同じ人の可能性（氏名と生年月日の符号が同じ。設計判断 188）。同姓同名で誕生日が同じ別の人のこともあるので、
+ * 決めるのは運営が書類・自撮り・写真で確かめてから。同じ人と確かめたら、出し直せなくする却下の理由を選ぶ
+ */
+function NameMatches({
+  matches,
+  people,
+  photosByUser,
+}: {
+  matches: NameMatch[];
+  people: Map<string, MatchedPerson>;
+  photosByUser: Map<string, ComparePhoto[]>;
+}) {
+  if (matches.length === 0) return null;
+  const unavailable = matches.some((m) => m.kind === "unavailable");
+  return (
+    <section className="space-y-3" aria-label="同じ人の可能性">
+      <Alert
+        tone={unavailable ? "danger" : "warn"}
+        title={`同じ人の可能性：氏名と生年月日が同じ人が${matches.length}人います`}
+      >
+        書類・自撮りと、相手の写真や登録の時期を見比べてください。同姓同名で誕生日が同じ別の人のこともあります。
+        同じ人と確かめたら、
+        {unavailable ? `利用停止の人は「${AGE_REJECT_REASON_UNAVAILABLE}」、` : ""}
+        登録済みの人は「{AGE_REJECT_REASON_DUPLICATE}
+        」で却下してください（画面から出し直せなくなります）。審査待ちどうしなら、先の申請を確かめてから決めます。
+      </Alert>
+      <ul className="space-y-3">
+        {matches.map((match) => {
+          const person = people.get(match.userId);
+          const photos = (photosByUser.get(match.userId) ?? []).slice(0, 3);
+          return (
+            <li key={match.userId} className="space-y-2 rounded-xl border border-line p-3 text-sm">
+              <p>
+                <span className="font-bold">{MATCH_LABELS[match.kind]}</span>
+                {person ? (
+                  <span className="text-muted">
+                    ：{person.display_name ?? "（表示名なし）"}・
+                    {PROFILE_STATUS_LABELS[person.status]}・{formatDateTime(person.created_at)}{" "}
+                    登録・{person.user_id.slice(0, 8)}
+                  </span>
+                ) : (
+                  <span className="text-muted">：{match.userId.slice(0, 8)}</span>
+                )}
+              </p>
+              {photos.length > 0 ? (
+                <ul className="grid grid-cols-3 gap-2 sm:max-w-sm">
+                  {photos.map((photo, index) => (
+                    <li key={photo.id}>
+                      {/* 署名URLの画像は最適化サーバーを通さない */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={photo.url}
+                        alt={`相手のプロフィールの写真（${index + 1}枚目）`}
+                        className="aspect-square w-full rounded-lg bg-line object-cover"
+                      />
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-muted">相手のプロフィールの写真はありません。</p>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

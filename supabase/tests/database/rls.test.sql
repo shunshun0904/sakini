@@ -127,9 +127,9 @@ select throws_ok(
   'A は自撮りなしでは年齢確認を申請できない'
 );
 select throws_ok(
-  $$ insert into public.age_verifications (user_id, document_type, storage_path, selfie_path)
+  $$ insert into public.age_verifications (user_id, document_type, storage_path, selfie_path, family_name)
      values ('11111111-1111-1111-1111-111111111111', 'drivers_license',
-             '11111111-1111-1111-1111-111111111111/doc.jpg', '11111111-1111-1111-1111-111111111111/selfie.jpg') $$,
+             '11111111-1111-1111-1111-111111111111/doc.jpg', '11111111-1111-1111-1111-111111111111/selfie.jpg', '山田') $$,
   '42501', null,
   'A はポーズの指定を受ける前には申請できない'
 );
@@ -146,23 +146,23 @@ select throws_ok(
   'A はポーズを自分で決められない'
 );
 select throws_ok(
-  $$ insert into public.age_verifications (user_id, document_type, storage_path, selfie_path)
+  $$ insert into public.age_verifications (user_id, document_type, storage_path, selfie_path, family_name)
      values ('11111111-1111-1111-1111-111111111111', 'drivers_license',
-             '11111111-1111-1111-1111-111111111111/doc.jpg', '22222222-2222-2222-2222-222222222222/selfie.jpg') $$,
+             '11111111-1111-1111-1111-111111111111/doc.jpg', '22222222-2222-2222-2222-222222222222/selfie.jpg', '山田') $$,
   '42501', null,
   'A は他人のフォルダの自撮りで申請できない'
 );
 select throws_ok(
-  $$ insert into public.age_verifications (user_id, document_type, storage_path, selfie_path)
+  $$ insert into public.age_verifications (user_id, document_type, storage_path, selfie_path, family_name)
      values ('11111111-1111-1111-1111-111111111111', 'drivers_license',
-             '11111111-1111-1111-1111-111111111111/doc.jpg', '11111111-1111-1111-1111-111111111111/doc.jpg') $$,
+             '11111111-1111-1111-1111-111111111111/doc.jpg', '11111111-1111-1111-1111-111111111111/doc.jpg', '山田') $$,
   '42501', null,
   'A は書類と同じ画像を自撮りとして出せない'
 );
 select lives_ok(
-  $$ insert into public.age_verifications (user_id, document_type, storage_path, selfie_path)
+  $$ insert into public.age_verifications (user_id, document_type, storage_path, selfie_path, family_name)
      values ('11111111-1111-1111-1111-111111111111', 'drivers_license',
-             '11111111-1111-1111-1111-111111111111/doc.jpg', '11111111-1111-1111-1111-111111111111/selfie.jpg') $$,
+             '11111111-1111-1111-1111-111111111111/doc.jpg', '11111111-1111-1111-1111-111111111111/selfie.jpg', '山田') $$,
   'A は自分のフォルダの書類と、指定のポーズの自撮りで年齢確認を申請できる'
 );
 select is(
@@ -173,9 +173,9 @@ select is(
 select is((select count(*) from public.selfie_challenges), 0::bigint, '申請すると、ポーズの指定は消える');
 select isnt(public.issue_selfie_pose(), null, '出し直すときは、新しくポーズを指定する');
 select throws_ok(
-  $$ insert into public.age_verifications (user_id, document_type, storage_path, selfie_path)
+  $$ insert into public.age_verifications (user_id, document_type, storage_path, selfie_path, family_name)
      values ('11111111-1111-1111-1111-111111111111', 'passport',
-             '11111111-1111-1111-1111-111111111111/doc2.jpg', '11111111-1111-1111-1111-111111111111/selfie2.jpg') $$,
+             '11111111-1111-1111-1111-111111111111/doc2.jpg', '11111111-1111-1111-1111-111111111111/selfie2.jpg', '山田') $$,
   '23505', null,
   '審査待ちは1人1件まで'
 );
