@@ -41,9 +41,32 @@ export const PATHS = {
   /** 運営者の二要素認証（管理画面に入る前に通る） */
   operatorMfa: "/operator/mfa",
   unavailable: "/unavailable",
+  /** 同じメールの受信箱で、すでに登録されている（前のアカウントでログインしてもらう。設計判断 185） */
+  alreadyRegistered: "/already-registered",
 } as const;
 
 export type AppPath = (typeof PATHS)[keyof typeof PATHS];
+
+/**
+ * 同じメールの受信箱（「+」から後ろや Gmail の「.」だけが違うメールアドレス）の、前のアカウント（設計判断 185）。
+ * registered：先にログインした、利用できるアカウントがある。unavailable：前のアカウントが利用停止。
+ * DB の my_duplicate_account() が、ログインした本人の分だけ返す（前のアカウントのメールアドレスは返さない）
+ */
+export type DuplicateAccount = "registered" | "unavailable";
+
+/** my_duplicate_account() の戻り値を読む（知らない値と null は、前のアカウントなし） */
+export function parseDuplicateAccount(value: unknown): DuplicateAccount | null {
+  return value === "registered" || value === "unavailable" ? value : null;
+}
+
+/** 同じメールの受信箱で、すでに登録されている人の画面の文言（Web とアプリで共通。設計判断 185） */
+export const ALREADY_REGISTERED_TEXT = {
+  title: "すでに登録されています",
+  body: "お使いのメールアドレスと同じ受信箱に届くメールアドレス（「+」から後ろや、Gmail の「.」だけが違うもの）で、すでに登録されています。前のアカウントでログインしてください。",
+  /** 前のアカウントでログインできないとき（画面にはお問い合わせのボタンを添える） */
+  help: "ログインできない場合は、お問い合わせ（種類：登録・ログイン・退会）からご連絡ください。",
+  signOut: "ログアウトして、前のアカウントでログインする",
+} as const;
 
 export type OnboardingProfile = {
   status: ProfileStatus;
@@ -67,11 +90,28 @@ export type OnboardingState = {
    * 入れないときは、このパッケージの TERMS_VERSION を使う（Web のサーバーは同じ値）
    */
   termsVersion?: string;
+  /** 同じメールの受信箱の前のアカウント（設計判断 185）。なければ null（入れなければ、ないものとして扱う） */
+  duplicateAccount?: DuplicateAccount | null;
 };
 
 /** 利用できない状態（利用停止・退会済み） */
 export function isBlockedStatus(status: ProfileStatus): boolean {
   return status === "banned" || status === "deleted";
+}
+
+/**
+ * 同じメールの受信箱の前のアカウントがあるときに出す画面（なければ null）。
+ * 前のアカウントが利用停止なら、利用停止の人と同じ「ご利用いただけません」（設計判断 185）
+ */
+function duplicateAccountPath(state: OnboardingState): AppPath | null {
+  switch (state.duplicateAccount ?? null) {
+    case "registered":
+      return PATHS.alreadyRegistered;
+    case "unavailable":
+      return PATHS.unavailable;
+    default:
+      return null;
+  }
 }
 
 /** 状態に入っている、いまの規約の版（入っていなければこのパッケージの TERMS_VERSION） */
@@ -146,11 +186,14 @@ export function needsAgeVerificationSubmission(state: OnboardingState): boolean 
  * 年齢確認が済むまで、異性の紹介（AIマッチング・本マッチング）とメッセージは使えないのは変わらない。
  * 先に年齢確認を出した人（入れ替える前に登録した人など）は、審査を待つ間に質問票とあなたのAIへ進める。
  * 本人確認のやり直しを頼まれた人（設計判断 83）は、ほかより先に年齢確認の画面へ。
+ * 同じメールの受信箱で、すでに登録されている人（設計判断 185）は、どこへも進めない。
  */
 export function resolveNextPath(state: OnboardingState): AppPath {
   const { profile } = state;
 
   if (isBlockedStatus(profile.status)) return PATHS.unavailable;
+  const duplicate = duplicateAccountPath(state);
+  if (duplicate) return duplicate;
   if (!hasCurrentConsent(profile, currentTermsVersionOf(state))) return PATHS.consent;
   if (profile.prefecture === null) return PATHS.area;
   if (profile.status === "waitlisted") return PATHS.waitlist;
@@ -236,6 +279,9 @@ export const AGENT_PREVIEW_TEXT = {
 export function canAccess(path: AppPath, state: OnboardingState): boolean {
   const { profile } = state;
   if (isBlockedStatus(profile.status)) return path === PATHS.unavailable;
+  // 同じメールの受信箱で、すでに登録されている人は、その案内の画面だけ（設定・退会も開かない。設計判断 185）
+  const duplicate = duplicateAccountPath(state);
+  if (duplicate) return path === duplicate;
   const current = currentTermsVersionOf(state);
   const inServiceFlow = isInServiceFlow(profile, current);
 
@@ -268,6 +314,8 @@ export function canAccess(path: AppPath, state: OnboardingState): boolean {
     case PATHS.settings:
     case PATHS.blocks:
       return true;
+    case PATHS.alreadyRegistered:
+      return false;
     default:
       return true;
   }

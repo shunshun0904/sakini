@@ -1,4 +1,5 @@
 import {
+  ALREADY_REGISTERED_TEXT,
   CONVERSATION_COUNT_TEXT,
   PATHS,
   PENDING_LIMIT_TEXT,
@@ -95,6 +96,20 @@ export function HomeView({
       {step.kind === "unavailable" ? (
         <>
           <Notice tone="danger" title="現在、このアカウントはご利用いただけません" />
+          <Button variant="secondary" onPress={() => onOpenPage(PATHS.contact)}>
+            お問い合わせ
+          </Button>
+        </>
+      ) : null}
+
+      {/* 同じメールの受信箱で、すでに登録されている人（設計判断 185。前のアカウントのメールアドレスは出さない） */}
+      {step.kind === "alreadyRegistered" ? (
+        <>
+          <Notice tone="warn" title={ALREADY_REGISTERED_TEXT.title}>
+            {ALREADY_REGISTERED_TEXT.body}
+          </Notice>
+          <Muted>{ALREADY_REGISTERED_TEXT.help}</Muted>
+          <Button onPress={onSignOut}>{ALREADY_REGISTERED_TEXT.signOut}</Button>
           <Button variant="secondary" onPress={() => onOpenPage(PATHS.contact)}>
             お問い合わせ
           </Button>
@@ -206,7 +221,7 @@ export function HomeView({
         </Button>
       ) : null}
 
-      {step.kind === "unavailable" ? (
+      {step.kind === "alreadyRegistered" ? null : step.kind === "unavailable" ? (
         // 利用できない人は、Web と同じく設定を開けない（お問い合わせとログアウトだけ）
         <Button variant="text" onPress={onSignOut}>
           ログアウト
@@ -231,6 +246,8 @@ function headline(data: HomeData): string {
       return "サービスの開始をお待ちください";
     case "unavailable":
       return "ご利用いただけません";
+    case "alreadyRegistered":
+      return ALREADY_REGISTERED_TEXT.title;
     case "home":
       if (data.summary && data.summary.awaitingYou > 0 && data.phase !== "prelaunch") {
         return "AIが先に話しておきました";

@@ -1,6 +1,7 @@
 import {
   PATHS,
   TERMS_VERSION,
+  parseDuplicateAccount,
   resolveNextPath,
   type AppPath,
   type Database,
@@ -16,35 +17,39 @@ export type LoadedState = OnboardingState & { profileRow: Profile; termsVersion:
 /**
  * 利用者のオンボーディング状態を読む（Web の apps/web/src/lib/onboarding.ts と同じ読み方）。
  * termsVersion には、サーバーから読んだいまの規約の版を渡す（lib/terms-version の currentTermsVersion）。
- * 渡さなければ、アプリに組み込んだ版で判定する
+ * 渡さなければ、アプリに組み込んだ版で判定する。
+ * 同じメールの受信箱の前のアカウント（設計判断 185）も、本人の分だけ DB の関数で確かめる
  */
 export async function loadOnboardingState(
   supabase: AppSupabase,
   userId: string,
   termsVersion: Promise<string> | string = TERMS_VERSION,
 ): Promise<LoadedState | null> {
-  const [profileResult, verificationResult, personaResult, current] = await Promise.all([
-    supabase.from("profiles").select("*").eq("user_id", userId).maybeSingle(),
-    supabase
-      .from("age_verifications")
-      .select("status")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
-    supabase
-      .from("agent_personas")
-      .select("id")
-      .eq("user_id", userId)
-      .eq("is_active", true)
-      .limit(1)
-      .maybeSingle(),
-    termsVersion,
-  ]);
+  const [profileResult, verificationResult, personaResult, duplicateResult, current] =
+    await Promise.all([
+      supabase.from("profiles").select("*").eq("user_id", userId).maybeSingle(),
+      supabase
+        .from("age_verifications")
+        .select("status")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from("agent_personas")
+        .select("id")
+        .eq("user_id", userId)
+        .eq("is_active", true)
+        .limit(1)
+        .maybeSingle(),
+      supabase.rpc("my_duplicate_account"),
+      termsVersion,
+    ]);
 
   if (profileResult.error) throw profileResult.error;
   if (verificationResult.error) throw verificationResult.error;
   if (personaResult.error) throw personaResult.error;
+  if (duplicateResult.error) throw duplicateResult.error;
   if (!profileResult.data) return null;
 
   return {
@@ -52,6 +57,7 @@ export async function loadOnboardingState(
     profile: profileResult.data,
     latestAgeVerificationStatus: verificationResult.data?.status ?? null,
     hasActivePersona: personaResult.data !== null,
+    duplicateAccount: parseDuplicateAccount(duplicateResult.data),
     termsVersion: current,
   };
 }
@@ -81,6 +87,8 @@ export function routeAfterStep(next: string): RegistrationScreen | "/" {
 export type NextStep =
   | { kind: "home" }
   | { kind: "unavailable" }
+  /** 同じメールの受信箱で、すでに登録されている（前のアカウントでログインしてもらう。設計判断 185） */
+  | { kind: "alreadyRegistered" }
   | { kind: "waitlisted" }
   | { kind: "reviewing" }
   /** アプリの画面で続ける */
@@ -120,6 +128,7 @@ export function describeNextStep(state: OnboardingState): NextStep {
   const next = resolveNextPath(state);
   if (next === PATHS.home) return { kind: "home" };
   if (next === PATHS.unavailable) return { kind: "unavailable" };
+  if (next === PATHS.alreadyRegistered) return { kind: "alreadyRegistered" };
   if (next === PATHS.waitlist) return { kind: "waitlisted" };
   // 年齢確認の審査待ち（ほかの手続きは済んでいる）
   if (next === PATHS.age && state.latestAgeVerificationStatus === "pending") {

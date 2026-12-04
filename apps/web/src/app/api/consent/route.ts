@@ -1,10 +1,12 @@
 import { cookies } from "next/headers";
 import {
+  ALREADY_REGISTERED_TEXT,
   ATTRIBUTION_COOKIE,
   REFERRAL_COOKIE,
   TERMS_VERSION,
   consentRequestSchema,
   normalizeReferralCode,
+  parseDuplicateAccount,
   resolveNextPath,
   type ConsentResponse,
   type ReferralClaimResult,
@@ -31,11 +33,24 @@ export const GET = withErrorHandling(async () =>
  * POST /api/consent：同意日時と規約バージョンを記録する。
  * 友だちからの招待コードがあれば先に使う（使えないコードなら、入力の誤りとして同意も保存しない）。
  * はじめての同意（登録）のときは、広告などの来た元も記録する（設計判断 129。Web は Cookie、アプリは送られた値）。
+ * 同じメールの受信箱で、すでに登録されている人は、同意させない（設計判断 185。画面は案内の画面へ移すが、API でも止める）
  */
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase, via } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, consentRequestSchema);
   await enforceRateLimit(supabase, "consent");
+
+  const { data: duplicateData, error: duplicateError } = await supabase.rpc("my_duplicate_account");
+  if (duplicateError) throw duplicateError;
+  const duplicate = parseDuplicateAccount(duplicateData);
+  if (duplicate) {
+    throw new HttpError(
+      "forbidden",
+      duplicate === "registered"
+        ? ALREADY_REGISTERED_TEXT.title
+        : "現在、このアカウントはご利用いただけません",
+    );
+  }
 
   let referral: ReferralClaimResult | null = null;
   const inviteCode = normalizeReferralCode(body.inviteCode);

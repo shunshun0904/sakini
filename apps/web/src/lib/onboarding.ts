@@ -4,6 +4,7 @@ import {
   PATHS,
   canAccess,
   isActivityStale,
+  parseDuplicateAccount,
   redactError,
   resolveNextPath,
   type AppPath,
@@ -17,12 +18,15 @@ type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 
 export type LoadedState = OnboardingState & { profileRow: Profile };
 
-/** 利用者のオンボーディング状態を読む（RLS 付きのクライアントで本人の行だけ） */
+/**
+ * 利用者のオンボーディング状態を読む（RLS 付きのクライアントで本人の行だけ）。
+ * 同じメールの受信箱の前のアカウント（設計判断 185）も、本人の分だけ DB の関数で確かめる
+ */
 export async function loadOnboardingState(
   supabase: SupabaseClient<Database>,
   userId: string,
 ): Promise<LoadedState | null> {
-  const [profileResult, verificationResult, personaResult] = await Promise.all([
+  const [profileResult, verificationResult, personaResult, duplicateResult] = await Promise.all([
     supabase.from("profiles").select("*").eq("user_id", userId).maybeSingle(),
     supabase
       .from("age_verifications")
@@ -38,11 +42,13 @@ export async function loadOnboardingState(
       .eq("is_active", true)
       .limit(1)
       .maybeSingle(),
+    supabase.rpc("my_duplicate_account"),
   ]);
 
   if (profileResult.error) throw profileResult.error;
   if (verificationResult.error) throw verificationResult.error;
   if (personaResult.error) throw personaResult.error;
+  if (duplicateResult.error) throw duplicateResult.error;
   if (!profileResult.data) return null;
 
   return {
@@ -50,6 +56,7 @@ export async function loadOnboardingState(
     profile: profileResult.data,
     latestAgeVerificationStatus: verificationResult.data?.status ?? null,
     hasActivePersona: personaResult.data !== null,
+    duplicateAccount: parseDuplicateAccount(duplicateResult.data),
   };
 }
 

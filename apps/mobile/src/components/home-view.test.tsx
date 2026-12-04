@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import {
+  ALREADY_REGISTERED_TEXT,
   CONVERSATION_COUNT_TEXT,
   PATHS,
   PENDING_LIMIT_TEXT,
@@ -186,6 +187,22 @@ describe("HomeView", () => {
     await fireEvent.press(screen.getByText("お問い合わせ"));
     expect(onOpenPage).toHaveBeenCalledWith(PATHS.contact);
     await fireEvent.press(screen.getByText("ログアウト"));
+    expect(onSignOut).toHaveBeenCalledTimes(1);
+    expect(onOpenSettings).not.toHaveBeenCalled();
+  });
+
+  it("同じメールの受信箱で、すでに登録されている人には、ログアウトとお問い合わせだけを出す（設計判断 185）", async () => {
+    const { onOpenPage, onOpenSettings, onSignOut } = await renderHome({
+      ...base,
+      summary: null,
+      step: { kind: "alreadyRegistered" },
+    });
+    expect(screen.getAllByText(ALREADY_REGISTERED_TEXT.title).length).toBeGreaterThan(0);
+    expect(screen.getByText(ALREADY_REGISTERED_TEXT.body)).toBeTruthy();
+    expect(screen.queryByText("設定")).toBeNull();
+    await fireEvent.press(screen.getByText("お問い合わせ"));
+    expect(onOpenPage).toHaveBeenCalledWith(PATHS.contact);
+    await fireEvent.press(screen.getByText(ALREADY_REGISTERED_TEXT.signOut));
     expect(onSignOut).toHaveBeenCalledTimes(1);
     expect(onOpenSettings).not.toHaveBeenCalled();
   });
