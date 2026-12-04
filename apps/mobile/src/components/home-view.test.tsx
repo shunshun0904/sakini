@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import {
+  AI_CHAT_TALKERS_TEXT,
   ALREADY_REGISTERED_TEXT,
   CONVERSATION_COUNT_TEXT,
   PATHS,
@@ -19,6 +20,7 @@ const base: HomeData = {
   suggestReview: false,
   pendingLimit: 5,
   conversations: 12,
+  aiChatTalkers: 3,
 };
 
 // RNTL 14 では render と fireEvent が非同期（await する）
@@ -105,6 +107,21 @@ describe("HomeView", () => {
     await renderHome({ ...base, conversations: null });
     expect(screen.queryByText(CONVERSATION_COUNT_TEXT.label)).toBeNull();
     expect(screen.getByText("未読 4件")).toBeTruthy();
+  });
+
+  it("この1週間で、あなたのAIと話した人がいれば、その人数を出す（前向きな数だけ。設計判断 193）", async () => {
+    await renderHome(base);
+    expect(screen.getByText(AI_CHAT_TALKERS_TEXT.label)).toBeTruthy();
+    expect(screen.getByText(AI_CHAT_TALKERS_TEXT.note)).toBeTruthy();
+    expect(screen.getByText("3人")).toBeTruthy();
+  });
+
+  it("AIと話した人が0人のとき・読めなかったときは、その行を出さない", async () => {
+    await renderHome({ ...base, aiChatTalkers: 0 });
+    expect(screen.queryByText(AI_CHAT_TALKERS_TEXT.label)).toBeNull();
+    await renderHome({ ...base, aiChatTalkers: null });
+    expect(screen.queryByText(AI_CHAT_TALKERS_TEXT.label)).toBeNull();
+    expect(screen.getByText(CONVERSATION_COUNT_TEXT.label)).toBeTruthy();
   });
 
   it("アプリにある登録の手続きは、「続ける」でその画面を開く", async () => {

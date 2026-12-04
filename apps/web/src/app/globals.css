@@ -40,6 +40,14 @@
   --color-on-danger: #ffffff; /* bg-danger に載せる文字 */
   /* 画面を暗くする幕と、写真の上のぼかし。明暗どちらでも暗いまま */
   --color-scrim: #0a0f11;
+  /*
+   * 運営の散布図（AIのモテと本人のモテ。設計判断 193）：差の向きの2色（赤↔青）と、差が小さい灰色。
+   * 2色は色覚の多様性のシミュレーションで見分けられることを確かめた値（明暗それぞれの面の色で）。
+   * 灰色は差が小さい人を引っ込める色で、点の位置（灰色の帯の中）でも見分けられる
+   */
+  --color-chart-ai: #ec4647;
+  --color-chart-person: #257de0;
+  --color-chart-even: #8b8b8b;
 
   /*
    * 文字（設計判断 155）：全体は細めのゴシック（Zen Kaku Gothic New）。読み込む前と、読めないときは端末のゴシック。
@@ -109,6 +117,9 @@
     --color-danger-soft: #3a1a18;
     --color-on-danger: #2a0d0a;
     --color-scrim: #020506;
+    --color-chart-ai: #eb6263;
+    --color-chart-person: #338ced;
+    --color-chart-even: #949fa1;
   }
 }
 

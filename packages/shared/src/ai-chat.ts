@@ -92,3 +92,15 @@ export const AI_CHAT_TEXT = {
   settingDescription:
     "AIマッチングしたお相手が、いいね・見送るを決める前に、あなたのAIに質問できます。あなたのAIは、質問票の回答とプロフィールをもとに答えます。会話は、そのお相手のプロフィールの画面で読めます。オフにすると、新しく話せなくなります。",
 } as const;
+
+/**
+ * ホームの前向きな数（設計判断 193。Web とアプリで共通）：この1週間で、あなたのAIと話した人の数。
+ * 1人以上のときだけ出す。数は DB の my_ai_chat_talker_count（days 日。持ち主が読める会話だけを数える）。
+ * 運営が見る2つの軸（AIのモテと本人のモテ）は、本人には出さない（オーナーの判断。2026-12-04）
+ */
+export const AI_CHAT_TALKERS_TEXT = {
+  days: 7,
+  label: "あなたのAIと話した人",
+  note: "この1週間で、あなたのAIと話した人",
+  value: (count: number) => `${count}人`,
+} as const;

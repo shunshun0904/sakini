@@ -1,4 +1,5 @@
 import {
+  AI_CHAT_TALKERS_TEXT,
   ALREADY_REGISTERED_TEXT,
   CONVERSATION_COUNT_TEXT,
   PATHS,
@@ -170,6 +171,17 @@ export function HomeView({
                 label={CONVERSATION_COUNT_TEXT.label}
                 note={CONVERSATION_COUNT_TEXT.note}
                 value={CONVERSATION_COUNT_TEXT.value(data.conversations)}
+              />
+              <View style={styles.divider} />
+            </>
+          ) : null}
+          {/* この1週間で、あなたのAIと話した人の数（前向きな数だけ。設計判断 193）。0人なら出さない */}
+          {data.aiChatTalkers !== null && data.aiChatTalkers > 0 ? (
+            <>
+              <Stat
+                label={AI_CHAT_TALKERS_TEXT.label}
+                note={AI_CHAT_TALKERS_TEXT.note}
+                value={AI_CHAT_TALKERS_TEXT.value(data.aiChatTalkers)}
               />
               <View style={styles.divider} />
             </>

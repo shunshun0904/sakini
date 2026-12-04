@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
+  AI_CHAT_TALKERS_TEXT,
   CONVERSATION_COUNT_TEXT,
   LIKENESS_REVIEW,
   PATHS,
@@ -49,6 +50,7 @@ export default async function HomePage() {
     locationResult,
     limitsResult,
     conversationResult,
+    talkersResult,
   ] = await Promise.all([
     supabase.rpc("list_my_proposals"),
     supabase.rpc("list_my_matches"),
@@ -65,6 +67,8 @@ export default async function HomePage() {
       .maybeSingle(),
     // これまでにあなたのAIが話したお相手の人数（設計判断 126。読めなくてもホームは出す）
     supabase.rpc("my_conversation_count"),
+    // この1週間で、あなたのAIと話した人の数（設計判断 193。読めなくてもホームは出す）
+    supabase.rpc("my_ai_chat_talker_count", { p_days: AI_CHAT_TALKERS_TEXT.days }),
   ]);
   if (proposalsResult.error) throw proposalsResult.error;
   if (matchesResult.error) throw matchesResult.error;
@@ -89,6 +93,7 @@ export default async function HomePage() {
   const paused = state.profile.status === "paused";
   const name = state.profileRow.display_name ?? "あなた";
   const conversations = conversationResult.error ? null : (conversationResult.data ?? 0);
+  const talkers = talkersResult.error ? null : (talkersResult.data ?? 0);
   // 事前登録の間は、AIマッチングはまだ始まらない（β版の公開から）
   const prelaunch = phase === "prelaunch";
   // 事前登録の間は、友だちの招待をホームに出す（設計判断 143。読めなければ出さない）
@@ -157,6 +162,13 @@ export default async function HomePage() {
             <span className="font-bold text-ink">
               {CONVERSATION_COUNT_TEXT.value(conversations)}
             </span>
+          </p>
+        ) : null}
+        {/* この1週間で、あなたのAIと話した人の数（前向きな数だけ。設計判断 193）。0人なら出さない */}
+        {!prelaunch && talkers !== null && talkers > 0 ? (
+          <p className="mt-1 text-sm text-muted">
+            {AI_CHAT_TALKERS_TEXT.note}：
+            <span className="font-bold text-ink">{AI_CHAT_TALKERS_TEXT.value(talkers)}</span>
           </p>
         ) : null}
       </header>

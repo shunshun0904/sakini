@@ -2077,6 +2077,23 @@ export type Database = {
           outcome: string;
         }[];
       };
+      admin_ai_popularity: {
+        Args: { p_days?: number; p_now?: string };
+        Returns: {
+          ai_decided: number;
+          ai_enjoyed: number;
+          ai_liked: number;
+          ai_talkers: number;
+          display_name: string;
+          likeness_avg: number;
+          matches: number;
+          matches_continued: number;
+          picked: number;
+          received_decided: number;
+          received_liked: number;
+          user_id: string;
+        }[];
+      };
       admin_cancel_referral: { Args: { p_invitee: string }; Returns: boolean };
       admin_judgment_bias: {
         Args: { p_days?: number; p_now?: string };
@@ -2670,6 +2687,7 @@ export type Database = {
         Args: { p_message_id: string; p_operator: string; p_reason: string; p_report_id?: string };
         Returns: undefined;
       };
+      my_ai_chat_talker_count: { Args: { p_days?: number }; Returns: number };
       my_conversation_count: { Args: Record<PropertyKey, never>; Returns: number };
       my_duplicate_account: { Args: Record<PropertyKey, never>; Returns: string };
       my_recent_likeness_ratings: {

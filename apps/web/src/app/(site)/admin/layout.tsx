@@ -17,6 +17,7 @@ const LINKS = [
   { href: "/admin/message-cautions", label: "注意のメッセージ" },
   { href: "/admin/sessions", label: "バッチと費用" },
   { href: "/admin/agents", label: "AIの様子" },
+  { href: "/admin/ai-popularity", label: "AIのモテと本人のモテ" },
   { href: "/admin/bias", label: "判定の偏り" },
   { href: "/admin/feedback", label: "利用者の声" },
   { href: "/admin/campaigns", label: "広告・キャンペーン" },

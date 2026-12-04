@@ -108,6 +108,7 @@ describe("loadHome", () => {
         list_my_proposals: [proposal({})],
         list_my_matches: [match({})],
         my_conversation_count: 7,
+        my_ai_chat_talker_count: 3,
       },
     );
     const home = await loadHome(supabase, "u1", { now: NOW });
@@ -121,6 +122,7 @@ describe("loadHome", () => {
       suggestReview: false,
       pendingLimit: 5,
       conversations: 7,
+      aiChatTalkers: 3,
     });
   });
 
@@ -137,6 +139,26 @@ describe("loadHome", () => {
     const home = await loadHome(supabase, "u1", { now: NOW });
     expect(home?.summary).toEqual({ awaitingYou: 0, newMatches: 0, talks: 0, unread: 0 });
     expect(home?.conversations).toBeNull();
+  });
+
+  it("AIと話した人の数を読めなくても、ホームは出す（数を出さないだけ。設計判断 193）", async () => {
+    const supabase = fakeSupabase(
+      {
+        profiles: readyProfile,
+        age_verifications: { status: "approved" },
+        agent_personas: { id: "persona-1" },
+      },
+      {
+        service_phase: "beta",
+        list_my_proposals: [],
+        list_my_matches: [],
+        my_conversation_count: 2,
+      },
+      ["my_ai_chat_talker_count"],
+    );
+    const home = await loadHome(supabase, "u1", { now: NOW });
+    expect(home?.conversations).toBe(2);
+    expect(home?.aiChatTalkers).toBeNull();
   });
 
   it("今のあなたのAIへの本人らしさの評価が低ければ、質問票の見直しを勧める（お休み中は勧めない）", async () => {
