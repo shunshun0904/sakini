@@ -1,8 +1,16 @@
 import { ScrollView, View, useWindowDimensions } from "react-native";
-import { COMPATIBILITY_TEXT, truncateAiReportExcerpt, type AiReportRequest } from "@sakini/shared";
+import {
+  AI_CHAT_TEXT,
+  COMPATIBILITY_TEXT,
+  truncateAiReportExcerpt,
+  type AiChatResponse,
+  type AiReportRequest,
+} from "@sakini/shared";
 import { formatDateTime } from "@/lib/format";
 import type { ProposalDetail } from "@/lib/proposals";
 import { font, makeStyles, radius, SCREEN_MAX_WIDTH, space } from "@/theme";
+import { AiChatTalk, type AiChatActions } from "./ai-chat-talk";
+import { AiChatTurnList } from "./ai-chat-turns";
 import { AiReportAction } from "./ai-report";
 import { ConversationLog } from "./conversation-log";
 import { ProfilePhoto } from "./photo";
@@ -13,17 +21,24 @@ import { Text } from "./text";
 /**
  * お相手のプロフィール（Web の /proposals/[id] と同じ）。写真・自己紹介・AIどうしの会話と、
  * あなたのAIが「相性がよさそう」と思った理由を見せる。いいね／見送るは画面の下（RespondActions）。
+ * AIとの会話（設計判断 190）：お相手の AI と話す欄と、お相手が自分の AI と話した会話（持ち主が読む）
  */
 export function ProposalDetailView({
   data,
+  aiChat = null,
+  aiChatActions = null,
   onReport,
   onReportAi,
   onBlock,
   onOpenChat,
 }: {
   data: ProposalDetail;
+  /** AIとの会話（API の GET /api/proposals/{id}/ai-chat）。読めなかったときは null（欄を出さない） */
+  aiChat?: AiChatResponse | null;
+  /** AIとの会話の操作（話す欄から質問を送るなど）。渡さなければ話す欄を出さない */
+  aiChatActions?: AiChatActions | null;
   onReport: (input: ReportInput) => Promise<void>;
-  /** AI が作った内容（自己紹介・AIどうしの会話）の報告 */
+  /** AI が作った内容（自己紹介・AIどうしの会話・AIとの会話の返事）の報告 */
   onReportAi: (request: AiReportRequest) => Promise<void>;
   onBlock: () => Promise<void>;
   /** 本マッチングのやり取りを開く */
@@ -31,6 +46,10 @@ export function ProposalDetailView({
 }) {
   const styles = useStyles();
   const { name } = data;
+  // 運営が止めているときは話す欄を出さない。話せなくなっても、話した会話は読める
+  const talk = aiChat?.talk;
+  const showTalk = talk !== undefined && talk.enabled && (talk.available || talk.turns.length > 0);
+  const received = aiChat?.received ?? [];
   return (
     <View style={styles.stack}>
       <Photos name={name} urls={data.photoUrls} />
@@ -110,6 +129,35 @@ export function ProposalDetailView({
           onSubmit={onReportAi}
         />
       </Card>
+
+      {showTalk && aiChatActions ? (
+        // いいね・見送るを返したら（表示が変わったら）、話せるかを読み直した値から作り直す
+        <AiChatTalk
+          key={data.view}
+          counterpartName={name}
+          initial={talk}
+          actions={aiChatActions}
+          onReport={onReportAi}
+        />
+      ) : null}
+
+      {received.length > 0 ? (
+        <Card>
+          <Text style={styles.cardTitle} accessibilityRole="header">
+            {AI_CHAT_TEXT.receivedTitle(name)}
+          </Text>
+          <Muted>{AI_CHAT_TEXT.receivedLead(name)}</Muted>
+          <AiChatTurnList
+            turns={received}
+            questionLabel={AI_CHAT_TEXT.counterpart(name)}
+            answerLabel={AI_CHAT_TEXT.myAi}
+            mine="answer"
+            label={AI_CHAT_TEXT.receivedTitle(name)}
+            onReport={onReportAi}
+          />
+          <Muted>{AI_CHAT_TEXT.receivedReport}</Muted>
+        </Card>
+      ) : null}
 
       <SafetyActions counterpartName={name} onReport={onReport} onBlock={onBlock} />
     </View>

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { ApiError } from "@sakini/api-client";
 import {
+  AI_CHAT_TEXT,
   BLOCK_LIST_TEXT,
   DISCOVER_TEXT,
   EMAIL_CHANGE_TEXT,
@@ -68,6 +69,9 @@ type Props = {
   onOpenBlocks?: (() => void) | null;
 };
 
+/** 保存できなかったときの文言を出す節 */
+type ErrorSection = "main" | "research" | "aiChat";
+
 const PAGES: { page: AppWebPage; label: string }[] = [
   { page: PATHS.terms, label: "利用規約" },
   { page: PATHS.privacy, label: "プライバシーポリシー" },
@@ -110,10 +114,11 @@ export function SettingsView({
   const [push, setPush] = useState(data.pushNotifications);
   const [listed, setListed] = useState(data.discoverable);
   const [research, setResearch] = useState(data.researchParticipation);
+  const [aiChatOpen, setAiChatOpen] = useState(data.aiChatOpen);
   const [status, setStatus] = useState(data.status);
   const [busy, setBusy] = useState(false);
-  // 保存できなかったときの文言は、切り替えた行のある節に出す（研究・分析は別の節。設計判断 147）
-  const [error, setError] = useState<{ research: boolean; message: string } | null>(null);
+  // 保存できなかったときの文言は、切り替えた行のある節に出す（研究・分析と AIとの会話は別の節。設計判断 147・190）
+  const [error, setError] = useState<{ section: ErrorSection; message: string } | null>(null);
   const paused = status === "paused";
   // 退会の手前の画面に並べる選択肢（設計判断 125。Web の設定と同じ条件）
   const withdrawal = withdrawalOptions({
@@ -130,11 +135,12 @@ export function SettingsView({
 
   async function update(body: SettingsUpdateRequest) {
     // 押した直後に表示を切り替え、保存に失敗したら元に戻す
-    const previous = { notify, push, listed, research, status };
+    const previous = { notify, push, listed, research, aiChatOpen, status };
     if (body.emailNotifications !== undefined) setNotify(body.emailNotifications);
     if (body.pushNotifications !== undefined) setPush(body.pushNotifications);
     if (body.discoverable !== undefined) setListed(body.discoverable);
     if (body.researchParticipation !== undefined) setResearch(body.researchParticipation);
+    if (body.aiChatOpen !== undefined) setAiChatOpen(body.aiChatOpen);
     if (body.agentPaused !== undefined) setStatus(body.agentPaused ? "paused" : "active");
     setBusy(true);
     setError(null);
@@ -144,15 +150,22 @@ export function SettingsView({
       setPush(result.pushNotifications);
       setListed(result.discoverable);
       setResearch(result.researchParticipation);
+      setAiChatOpen(result.aiChatOpen);
       setStatus((current) => toStatus(result.status, current));
     } catch (e) {
       setNotify(previous.notify);
       setPush(previous.push);
       setListed(previous.listed);
       setResearch(previous.research);
+      setAiChatOpen(previous.aiChatOpen);
       setStatus(previous.status);
       setError({
-        research: body.researchParticipation !== undefined,
+        section:
+          body.researchParticipation !== undefined
+            ? "research"
+            : body.aiChatOpen !== undefined
+              ? "aiChat"
+              : "main",
         message: messageOf(e, "保存できませんでした。"),
       });
     } finally {
@@ -231,9 +244,26 @@ export function SettingsView({
               onValueChange={(value) => void update({ discoverable: value })}
             />
           </Card>
-          {error && !error.research ? <Notice tone="danger">{error.message}</Notice> : null}
+          {error?.section === "main" ? <Notice tone="danger">{error.message}</Notice> : null}
         </View>
       )}
+
+      {data.aiChatEnabled && data.canPause && !data.blocked ? (
+        // AIとの会話（設計判断 190）：運営が使えるようにしている間だけ出す（Web の設定と同じ）
+        <View style={styles.section}>
+          <SectionTitle>{AI_CHAT_TEXT.settingTitle}</SectionTitle>
+          <Card>
+            <SwitchRow
+              label={AI_CHAT_TEXT.settingLabel}
+              description={AI_CHAT_TEXT.settingDescription}
+              value={aiChatOpen}
+              disabled={busy}
+              onValueChange={(value) => void update({ aiChatOpen: value })}
+            />
+          </Card>
+          {error?.section === "aiChat" ? <Notice tone="danger">{error.message}</Notice> : null}
+        </View>
+      ) : null}
 
       {onOpenBlocks && data.canPause && !data.blocked ? (
         // ブロックの解除と、さがすで非表示にした人を戻す（設計判断 182。Web の設定と同じ条件）
@@ -261,7 +291,7 @@ export function SettingsView({
             <LinkRow label={RESEARCH_TEXT.policyLink} onPress={() => onOpenPage(PATHS.privacy)} />
           </Card>
           <Muted>{RESEARCH_TEXT.settingNote}</Muted>
-          {error?.research ? <Notice tone="danger">{error.message}</Notice> : null}
+          {error?.section === "research" ? <Notice tone="danger">{error.message}</Notice> : null}
         </View>
       )}
 

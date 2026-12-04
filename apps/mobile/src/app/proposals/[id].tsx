@@ -1,6 +1,8 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator } from "react-native";
+import type { AiChatResponse } from "@sakini/shared";
+import type { AiChatActions } from "@/components/ai-chat-talk";
 import { ProposalDetailView } from "@/components/proposal-detail-view";
 import { RespondActions } from "@/components/respond-actions";
 import { BackLink, Button, Notice, Screen } from "@/components/ui";
@@ -12,7 +14,10 @@ import { useColors } from "@/theme";
 type Result =
   { status: "ready"; data: ProposalDetail } | { status: "missing" } | { status: "error" };
 
-/** お相手のプロフィール（Web の /proposals/[id]）。いいね／見送る、通報・ブロック */
+/** 画面に出すもの（プロフィールと、AIとの会話。AIとの会話は読めなければ null で、欄を出さない） */
+type Loaded = { result: Result; aiChat: AiChatResponse | null };
+
+/** お相手のプロフィール（Web の /proposals/[id]）。いいね／見送る、AIとの会話、通報・ブロック */
 export default function ProposalScreen() {
   const colors = useColors();
   const router = useRouter();
@@ -22,34 +27,54 @@ export default function ProposalScreen() {
   const { session } = useSession();
   const userId = session?.user.id ?? null;
   const [result, setResult] = useState<Result | null>(null);
+  const [aiChat, setAiChat] = useState<AiChatResponse | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
-  const fetchDetail = useCallback(async (): Promise<Result | null> => {
+  const fetchDetail = useCallback(async (): Promise<Loaded | null> => {
     if (!userId) return null;
-    try {
-      const data = await loadProposalDetail(supabase, userId, proposalId);
-      return data ? { status: "ready", data } : { status: "missing" };
-    } catch {
-      return { status: "error" };
-    }
-  }, [supabase, userId, proposalId]);
+    const [next, chat] = await Promise.all([
+      loadProposalDetail(supabase, userId, proposalId).then(
+        (data): Result => (data ? { status: "ready", data } : { status: "missing" }),
+        (): Result => ({ status: "error" }),
+      ),
+      // AIとの会話（設計判断 190）。読めなくても、ほかの内容は出す
+      api.aiChat.get(proposalId).catch(() => null),
+    ]);
+    return { result: next, aiChat: chat };
+  }, [supabase, api, userId, proposalId]);
+
+  // プロフィールと AIとの会話は、同じときに入れ替える（返事のあとに、話せるかも一緒に変わる）
+  const apply = useCallback((loaded: Loaded) => {
+    setResult(loaded.result);
+    setAiChat(loaded.aiChat);
+  }, []);
 
   useEffect(() => {
     let active = true;
     void fetchDetail().then((next) => {
-      if (active && next) setResult(next);
+      if (active && next) apply(next);
     });
     return () => {
       active = false;
     };
-  }, [fetchDetail]);
+  }, [fetchDetail, apply]);
 
   async function refresh() {
     setRefreshing(true);
     const next = await fetchDetail();
-    if (next) setResult(next);
+    if (next) apply(next);
     setRefreshing(false);
   }
+
+  // AIとの会話の操作（読み直しの間隔が延びないよう、同じ提案の間は同じものを渡す）
+  const aiChatActions = useMemo<AiChatActions>(
+    () => ({
+      reload: () => api.aiChat.get(proposalId),
+      send: (question) => api.aiChat.send(proposalId, { question }),
+      setEnjoyed: (enjoyed) => api.aiChat.setEnjoyed(proposalId, { enjoyed }),
+    }),
+    [api, proposalId],
+  );
 
   function back() {
     if (router.canGoBack()) router.back();
@@ -99,6 +124,8 @@ export default function ProposalScreen() {
       {data ? (
         <ProposalDetailView
           data={data}
+          aiChat={aiChat}
+          aiChatActions={aiChatActions}
           onReport={async (input) => {
             await api.report({
               reportedId: data.counterpartId,

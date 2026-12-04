@@ -13,14 +13,20 @@ import { Button, Field, Notice, RadioRow, TextField, TextLink } from "./ui";
 /**
  * AI が作った内容の報告（Web の components/ai-report.tsx と同じ文言と流れ。設計判断 74）。
  * Google Play の AI 生成コンテンツのポリシー：アプリから出ずに、不快な内容を報告できること。
- * AIどうしの会話・お相手の自己紹介・あなたのAIの設定とサンプル会話の下に置く
+ * AIどうしの会話・お相手の自己紹介・あなたのAIの設定とサンプル会話・AIとの会話の返事の下に置く
  */
 export function AiReportAction({
   target,
   onSubmit,
+  label = "AI の内容を報告する",
+  align = "left",
 }: {
   target: AiReportTarget;
   onSubmit: (request: AiReportRequest) => Promise<void>;
+  /** 報告を開くボタンの文言（AIとの会話の返事では「この返事を報告する」） */
+  label?: string;
+  /** 報告を開くボタンを置く側（右の吹き出しの下では右に寄せる。開いた欄は幅いっぱい） */
+  align?: "left" | "right";
 }) {
   const styles = useStyles();
   const [open, setOpen] = useState(false);
@@ -49,7 +55,10 @@ export function AiReportAction({
   if (done) {
     return <Notice tone="ok">報告を受け付けました。運営が確認し、AI の改善に使います。</Notice>;
   }
-  if (!open) return <TextLink label="AI の内容を報告する" onPress={() => setOpen(true)} />;
+  if (!open) {
+    const link = <TextLink label={label} onPress={() => setOpen(true)} />;
+    return align === "right" ? <View style={styles.right}>{link}</View> : link;
+  }
   return (
     <View style={styles.box}>
       <Field
@@ -100,4 +109,5 @@ const useStyles = makeStyles((colors) => ({
     padding: space.lg,
   },
   choices: { gap: space.sm },
+  right: { alignSelf: "flex-end" },
 }));

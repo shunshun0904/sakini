@@ -340,6 +340,19 @@ test("提案の画面で、お相手の AI に質問して「楽しかった」�
   // 持ち主も、自分の AI の返事を報告できる
   await expect(received.getByRole("button", { name: "この返事を報告する" })).toBeVisible();
   await ownerContext.close();
+
+  // 話した人が「いいね」を返したら、もう質問できない。話した会話は読める
+  await page.getByRole("button", { name: "いいね", exact: true }).click();
+  const sheet = page.getByRole("dialog", { name: "いいねを送る前に" });
+  await choose(page, /あなたらしかったですか/, "4：わりと自分らしい");
+  await sheet.getByRole("button", { name: "いいねを送る" }).click();
+  await expect(page.getByText("いいねしました！")).toBeVisible();
+  await expect(talkTitle).toBeVisible();
+  await expect(page.getByText(MOCK_ANSWER)).toBeVisible();
+  await expect(page.getByLabel("AIへの質問")).toHaveCount(0);
+  await expect(
+    page.getByText("続きはそうたさん本人と。気になったら「いいね」を送りましょう。"),
+  ).toHaveCount(0);
 });
 
 test("設定で、提案のお相手が自分の AI と話せるかを切り替える（運営が止めている間は出さない）", async ({
