@@ -72,6 +72,17 @@ describe("describeNextStep", () => {
     expect(describeNextStep(state({ status: "waitlisted" }))).toEqual({ kind: "waitlisted" });
     expect(describeNextStep(state({ status: "banned" }))).toEqual({ kind: "unavailable" });
   });
+
+  it("同じメールの受信箱で、すでに登録されている人（設計判断 185）", () => {
+    expect(describeNextStep(state({}, { duplicateAccount: "registered" }))).toEqual({
+      kind: "alreadyRegistered",
+    });
+    // 前のアカウントが利用停止なら、利用できない状態と同じ
+    expect(describeNextStep(state({}, { duplicateAccount: "unavailable" }))).toEqual({
+      kind: "unavailable",
+    });
+    expect(routeAfterStep(PATHS.alreadyRegistered)).toBe("/");
+  });
 });
 
 describe("appScreenFor・routeAfterStep", () => {

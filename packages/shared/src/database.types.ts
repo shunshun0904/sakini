@@ -2422,6 +2422,7 @@ export type Database = {
         Returns: undefined;
       };
       my_conversation_count: { Args: Record<PropertyKey, never>; Returns: number };
+      my_duplicate_account: { Args: Record<PropertyKey, never>; Returns: string };
       my_recent_likeness_ratings: {
         Args: { p_limit?: number };
         Returns: {

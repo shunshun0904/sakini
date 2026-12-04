@@ -183,6 +183,20 @@ describe("loadHome", () => {
     expect(home?.step).toMatchObject({ kind: "continue", path: "/onboarding/consent" });
   });
 
+  it("同じメールの受信箱で、すでに登録されている人には件数を読まず、その案内を返す（設計判断 185）", async () => {
+    const supabase = fakeSupabase(
+      {
+        profiles: readyProfile,
+        age_verifications: { status: "approved" },
+        agent_personas: { id: "persona-1" },
+      },
+      { service_phase: "live", my_duplicate_account: "registered" },
+    );
+    const home = await loadHome(supabase, "u1", { now: NOW });
+    expect(home?.summary).toBeNull();
+    expect(home?.step).toEqual({ kind: "alreadyRegistered" });
+  });
+
   it("同意済みかは、サーバーから読んだいまの規約の版で判定する（設計判断 175）", async () => {
     const tables = {
       profiles: { ...readyProfile, terms_version: "2026-11-30" },

@@ -32,6 +32,7 @@ const ATTRIBUTION_MAX_AGE = ATTRIBUTION_WINDOW_DAYS * 24 * 60 * 60;
 const PROTECTED_PREFIXES = [
   "/onboarding",
   "/waitlist",
+  "/already-registered",
   "/home",
   "/discover",
   "/proposals",

@@ -7,6 +7,7 @@ import {
   isConsentRenewal,
   isInServiceFlow,
   isTermsVersionCurrent,
+  parseDuplicateAccount,
   resolveNextPath,
   type OnboardingState,
 } from "../src";
@@ -266,5 +267,56 @@ describe("本人確認のやり直し（設計判断 83）", () => {
       { ...ready, latestAgeVerificationStatus: "rejected" },
     );
     expect(resolveNextPath(rejected)).toBe(PATHS.age);
+  });
+});
+
+describe("同じメールの受信箱で、すでに登録されている人（設計判断 185）", () => {
+  /** 登録をすべて終えた人 */
+  const done = state(
+    {
+      ...consented,
+      prefecture: "13",
+      questionnaire_completed_at: "2026-11-23T00:00:00Z",
+      age_verified_at: "2026-11-24T00:00:00Z",
+      status: "active",
+    },
+    { latestAgeVerificationStatus: "approved", hasActivePersona: true },
+  );
+
+  it("前のアカウントがあれば、手続きのどこにいても「すでに登録されています」の画面だけ", () => {
+    const fresh = state({}, { duplicateAccount: "registered" });
+    expect(resolveNextPath(fresh)).toBe(PATHS.alreadyRegistered);
+    expect(canAccess(PATHS.alreadyRegistered, fresh)).toBe(true);
+    expect(canAccess(PATHS.consent, fresh)).toBe(false);
+    expect(canAccess(PATHS.settings, fresh)).toBe(false);
+
+    const duplicate = { ...done, duplicateAccount: "registered" as const };
+    expect(resolveNextPath(duplicate)).toBe(PATHS.alreadyRegistered);
+    expect(canAccess(PATHS.home, duplicate)).toBe(false);
+  });
+
+  it("前のアカウントが利用停止なら「ご利用いただけません」", () => {
+    const s = state({}, { duplicateAccount: "unavailable" });
+    expect(resolveNextPath(s)).toBe(PATHS.unavailable);
+    expect(canAccess(PATHS.unavailable, s)).toBe(true);
+    expect(canAccess(PATHS.alreadyRegistered, s)).toBe(false);
+  });
+
+  it("本人が利用停止なら、前のアカウントより利用停止の画面を先に出す", () => {
+    const s = state({ status: "banned" }, { duplicateAccount: "registered" });
+    expect(resolveNextPath(s)).toBe(PATHS.unavailable);
+  });
+
+  it("前のアカウントがなければ、案内の画面は開かない", () => {
+    expect(canAccess(PATHS.alreadyRegistered, done)).toBe(false);
+    expect(canAccess(PATHS.alreadyRegistered, { ...done, duplicateAccount: null })).toBe(false);
+    expect(resolveNextPath({ ...done, duplicateAccount: null })).toBe(PATHS.home);
+  });
+
+  it("DB の戻り値は、知っている値だけ読む", () => {
+    expect(parseDuplicateAccount("registered")).toBe("registered");
+    expect(parseDuplicateAccount("unavailable")).toBe("unavailable");
+    expect(parseDuplicateAccount(null)).toBeNull();
+    expect(parseDuplicateAccount("other")).toBeNull();
   });
 });
