@@ -107,6 +107,7 @@ Free には自動のバックアップがなく、1週間使われないとプ�
 支払いは月 $25 です。Free から上げたプロジェクトは Nano のまま残り、Micro と同じ値段がかかるので Micro に替えます（替えるときに数分止まる）。
 
 本番のプロジェクト（東京）は作成済みで、2026-11-26 に、その時点の全42本（foundation から foreign_key_indexes まで）を適用しました。
+2026-12-05 に `20261204200000_ai_chat_turn_engine.sql` まで（全78本）を当て、続けて画面とワーカーを `43449b4` でデプロイしました。
 新しいマイグレーションが main に入ったら、オーナーが次の手順（Supabase CLI）で本番に当てます。
 実行する場所は、**オーナーのパソコン**か、**AWS のコンソールの CloudShell**（下の「CloudShell で実行するとき」）です。
 
@@ -137,7 +138,7 @@ pnpm exec supabase migration list --remote      # 当てたあと、手元と本
 - Supabase CLI 3.x の `db push` は、何も付けないとローカルの DB が対象です。本番には `--remote` を付けます
 - DB に直接つなげる IP を絞ったあと（下の「DB・API キー・組織の守り」）は、`db push` の前に、作業するパソコン（CloudShell なら CloudShell）の IP を許可に足し、終わったら外します
 - 適用後、ダッシュボードの Advisors（Security・Performance）で、次の想定どおりのもの以外に指摘がないことを確かめます。CI でも、マイグレーションを全部当てた DB で守りの検査を毎回動かしています（設計判断 108）
-  - WARN「Public Can Execute SECURITY DEFINER Function」（未ログインで呼べる5つ：`app_requirements`・`current_site_notice`・`get_service_area_prefectures`・`referral_code_is_valid`・`service_phase`）と「Signed-In Users Can Execute SECURITY DEFINER Function」（ログイン後に呼べる39）：画面やアプリから RPC として呼ぶ関数で、マイグレーションで明示的に許可している（ほかの関数は、foundation で既定の実行の権限を外している）。数が増えたら、意図して許可したものか確かめる（ログイン後に呼べる関数の一覧は `supabase/tests/database/security_checks.test.sql`。Advisors の一覧と同じになる）
+  - WARN「Public Can Execute SECURITY DEFINER Function」（未ログインで呼べる5つ：`app_requirements`・`current_site_notice`・`get_service_area_prefectures`・`referral_code_is_valid`・`service_phase`）と「Signed-In Users Can Execute SECURITY DEFINER Function」（ログイン後に呼べる40）：画面やアプリから RPC として呼ぶ関数で、マイグレーションで明示的に許可している（ほかの関数は、foundation で既定の実行の権限を外している）。数が増えたら、意図して許可したものか確かめる（ログイン後に呼べる関数の一覧は `supabase/tests/database/security_checks.test.sql`。Advisors の一覧と同じになる）
   - INFO「RLS Enabled No Policy」（23のテーブル）：サーバー（service role）と DB の関数だけが使うテーブルで、ポリシーがないので利用者からは読めない
   - INFO「Unused Index」：利用者がまだいないため。公開から数か月たっても使われない索引は見直す。INFO「No Primary Key」（`private.rate_limit_events`）：回数制限の記録で、外からは見えない
   - 次の2つは Auth の設定についての指摘で、マイグレーションでは増えも減りもしない
@@ -197,6 +198,8 @@ Free プランで 2026-06-03 以降に作ったプロジェクトは、Supabase 
 4. Providers → Email の「Email OTP Length」を 8 にする。自分あてにログインのメールを送り、コードが8桁で届くこと、
    リンクとコードの両方で入れることを確かめる（7. の 1.）
 
+本番では、2026-12-05 に 1.・2. を済ませました。アプリはまだ誰にも配っていないので 3. は要りません。4. はまだです。
+
 **CAPTCHA（Cloudflare Turnstile。設計判断 108・109）**
 
 機械による登録と、ログインのコードの大量送信を防ぎます。Supabase で有効にすると、コードを送るときと、パスワードでログインするとき
@@ -253,6 +256,10 @@ Free プランで 2026-06-03 以降に作ったプロジェクトは、Supabase 
    動かなければ、オンに戻すと元どおりになる
 5. 数日後、プロジェクトの Realtime のレポートで、Broadcast Events が出ていて、Postgres Changes Events が出ていないことを確かめる
 
+本番では、2026-12-05 に 1. を済ませました（アプリはまだ配っていないので、2. は要りません）。3. は、本物の2人のやり取りが
+できてから確かめます。事前登録の間のやり取りは、テスト用アカウントと架空の利用者のあいだだけで、新しいメッセージの知らせは
+お相手（架空の利用者）のチャンネルにだけ届くため、確かめられません。4.・5. はその後です。
+
 **同じメールの受信箱の別名での二重登録を止める（設計判断 185）**
 
 1. マイグレーション `20261204120000_email_inbox_duplicates.sql` を上の手順で本番に当て、**続けて画面をデプロイする**（3.7）。
@@ -263,6 +270,9 @@ Free プランで 2026-06-03 以降に作ったプロジェクトは、Supabase 
    「すでに登録されています」で止まる。使い続けるなら、運営の画面「挙動テスト」でテスト用アカウントにする（止まっていても
    指定できる）か、`scripts/change-email.mjs`（「8. 運用」のメールアドレスの変更）で別の受信箱のメールアドレスに変える
 3. 前の版のアプリでは、止められた人は同意の画面まで進み、同意を送ると「すでに登録されています」と断られる（先へは進めない）
+
+本番では、2026-12-05 に 1. を済ませました。当てる前に、同じ決まりで数えて、止められるアカウントは0件でした
+（同じ受信箱のアカウントは、架空の利用者・テスト用アカウント・運営者だけで、どれも数えない）。
 
 ## 3. AWS
 
@@ -935,6 +945,8 @@ AIマッチングと未読のメッセージを、メールに加えてアプリ
    開くとその画面へ移ることを確かめる。そのチャットを開いている間に届いた通知は、帯も音も出ない。
    読まないうちにお相手が続けて送っても、2通目の通知は来ない（読んだ後の次のメッセージでまた届く）
 
+本番では、2026-12-05 に 3. を済ませました（画面もデプロイ済み）。1.・2.・4. 以降はまだです。
+
 - 宛先（Expo の push token）は端末の識別子の一つなので、データ セーフティの「Device or other IDs」（7. 不正な複数アカウント
   と同じ項目）に含まれる。目的に「App functionality」を足す。プライバシーポリシーの追記は弁護士の確認へ（#19）
 - 通知のアイコンは `apps/mobile/assets/notification-icon.png`（アプリのアイコンの形を白一色にしたもの）
@@ -1306,6 +1318,8 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
      話す欄が出ないときは、提案が返事待ちで期限内か、両方とも年齢確認が済んでいるかを確かめる（`private.ai_chat_open_for`）。
      使ったトークンは `private.ai_chat_daily_usage` で見る。返事の版が `0.1.0+aichat-v3` で残っているかは、下の SQL で確かめる。
      β版にして本物の利用者に開く前に、2. の弁護士の確認の扱いを決め直す
+     本番では、2026-12-05 に 1.〜5. を済ませた。2. は、弁護士の確認より前に、テスト用アカウントだけで使えるようにすると
+     オーナーが決めた（アプリはまだ配っていない）。6. の確かめは、テスト用アカウントに返事待ちの提案ができてから
   7. 上限を変えるときは、SQL（Supabase の SQL Editor）で次の値を変える（例：
      `update public.service_settings set value = '5' where key = 'ai_chat_turns_per_day';`）。今の値と今日（日本時間）の返事の数は、
      同じ管理画面で見られる
@@ -1670,6 +1684,8 @@ rm -rf /tmp/sakini-backup-drill
 8. 東京の中だけで動いているかを確かめる：数日後に、Cost Explorer で Bedrock の使用タイプ（Usage type）が東京（`APN1` で始まる）の
    ものだけであること。ほかの地域のものがあれば `age_check_model` を見直す
 
+本番では、2026-12-05 に 5. を済ませました（`enable_age_checks` は false のまま。1.〜4. と 6. 以降はまだ）。
+
 ### 11.2 運用
 
 - 失敗したとき：AWS・Bedrock・Supabase の失敗は「確認できなかった（やり直し待ち）」として残り、30分あけて3回までやり直す。
@@ -1712,6 +1728,8 @@ rm -rf /tmp/sakini-backup-drill
    「顔の数値の照らし合わせ：…」か「顔が似ている人」が出ること
 6. Google Play Console のデータ セーフティで、「Photos」の目的に「Fraud prevention, security, and compliance」が入っているかを
    確かめ、なければ足す（共有しない）
+
+本番では、2026-12-05 に 3. を済ませました（`enable_face_matching` は false のまま。ほかはまだ）。
 
 ### 11.4 顔の照らし合わせの運用
 
