@@ -245,7 +245,8 @@ export const SELF_INTRO_DRAFT_HINT =
  * 人だと分かる弱さの半径3。JPEG の品質72、位置情報などのメタデータなし。設計判断 173）。
  * お相手に希望する性別で選び、その他・未回答なら出さない。
  * 服装・髪型・場所を変えた男女8枚ずつにする（女性は8枚そろった。男性は Canva の無料の回数が月に数枚のため、
- * 前の2枚のまま。作れた分から足す）。
+ * 新しい8枚のうち作れた1枚（male-3）と前の2枚（male-1・2）の3枚。新しい分は male-3 から順の名前で前に足し、
+ * 8枚そろったら male-1〜8 を新しい8枚にして前の2枚を外す）。
  * 足すときは、Web の public/backdrops とアプリの assets/backdrops に同じ画像を置き、アプリの lib/backdrops.ts にも足す
  */
 export const BACKDROPS = {
@@ -259,7 +260,7 @@ export const BACKDROPS = {
     "female-7",
     "female-8",
   ],
-  male: ["male-1", "male-2"],
+  male: ["male-3", "male-1", "male-2"],
 } as const;
 
 export type BackdropKind = keyof typeof BACKDROPS;

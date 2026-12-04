@@ -18,6 +18,7 @@ const SOURCES: Record<string, ImageSourcePropType> = {
   "female-8": require("../../assets/backdrops/female-8.jpg"),
   "male-1": require("../../assets/backdrops/male-1.jpg"),
   "male-2": require("../../assets/backdrops/male-2.jpg"),
+  "male-3": require("../../assets/backdrops/male-3.jpg"),
 };
 
 const cache = new Map<string, readonly BackdropPhoto[]>();
