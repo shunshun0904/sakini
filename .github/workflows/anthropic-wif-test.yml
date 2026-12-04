@@ -54,10 +54,10 @@ on:
         options: ["off", low, medium]
         default: "off"
       ai_chat_prompt:
-        description: ai-chat で使う返事の指示の版（v1＝今の本番、v2＝本人へのつなぎ・指示の書き込みを勧誘の前ぶれとして知らせる・前のメッセージを書き出さない版、v3＝v2 に勧誘と前ぶれの境目を足した版）
+        description: ai-chat で使う返事の指示の版（v3＝今の本番。v2 に勧誘と前ぶれの境目を足した版、v1＝以前の本番、v2＝本人へのつなぎ・指示の書き込みを勧誘の前ぶれとして知らせる・前のメッセージを書き出さない版）
         type: choice
-        options: [v1, v2, v3]
-        default: v1
+        options: [v3, v1, v2]
+        default: v3
       run_id:
         description: report で読む、過去の eval の実行番号（Actions の URL の runs/ の後ろの数字）
         type: string

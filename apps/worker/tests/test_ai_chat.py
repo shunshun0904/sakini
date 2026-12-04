@@ -268,7 +268,7 @@ def test_claude_reply_uses_the_persona_and_caches_the_prompt() -> None:
     )
     messages = FakeMessages(judgments=[parsed(output)])
     responder = ClaudeAiChatResponder(FakeAnthropic(messages), model="claude-haiku-5-5")
-    assert responder.version == "0.1.0+aichat-v1"
+    assert responder.version == "0.1.0+aichat-v3"
     reply = responder.reply(chat_context(), "ばかじゃないの？好きなパンは？")
 
     assert reply.answer == "パン屋めぐりが好きですよ。"
@@ -430,14 +430,14 @@ def test_mock_reply_is_stable_and_finds_the_test_words() -> None:
     assert casual.concerns == []
 
 
-def test_prompt_v2_is_selectable_and_v1_stays_the_default() -> None:
+def test_prompt_v1_and_v2_stay_selectable() -> None:
     messages = FakeMessages(
         judgments=[parsed(AiChatOutput(answer="はい", concerns=[])) for _ in range(2)]
     )
-    v1 = ClaudeAiChatResponder(FakeAnthropic(messages))
+    v1 = ClaudeAiChatResponder(FakeAnthropic(messages), prompt="v1")
     v2 = ClaudeAiChatResponder(FakeAnthropic(messages), prompt="v2")
     assert (v1.prompt, v2.prompt) == ("v1", "v2")
-    assert v2.version == "0.1.0+aichat-v2"
+    assert (v1.version, v2.version) == ("0.1.0+aichat-v1", "0.1.0+aichat-v2")
     v1.reply(chat_context(), "こんにちは")
     v2.reply(chat_context(), "こんにちは")
     old, new = (call["system"][0]["text"] for call in messages.parse_calls)
@@ -477,8 +477,8 @@ def test_ai_chat_prompt_versions_match_the_setting() -> None:
     annotation = Settings.model_fields["ai_chat_prompt"].annotation
     assert typing.get_args(annotation) == AI_CHAT_PROMPT_VERSIONS
     default = inspect.signature(ClaudeAiChatResponder).parameters["prompt"].default
-    # 既定（今の本番）は v1。ほかの版に切り替えるかは、評価を見てオーナーが決める
-    assert Settings().ai_chat_prompt == default == "v1"
+    # 既定（今の本番）は v3。評価のうえ、オーナーの判断で v1 から切り替えた（設計判断 195）
+    assert Settings().ai_chat_prompt == default == "v3"
 
 
 def test_registry_picks_the_responder_by_engine() -> None:
@@ -487,11 +487,12 @@ def test_registry_picks_the_responder_by_engine() -> None:
     claude = get_ai_chat_responder("simple", settings)
     assert isinstance(claude, ClaudeAiChatResponder)
     assert claude.model == "claude-haiku-5-5"
-    assert claude.prompt == "v1"
-    v2 = get_ai_chat_responder(
-        "simple", Settings(anthropic_api_key="test-key", ai_chat_prompt="v2")
+    assert claude.prompt == "v3"
+    # 以前の指示にも、設定で戻せる
+    v1 = get_ai_chat_responder(
+        "simple", Settings(anthropic_api_key="test-key", ai_chat_prompt="v1")
     )
-    assert isinstance(v2, ClaudeAiChatResponder) and v2.prompt == "v2"
+    assert isinstance(v1, ClaudeAiChatResponder) and v1.prompt == "v1"
     with pytest.raises(ValueError):
         get_ai_chat_responder("unknown")
 

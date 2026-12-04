@@ -101,6 +101,6 @@ def get_ai_chat_responder(name: str, settings: Settings | None = None) -> AiChat
         return ClaudeAiChatResponder(
             client=_claude_client(settings),
             model=(settings.conversation_model if settings else None) or DEFAULT_MODEL,
-            prompt=settings.ai_chat_prompt if settings else "v1",
+            prompt=settings.ai_chat_prompt if settings else "v3",
         )
     raise ValueError(f"unknown conversation engine: {name} (known: mock, simple)")
