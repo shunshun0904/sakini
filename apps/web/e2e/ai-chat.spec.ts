@@ -1,6 +1,7 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import {
   AI_CHAT_ERROR_TEXT,
+  AI_CHAT_TALKERS_TEXT,
   type AiChatResponse,
   type AiChatSendResponse,
   type SettingsResponse,
@@ -339,7 +340,16 @@ test("提案の画面で、お相手の AI に質問して「楽しかった」�
   await expect(received.getByText(MOCK_ANSWER)).toBeVisible();
   // 持ち主も、自分の AI の返事を報告できる
   await expect(received.getByRole("button", { name: "この返事を報告する" })).toBeVisible();
+  // 持ち主のホームには、この1週間で自分の AI と話した人の数を出す（前向きな数だけ。設計判断 193）
+  await ownerPage.goto("/home");
+  await expect(
+    ownerPage.getByText(`${AI_CHAT_TALKERS_TEXT.note}：${AI_CHAT_TALKERS_TEXT.value(1)}`),
+  ).toBeVisible();
   await ownerContext.close();
+  // 話した人のホームには出さない（まだ誰も、話した人の AI と話していない）
+  await page.goto("/home");
+  await expect(page.getByText(AI_CHAT_TALKERS_TEXT.note, { exact: false })).toHaveCount(0);
+  await page.goto(`/proposals/${talkerProposal}`);
 
   // 話した人が「いいね」を返したら、もう質問できない。話した会話は読める
   await page.getByRole("button", { name: "いいね", exact: true }).click();
@@ -474,4 +484,42 @@ test("運営は、AIとの会話を使えるようにして止め、確かめる
   expect(log?.[2]?.detail).toEqual({ enabled: true });
   expect(JSON.stringify(log)).not.toContain("投資");
   await operatorContext.close();
+});
+
+test("運営は、AIのモテと本人のモテを、期間を選んで見られる（見たことは操作の記録に残る）", async ({
+  page,
+}) => {
+  await loginAsOperator(page);
+  await page.goto("/admin");
+  await page.getByRole("link", { name: "AIのモテと本人のモテ" }).click();
+  await expect(page).toHaveURL(/\/admin\/ai-popularity$/);
+  await expect(page.getByRole("heading", { level: 1, name: "AIのモテと本人のモテ" })).toBeVisible();
+  const periods = page.getByRole("navigation", { name: "集計する期間" });
+  await expect(periods.getByRole("link", { name: "直近90日" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  await expect(page.getByText("散布図に出せる人", { exact: true })).toBeVisible();
+
+  await periods.getByRole("link", { name: "直近30日" }).click();
+  await expect(page).toHaveURL(/days=30$/);
+  await expect(periods.getByRole("link", { name: "直近30日" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  // 散布図に出せる人がいれば散布図を、いなければその旨を出す（ほかのテストのデータによる）
+  await expect(
+    page
+      .getByRole("group", { name: /散布図/ })
+      .or(page.getByText(/両方の軸を出せる人.*はまだいません/)),
+  ).toBeVisible();
+
+  const { data: log, error } = await adminClient()
+    .from("operator_audit_log")
+    .select("action, detail")
+    .eq("action", "view_ai_popularity")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  if (error) throw error;
+  expect(log).toEqual([{ action: "view_ai_popularity", detail: { days: 30 } }]);
 });

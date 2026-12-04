@@ -14,6 +14,7 @@ export const OPERATOR_ACTION_LABELS = {
   view_message_cautions: "注意のメッセージを見た",
   view_session: "AIどうしの会話を見た",
   view_agent_monitoring: "AIの様子を見た",
+  view_ai_popularity: "AIのモテと本人のモテを見た",
   review_age_verification: "年齢確認を審査した",
   reset_age_retry: "年齢確認の出し直しの回数を戻した",
   review_photo: "写真を審査した",

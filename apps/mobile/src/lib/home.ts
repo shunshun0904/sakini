@@ -1,4 +1,5 @@
 import {
+  AI_CHAT_TALKERS_TEXT,
   LIKENESS_REVIEW,
   greetingFor,
   proposalView,
@@ -72,6 +73,11 @@ export type HomeData = {
    * 登録が済んでいないとき・読めないときは null
    */
   conversations: number | null;
+  /**
+   * この1週間で、あなたのAIと話した人の数（設計判断 193。Web のホームと同じ my_ai_chat_talker_count）。
+   * 登録が済んでいないとき・読めないときは null。画面には1人以上のときだけ出す
+   */
+  aiChatTalkers: number | null;
 };
 
 /**
@@ -98,18 +104,21 @@ export async function loadHome(
   let suggestReview = false;
   let pendingLimit: number | null = null;
   let conversations: number | null = null;
+  let aiChatTalkers: number | null = null;
   if (step.kind === "home") {
-    const [proposals, matches, likeness, limits, conversationCount] = await Promise.all([
-      supabase.rpc("list_my_proposals"),
-      supabase.rpc("list_my_matches"),
-      supabase.rpc("my_recent_likeness_ratings", { p_limit: LIKENESS_REVIEW.recent }),
-      supabase
-        .from("plan_limits")
-        .select("max_pending_proposals")
-        .eq("plan", state.profileRow.plan)
-        .maybeSingle(),
-      supabase.rpc("my_conversation_count"),
-    ]);
+    const [proposals, matches, likeness, limits, conversationCount, talkerCount] =
+      await Promise.all([
+        supabase.rpc("list_my_proposals"),
+        supabase.rpc("list_my_matches"),
+        supabase.rpc("my_recent_likeness_ratings", { p_limit: LIKENESS_REVIEW.recent }),
+        supabase
+          .from("plan_limits")
+          .select("max_pending_proposals")
+          .eq("plan", state.profileRow.plan)
+          .maybeSingle(),
+        supabase.rpc("my_conversation_count"),
+        supabase.rpc("my_ai_chat_talker_count", { p_days: AI_CHAT_TALKERS_TEXT.days }),
+      ]);
     if (proposals.error) throw proposals.error;
     if (matches.error) throw matches.error;
     summary = summarizeHome(proposals.data ?? [], matches.data ?? [], now);
@@ -122,6 +131,8 @@ export async function loadHome(
     pendingLimit = limits.data?.max_pending_proposals ?? null;
     // 話した人数を読めなくても、ホームは出す（数を出さないだけ）
     conversations = conversationCount.error ? null : (conversationCount.data ?? 0);
+    // AIと話した人の数も、読めなければ出さないだけ
+    aiChatTalkers = talkerCount.error ? null : (talkerCount.data ?? 0);
   }
 
   return {
@@ -134,5 +145,6 @@ export async function loadHome(
     suggestReview,
     pendingLimit,
     conversations,
+    aiChatTalkers,
   };
 }
