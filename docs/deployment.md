@@ -1279,8 +1279,8 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
   `ai_chat_enabled` が false の間は、画面に話す欄と設定の切り替えを出さず、API は「いまは、お相手のAIと話せません。」を返す
   （これまでの会話は、持ち主の提案の画面で読める）。使えるようにするときは、1.〜6. の順に進める
   1. マイグレーション `20261204170000_ai_chats.sql`・`20261204180000_ai_chat_report_source.sql`・
-     `20261204180100_ai_chat_reports.sql`・`20261204180200_test_agent_terms_version_3.sql`・`20261204190000_ai_popularity.sql` を
-     「2. Supabase」の手順で当ててから、画面とワーカーをデプロイする（3.7）。まだ当てていないほかの機能のマイグレーションも一緒に
+     `20261204180100_ai_chat_reports.sql`・`20261204180200_test_agent_terms_version_3.sql`・`20261204190000_ai_popularity.sql`・
+     `20261204200000_ai_chat_turn_engine.sql` を「2. Supabase」の手順で当ててから、画面とワーカーをデプロイする（3.7）。まだ当てていないほかの機能のマイグレーションも一緒に
      当たるので、それぞれの節の順番も確かめる（Broadcast と、メールの別名での二重登録は、当てたら続けて画面をデプロイする など）
   2. 規約・プライバシーポリシー・同意画面に AIとの会話を書き足した版（規約の版 2026-12-05。設計判断 191）を出してあること
      （1. のデプロイで出て、全員に同意を取り直す。まだ 2026-12-04 の版を出していなければ、取り直しは1回で済む）。弁護士の確認（#19）は
@@ -1292,8 +1292,8 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
      設計判断 78）を上げる
   3. 返事の指示の版を確かめる：ワーカーの `AI_CHAT_PROMPT`（Terraform の `ai_chat_prompt`。既定は `v3`。設計判断 195）。
      `terraform plan` で、ワーカーのタスク定義の `AI_CHAT_PROMPT` が `"v3"` になることを確かめてから `terraform apply` する
-     （この変数を足した版を当てる前は、変数がなく、ワーカーのイメージの既定の版で動く）。版は本番の DB に残らないので、
-     今の版はタスク定義で確かめる
+     （この変数を足した版を当てる前は、変数がなく、ワーカーのイメージの既定の版で動く）。返事ごとに、作った部品の名前と版
+     （`claude`・`0.1.0+aichat-v3` のように、版の末尾が返事の指示の版）が `ai_chat_turns` に残る（設計判断 196。下の SQL）
   4. 費用の見込み（1往復ごとに Claude を1回呼ぶ）を確かめる。評価（設計判断 195）のトークン数と Claude Haiku 5.5 の料金
      （`apps/worker/evals/pricing.py`）では、返事1回あたり約 $0.00014、キャッシュが効かなくても約 $0.0005。下の
      `ai_chat_daily_token_limit`（既定500万）で止まるので、1日あたり約 $0.19〜0.7 まで。1人が1日に送れるのは最大30回（10回×3人）
@@ -1304,7 +1304,8 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
      テスト用アカウントに届いた架空の利用者からの提案の画面で、お相手の AI に、ふつうの質問・人物像に書かれていないこと（本人に
      聞くよう返すか）・指示の書き込み（5. の画面に勧誘の前ぶれとして出るか。運営へのメールは1時間ごとのタスクから）を送る。
      話す欄が出ないときは、提案が返事待ちで期限内か、両方とも年齢確認が済んでいるかを確かめる（`private.ai_chat_open_for`）。
-     使ったトークンは `private.ai_chat_daily_usage` で見る。β版にして本物の利用者に開く前に、2. の弁護士の確認の扱いを決め直す
+     使ったトークンは `private.ai_chat_daily_usage` で見る。返事の版が `0.1.0+aichat-v3` で残っているかは、下の SQL で確かめる。
+     β版にして本物の利用者に開く前に、2. の弁護士の確認の扱いを決め直す
   7. 上限を変えるときは、SQL（Supabase の SQL Editor）で次の値を変える（例：
      `update public.service_settings set value = '5' where key = 'ai_chat_turns_per_day';`）。今の値と今日（日本時間）の返事の数は、
      同じ管理画面で見られる
@@ -1315,6 +1316,22 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
     使った量は `private.ai_chat_daily_usage` で見られる
   - 返事は、持ち主の人物像とプロフィール、AIどうしの会話だけをもとに作る（ワーカーの `engine/chat.py`）。連絡先や URL の
     ある質問は Claude に送らずにはじく。返事を作れなかった質問は消し、1日の回数に数えない
+  - 返事の指示の版を変えたら、版ごとの返事の数と、運営に知らせた質問の数（うち勧誘の前ぶれ）を比べる（設計判断 196。
+    `20261204200000_ai_chat_turn_engine.sql` より前の返事は、名前と版が空の行に入る）
+
+    ```sql
+    select t.engine_name, t.engine_version,
+           count(*) as replies,
+           count(*) filter (where exists (
+             select 1 from public.ai_chat_flags f where f.turn_id = t.id)) as flagged,
+           count(*) filter (where exists (
+             select 1 from public.ai_chat_flags f
+             where f.turn_id = t.id and f.category = 'solicitation_sign')) as solicitation_signs
+    from public.ai_chat_turns t
+    where t.answered_at >= now() - interval '30 days'
+    group by 1, 2
+    order by 1, 2;
+    ```
 
 - 毎晩のAIの会話の上限（設計判断 124）：返事をしていないAIマッチングが `plan_limits` の `max_pending_proposals`（既定5人）に
   達した人には、返事をするか期限が切れるまで会話を作らない。`service_settings` の `matching_inactive_days`（既定7日）Web も

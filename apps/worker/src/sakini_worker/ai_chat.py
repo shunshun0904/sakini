@@ -10,7 +10,7 @@
 4. 返事を作る。作れなかったら質問を消す（使ったトークンは1日の上限に数える）
 5. 返事に連絡先などが混じっていたら、決まった返事に差し替えて残す（answer_ai_chat_turn。
    話す人の質問に見つかった出るべきでない内容も一緒に残し、運営への通知と、持ち主に見せないことは
-   DB が決める）
+   DB が決める）。返事を作った部品の名前と版（`claude`・`0.1.0+aichat-v3` など。設計判断 196）も残す
 
 消した質問は、1日の回数に数えない（DB が質問の行で数えるため）。
 """
@@ -75,6 +75,9 @@ class AiChatStore(Protocol):
         answer: str,
         token_usage: dict[str, Any],
         concerns: list[dict[str, str]],
+        *,
+        engine_name: str,
+        engine_version: str,
     ) -> bool: ...
 
     def discard(self, turn_id: int, token_usage: dict[str, Any]) -> None: ...
@@ -126,6 +129,9 @@ class SupabaseAiChatStore:
         answer: str,
         token_usage: dict[str, Any],
         concerns: list[dict[str, str]],
+        *,
+        engine_name: str,
+        engine_version: str,
     ) -> bool:
         response = self._rpc(
             "answer_ai_chat_turn",
@@ -134,6 +140,9 @@ class SupabaseAiChatStore:
                 "p_answer": answer,
                 "p_token_usage": token_usage,
                 "p_concerns": concerns,
+                # 返事を作った部品の名前と版（設計判断 196。版の末尾が返事の指示の版）
+                "p_engine_name": engine_name,
+                "p_engine_version": engine_version,
             },
         )
         _check_status(response, "saving the reply")
@@ -224,6 +233,14 @@ def reply_to_turn(
 
     answer = safe_answer(reply.answer)
     concerns = [asdict(concern) for concern in reply.concerns]
-    if not store.answer(turn_id, answer, reply.token_usage, concerns):
+    saved = store.answer(
+        turn_id,
+        answer,
+        reply.token_usage,
+        concerns,
+        engine_name=responder.name,
+        engine_version=responder.version,
+    )
+    if not saved:
         raise TurnAnsweredError("turn was cancelled or answered before saving")
     return {"answer": answer}
