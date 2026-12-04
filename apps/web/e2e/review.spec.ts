@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import {
   AGE_DUPLICATE_TEXT,
@@ -460,6 +461,112 @@ test("同じ氏名と生年月日の人がすでに登録していると、審�
       .locator("section", { hasText: userId })
       .getByText(/同じ人の登録として却下したので、上限の前に止めています/),
   ).toBeVisible();
+  await operatorContext.close();
+});
+
+test("自撮りの顔の数値が似ている人がいると、審査の画面に「顔が似ている人」が出る（設計判断 189）", async ({
+  browser,
+}) => {
+  const admin = adminClient();
+  // 氏名と生年月日は別の2人（顔の照らし合わせだけで見つかることを確かめる）
+  const submitAs = async (prefix: string, birthDate: string) => {
+    const context = await browser.newContext();
+    const target = await context.newPage();
+    const email = uniqueEmail(prefix);
+    await loginWithEmail(target, email);
+    const id = await findUserId(email);
+    const { error } = await admin
+      .from("profiles")
+      .update({
+        consented_at: new Date().toISOString(),
+        terms_version: TERMS_VERSION,
+        prefecture: "13",
+      })
+      .eq("user_id", id);
+    if (error) throw error;
+    await target.goto("/onboarding/age");
+    await choose(target, /^書類の種類/, "運転免許証");
+    await fillAgeName(target, uniqueFamilyName(), "Hanako");
+    await target.getByLabel(/^生年月日/).fill(birthDate);
+    await target.getByLabel(/^書類の画像/).setInputFiles("e2e/fixtures/sample-id.jpg");
+    await target.getByLabel(/^顔認証の自撮り/).setInputFiles("e2e/fixtures/sample-photo.jpg");
+    await target.getByRole("button", { name: "提出する" }).click();
+    await expect(target).toHaveURL(/\/onboarding\/profile$/);
+    await context.close();
+    const { data, error: verificationError } = await admin
+      .from("age_verifications")
+      .select("id")
+      .eq("user_id", id)
+      .eq("status", "pending")
+      .single();
+    if (verificationError) throw verificationError;
+    return { userId: id, verificationId: data.id };
+  };
+  const first = await submitAs("e2e-review-face-first", "1995-05-05");
+  const second = await submitAs("e2e-review-face-second", "1996-06-06");
+
+  // ワーカー（Rekognition のコレクション）の代わりに、照らし合わせの結果を DB 関数で残す。
+  // 先の人の顔を登録し、あとの人の照らし合わせで先の人の顔が見つかった、とする
+  const { data: claimed, error: claimError } = await admin.rpc("claim_identity_faces", {
+    p_limit: 1000,
+  });
+  if (claimError) throw claimError;
+  // E2E の管理用クライアントは DB の型を持たないので、行の形をここで決める
+  const claimedIds = (claimed as { verification_id: string }[]).map((c) => c.verification_id);
+  expect(claimedIds).toEqual(expect.arrayContaining([first.verificationId, second.verificationId]));
+  const firstFace = randomUUID();
+  for (const [verificationId, faceId, matches] of [
+    [first.verificationId, firstFace, []],
+    [second.verificationId, randomUUID(), [{ face_id: firstFace, similarity: 99.25 }]],
+  ] as const) {
+    const { data: recorded, error } = await admin.rpc("record_identity_face", {
+      p_verification_id: verificationId,
+      p_face_id: faceId,
+      p_matches: matches,
+    });
+    if (error) throw error;
+    expect(recorded).toBe(true);
+  }
+
+  const operatorContext = await browser.newContext();
+  const operator = await operatorContext.newPage();
+  await loginAsOperator(operator);
+  await operator.goto("/admin/age-verifications");
+  const secondCard = operator.locator("section", { hasText: second.userId });
+  const faces = secondCard.getByRole("region", { name: "顔が似ている人" });
+  await expect(
+    faces.getByText("顔が似ている人：自撮りの顔の数値が似ている人が1人います"),
+  ).toBeVisible();
+  // 先の人はまだ審査待ち（どちらの申請からも、相手が見える）
+  await expect(faces.getByText("審査待ちの別の申請")).toBeVisible();
+  await expect(faces.getByText("似ている度合い 99.25")).toBeVisible();
+  await expect(faces.getByText(first.userId.slice(0, 8))).toBeVisible();
+  const firstCard = operator.locator("section", { hasText: first.userId });
+  await expect(
+    firstCard.getByRole("region", { name: "顔が似ている人" }).getByText(second.userId.slice(0, 8)),
+  ).toBeVisible();
+  // 氏名と生年月日は違うので、そちらの「同じ人の可能性」は出ない
+  await expect(secondCard.getByRole("region", { name: "同じ人の可能性" })).toHaveCount(0);
+
+  // 先の人を承認すると、登録済みのアカウントとして出る
+  await firstCard.getByRole("button", { name: "承認" }).click();
+  await expect(operator.locator("section", { hasText: first.userId })).toHaveCount(0);
+  await operator.goto("/admin/age-verifications");
+  await expect(faces.getByText("登録済みのアカウント")).toBeVisible();
+  await expect(faces.getByText(first.userId.slice(0, 8))).toBeVisible();
+
+  // 却下すると、顔の数値は Rekognition から消す順番待ちに入る（ワーカーが消す）
+  await secondCard.getByRole("button", { name: "却下" }).click();
+  await secondCard.getByRole("button", { name: AGE_REJECT_REASON_DUPLICATE, exact: true }).click();
+  await secondCard.getByRole("button", { name: "却下して出し直せなくする" }).click();
+  await expect(operator.locator("section", { hasText: second.userId })).toHaveCount(0);
+  const { data: queued, error: queueError } = await admin.rpc("identity_face_deletions_due", {
+    p_limit: 1000,
+  });
+  if (queueError) throw queueError;
+  const queuedIds = (queued as { verification_id: string }[]).map((q) => q.verification_id);
+  expect(queuedIds).toContain(second.verificationId);
+  expect(queuedIds).not.toContain(first.verificationId);
   await operatorContext.close();
 });
 

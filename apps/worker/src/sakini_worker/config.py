@@ -120,6 +120,14 @@ class Settings(BaseSettings):
     age_check_max_attempts: int = Field(default=3, ge=1)
     # AWS や Bedrock の失敗がこの回数続いたら、残りを次の回へ回す
     age_check_failure_limit: int = Field(default=3, ge=1)
+    # 年齢確認の自撮りの顔の数値で、同じ人の二重登録を見つける（設計判断 189）。
+    # Rekognition のコレクションの ID を入れると、機械の確認と同じタスクの中で動く
+    # （空の間は何もしない。機械の確認とは別に動かせる。age_check.tf の enable_face_matching）。
+    # 地域・件数・やり直しは機械の確認と同じ設定を使う
+    face_match_collection: str = Field(default="")
+    # 似ている顔として審査の画面に出す、似ている度合いの下限
+    # （Rekognition の SearchFacesByImage。0〜100）
+    face_match_similarity: float = Field(default=90.0, ge=0, le=100)
 
     @model_validator(mode="after")
     def _production_uses_real_implementations(self) -> "Settings":

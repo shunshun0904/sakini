@@ -385,6 +385,23 @@ variable "age_check_face_similarity" {
   }
 }
 
+variable "enable_face_matching" {
+  description = "年齢確認の自撮りの顔の数値で、同じ人の二重登録を見つける（Rekognition のコレクション。設計判断 189）。年齢確認のタスクの中で、機械の確認より先に動く（機械の確認を止めたままでも動かせる）。動かす前に docs/deployment.md の準備を済ませる。false に戻すと、コレクション（顔の数値のすべて）を消す"
+  type        = bool
+  default     = false
+}
+
+variable "face_match_similarity" {
+  description = "似ている顔として審査の画面に出す、似ている度合い（Rekognition の SearchFacesByImage。0〜100）の下限"
+  type        = number
+  default     = 90
+
+  validation {
+    condition     = var.face_match_similarity >= 0 && var.face_match_similarity <= 100
+    error_message = "似ている度合いの下限は 0〜100 で指定する"
+  }
+}
+
 variable "mail_operator_to" {
   description = "問い合わせ・通報・トークン上限の通知を受ける運営の宛先"
   type        = string

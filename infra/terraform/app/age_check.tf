@@ -4,57 +4,97 @@
 # AWS の AI の権限を持つのは、このタスクだけ（ほかのタスクにはロールを付けない。iam.tf）。
 # 既定は止めておく。動かす前に docs/deployment.md の「年齢確認の機械の確認」の準備（AI サービスの学習に使わせない設定・
 # Bedrock の Claude の利用の申し込み・プライバシーポリシーの改定・マイグレーション）を済ませる
+#
+# 同じタスクの中で、機械の確認より先に、自撮りの顔の数値で同じ人の二重登録を見つける（設計判断 189。
+# enable_face_matching）。機械の確認を止めたままでも、こちらだけを動かせる（その間は Bedrock の権限を付けない）
 
 locals {
+  # 機械の確認か顔の照らし合わせのどちらかを有効にしたら、年齢確認のタスクを作る
+  age_check_task = var.enable_age_checks || var.enable_face_matching
   age_check_environment = merge(local.worker_environment, {
-    AGE_CHECK_ENABLED         = "true"
+    AGE_CHECK_ENABLED         = tostring(var.enable_age_checks)
     AGE_CHECK_AWS_REGION      = var.region
     AGE_CHECK_MODEL           = var.age_check_model
     AGE_CHECK_FACE_SIMILARITY = tostring(var.age_check_face_similarity)
+    # 空の間は、顔の照らし合わせをしない
+    FACE_MATCH_COLLECTION = var.enable_face_matching ? aws_rekognition_collection.faces[0].collection_id : ""
+    FACE_MATCH_SIMILARITY = tostring(var.face_match_similarity)
   })
   # 読むのは Supabase の DB 関数と、書類と自撮りの画像だけ（Claude の API キーやメールの鍵は渡さない）
   age_check_secrets = ["SUPABASE_SECRET_KEY"]
 }
 
+# ---------------------------------------------------------------- 顔のコレクション（設計判断 189）
+
+# 年齢確認の自撮りの顔の数値（顔の画像に戻せない特徴の数値）を入れる。画像は入れない。顔の外部の ID は申請の ID。
+# 却下した申請・ふつうに退会した人の顔は、DB の順番待ちからタスクが消す。利用を止めた人の顔は、退会のあとも残す。
+# enable_face_matching を false にすると、このコレクション（利用を止めた人の分を含む、顔の数値のすべて）を消す
+resource "aws_rekognition_collection" "faces" {
+  count         = var.enable_face_matching ? 1 : 0
+  collection_id = "${local.name}-faces"
+}
+
 # ---------------------------------------------------------------- タスクのロール
 
 resource "aws_iam_role" "age_check_task" {
-  count              = var.enable_age_checks ? 1 : 0
+  count              = local.age_check_task ? 1 : 0
   name               = "${local.name}-age-check-task"
   assume_role_policy = data.aws_iam_policy_document.ecs_tasks_assume.json
 }
 
-# どちらも画像を要求の中で渡す（S3 には置かない）。Rekognition の顔の検出と照合は、決まった資源を指定できない
-# 操作なので、資源は「*」にして、東京（var.region）の外では使えないようにする
+# どれも画像を要求の中で渡す（S3 には置かない）。Rekognition の顔の検出と照合は、決まった資源を指定できない
+# 操作なので、資源は「*」にして、東京（var.region）の外では使えないようにする。機械の確認を有効にしたときだけ
 data "aws_iam_policy_document" "age_check_task" {
-  count = var.enable_age_checks ? 1 : 0
+  count = local.age_check_task ? 1 : 0
 
-  statement {
-    sid       = "DetectAndCompareFaces"
-    actions   = ["rekognition:DetectFaces", "rekognition:CompareFaces"]
-    resources = ["*"]
-    condition {
-      test     = "StringEquals"
-      variable = "aws:RequestedRegion"
-      values   = [var.region]
+  dynamic "statement" {
+    for_each = var.enable_age_checks ? ["DetectAndCompareFaces"] : []
+    content {
+      sid       = statement.value
+      actions   = ["rekognition:DetectFaces", "rekognition:CompareFaces"]
+      resources = ["*"]
+      condition {
+        test     = "StringEquals"
+        variable = "aws:RequestedRegion"
+        values   = [var.region]
+      }
     }
   }
 
   # Claude in Amazon Bedrock（bedrock-mantle の Messages API）を、タスクのロールの署名で呼ぶ
-  statement {
-    sid       = "ReadWithClaude"
-    actions   = ["bedrock-mantle:CreateInference"]
-    resources = ["*"]
-    condition {
-      test     = "StringEquals"
-      variable = "aws:RequestedRegion"
-      values   = [var.region]
+  dynamic "statement" {
+    for_each = var.enable_age_checks ? ["ReadWithClaude"] : []
+    content {
+      sid       = statement.value
+      actions   = ["bedrock-mantle:CreateInference"]
+      resources = ["*"]
+      condition {
+        test     = "StringEquals"
+        variable = "aws:RequestedRegion"
+        values   = [var.region]
+      }
+    }
+  }
+
+  # 顔の照らし合わせ（設計判断 189）：決めたコレクション（東京）だけで、似ている顔を探す・登録する・消す・
+  # 登録の途中で止まった顔を一覧から探す。ほかのコレクションの作成・削除はできない
+  dynamic "statement" {
+    for_each = var.enable_face_matching ? ["MatchFacesInCollection"] : []
+    content {
+      sid = statement.value
+      actions = [
+        "rekognition:SearchFacesByImage",
+        "rekognition:IndexFaces",
+        "rekognition:DeleteFaces",
+        "rekognition:ListFaces",
+      ]
+      resources = [aws_rekognition_collection.faces[0].arn]
     }
   }
 }
 
 resource "aws_iam_role_policy" "age_check_task" {
-  count  = var.enable_age_checks ? 1 : 0
+  count  = local.age_check_task ? 1 : 0
   name   = "check-age-verifications"
   role   = aws_iam_role.age_check_task[0].id
   policy = data.aws_iam_policy_document.age_check_task[0].json
@@ -63,7 +103,7 @@ resource "aws_iam_role_policy" "age_check_task" {
 # ---------------------------------------------------------------- タスク
 
 resource "aws_ecs_task_definition" "age_check" {
-  count                    = var.enable_age_checks ? 1 : 0
+  count                    = local.age_check_task ? 1 : 0
   family                   = "${local.name}-age-check"
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
@@ -105,7 +145,7 @@ resource "aws_ecs_task_definition" "age_check" {
 
 # 受ける通信はなし。外へは HTTPS（Supabase の API・Bedrock・Rekognition・Sentry）だけ
 resource "aws_security_group" "age_check" {
-  count       = var.enable_age_checks ? 1 : 0
+  count       = local.age_check_task ? 1 : 0
   name        = "${local.name}-age-check"
   description = "Age verification check tasks (no inbound)"
   vpc_id      = aws_vpc.main.id
@@ -113,7 +153,7 @@ resource "aws_security_group" "age_check" {
 }
 
 resource "aws_vpc_security_group_egress_rule" "age_check_https" {
-  count             = var.enable_age_checks ? 1 : 0
+  count             = local.age_check_task ? 1 : 0
   security_group_id = aws_security_group.age_check[0].id
   description       = "HTTPS to the Supabase APIs, Amazon Bedrock, Amazon Rekognition and Sentry"
   cidr_ipv4         = "0.0.0.0/0"
@@ -126,7 +166,7 @@ resource "aws_vpc_security_group_egress_rule" "age_check_https" {
 
 # 失敗したら alerts.tf の「定期のタスクの失敗」で運営に知らせる（確かめられなかった申請は、次の回で確かめる）
 resource "aws_scheduler_schedule" "age_checks" {
-  count                        = var.enable_age_checks ? 1 : 0
+  count                        = local.age_check_task ? 1 : 0
   name                         = "${local.name}-age-checks"
   description                  = "Check pending age verifications with Rekognition and Claude on Bedrock (python -m sakini_worker.age_check)"
   schedule_expression          = var.age_checks_schedule
