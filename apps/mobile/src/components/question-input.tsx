@@ -1,6 +1,7 @@
 import type { AnswerValue, Question, RangeAnswer } from "@sakini/shared";
 import { View } from "react-native";
 import { makeStyles, space } from "@/theme";
+import { ChoiceGrid } from "./choice-grid";
 import { PrefecturePicker } from "./prefecture-picker";
 import { SelectField } from "./select-field";
 import { Checkbox, Field, RadioRow, TextField } from "./ui";
@@ -75,28 +76,27 @@ export function QuestionInput({
       const max = question.maxSelected;
       return (
         <Field label={question.label} {...help} error={error ?? null}>
-          <View style={styles.grid}>
+          <ChoiceGrid labels={question.options.map((option) => option.label)}>
             {question.options.map((option) => {
               const checked = selected.includes(option.value);
               return (
-                <View key={option.value} style={styles.cell}>
-                  <Checkbox
-                    tone="brand"
-                    label={option.label}
-                    checked={checked}
-                    disabled={!checked && max !== undefined && selected.length >= max}
-                    onChange={(isChecked) =>
-                      onChange(
-                        isChecked
-                          ? [...selected, option.value]
-                          : selected.filter((v) => v !== option.value),
-                      )
-                    }
-                  />
-                </View>
+                <Checkbox
+                  key={option.value}
+                  tone="brand"
+                  label={option.label}
+                  checked={checked}
+                  disabled={!checked && max !== undefined && selected.length >= max}
+                  onChange={(isChecked) =>
+                    onChange(
+                      isChecked
+                        ? [...selected, option.value]
+                        : selected.filter((v) => v !== option.value),
+                    )
+                  }
+                />
               );
             })}
-          </View>
+          </ChoiceGrid>
         </Field>
       );
     }
@@ -178,8 +178,6 @@ const useStyles = makeStyles((colors) => ({
   stack: { gap: space.xs },
   counter: { color: colors.muted, fontSize: 12, textAlign: "right" },
   choices: { gap: space.sm },
-  grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.md },
-  cell: { width: "50%", paddingRight: space.sm },
   range: { flexDirection: "row", alignItems: "center", gap: space.sm },
   rangePart: { flex: 1 },
   tilde: { color: colors.muted },

@@ -5,7 +5,16 @@ import { ApiError } from "@sakini/api-client";
 import { LIKENESS_RATING_LABELS, type ProposalRespondResponse } from "@sakini/shared";
 import { useReducedMotion } from "@/lib/reduced-motion";
 import { useLater } from "@/lib/use-later";
-import { brandGradient, font, makeStyles, radius, space, useColors } from "@/theme";
+import {
+  brandGradient,
+  columnStyle,
+  font,
+  makeStyles,
+  radius,
+  SCREEN_MAX_WIDTH,
+  space,
+  useColors,
+} from "@/theme";
 import { HeartIcon } from "./icons";
 import { Burst, Confetti, Heartbeat, PopIn, RingWave, RiseIn, SlideIn } from "./motion";
 import { Avatar } from "./photo";
@@ -115,44 +124,46 @@ export function RespondActions({
   return (
     <>
       <View style={styles.bar}>
-        <View style={styles.barButtons}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => open("declined")}
-            style={({ pressed }) => [styles.pass, pressed && styles.pressed]}
-          >
-            <Text style={styles.passLabel}>見送る</Text>
-          </Pressable>
-          <View style={styles.likeBox}>
+        <View style={styles.barColumn}>
+          <View style={styles.barButtons}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="いいね"
-              onPress={() => {
-                setBursts((n) => n + 1);
-                // 粒が飛び散るのを見せてから、評価を聞く画面を出す
-                if (reduced) open("accepted");
-                else runLater(() => open("accepted"), BURST_MS);
-              }}
-              style={({ pressed }) => [styles.like, pressed && styles.pressed]}
+              onPress={() => open("declined")}
+              style={({ pressed }) => [styles.pass, pressed && styles.pressed]}
             >
-              {/* 主のボタンと同じ、ティールから水色へのグラデーション */}
-              <LinearGradient
-                pointerEvents="none"
-                colors={brandGradient(colors)}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={StyleSheet.absoluteFill}
-              />
-              <Heartbeat>
-                <HeartIcon color={colors.white} size={20} filled />
-              </Heartbeat>
-              <Text style={styles.likeLabel}>いいね</Text>
+              <Text style={styles.passLabel}>見送る</Text>
             </Pressable>
-            {/* 押すたびに、ハートと光の粒がボタンのまわりへ飛び散る（設計判断 117） */}
-            {bursts > 0 ? <Burst key={bursts} /> : null}
+            <View style={styles.likeBox}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="いいね"
+                onPress={() => {
+                  setBursts((n) => n + 1);
+                  // 粒が飛び散るのを見せてから、評価を聞く画面を出す
+                  if (reduced) open("accepted");
+                  else runLater(() => open("accepted"), BURST_MS);
+                }}
+                style={({ pressed }) => [styles.like, pressed && styles.pressed]}
+              >
+                {/* 主のボタンと同じ、ティールから水色へのグラデーション */}
+                <LinearGradient
+                  pointerEvents="none"
+                  colors={brandGradient(colors)}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={StyleSheet.absoluteFill}
+                />
+                <Heartbeat>
+                  <HeartIcon color={colors.white} size={20} filled />
+                </Heartbeat>
+                <Text style={styles.likeLabel}>いいね</Text>
+              </Pressable>
+              {/* 押すたびに、ハートと光の粒がボタンのまわりへ飛び散る（設計判断 117） */}
+              {bursts > 0 ? <Burst key={bursts} /> : null}
+            </View>
           </View>
+          <Text style={styles.expires}>回答期限：{expiresLabel}</Text>
         </View>
-        <Text style={styles.expires}>回答期限：{expiresLabel}</Text>
       </View>
 
       <Modal visible={decision !== null} transparent animationType="slide" onRequestClose={close}>
@@ -288,11 +299,11 @@ const useStyles = makeStyles((colors) => ({
     borderTopColor: colors.line,
     borderTopWidth: StyleSheet.hairlineWidth,
     backgroundColor: colors.surface,
-    paddingHorizontal: space.lg,
     paddingTop: space.md,
     paddingBottom: space.sm,
-    gap: space.xs,
   },
+  // 大きい画面では、ボタンをスマホの幅で中央に置く（バーの地は画面いっぱい。設計判断 187）
+  barColumn: { ...columnStyle, paddingHorizontal: space.lg, gap: space.xs },
   barButtons: { flexDirection: "row", gap: space.md },
   pass: {
     flex: 1,
@@ -321,6 +332,7 @@ const useStyles = makeStyles((colors) => ({
   expires: { color: colors.muted, fontSize: 11, textAlign: "center" },
   overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(44,49,53,0.4)" },
   sheet: {
+    ...columnStyle,
     backgroundColor: colors.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
@@ -390,8 +402,13 @@ const useStyles = makeStyles((colors) => ({
     textShadowRadius: 24,
   },
   matchedBody: { color: colors.white, fontSize: font.body, lineHeight: 24, textAlign: "center" },
-  matchedText: { alignItems: "center" },
-  matchedButtons: { alignSelf: "stretch", gap: space.md, marginTop: space.xl },
+  matchedText: { alignItems: "center", maxWidth: SCREEN_MAX_WIDTH },
+  matchedButtons: {
+    ...columnStyle,
+    maxWidth: SCREEN_MAX_WIDTH - space.xl * 2,
+    gap: space.md,
+    marginTop: space.xl,
+  },
   closeButton: {
     height: 56,
     borderRadius: radius.pill,

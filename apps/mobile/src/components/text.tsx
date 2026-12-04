@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import { joinWithinPhrases } from "@sakini/shared";
 import { Text as NativeText, StyleSheet, type TextProps } from "react-native";
 import { bodyFont } from "@/fonts";
 import { useColors } from "@/theme";
@@ -38,5 +39,24 @@ export function Text({ style, children, ...props }: TextProps) {
         {children}
       </NativeText>
     </InsideText.Provider>
+  );
+}
+
+/**
+ * 短い文言（ボタン・選択肢・見出しなど）を、区切りの良い所でだけ改行して出す（「リンクを／コピー」。
+ * Web の components/phrases.tsx と同じ区切り。設計判断 186）。まとまりの中の文字の間に、見えない
+ * WORD JOINER を入れる。読み上げ（TalkBack・VoiceOver）には、入れる前の文言を名前として渡す。
+ * 押せる部品の側に名前（accessibilityLabel）があるときは labelled を付け、文字には名前を重ねない
+ */
+export function PhraseText({
+  children,
+  labelled = false,
+  ...props
+}: Omit<TextProps, "children"> & { children: string; labelled?: boolean }) {
+  const joined = joinWithinPhrases(children);
+  return (
+    <Text accessibilityLabel={labelled || joined === children ? undefined : children} {...props}>
+      {joined}
+    </Text>
   );
 }

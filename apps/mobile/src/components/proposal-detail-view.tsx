@@ -2,7 +2,7 @@ import { ScrollView, View, useWindowDimensions } from "react-native";
 import { COMPATIBILITY_TEXT, truncateAiReportExcerpt, type AiReportRequest } from "@sakini/shared";
 import { formatDateTime } from "@/lib/format";
 import type { ProposalDetail } from "@/lib/proposals";
-import { font, makeStyles, radius, space } from "@/theme";
+import { font, makeStyles, radius, SCREEN_MAX_WIDTH, space } from "@/theme";
 import { AiReportAction } from "./ai-report";
 import { ConversationLog } from "./conversation-log";
 import { ProfilePhoto } from "./photo";
@@ -131,7 +131,8 @@ function Photos({ name, urls }: { name: string; urls: string[] }) {
       />
     );
   }
-  const itemWidth = Math.round(width * 0.8);
+  // 大きい画面でも、スマホの幅の画面と同じ大きさにする（画面の中身の幅に上限がある。設計判断 187）
+  const itemWidth = Math.round(Math.min(width, SCREEN_MAX_WIDTH) * 0.8);
   return (
     <ScrollView
       horizontal

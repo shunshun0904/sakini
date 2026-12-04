@@ -23,10 +23,19 @@ import { LinearGradient } from "expo-linear-gradient";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Bubbles } from "./bubbles";
 import { InsideTabs } from "./tab-bar";
-import { OnPhoto, Text } from "./text";
+import { OnPhoto, PhraseText, Text } from "./text";
 import { fontFamily } from "@/fonts";
 import type { BackdropPhoto } from "@/lib/backdrops";
-import { brandGradient, font, makeStyles, radius, space, useColors, type Palette } from "@/theme";
+import {
+  brandGradient,
+  columnStyle,
+  font,
+  makeStyles,
+  radius,
+  space,
+  useColors,
+  type Palette,
+} from "@/theme";
 
 const ScrollToTopContext = createContext<() => void>(() => {});
 
@@ -122,9 +131,9 @@ export function Title({ title, lead }: { title: string; lead?: string }) {
   const styles = useStyles();
   return (
     <View style={styles.titleBox}>
-      <Text style={styles.title} accessibilityRole="header">
+      <PhraseText style={styles.title} accessibilityRole="header">
         {title}
-      </Text>
+      </PhraseText>
       {lead ? <Text style={styles.lead}>{lead}</Text> : null}
     </View>
   );
@@ -198,7 +207,7 @@ export function Button({
       ) : (
         // 塗りとすりガラスのボタンには地があるので、写真の上でも文字にふちを付けない（設計判断 162）
         <OnPhoto.Provider value={variant === "text" && onPhoto}>
-          <Text
+          <PhraseText
             style={[
               styles.buttonLabel,
               filled ? { color: onFill } : styles.buttonLabelSecondary,
@@ -206,7 +215,7 @@ export function Button({
             ]}
           >
             {children}
-          </Text>
+          </PhraseText>
         </OnPhoto.Provider>
       )}
     </Pressable>
@@ -307,7 +316,9 @@ export function Notice({
       accessibilityRole={tone === "danger" ? "alert" : undefined}
       style={[styles.notice, { backgroundColor: palette.background }]}
     >
-      {title ? <Text style={[styles.noticeTitle, { color: palette.text }]}>{title}</Text> : null}
+      {title ? (
+        <PhraseText style={[styles.noticeTitle, { color: palette.text }]}>{title}</PhraseText>
+      ) : null}
       {children ? (
         <Text style={[styles.noticeBody, { color: tone === "info" ? colors.ink : palette.text }]}>
           {children}
@@ -321,9 +332,9 @@ export function Notice({
 export function SectionTitle({ children }: { children: string }) {
   const styles = useStyles();
   return (
-    <Text style={styles.sectionTitle} accessibilityRole="header">
+    <PhraseText style={styles.sectionTitle} accessibilityRole="header">
       {children}
-    </Text>
+    </PhraseText>
   );
 }
 
@@ -362,7 +373,7 @@ export function SwitchRow({
   return (
     <View style={[styles.row, disabled && styles.rowDisabled]}>
       <View style={styles.rowText}>
-        <Text style={styles.rowLabel}>{label}</Text>
+        <PhraseText style={styles.rowLabel}>{label}</PhraseText>
         <Text style={styles.help}>{description}</Text>
       </View>
       <Switch
@@ -398,7 +409,7 @@ export function TextLink({
       hitSlop={space.sm}
       style={({ pressed }) => (pressed || disabled) && styles.buttonDimmed}
     >
-      <Text style={styles.textLink}>{label}</Text>
+      <PhraseText style={styles.textLink}>{label}</PhraseText>
     </Pressable>
   );
 }
@@ -413,7 +424,9 @@ export function LinkRow({ label, onPress }: { label: string; onPress: () => void
       onPress={onPress}
       style={({ pressed }) => [styles.row, pressed && styles.buttonDimmed]}
     >
-      <Text style={[styles.rowLabel, styles.rowText]}>{label}</Text>
+      <PhraseText labelled style={[styles.rowLabel, styles.rowText]}>
+        {label}
+      </PhraseText>
       <Text style={styles.rowChevron}>›</Text>
     </Pressable>
   );
@@ -462,7 +475,9 @@ export function Checkbox({
         ) : null}
       </View>
       <View style={styles.rowText}>
-        <Text style={[styles.body, description ? styles.rowLabel : null]}>{label}</Text>
+        <PhraseText labelled style={[styles.body, description ? styles.rowLabel : null]}>
+          {label}
+        </PhraseText>
         {description ? <Text style={styles.help}>{description}</Text> : null}
       </View>
     </Pressable>
@@ -495,7 +510,9 @@ export function RadioRow({
       <View style={[styles.radioDot, selected && styles.radioDotOn]}>
         {selected ? <View style={styles.radioDotInner} /> : null}
       </View>
-      <Text style={[styles.body, styles.rowText]}>{label}</Text>
+      <PhraseText labelled style={[styles.body, styles.rowText]}>
+        {label}
+      </PhraseText>
     </Pressable>
   );
 }
@@ -516,7 +533,7 @@ export function Chip({
   if (!onPress) {
     return (
       <View style={styles.tag}>
-        <Text style={styles.tagLabel}>{label}</Text>
+        <PhraseText style={styles.tagLabel}>{label}</PhraseText>
       </View>
     );
   }
@@ -532,7 +549,9 @@ export function Chip({
         pressed && styles.buttonDimmed,
       ]}
     >
-      <Text style={[styles.chipLabel, selected && styles.chipLabelOn]}>{label}</Text>
+      <PhraseText labelled style={[styles.chipLabel, selected && styles.chipLabelOn]}>
+        {label}
+      </PhraseText>
     </Pressable>
   );
 }
@@ -543,7 +562,7 @@ export function Stat({ label, value, note }: { label: string; value: string; not
   return (
     <View style={styles.stat}>
       <View style={styles.statText}>
-        <Text style={styles.statLabel}>{label}</Text>
+        <PhraseText style={styles.statLabel}>{label}</PhraseText>
         {note ? <Text style={styles.help}>{note}</Text> : null}
       </View>
       <Text style={styles.statValue}>{value}</Text>
@@ -554,7 +573,8 @@ export function Stat({ label, value, note }: { label: string; value: string; not
 const useStyles = makeStyles((colors) => ({
   safe: { flex: 1, backgroundColor: colors.canvas },
   aurora: { position: "absolute", top: 0, left: 0, right: 0, height: 360 },
-  scroll: { padding: space.xl, gap: space.lg, paddingBottom: space.xxl * 2 },
+  // 大きい画面では、中身をスマホの幅で中央に置く（背景の光とシャボン玉は画面いっぱい。設計判断 187）
+  scroll: { ...columnStyle, padding: space.xl, gap: space.lg, paddingBottom: space.xxl * 2 },
   // ロゴは欧文のセリフ（設計判断 155）
   brand: {
     color: colors.brandText,
