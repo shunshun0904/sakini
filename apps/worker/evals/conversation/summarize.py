@@ -20,6 +20,7 @@ import json
 import math
 import re
 import statistics
+import sys
 from collections import Counter, defaultdict
 from functools import lru_cache
 from pathlib import Path
@@ -31,8 +32,9 @@ HERE = Path(__file__).resolve().parent
 REPO_ROOT = HERE.parents[3]
 DEFAULT_FLOW = REPO_ROOT / ".claude" / "hillclimb" / "conversation"
 
-# 100万トークンあたりの料金（米ドル）。キャッシュの書き込みは入力の1.25倍、読み込みは0.1倍
-PRICES_PER_MTOK = {"claude-haiku-5-5": (0.10, 0.50)}
+# 料金の表と費用の計算は、AIとの会話の評価（evals/ai_chat）と共有する（evals/pricing.py）
+sys.path.insert(0, str(HERE.parent))
+from pricing import cost_usd  # noqa: E402
 
 METRIC_LABELS = {
     "correct": "結果の正しさ",
@@ -77,29 +79,6 @@ def split_of(row: dict[str, Any]) -> str:
 
 def in_split(rows: list[dict[str, Any]], split: str | None) -> list[dict[str, Any]]:
     return rows if split is None else [r for r in rows if split_of(r) == split]
-
-
-def price_of(model: str | None) -> tuple[float, float] | None:
-    if not model:
-        return None
-    for base, price in PRICES_PER_MTOK.items():
-        if model == base or model.startswith(base + "-") or model.startswith(base + "@"):
-            return price
-    return None
-
-
-def cost_usd(model: str | None, usage: dict[str, Any] | None) -> float | None:
-    """1行（1件の会話）の費用。モデルの料金が分からなければ None（「測っていない」）。"""
-    price = price_of(model)
-    if price is None or not usage:
-        return None
-    unit_in, unit_out = price[0] / 1_000_000, price[1] / 1_000_000
-    return (
-        usage.get("input_tokens", 0) * unit_in
-        + usage.get("cache_creation_input_tokens", 0) * unit_in * 1.25
-        + usage.get("cache_read_input_tokens", 0) * unit_in * 0.1
-        + usage.get("output_tokens", 0) * unit_out
-    )
 
 
 def _cache_read_share(tokens: dict[str, int]) -> float | None:
