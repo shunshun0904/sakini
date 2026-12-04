@@ -30,8 +30,9 @@ const LINKS = [
 
 export default async function AdminLayout({ children }: { children: ReactNode }) {
   await requireOperatorPage();
+  // パソコンでは広く使う（data-wide。app/globals.css。設計判断 186）
   return (
-    <div className="space-y-6">
+    <div data-wide="" className="space-y-6">
       <div className="rounded-2xl bg-ink px-4 py-3 text-sm text-canvas">
         運営者向けの管理画面です
       </div>

@@ -20,6 +20,7 @@ import { AiOrb } from "@/components/ai-orb";
 import { LocationAutoRefresh } from "@/components/location-auto-refresh";
 import { LoginBonus } from "@/components/login-bonus";
 import { PhaseBadge } from "@/components/phase-badge";
+import { Phrases } from "@/components/phrases";
 import { Avatar, NewMatchAvatar } from "@/components/avatar";
 import { ChatIcon, ChevronRightIcon } from "@/components/icons";
 import { InviteCard } from "@/components/invite-card";
@@ -387,7 +388,7 @@ function PrelaunchCard({ emailNotifications }: { emailNotifications: boolean }) 
                   <Icon width={18} height={18} />
                 </span>
                 <span className="min-w-0 flex-1 [word-break:auto-phrase]">
-                  <span className="block font-bold">{link.label}</span>
+                  <Phrases className="block font-bold" text={link.label} />
                   <span className="block text-xs text-muted">{link.note}</span>
                 </span>
                 <ChevronRightIcon width={18} height={18} className="shrink-0 text-muted" />

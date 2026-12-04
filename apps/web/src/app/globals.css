@@ -847,6 +847,16 @@
   }
 }
 
+/*
+ * 管理画面（app/(site)/admin/layout.tsx の data-wide）は、パソコンでは広く使う（設計判断 186）。
+ * 利用者の画面は、どの幅でもスマホと同じ1列（max-w-md）のまま
+ */
+@media (width >= 48rem) {
+  :root:has([data-wide]) .site-column {
+    max-width: 72rem;
+  }
+}
+
 /* 印刷するときは、背景の光を出さない */
 @media print {
   .aurora-backdrop {

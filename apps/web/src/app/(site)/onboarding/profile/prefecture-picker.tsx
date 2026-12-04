@@ -138,10 +138,12 @@ export function PrefecturePicker({
                 >
                   {allSelected ? `${region.name}をすべて外す` : `${region.name}をすべて選ぶ`}
                 </button>
+                {/* 2列でも「鹿児島県」などが語の途中で改行しないよう、小さめの選択肢にする（設計判断 186） */}
                 <div className="grid grid-cols-2 gap-2">
                   {codes.map((code) => (
                     <ChoiceOption
                       key={code}
+                      compact
                       type="checkbox"
                       name={name}
                       value={code}

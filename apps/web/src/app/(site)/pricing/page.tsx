@@ -32,6 +32,7 @@ import {
 import { FreePeriodNotice } from "@/components/free-period-notice";
 import { ChatIcon, CheckIcon, HeartIcon, SparkleIcon } from "@/components/icons";
 import { MembershipButton } from "@/components/membership-button";
+import { Phrases } from "@/components/phrases";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, PageTitle } from "@/components/ui/card";
 import { formatDate } from "@/lib/format";
@@ -376,8 +377,9 @@ export default async function PricingPage() {
             <caption className="sr-only">
               女性、男性・その他の無料会員と有料会員で使えること
             </caption>
+            {/* 見出しの列は、320px の幅でも「本マッチング」などが1行に入る広さにする（設計判断 186） */}
             <colgroup>
-              <col className="w-[34%]" />
+              <col className="w-[38%]" />
               <col />
               <col />
               <col />
@@ -406,9 +408,12 @@ export default async function PricingPage() {
               {PLAN_ROWS.map((row) => (
                 <tr key={row.id}>
                   <th scope="row" className="px-3 py-3 text-left font-bold">
-                    {row.label}
+                    <Phrases text={row.label} />
                     {row.note ? (
-                      <span className="block text-[11px] font-normal text-muted">{row.note}</span>
+                      <Phrases
+                        className="block text-[11px] font-normal text-muted"
+                        text={row.note}
+                      />
                     ) : null}
                   </th>
                   {PLAN_COLUMNS.map((c) => (
@@ -437,15 +442,16 @@ export default async function PricingPage() {
                   <span className="block text-[11px] text-muted">月額</span>
                   <span className="font-bold">{formatYen(MEMBERSHIP_MONTHLY_YEN)}</span>
                   <span className="block text-[11px] text-muted">（税込）</span>
-                  <span className="mt-1 block text-[11px] text-muted">
-                    長いプランは1か月あたり{" "}
-                    {formatYen(Math.min(...MEMBERSHIP_PLANS.map((p) => p.perMonthYen)))}から
-                  </span>
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
+        {/* 狭い列の中では語の途中で改行してしまうため、表の下に書く（設計判断 186） */}
+        <p className="text-xs text-muted">
+          ※有料会員の長いプランは、1か月あたり
+          {formatYen(Math.min(...MEMBERSHIP_PLANS.map((p) => p.perMonthYen)))}からです。
+        </p>
       </section>
 
       <section aria-labelledby="profile-photos" className="space-y-3">
@@ -524,7 +530,7 @@ export default async function PricingPage() {
                 <summary className="flex cursor-pointer list-none items-start justify-between gap-3 font-bold [&::-webkit-details-marker]:hidden">
                   <span>
                     <span className="mr-1 text-brand dark:text-brand-strong">Q.</span>
-                    {item.q}
+                    <Phrases text={item.q} />
                   </span>
                   <span
                     aria-hidden="true"

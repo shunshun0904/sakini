@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ApiError } from "@sakini/api-client";
 import { PATHS, RESEARCH_POLICY_ANCHOR, RESEARCH_TEXT } from "@sakini/shared";
+import { Phrases } from "@/components/phrases";
 import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { api } from "@/lib/api-client";
@@ -49,7 +50,7 @@ export function ResearchSetting({ initial }: { initial: boolean }) {
           href={`${PATHS.privacy}#${RESEARCH_POLICY_ANCHOR}`}
           className="text-brand-strong underline"
         >
-          {RESEARCH_TEXT.policyLink}
+          <Phrases text={RESEARCH_TEXT.policyLink} />
         </Link>
         をご覧ください。
       </p>
