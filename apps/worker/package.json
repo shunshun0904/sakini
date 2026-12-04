@@ -13,6 +13,7 @@
     "notify:ops": "uv run python -m sakini_worker.ops_alerts",
     "notify:renewals": "uv run python -m sakini_worker.renewal_reminders",
     "eval": "uv run python evals/conversation/run.py",
+    "eval:ai-chat": "uv run python evals/ai_chat/run.py",
     "load:batch": "uv run python evals/load/batch_load.py"
   }
 }
