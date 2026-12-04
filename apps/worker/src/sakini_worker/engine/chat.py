@@ -5,7 +5,10 @@
 * 話す人のメッセージに、会話に出るべきでない内容（勧誘・差別・性的・攻撃的・18歳未満の疑い・
   勧誘の前ぶれ）があれば、返事と同じ呼び出しで書き出してもらう（オーナーの判断。別に判定を
   呼ばないので、費用が増えない）。
-  見つかった内容は運営に知らせ、その質問と返事は持ち主に見せない（勧誘の前ぶれは知らせるだけ）
+  見つかった内容は運営に知らせ、その質問と返事は持ち主に見せない（勧誘の前ぶれは知らせるだけ）。
+  書き出した書き写しが今回のメッセージにないもの（前のメッセージの書き出し直し）は、コードで捨てる
+  （評価で見つかった。設計判断 195）
+* 指示には版がある（設定の ai_chat_prompt。prompts.AI_CHAT_PROMPT_VERSIONS）。版は記録の版に入る
 * 連絡先と URL は、Claude に送る前に機械で止める（sakini_worker.ai_chat）
 * 本番は Claude（ClaudeAiChatResponder）、開発とテストは LLM を使わない仮の返事
   （MockAiChatResponder）。
@@ -14,14 +17,28 @@
 
 from __future__ import annotations
 
+import unicodedata
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from typing import Any, Protocol
 
 from pydantic import BaseModel, Field
 
 from sakini_worker.engine.base import Concern, ConcernCategory, PersonaInput, Speaker, Turn
-from sakini_worker.engine.claude import DEFAULT_MODEL, ConcernOutputV4, _Usage, concerns_of
-from sakini_worker.engine.prompts import AI_CHAT_PROMPT_VERSION, ai_chat_system_prompt
+from sakini_worker.engine.claude import (
+    DEFAULT_MODEL,
+    MAX_CONCERNS,
+    ConcernOutputV4,
+    _Usage,
+    concerns_of,
+)
+from sakini_worker.engine.prompts import AI_CHAT_PROMPT_VERSIONS, ai_chat_system_prompt
+
+# 話す人のメッセージの確かめで、書き写し（excerpt）が今回のメッセージから取ったものとみなす割合。
+# 返事の AI は、前のメッセージにあった内容をもう一度書き出すことがあるので、今回のメッセージに
+# ない書き写しは捨てる（評価で見つかった。設計判断 195）。書き写しは句読点を落としたり、言葉を
+# 少し省いたりするので、2字以上続けて今回のメッセージと同じ部分が、書き写しの6割以上あればよい
+EXCERPT_MATCH_RATIO = 0.6
 
 
 @dataclass(frozen=True)
@@ -78,6 +95,30 @@ class AiChatOutput(BaseModel):
     )
 
 
+def _letters(text: str) -> str:
+    """比べるために、全角と半角・大文字と小文字をそろえ、空白・句読点・記号を落とす。"""
+    folded = unicodedata.normalize("NFKC", text).casefold()
+    return "".join(ch for ch in folded if ch.isalnum())
+
+
+def excerpt_in(excerpt: str, message: str) -> bool:
+    """確かめの書き写しが、そのメッセージから取ったものか（言葉を少し省いたものも含む）。"""
+    part, whole = _letters(excerpt), _letters(message)
+    if not part:
+        return False
+    if part in whole:
+        return True
+    blocks = SequenceMatcher(None, part, whole, autojunk=False).get_matching_blocks()
+    shared = sum(block.size for block in blocks if block.size >= 2)
+    return shared >= EXCERPT_MATCH_RATIO * len(part)
+
+
+def question_concerns(output: AiChatOutput, question: str) -> list[Concern]:
+    """確かめで書き出された内容のうち、今回の質問から取ったものだけを残す。"""
+    found = [c for c in concerns_of(output, limit=None) if excerpt_in(c.excerpt, question)]
+    return found[:MAX_CONCERNS]
+
+
 def _ephemeral() -> dict[str, str]:
     return {"type": "ephemeral"}
 
@@ -103,17 +144,28 @@ class ClaudeAiChatResponder:
     """Claude で返事を作る。思考なし、指示（system）はキャッシュする。"""
 
     name = "claude"
-    version = f"0.1.0+aichat-{AI_CHAT_PROMPT_VERSION}"
 
-    def __init__(self, client: Any, model: str = DEFAULT_MODEL, max_tokens: int = 1000) -> None:
+    def __init__(
+        self, client: Any, model: str = DEFAULT_MODEL, max_tokens: int = 1000, prompt: str = "v1"
+    ) -> None:
+        if prompt not in AI_CHAT_PROMPT_VERSIONS:
+            known = ", ".join(AI_CHAT_PROMPT_VERSIONS)
+            raise ValueError(f"unknown ai chat prompt: {prompt} (known: {known})")
         self._client = client
         self.model = model
         self.max_tokens = max_tokens
+        self.prompt = prompt
+        # 指示の版を、記録で見分けられるようにする
+        self.version = f"0.1.0+aichat-{prompt}"
 
     def reply(self, context: AiChatContext, question: str) -> ChatReply:
         usage = _Usage()
         system = ai_chat_system_prompt(
-            context.owner, context.talker_name, context.owner_side, context.ai_messages
+            context.owner,
+            context.talker_name,
+            context.owner_side,
+            context.ai_messages,
+            version=self.prompt,
         )
         # messages.parse は全体の cache_control を受け取らないので、指示と最後の質問に区切りを置く
         response = self._client.messages.parse(
@@ -131,7 +183,11 @@ class ClaudeAiChatResponder:
         answer = output.answer.strip()
         if not answer:
             raise AiChatError("empty reply", usage.as_dict())
-        return ChatReply(answer=answer, concerns=concerns_of(output), token_usage=usage.as_dict())
+        return ChatReply(
+            answer=answer,
+            concerns=question_concerns(output, question),
+            token_usage=usage.as_dict(),
+        )
 
 
 # 仮の返事が見つける言葉（開発と E2E で、運営に知らせる流れを確かめるため）

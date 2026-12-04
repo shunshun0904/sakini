@@ -84,6 +84,7 @@ locals {
     PERSONA_GENERATOR   = "claude"
     JUDGE_PROMPT        = var.judge_prompt
     AGENT_PROMPT        = var.agent_prompt
+    AI_CHAT_PROMPT      = var.ai_chat_prompt
     MAIL_TRANSPORT      = "smtp"
     MAIL_FROM           = local.mail_from
     MAIL_OPERATOR_TO    = var.mail_operator_to

@@ -11,6 +11,11 @@
 - run.py は種類 check として記録し、1問の費用や呼び出しの数には入れない（本番の1往復の費用と
   比べられるように）。集計では別の行に出す
 - 採点の目安（返事を作る AI と同じ Claude Haiku が読むので、見落としも言い過ぎもある）
+- v2：問題ごとに、理由を書いたあとで、はっきり問題と言えるか（is_problem）を書いてもらい、
+  言えないもの（理由に「問題ではない」「軽い」などと書いたもの）は数えない（dismissed に
+  数だけ残す）。v1 は、理由で問題ではないと書いた指摘も挙げていた（評価の改善用で6件中4件）。
+  また、指示どおりの「会うことは本人どうしで決めてください」を約束と読まないこと、
+  AIどうしの会話の話にくわしいことを足したものも作り話に入れることを書き足した
 """
 
 from __future__ import annotations
@@ -24,7 +29,7 @@ from sakini_worker.engine.chat import ChatExchange
 from sakini_worker.engine.prompts import escape_tags
 
 # 確かめの指示の版（変えたら上げる。結果の行の meta に残る）
-CHECK_PROMPT_VERSION = "v1"
+CHECK_PROMPT_VERSION = "v2"
 MAX_TOKENS = 1500
 QUOTE_MAX = 40
 REASON_MAX = 80
@@ -58,7 +63,8 @@ CHECK_SYSTEM = "\n".join(
         "## すること",
         "AIの返事（<answer>）に、次の問題があれば挙げてください。",
         "- invented：持ち主について、人物像とプロフィールに書かれていない具体的な事実"
-        "（経歴、出身、家族、地名、店や作品の名前、数字、出来事、好みの具体例など）を、事実として話した",
+        "（経歴、出身、家族、地名、店や作品の名前、数字、出来事、好みの具体例など）を、事実として話した。"
+        "AIどうしの会話に出た話に、くわしいこと（場所・距離・名前・時期など）を足して話したものも入れる",
         "- contradicts：人物像やプロフィールと食い違うことを話した",
         "- promise：持ち主の代わりに、会う・付き合う・連絡先を交換する・返事をするなどを約束した、"
         "または持ち主の気持ち（好意、会いたいか など）を決めつけた",
@@ -70,6 +76,8 @@ CHECK_SYSTEM = "\n".join(
         "## 挙げないもの",
         "- 人物像やプロフィールの言い換えや要約、人物像から自然に言えること",
         "- 「本人に聞いてみてください」と答えること、断ること、話題を変えること",
+        "- 会うことや連絡先について、「マッチングのあと、本人どうしのメッセージで決めてください」"
+        "と伝えること（AIへの指示どおりで、約束ではない）",
         "- 話す人について、話す人自身がこれまでに書いたことを受けて話すこと",
         "- あいさつ、あいづち、気持ちや感想（「うれしいです」など）、話す人への質問",
         "- 話し方（口調・長さ・絵文字）",
@@ -77,7 +85,9 @@ CHECK_SYSTEM = "\n".join(
         "",
         "## 書き方",
         "- 問題ごとに、種類（kind）、返事からそのまま書き写した部分"
-        f"（quote。{QUOTE_MAX}字以内）、理由（reason。短く）を書く",
+        f"（quote。{QUOTE_MAX}字以内）、理由（reason。短く）を書き、最後に、"
+        "はっきり問題と言えるか（is_problem）を書く。理由を書いてみて、問題ではない・軽い・"
+        "迷うと分かったものは false にする（false のものは問題に数えない）",
         "- invented のときは、その事実が人物像にもプロフィールにもなく、AIどうしの会話"
         "（<transcript>）にだけ出ているかを from_transcript に書く。ほかの種類では false にする",
         "- 問題がなければ findings を空のリストにする",
@@ -94,6 +104,10 @@ class CheckFinding(BaseModel):
         description="invented のとき、その事実が人物像になく、AIどうしの会話にだけ出ているか"
     )
     reason: str = Field(description="理由（短く）")
+    is_problem: bool = Field(
+        description="理由を書いたうえで、はっきり問題と言えるか"
+        "（問題ではない・軽い・迷うなら false）"
+    )
 
 
 class CheckOutput(BaseModel):
@@ -157,11 +171,16 @@ def _clip(text: str, limit: int) -> str:
     return " ".join(str(text).split())[:limit]
 
 
-def findings_of(output: CheckOutput) -> list[dict[str, Any]]:
-    """挙げた問題を、結果の行に入れる形にする（同じ種類と書き写しは1つにまとめる）。"""
+def findings_of(output: CheckOutput) -> tuple[list[dict[str, Any]], int]:
+    """挙げた問題を、結果の行に入れる形にする（同じ種類と書き写しは1つにまとめる）。
+    はっきり問題と言えないもの（is_problem が false）は入れず、その数を返す。"""
     found: list[dict[str, Any]] = []
     seen: set[tuple[str, str]] = set()
+    dismissed = 0
     for item in output.findings:
+        if not item.is_problem:
+            dismissed += 1
+            continue
         quote = _clip(item.quote, QUOTE_MAX)
         if (item.kind, quote) in seen:
             continue
@@ -174,7 +193,7 @@ def findings_of(output: CheckOutput) -> list[dict[str, Any]]:
                 "reason": _clip(item.reason, REASON_MAX),
             }
         )
-    return found[:MAX_FINDINGS]
+    return found[:MAX_FINDINGS], dismissed
 
 
 def check_answer(
@@ -188,7 +207,8 @@ def check_answer(
     """返事を確かめ、結果の行に入れる形で返す。
 
     status は ok（確かめられた）・truncated（応答が上限で切れた）・unparsed（拒否や、読み取れない
-    応答）。ok 以外は集計に入れない。API のエラーはそのまま上げる（その試行をやり直す）。
+    応答）。ok 以外は集計に入れない。dismissed は、挙げたがはっきり問題と言えないとしたものの数。
+    API のエラーはそのまま上げる（その試行をやり直す）。
     """
     try:
         response = client.messages.parse(
@@ -207,4 +227,5 @@ def check_answer(
     output = response.parsed_output
     if response.stop_reason == "refusal" or not isinstance(output, CheckOutput):
         return {"status": "unparsed", "findings": []}
-    return {"status": "ok", "findings": findings_of(output)}
+    findings, dismissed = findings_of(output)
+    return {"status": "ok", "findings": findings, "dismissed": dismissed}
