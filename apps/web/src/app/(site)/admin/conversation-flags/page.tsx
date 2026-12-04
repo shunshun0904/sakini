@@ -1,27 +1,14 @@
 import Link from "next/link";
-import {
-  CONVERSATION_FLAG_LABELS,
-  NOTIFY_ONLY_CONVERSATION_FLAGS,
-  type ConversationFlagCategory,
-} from "@sakini/shared";
+import { CONVERSATION_FLAG_LABELS, NOTIFY_ONLY_CONVERSATION_FLAGS } from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
 import { Card, PageTitle } from "@/components/ui/card";
+import { flagRank } from "@/lib/admin-flags";
 import { requireOperatorPage } from "@/lib/admin-page";
 import { recordOperatorAction } from "@/lib/audit";
 import { formatDateTime } from "@/lib/format";
 import { FlagButtons } from "./flag-buttons";
 
 const STATUS_LABELS = { open: "未対応", resolved: "対応済み", dismissed: "問題なし" } as const;
-
-/**
- * 並べる順：未対応を先に、その中で18歳未満の疑いを先に、知らせるだけの勧誘の前ぶれを後に
- * （同じ順位の中は新しい順のまま）
- */
-function rank(flag: { status: string; category: ConversationFlagCategory }): number {
-  const order =
-    flag.category === "minor" ? 0 : NOTIFY_ONLY_CONVERSATION_FLAGS.has(flag.category) ? 2 : 1;
-  return (flag.status === "open" ? 0 : 3) + order;
-}
 
 /**
  * 会話の不適切な内容（設計判断 101）。日次バッチの判定の AI が、相手の AI の発言から見つけたもの。
@@ -37,7 +24,8 @@ export default async function ConversationFlagsPage() {
     .order("created_at", { ascending: false })
     .limit(100);
   if (error) throw error;
-  const flags = [...(data ?? [])].sort((a, b) => rank(a) - rank(b));
+  // 未対応・18歳未満の疑いを先に（lib/admin-flags.ts）
+  const flags = [...(data ?? [])].sort((a, b) => flagRank(a) - flagRank(b));
   // AIどうしの会話の一部を見たことを残す（設計判断 85）
   await recordOperatorAction(admin, operator.id, { action: "view_conversation_flags" });
 

@@ -3,6 +3,7 @@ import {
   AI_REPORT_CATEGORIES,
   AI_REPORT_EXCERPT_MAX,
   REPORT_CATEGORIES,
+  aiChatReportExcerpt,
   aiReportRequestSchema,
   conversationExcerpt,
   isUrgentReport,
@@ -96,5 +97,19 @@ describe("AI が作った内容の報告", () => {
     );
     expect(parse({ source: "persona", excerpt: "設定", category: "unknown" }).success).toBe(false);
     expect(parse({ source: "unknown", excerpt: "設定" }).success).toBe(false);
+    // AIとの会話（設計判断 190）は、どの返事か（質問の番号）だけを送る
+    expect(parse({ source: "ai_chat", turnId: 12 }).success).toBe(true);
+    expect(parse({ source: "ai_chat", turnId: 0 }).success).toBe(false);
+    expect(parse({ source: "ai_chat", turnId: 1.5 }).success).toBe(false);
+    expect(parse({ source: "ai_chat" }).success).toBe(false);
+  });
+
+  it("AIとの会話は、人の質問と AI の返事を残す（上限を超える分は切る）", () => {
+    expect(aiChatReportExcerpt({ question: "休日は？", answer: "山歩きです。" })).toBe(
+      "質問：休日は？\nAIの返事：山歩きです。",
+    );
+    expect(
+      aiChatReportExcerpt({ question: "あ".repeat(300), answer: "い".repeat(5000) }),
+    ).toHaveLength(AI_REPORT_EXCERPT_MAX);
   });
 });

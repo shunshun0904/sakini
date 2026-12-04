@@ -7,13 +7,13 @@ Supabase の secret キー（service role）は、RLS を越えてすべての�
 
 ## まとめ
 
-- secret キーのクライアントを作ってよいのは 39 ファイル（`apps/web/eslint.config.mjs` の `SUPABASE_ADMIN_FILES`）。
+- secret キーのクライアントを作ってよいのは 41 ファイル（`apps/web/eslint.config.mjs` の `SUPABASE_ADMIN_FILES`）。
   ほかのファイルが作ろうとすると ESLint が止める。一覧のファイルが今も使っているかは `security-checks.test.ts` が確かめる
-  （使わなくなったら一覧から消す）。ほかに、管理画面の 24 ファイルが `requireOperatorPage()`（`lib/admin-page.ts`）を
+  （使わなくなったら一覧から消す）。ほかに、管理画面の 25 ファイルが `requireOperatorPage()`（`lib/admin-page.ts`）を
   通して使い、鍵を引数で受け取る lib が 12 ある（`suspension.ts`・`id-documents.ts`・`account-signals.ts`・`photo-preview.ts`・
   `photo-metadata.ts`・`notifications.ts`・`audit.ts`・`referral-rewards.ts`・`admin-bias.ts`・`account-removal.ts`・
   `signup-attribution.ts`・`message-push.ts`。型だけを読むので、一覧には書かない）
-- 内訳：運営 18（17 のルートと `lib/admin-page.ts`）、本人の操作 14（狭い権限で足りる）、システム 6、ログインしていない人の回数制限 1
+- 内訳：運営 20（19 のルートと `lib/admin-page.ts`）、本人の操作 14（狭い権限で足りる）、システム 6、ログインしていない人の回数制限 1
 - どのルートも、利用者の認証（運営は二要素認証まで）を確かめてから鍵を使う。Stripe の通知は署名を確かめてから使う。
   ログインなしで使うのは、お問い合わせ（IP の回数制限と、ご意見の保存）だけで、これは設計どおり
 - ログインした人の回数制限（28 のルート）は、本人のトークンで数える（4.）。鍵で数えるのはお問い合わせだけ
@@ -24,17 +24,17 @@ Supabase の secret キー（service role）は、RLS を越えてすべての�
 分類：**B** 狭い権限で足りる（本人の行だけを書く関数か、ワーカーへ）／**C** 運営だけ／**D** 通知・システムの書き込み／
 **E** 共有の lib。パスは `apps/web/src/` から。`app/api/…/route.ts` は `api/…` と書く。
 
-| 区分     | ファイル                                                                                                                                                                                                | 鍵でしていること（主なもの）                                                                                                   | 分類 |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---- |
-| 運営     | `api/admin/*` の 17 のルート（AI の報告・提供エリア・会話の不適切な内容・注意のメッセージ・非表示・お知らせ3つ・段階・紹介・通報・挙動テスト3つ・年齢確認の審査・年齢確認の出し直しの回数・写真の審査） | 運営だけが書く表と関数、他人の行、`get_user_emails`、身分証と写真の保存先、操作の記録（`operator_audit_log` は鍵だけが書ける） | C    |
-| 運営     | `lib/admin-page.ts`（管理画面の 24 ファイル）                                                                                                                                                           | 集計の関数、他人の行、身分証と写真の署名 URL                                                                                   | E    |
-| 年齢確認 | `api/age-verifications`                                                                                                                                                                                 | 通信元の記録、本人のフォルダの一覧（本人は入れるだけで読めない）、生年月日の列                                                 | B    |
-| 写真     | `lib/discover.ts`（さがすの API と画面）                                                                                                                                                                | 一覧に出る相手の写真を取り出し、ぼかした写しを作る                                                                             | B    |
-| 課金     | `api/billing/checkout`・`api/billing/google-play/account`                                                                                                                                               | 特典の予約の更新（読むのは本人のクライアント）、Google Play のアカウントの ID                                                  | B    |
-| 課金     | `api/billing/webhook`（Stripe の署名）・`api/billing/google-play/purchases`                                                                                                                             | 有料会員の状態を書く                                                                                                           | D    |
-| 登録など | `api/consent`・`api/area`・`api/settings`・`api/location`・`api/account/delete`・`api/agent/generate`・`api/questionnaire`・`api/questionnaire/matching-count`・`api/proposals/[id]/respond`            | 本人が書けない列（`status`・同意日時・都道府県・質問票の完了）、位置、退会、相手の行の件数、提案への返事                       | B    |
-| システム | `api/account/device`・`api/account/push-token`・`api/account/withdrawal-choice`・`api/contact`・`api/messages/[id]/notify`                                                                              | 端末と通信元の記録、プッシュ通知の宛先、退会の手前の選択、ご意見、メッセージのすぐのプッシュ通知                               | D    |
-| lib      | `lib/rate-limit.ts`                                                                                                                                                                                     | ログインしていない人の回数制限（お問い合わせ。IP で数える）と、作れなかったサンプル会話の回数を戻す（設計判断 166）            | E    |
+| 区分     | ファイル                                                                                                                                                                                                               | 鍵でしていること（主なもの）                                                                                                   | 分類 |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---- |
+| 運営     | `api/admin/*` の 19 のルート（AI の報告・AIとの会話2つ・提供エリア・会話の不適切な内容・注意のメッセージ・非表示・お知らせ3つ・段階・紹介・通報・挙動テスト3つ・年齢確認の審査・年齢確認の出し直しの回数・写真の審査） | 運営だけが書く表と関数、他人の行、`get_user_emails`、身分証と写真の保存先、操作の記録（`operator_audit_log` は鍵だけが書ける） | C    |
+| 運営     | `lib/admin-page.ts`（管理画面の 25 ファイル）                                                                                                                                                                          | 集計の関数、他人の行、身分証と写真の署名 URL                                                                                   | E    |
+| 年齢確認 | `api/age-verifications`                                                                                                                                                                                                | 通信元の記録、本人のフォルダの一覧（本人は入れるだけで読めない）、生年月日の列                                                 | B    |
+| 写真     | `lib/discover.ts`（さがすの API と画面）                                                                                                                                                                               | 一覧に出る相手の写真を取り出し、ぼかした写しを作る                                                                             | B    |
+| 課金     | `api/billing/checkout`・`api/billing/google-play/account`                                                                                                                                                              | 特典の予約の更新（読むのは本人のクライアント）、Google Play のアカウントの ID                                                  | B    |
+| 課金     | `api/billing/webhook`（Stripe の署名）・`api/billing/google-play/purchases`                                                                                                                                            | 有料会員の状態を書く                                                                                                           | D    |
+| 登録など | `api/consent`・`api/area`・`api/settings`・`api/location`・`api/account/delete`・`api/agent/generate`・`api/questionnaire`・`api/questionnaire/matching-count`・`api/proposals/[id]/respond`                           | 本人が書けない列（`status`・同意日時・都道府県・質問票の完了）、位置、退会、相手の行の件数、提案への返事                       | B    |
+| システム | `api/account/device`・`api/account/push-token`・`api/account/withdrawal-choice`・`api/contact`・`api/messages/[id]/notify`                                                                                             | 端末と通信元の記録、プッシュ通知の宛先、退会の手前の選択、ご意見、メッセージのすぐのプッシュ通知                               | D    |
+| lib      | `lib/rate-limit.ts`                                                                                                                                                                                                    | ログインしていない人の回数制限（お問い合わせ。IP で数える）と、作れなかったサンプル会話の回数を戻す（設計判断 166）            | E    |
 
 ## 見つけたこと（2026-11-28）と、その後
 
@@ -64,7 +64,7 @@ Supabase の secret キー（service role）は、RLS を越えてすべての�
 | 5   | 本人の行だけを書く処理（B の 10 か所）を、`auth.uid()` を使う関数にし、`p_user_id` をやめる。今 API で確かめている条件は関数の中に移す                        | 中（関数ごとにマイグレーション・`pnpm db:types`・pgTAP）                                                | 見つけたこと 3. の多くが消える                                                           | β版の間                  |
 | 6   | ワーカーに同じ処理があるもの（あなたのAIを作ったあとの状態、質問票の完了、さがすの写し、本マッチングのメール）を、ワーカーに移す                              | 中                                                                                                      | B の残り 4 か所                                                                          | β版の間                  |
 | 7   | システムの書き込み（Stripe の通知・端末と通信元の記録など）と、退会（Auth の利用者の削除）を、ワーカーの内部 API に移す                                       | 中（Stripe の鍵などはワーカーに移るので、ワーカーの守りも見直す。退会は本人のトークンも渡して確かめる） | D と退会                                                                                 | β版の間                  |
-| 8   | 運営の操作（17 のルートと管理画面）を、運営者のトークンで動く関数（運営者かと記録を中で確かめる）にするか、管理画面を別のサービスに分けて鍵をそちらにだけ置く | 大                                                                                                      | C                                                                                        | β版の間                  |
+| 8   | 運営の操作（19 のルートと管理画面）を、運営者のトークンで動く関数（運営者かと記録を中で確かめる）にするか、管理画面を別のサービスに分けて鍵をそちらにだけ置く | 大                                                                                                      | C                                                                                        | β版の間                  |
 | 9   | 画面のタスクから `SUPABASE_SECRET_KEY` を外す（`server-env.ts` と `lib/supabase/admin.ts` も消す）                                                            | 小（1〜8 のあと）                                                                                       | 画面が破られても、DB 全体には届かない                                                    | β版の間                  |
 
 5 以降は、ふるまいを変えずに作り直すので、E2E と pgTAP で確かめながら進めます。8. で運営者のトークンで動く関数にするときは、

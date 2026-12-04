@@ -739,6 +739,15 @@ export const aiReportRequestSchema = z.discriminatedUnion("source", [
   z.object({ source: z.literal("preview"), excerpt: aiReportExcerpt, ...aiReportDetail }),
   /** あなたのAIの設定（AI が作った自己紹介） */
   z.object({ source: z.literal("persona"), excerpt: aiReportExcerpt, ...aiReportDetail }),
+  /**
+   * AIとの会話（設計判断 190）の、AI の返事。話した人と、AI の持ち主が報告できる。
+   * 内容はサーバーが、報告した人が読める会話（RLS）から写す
+   */
+  z.object({
+    source: z.literal("ai_chat"),
+    turnId: z.number({ error: "会話が正しくありません" }).int().positive(),
+    ...aiReportDetail,
+  }),
 ]);
 export type AiReportRequest = z.infer<typeof aiReportRequestSchema>;
 
@@ -927,6 +936,18 @@ export const adminConversationFlagResolveRequestSchema = z
 export type AdminConversationFlagResolveRequest = z.infer<
   typeof adminConversationFlagResolveRequestSchema
 >;
+
+// PUT /api/admin/ai-chat、POST /api/admin/ai-chat-flags/{id}/resolve（AIとの会話。設計判断 190） ---
+/** AIとの会話を使えるようにするか（service_settings.ai_chat_enabled） */
+export const adminAiChatSettingsRequestSchema = z.object({ enabled: z.boolean() });
+export type AdminAiChatSettingsRequest = z.infer<typeof adminAiChatSettingsRequestSchema>;
+
+/**
+ * AIとの会話の確かめ（話す人の質問に見つかった内容）の対応。会話の不適切な内容と同じ形
+ * （対応済み・質問した人を利用停止して対応済み・問題なし）
+ */
+export const adminAiChatFlagResolveRequestSchema = adminConversationFlagResolveRequestSchema;
+export type AdminAiChatFlagResolveRequest = AdminConversationFlagResolveRequest;
 
 // POST /api/admin/moderation ---------------------------------------------------
 /** 運営による非表示（設計判断 65）。メッセージは元に戻せる */

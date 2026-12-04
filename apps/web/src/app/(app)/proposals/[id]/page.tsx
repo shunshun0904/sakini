@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { ViewTransition } from "react";
 import { z } from "zod";
 import {
+  AI_CHAT_TEXT,
   COMPATIBILITY_TEXT,
   PATHS,
   compatibilityPercent,
@@ -12,6 +13,7 @@ import {
   proposalView,
   truncateAiReportExcerpt,
 } from "@sakini/shared";
+import { AiChatTurnList } from "@/components/ai-chat-turns";
 import { AiReport } from "@/components/ai-report";
 import { PhotoPlaceholder } from "@/components/avatar";
 import { CompatibilityBadge } from "@/components/compatibility-badge";
@@ -22,10 +24,12 @@ import { SafetyActions } from "@/components/safety-actions";
 import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { loadAiChat } from "@/lib/ai-chat";
 import { formatDateTime } from "@/lib/format";
 import { interestLabels, toReasons } from "@/lib/interests";
 import { requirePageAccess } from "@/lib/onboarding";
 import { approvedPhotoUrls, firstPhotoUrls } from "@/lib/photos";
+import { AiChatTalk } from "./ai-chat-talk";
 import { RespondActions } from "./respond-actions";
 
 export const metadata: Metadata = { title: "お相手のプロフィール" };
@@ -33,6 +37,7 @@ export const metadata: Metadata = { title: "お相手のプロフィール" };
 /**
  * お相手のプロフィール（設計書「画面一覧：提案詳細」）。
  * 写真・自己紹介・AIどうしの会話と、あなたのAIが「相性がよさそう」と思った理由を見て、いいね／見送るを選ぶ。
+ * 返事をする前に、お相手の AI と話せる（AIとの会話。設計判断 190）。お相手が自分の AI と話した会話も、ここで読む
  */
 export default async function ProposalPage(props: PageProps<"/proposals/[id]">) {
   const { id } = await props.params;
@@ -53,33 +58,45 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
   const counterpart = counterpartResult.data?.[0];
   if (!proposal || !counterpart) notFound();
 
-  const [messagesResult, judgmentResult, matchResult, myPersonaResult, photoUrls, myPhotos] =
-    await Promise.all([
-      supabase
-        .from("agent_messages")
-        .select("turn, speaker, content")
-        .eq("session_id", proposal.session_id)
-        .order("turn"),
-      supabase
-        .from("agent_judgments")
-        .select("reasons")
-        .eq("session_id", proposal.session_id)
-        .eq("side", counterpart.my_side)
-        .maybeSingle(),
-      supabase
-        .from("matches")
-        .select("id, status")
-        .eq("session_id", proposal.session_id)
-        .maybeSingle(),
-      supabase
-        .from("agent_personas")
-        .select("style")
-        .eq("user_id", user.id)
-        .eq("is_active", true)
-        .maybeSingle(),
-      approvedPhotoUrls(supabase, proposal.counterpart_id),
-      firstPhotoUrls(supabase, [user.id], { approvedOnly: false }),
-    ]);
+  const [
+    messagesResult,
+    judgmentResult,
+    matchResult,
+    myPersonaResult,
+    photoUrls,
+    myPhotos,
+    aiChat,
+  ] = await Promise.all([
+    supabase
+      .from("agent_messages")
+      .select("turn, speaker, content")
+      .eq("session_id", proposal.session_id)
+      .order("turn"),
+    supabase
+      .from("agent_judgments")
+      .select("reasons")
+      .eq("session_id", proposal.session_id)
+      .eq("side", counterpart.my_side)
+      .maybeSingle(),
+    supabase
+      .from("matches")
+      .select("id, status")
+      .eq("session_id", proposal.session_id)
+      .maybeSingle(),
+    supabase
+      .from("agent_personas")
+      .select("style")
+      .eq("user_id", user.id)
+      .eq("is_active", true)
+      .maybeSingle(),
+    approvedPhotoUrls(supabase, proposal.counterpart_id),
+    firstPhotoUrls(supabase, [user.id], { approvedOnly: false }),
+    // AIとの会話（設計判断 190）。読めなくても、ほかの内容は出す（ログにはエラーの番号だけを残す）
+    loadAiChat(supabase, user.id, proposal.id).catch((error: unknown) => {
+      console.error("[proposal] ai-chat load failed", (error as { code?: string })?.code);
+      return null;
+    }),
+  ]);
   if (messagesResult.error) throw messagesResult.error;
 
   const name = counterpart.display_name ?? "お相手";
@@ -292,6 +309,28 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
         />
         <AiReport target={{ source: "conversation", sessionId: proposal.session_id }} />
       </Card>
+
+      {/* 運営が止めているときは話す欄を出さない。話せなくなっても、話した会話は読める */}
+      {aiChat?.talk.enabled && (aiChat.talk.available || aiChat.talk.turns.length > 0) ? (
+        <AiChatTalk proposalId={proposal.id} counterpartName={name} initial={aiChat.talk} />
+      ) : null}
+
+      {aiChat && aiChat.received.length > 0 ? (
+        <Card className="space-y-4">
+          <div className="space-y-2">
+            <h2 className="font-bold">{AI_CHAT_TEXT.receivedTitle(name)}</h2>
+            <p className="text-sm leading-relaxed text-muted">{AI_CHAT_TEXT.receivedLead(name)}</p>
+          </div>
+          <AiChatTurnList
+            turns={aiChat.received}
+            questionLabel={AI_CHAT_TEXT.counterpart(name)}
+            answerLabel={AI_CHAT_TEXT.myAi}
+            mine="answer"
+            label={AI_CHAT_TEXT.receivedTitle(name)}
+          />
+          <p className="text-xs text-muted">{AI_CHAT_TEXT.receivedReport}</p>
+        </Card>
+      ) : null}
 
       <SafetyActions
         counterpartId={proposal.counterpart_id}

@@ -10,10 +10,16 @@ import { api } from "@/lib/api-client";
 
 /**
  * AI が作った内容の報告（設計判断 74。Google Play の AI 生成コンテンツのポリシー）。
- * AIどうしの会話・お相手の自己紹介・あなたのAIの設定とサンプル会話の下に置く。
- * 報告は運営だけが読み、不適切な内容の検出や AI の指示を直すのに使う
+ * AIどうしの会話・お相手の自己紹介・あなたのAIの設定とサンプル会話・AIとの会話の返事の下に置く。
+ * 報告は運営だけが読み、不適切な内容の検出や AI の指示を直すのに使う。label は開くボタンの文言
  */
-export function AiReport({ target }: { target: AiReportTarget }) {
+export function AiReport({
+  target,
+  label = "AI の内容を報告する",
+}: {
+  target: AiReportTarget;
+  label?: string;
+}) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const [category, setCategory] = useState<AiReportCategory | null>(null);
@@ -38,18 +44,23 @@ export function AiReport({ target }: { target: AiReportTarget }) {
     }
   }
 
+  // 右寄せの欄（AIとの会話の、自分の AI の返事の下）に置いても、開いた中身は左から読めるようにする
   if (done) {
-    return <Alert tone="ok">報告を受け付けました。運営が確認し、AI の改善に使います。</Alert>;
+    return (
+      <div className="text-left">
+        <Alert tone="ok">報告を受け付けました。運営が確認し、AI の改善に使います。</Alert>
+      </div>
+    );
   }
   if (!open) {
     return (
       <button type="button" className="text-xs text-muted underline" onClick={() => setOpen(true)}>
-        AI の内容を報告する
+        {label}
       </button>
     );
   }
   return (
-    <div className="space-y-3 rounded-2xl border border-line p-4">
+    <div className="space-y-3 rounded-2xl border border-line p-4 text-left">
       <ChoiceFieldset
         legend="AI の内容を報告する理由"
         help="不快な内容や、事実と違う内容を知らせてください。運営だけが確認します。"

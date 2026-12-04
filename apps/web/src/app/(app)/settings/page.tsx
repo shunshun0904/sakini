@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
+  AI_CHAT_TEXT,
   BLOCK_LIST_TEXT,
   EMAIL_CHANGE_TEXT,
   PATHS,
@@ -15,6 +16,7 @@ import {
 import { Phrases } from "@/components/phrases";
 import { Card, PageTitle } from "@/components/ui/card";
 import { requirePageAccess } from "@/lib/onboarding";
+import { AiChatSetting } from "./ai-chat-setting";
 import { DeleteAccount } from "./delete-account";
 import { EmailChange } from "./email-change";
 import { LocationSettings } from "./location-settings";
@@ -30,12 +32,21 @@ export default async function SettingsPage() {
 
   // 退会の手前の画面（設計判断 125）：有料会員だけやめるを出すか（続いていて、まだ解約していない有料会員だけ）。
   // 退会の確認には、3・6・12か月のプランの期間の途中なら返金の目安と請求の仕方を出す（設計判断 133）
-  const { data: subscription, error: subscriptionError } = await supabase
+  const subscriptionQuery = supabase
     .from("subscriptions")
     .select("provider, status, cancel_at_period_end, plan_months, current_period_end")
     .eq("user_id", user.id)
     .maybeSingle();
+  // AIとの会話（設計判断 190）：運営が使えるようにしている間だけ、受け付けるかの切り替えを出す（読めなければ出さない）
+  const aiChatEnabledQuery = canPause ? supabase.rpc("ai_chat_enabled") : null;
+  const [{ data: subscription, error: subscriptionError }, aiChatEnabledResult] = await Promise.all(
+    [subscriptionQuery, aiChatEnabledQuery],
+  );
   if (subscriptionError) throw subscriptionError;
+  if (aiChatEnabledResult?.error) {
+    console.error("[settings] ai_chat_enabled failed", aiChatEnabledResult.error.code);
+  }
+  const showAiChat = aiChatEnabledResult?.data === true;
   const membership = cancellableMembership(subscription);
   const refund = withdrawalRefundNotice(subscription);
   const withdrawal = withdrawalOptions({
@@ -111,6 +122,13 @@ export default async function SettingsPage() {
           discoverable={profile.discoverable}
         />
       </section>
+
+      {showAiChat ? (
+        <section className="space-y-2">
+          <h2 className="text-lg font-bold">{AI_CHAT_TEXT.settingTitle}</h2>
+          <AiChatSetting initial={profile.ai_chat_open} />
+        </section>
+      ) : null}
 
       {canPause ? (
         // ブロックの解除と、さがすで非表示にした人を戻す（設計判断 182）

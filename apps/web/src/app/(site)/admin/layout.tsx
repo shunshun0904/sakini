@@ -13,6 +13,7 @@ const LINKS = [
   { href: "/admin/reports", label: "通報" },
   { href: "/admin/ai-reports", label: "AIの報告" },
   { href: "/admin/conversation-flags", label: "会話の不適切な内容" },
+  { href: "/admin/ai-chat-flags", label: "AIとの会話の確かめ" },
   { href: "/admin/message-cautions", label: "注意のメッセージ" },
   { href: "/admin/sessions", label: "バッチと費用" },
   { href: "/admin/agents", label: "AIの様子" },
