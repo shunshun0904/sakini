@@ -1,8 +1,10 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { StyleSheet, type ViewStyle } from "react-native";
 import { ApiError } from "@sakini/api-client";
+import { AI_CHAT_TEXT, type AiChatResponse } from "@sakini/shared";
 import type { ProposalDetail } from "@/lib/proposals";
 import { SCREEN_MAX_WIDTH } from "@/theme";
+import type { AiChatActions } from "./ai-chat-talk";
 import { ProposalDetailView } from "./proposal-detail-view";
 
 // 画面の大きさ（大きい画面のテストだけ替え、テストのたびにスマホの幅へ戻す）
@@ -44,6 +46,32 @@ const base: ProposalDetail = {
   myPhotoUrl: null,
 };
 
+/** AIとの会話（設計判断 190）。運営が使えるようにしていて、まだ話していない */
+const aiChat: AiChatResponse = {
+  talk: {
+    enabled: true,
+    available: true,
+    enjoyed: false,
+    turns: [],
+    usage: { turnsToday: 0, turnsPerDay: 10, peopleToday: 0, peoplePerDay: 3 },
+  },
+  received: [],
+};
+
+const answered = {
+  id: 5,
+  question: "休日は何をしていますか？",
+  answer: "カフェ巡りをしています。",
+  createdAt: "2026-12-04T10:00:00+09:00",
+  answeredAt: "2026-12-04T10:00:03+09:00",
+};
+
+const aiChatActions: AiChatActions = {
+  reload: jest.fn(async () => aiChat),
+  send: jest.fn(async () => ({ turn: answered, usage: aiChat.talk.usage })),
+  setEnjoyed: jest.fn(async (enjoyed: boolean) => ({ enjoyed })),
+};
+
 // RNTL 14 では render と fireEvent が非同期（await する）
 async function renderDetail(
   data: ProposalDetail,
@@ -51,12 +79,20 @@ async function renderDetail(
     onReport = jest.fn(async () => undefined),
     onReportAi = jest.fn(async () => undefined),
     onBlock = jest.fn(async () => undefined),
-  }: { onReport?: jest.Mock; onReportAi?: jest.Mock; onBlock?: jest.Mock } = {},
+    chat = null,
+  }: {
+    onReport?: jest.Mock;
+    onReportAi?: jest.Mock;
+    onBlock?: jest.Mock;
+    chat?: AiChatResponse | null;
+  } = {},
 ) {
   const onOpenChat = jest.fn();
   await render(
     <ProposalDetailView
       data={data}
+      aiChat={chat}
+      aiChatActions={aiChatActions}
       onReport={onReport}
       onReportAi={onReportAi}
       onBlock={onBlock}
@@ -205,6 +241,52 @@ describe("ProposalDetailView", () => {
     await fireEvent.press(screen.getAllByText("ブロックする").at(-1)!);
     expect(onBlock).toHaveBeenCalledTimes(1);
     expect(screen.getByText("ブロックできませんでした。時間をおいてお試しください。")).toBeTruthy();
+  });
+
+  it("AIとの会話：運営が使えるようにしている間だけ、お相手の AI と話す欄を出す（設計判断 190）", async () => {
+    const title = () => screen.queryByRole("header", { name: AI_CHAT_TEXT.title("あやね") });
+    // 読めなかったとき・運営が止めているときは出さない
+    await renderDetail(base);
+    expect(title()).toBeNull();
+    await renderDetail(base, { chat: { ...aiChat, talk: { ...aiChat.talk, enabled: false } } });
+    expect(title()).toBeNull();
+
+    await renderDetail(base, { chat: aiChat });
+    expect(title()).toBeTruthy();
+    expect(screen.getByLabelText(AI_CHAT_TEXT.questionLabel)).toBeTruthy();
+
+    // 話せなくなっても（返事を送った・期限が切れたなど）、話した会話は読める。話していなければ出さない
+    await renderDetail(base, {
+      chat: { ...aiChat, talk: { ...aiChat.talk, available: false, turns: [answered] } },
+    });
+    expect(title()).toBeTruthy();
+    expect(screen.getByText("カフェ巡りをしています。")).toBeTruthy();
+    expect(screen.queryByLabelText(AI_CHAT_TEXT.questionLabel)).toBeNull();
+    await renderDetail(base, { chat: { ...aiChat, talk: { ...aiChat.talk, available: false } } });
+    expect(title()).toBeNull();
+  });
+
+  it("お相手が自分の AI と話した会話を、持ち主が読めて、返事を報告できる", async () => {
+    const { onReportAi } = await renderDetail(
+      { ...base, view: "awaiting_partner" },
+      { chat: { talk: { ...aiChat.talk, available: false }, received: [answered] } },
+    );
+    expect(
+      screen.getByRole("header", { name: "あやねさんが、あなたのAIと話しました" }),
+    ).toBeTruthy();
+    expect(screen.getByText(AI_CHAT_TEXT.receivedLead("あやね"))).toBeTruthy();
+    expect(screen.getByText(AI_CHAT_TEXT.receivedReport)).toBeTruthy();
+    // 質問はお相手の名前、返事は「あなたのAI」として出す
+    const list = within(screen.getByLabelText("あやねさんが、あなたのAIと話しました"));
+    expect(list.getByText("あやねさん")).toBeTruthy();
+    expect(list.getByText(AI_CHAT_TEXT.myAi)).toBeTruthy();
+    expect(list.getByText("休日は何をしていますか？")).toBeTruthy();
+    expect(list.getByText("カフェ巡りをしています。")).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("button", { name: AI_CHAT_TEXT.reportAnswer }));
+    await fireEvent.press(screen.getByRole("radio", { name: "性的な内容" }));
+    await fireEvent.press(screen.getByRole("button", { name: "報告する" }));
+    expect(onReportAi).toHaveBeenCalledWith({ source: "ai_chat", turnId: 5, category: "sexual" });
   });
 
   it("写真は、大きい画面でもスマホの幅の画面と同じ大きさで横に並べる（設計判断 187）", async () => {

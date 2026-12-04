@@ -310,9 +310,16 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
         <AiReport target={{ source: "conversation", sessionId: proposal.session_id }} />
       </Card>
 
-      {/* 運営が止めているときは話す欄を出さない。話せなくなっても、話した会話は読める */}
+      {/* 運営が止めているときは話す欄を出さない。話せなくなっても、話した会話は読める。
+          いいね・見送るを返したら（提案の状態が変わったら）、話せるかを読み直した値から作り直す
+          （router.refresh では、話す欄の中の状態が前のまま残るため） */}
       {aiChat?.talk.enabled && (aiChat.talk.available || aiChat.talk.turns.length > 0) ? (
-        <AiChatTalk proposalId={proposal.id} counterpartName={name} initial={aiChat.talk} />
+        <AiChatTalk
+          key={proposal.status}
+          proposalId={proposal.id}
+          counterpartName={name}
+          initial={aiChat.talk}
+        />
       ) : null}
 
       {aiChat && aiChat.received.length > 0 ? (

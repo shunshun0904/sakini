@@ -4,7 +4,7 @@ import type { AppSupabase } from "./supabase";
 
 /**
  * Supabase の読み取りの代わり（Auth の利用者と、profiles の1行と、位置情報の設定の1行と、
- * 有料会員（subscriptions）の1行を返す）
+ * 有料会員（subscriptions）の1行と、運営が AIとの会話を使えるようにしているか（ai_chat_enabled）を返す）
  */
 function fakeSupabase(
   profile: unknown,
@@ -12,6 +12,7 @@ function fakeSupabase(
   user: { email?: string; new_email?: string } | null = { email: "a@example.com" },
   location: unknown = null,
   subscription: unknown = null,
+  aiChatEnabled: { data: unknown; error: unknown } = { data: false, error: null },
 ) {
   const chainOf = (data: unknown, rowError: unknown) => {
     const chain = {
@@ -23,6 +24,8 @@ function fakeSupabase(
   };
   return {
     auth: { getUser: async () => ({ data: { user }, error: null }) },
+    rpc: async (name: string) =>
+      name === "ai_chat_enabled" ? aiChatEnabled : { data: null, error: new Error(name) },
     from: (table: string) =>
       table === "user_locations"
         ? chainOf(location, null)
@@ -38,6 +41,7 @@ const activeProfile = {
   push_notifications: false,
   discoverable: true,
   research_participation: true,
+  ai_chat_open: true,
   consented_at: "2026-11-01T00:00:00Z",
   terms_version: TERMS_VERSION,
   prefecture: "13",
@@ -56,6 +60,8 @@ describe("loadSettings", () => {
       pushNotifications: false,
       discoverable: true,
       researchParticipation: true,
+      aiChatOpen: true,
+      aiChatEnabled: false,
       canPause: true,
       inService: true,
       blocked: false,
@@ -64,6 +70,27 @@ describe("loadSettings", () => {
       membership: null,
       refund: null,
     });
+  });
+
+  it("運営が AIとの会話を使えるようにしている間だけ、切り替えを出す（読めなければ出さない。設計判断 190）", async () => {
+    const withAiChat = (
+      profile: Record<string, unknown>,
+      aiChatEnabled: { data: unknown; error: unknown },
+    ) =>
+      loadSettings(
+        fakeSupabase(profile, null, { email: "a@example.com" }, null, null, aiChatEnabled),
+        "u1",
+      );
+    expect(
+      await withAiChat({ ...activeProfile, ai_chat_open: false }, { data: true, error: null }),
+    ).toMatchObject({ aiChatOpen: false, aiChatEnabled: true });
+    expect(await withAiChat(activeProfile, { data: null, error: new Error("down") })).toMatchObject(
+      { aiChatOpen: true, aiChatEnabled: false },
+    );
+    // 登録の途中の人には、切り替えを出さない（お相手と話す前の人）
+    expect(
+      await withAiChat({ ...activeProfile, status: "onboarding" }, { data: true, error: null }),
+    ).toMatchObject({ aiChatEnabled: false });
   });
 
   it("3・6・12か月のプランの期間の途中なら、退会の確認に出す返金の目安を返す（設計判断 133）", async () => {

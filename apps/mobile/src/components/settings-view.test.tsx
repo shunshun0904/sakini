@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { ApiError } from "@sakini/api-client";
 import {
+  AI_CHAT_TEXT,
   BLOCK_LIST_TEXT,
   EMAIL_CHANGE_TEXT,
   PATHS,
@@ -19,6 +20,8 @@ const active: SettingsData = {
   pushNotifications: true,
   discoverable: true,
   researchParticipation: true,
+  aiChatOpen: true,
+  aiChatEnabled: false,
   canPause: true,
   inService: true,
   blocked: false,
@@ -39,13 +42,14 @@ async function renderSettings(
         agentPaused?: boolean;
         discoverable?: boolean;
         researchParticipation?: boolean;
+        aiChatOpen?: boolean;
       }) =>
         ({
           emailNotifications: body.emailNotifications ?? data.emailNotifications,
           pushNotifications: body.pushNotifications ?? data.pushNotifications,
           discoverable: body.discoverable ?? data.discoverable,
           researchParticipation: body.researchParticipation ?? data.researchParticipation,
-          aiChatOpen: true,
+          aiChatOpen: body.aiChatOpen ?? data.aiChatOpen,
           status:
             body.agentPaused === undefined ? data.status : body.agentPaused ? "paused" : "active",
         }) satisfies SettingsResponse,
@@ -187,6 +191,43 @@ describe("SettingsView", () => {
     await fireEvent(screen.getByRole("switch", { name: "メール通知" }), "valueChange", false);
     expect(screen.getByRole("switch", { name: "メール通知" }).props.value).toBe(true);
     expect(screen.getByText("回数が多すぎます。しばらくしてからお試しください。")).toBeTruthy();
+  });
+
+  it("運営が AIとの会話を使えるようにしている間だけ、お相手があなたのAIと話せるかを切り替えられる（設計判断 190）", async () => {
+    const toggle = () => screen.getByRole("switch", { name: AI_CHAT_TEXT.settingLabel });
+    // 運営が止めている間は出さない
+    await renderSettings(active);
+    expect(screen.queryByText(AI_CHAT_TEXT.settingTitle)).toBeNull();
+
+    const { onUpdate } = await renderSettings({ ...active, aiChatEnabled: true });
+    expect(screen.getByText(AI_CHAT_TEXT.settingTitle)).toBeTruthy();
+    expect(screen.getByText(AI_CHAT_TEXT.settingDescription)).toBeTruthy();
+    expect(toggle().props.value).toBe(true);
+    await fireEvent(toggle(), "valueChange", false);
+    expect(onUpdate).toHaveBeenCalledWith({ aiChatOpen: false });
+    expect(toggle().props.value).toBe(false);
+  });
+
+  it("AIとの会話の切り替えを保存できなければ元に戻し、その節に理由を出す", async () => {
+    const onUpdate = jest.fn(async () => {
+      throw new ApiError("rate_limited", "回数が多すぎます。しばらくしてからお試しください。", 429);
+    });
+    await renderSettings({ ...active, aiChatEnabled: true, aiChatOpen: false }, { onUpdate });
+    const toggle = () => screen.getByRole("switch", { name: AI_CHAT_TEXT.settingLabel });
+    await fireEvent(toggle(), "valueChange", true);
+    expect(onUpdate).toHaveBeenCalledWith({ aiChatOpen: true });
+    expect(toggle().props.value).toBe(false);
+    expect(screen.getAllByText("回数が多すぎます。しばらくしてからお試しください。")).toHaveLength(
+      1,
+    );
+  });
+
+  it.each([
+    ["登録の途中", { canPause: false }],
+    ["利用停止", { canPause: false, blocked: true, status: "banned" as const }],
+  ])("%sの人には、AIとの会話の切り替えを出さない", async (_label, overrides) => {
+    await renderSettings({ ...active, aiChatEnabled: true, ...overrides });
+    expect(screen.queryByText(AI_CHAT_TEXT.settingTitle)).toBeNull();
   });
 
   it("研究・分析への協力を切り替えると保存し、プライバシーポリシーをアプリ用の表示で開ける（設計判断 147）", async () => {

@@ -24,6 +24,13 @@ export type SettingsData = {
   discoverable: boolean;
   /** 研究・分析への協力（設計判断 147。既定はオン） */
   researchParticipation: boolean;
+  /** AIマッチングしたお相手が、あなたのAIと話せるか（AIとの会話。設計判断 190。既定はオン） */
+  aiChatOpen: boolean;
+  /**
+   * 運営が AIとの会話を使えるようにしているか（public.ai_chat_enabled()）。true のときだけ、切り替えを出す
+   * （利用中・お休み中の人だけ読む。読めなかったときは false）
+   */
+  aiChatEnabled: boolean;
   /** お相手探しのお休みを切り替えられるか（利用中・お休み中だけ。API と同じ条件） */
   canPause: boolean;
   /** 登録の手続きが済み、プロフィールを変えられる段階か（Web の設定の「プロフィール」と同じ条件） */
@@ -61,7 +68,7 @@ export async function loadSettings(
   const { data, error } = await supabase
     .from("profiles")
     .select(
-      "status, email_notifications, push_notifications, discoverable, research_participation, consented_at, terms_version, prefecture, age_verified_at, questionnaire_completed_at",
+      "status, email_notifications, push_notifications, discoverable, research_participation, ai_chat_open, consented_at, terms_version, prefecture, age_verified_at, questionnaire_completed_at",
     )
     .eq("user_id", userId)
     .maybeSingle();
@@ -81,6 +88,13 @@ export async function loadSettings(
       ? { enabled: true, maxDistanceKm: row.max_distance_km, updatedAt: row.updated_at }
       : { enabled: false, maxDistanceKm: null, updatedAt: null };
   }
+  // AIとの会話（設計判断 190）：運営が使えるようにしている間だけ、受け付けるかの切り替えを出す
+  // （Web の設定と同じ。読めなくても、ほかの設定は出す）
+  let aiChatEnabled = false;
+  if (canPause) {
+    const { data: enabled, error: enabledError } = await supabase.rpc("ai_chat_enabled");
+    aiChatEnabled = !enabledError && enabled === true;
+  }
   // 有料会員の状態（本人の行だけ読める。Web の設定と同じ）
   const { data: subscription, error: subscriptionError } = await supabase
     .from("subscriptions")
@@ -96,6 +110,8 @@ export async function loadSettings(
     pushNotifications: data.push_notifications,
     discoverable: data.discoverable,
     researchParticipation: data.research_participation,
+    aiChatOpen: data.ai_chat_open,
+    aiChatEnabled,
     canPause,
     inService: isInServiceFlow(data, await termsVersion),
     blocked: isBlockedStatus(data.status),
