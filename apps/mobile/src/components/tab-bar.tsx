@@ -3,7 +3,7 @@ import { createContext, useEffect, useState, type ComponentType } from "react";
 import { Animated, Pressable, View } from "react-native";
 import { useReducedMotion } from "@/lib/reduced-motion";
 import { useTabState } from "@/lib/tab-state";
-import { makeStyles, useColors } from "@/theme";
+import { columnStyle, makeStyles, useColors } from "@/theme";
 import { ChatIcon, HeartIcon, HomeIcon, SearchIcon, UserIcon } from "./icons";
 import { Text } from "./text";
 
@@ -156,7 +156,8 @@ const useStyles = makeStyles((colors) => ({
     borderTopWidth: 1,
     paddingTop: 6,
   },
-  row: { flexDirection: "row" },
+  // 大きい画面では、タブをスマホの幅で中央に置く（バーの地は画面いっぱい。設計判断 187）
+  row: { ...columnStyle, flexDirection: "row" },
   indicator: { position: "absolute", top: 0, bottom: 0, left: 0, paddingHorizontal: 10 },
   indicatorGlow: {
     position: "absolute",

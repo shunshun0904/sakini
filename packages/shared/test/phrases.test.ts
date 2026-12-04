@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PLAN_ROWS } from "../src/billing";
-import { splitPhrases } from "../src/phrases";
+import { WORD_JOINER, joinWithinPhrases, splitPhrases } from "../src/phrases";
 import { ALL_QUESTIONS } from "../src/questionnaire/definition";
 
 /** 質問票の選択肢の文言（すべて） */
@@ -97,5 +97,29 @@ describe("短い文言を改行してよい区切りで分ける（設計判断 
 
   it("空白は前のまとまりに付けて、その後ろで分ける", () => {
     expect(splitPhrases("Google Play")).toEqual(["Google ", "Play"]);
+  });
+
+  it("アプリ用：まとまりの中の文字の間に WORD JOINER を入れ、まとまりの間には入れない", () => {
+    const show = (text: string) => joinWithinPhrases(text).replaceAll(WORD_JOINER, "+");
+    expect(show("リンクをコピー")).toBe("リ+ン+ク+をコ+ピ+ー");
+    expect(show("グルメ・カフェ")).toBe("グ+ル+メ+・カ+フ+ェ");
+    // 英字の語の中には入れず、英字と漢字・かなの間には入れる
+    expect(show("あなたのAIのサンプル会話")).toBe("あ+な+た+のAI+のサ+ン+プ+ル+会+話");
+    expect(show("使った1か月無料")).toBe("使+っ+た1+か+月+無+料");
+    // 空白の隣には入れない
+    expect(show("Google Play")).toBe("Google Play");
+    expect(show("月額　980円")).toBe("月+額　980+円");
+    // 前の文字と組になる文字（結合する濁点・異体字セレクタ）の前には入れない
+    expect(show("か\u3099きを見る")).toBe("か\u3099+き+を見+る");
+    expect(show("葛\u{E0100}城の写真")).toBe("葛\u{E0100}+城+の写+真");
+    // 入れた文字を除くと元に戻る。1文字と空は、そのまま
+    for (const label of [...choiceLabels(), ...PLAN_ROWS.map((r) => r.label)]) {
+      expect(joinWithinPhrases(label).replaceAll(WORD_JOINER, "")).toBe(label);
+    }
+    // まとまりが1つだけなら、そのまま（「ログアウト」「通報する」）
+    expect(joinWithinPhrases("ログアウト")).toBe("ログアウト");
+    expect(joinWithinPhrases("通報する")).toBe("通報する");
+    expect(joinWithinPhrases("は")).toBe("は");
+    expect(joinWithinPhrases("")).toBe("");
   });
 });

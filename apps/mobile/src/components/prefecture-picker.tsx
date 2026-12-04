@@ -11,6 +11,7 @@ import {
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { font, makeStyles, radius, space } from "@/theme";
+import { ChoiceGrid } from "./choice-grid";
 import { Checkbox, Chip, Field } from "./ui";
 import { Text } from "./text";
 
@@ -144,18 +145,17 @@ export function PrefecturePicker({
                       {allSelected ? `${region.name}をすべて外す` : `${region.name}をすべて選ぶ`}
                     </Text>
                   </Pressable>
-                  <View style={styles.grid}>
+                  <ChoiceGrid labels={codes.map((code) => prefectureName(code) ?? code)}>
                     {codes.map((code) => (
-                      <View key={code} style={styles.cell}>
-                        <Checkbox
-                          tone="brand"
-                          label={prefectureName(code) ?? code}
-                          checked={chosen.has(code)}
-                          onChange={(isChecked) => toggle(code, isChecked)}
-                        />
-                      </View>
+                      <Checkbox
+                        key={code}
+                        tone="brand"
+                        label={prefectureName(code) ?? code}
+                        checked={chosen.has(code)}
+                        onChange={(isChecked) => toggle(code, isChecked)}
+                      />
                     ))}
-                  </View>
+                  </ChoiceGrid>
                 </View>
               ) : null}
             </View>
@@ -194,6 +194,4 @@ const useStyles = makeStyles((colors) => ({
     fontWeight: "700",
     textDecorationLine: "underline",
   },
-  grid: { flexDirection: "row", flexWrap: "wrap", rowGap: space.md },
-  cell: { width: "50%", paddingRight: space.sm },
 }));

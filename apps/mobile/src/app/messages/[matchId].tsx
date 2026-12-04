@@ -8,7 +8,7 @@ import { loadChat, type ChatData } from "@/lib/messages";
 import { useMembershipPurchase } from "@/lib/store-billing";
 import { useServices, useSession } from "@/lib/services";
 import { useChatRoom } from "@/lib/use-chat-room";
-import { makeStyles, space, useColors } from "@/theme";
+import { makeStyles, space, useColors, useSideInset } from "@/theme";
 
 type Result = { status: "ready"; data: ChatData } | { status: "missing" } | { status: "error" };
 
@@ -16,6 +16,8 @@ type Result = { status: "ready"; data: ChatData } | { status: "missing" } | { st
 export default function ChatScreen() {
   const colors = useColors();
   const styles = useStyles();
+  // 大きい画面では、読み込みの案内をスマホの幅で中央に置く（設計判断 187）
+  const inset = useSideInset();
   const router = useRouter();
   const params = useLocalSearchParams<{ matchId: string }>();
   const matchId = typeof params.matchId === "string" ? params.matchId : "";
@@ -59,7 +61,7 @@ export default function ChatScreen() {
             onChanged={() => setAttempt((n) => n + 1)}
           />
         ) : (
-          <View style={styles.status}>
+          <View style={[styles.status, inset > 0 && { paddingHorizontal: space.xl + inset }]}>
             <BackLink label="メッセージ" onPress={back} />
             {result === null ? <ActivityIndicator color={colors.brand} /> : null}
             {result?.status === "error" ? (

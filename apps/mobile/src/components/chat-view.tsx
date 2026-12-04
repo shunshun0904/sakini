@@ -10,7 +10,7 @@ import {
 import { chatDateKey, formatChatDate, formatTime } from "@/lib/format";
 import type { ChatData } from "@/lib/messages";
 import { fontFamily } from "@/fonts";
-import { font, makeStyles, radius, space, useColors } from "@/theme";
+import { font, makeStyles, radius, space, useColors, useSideInset } from "@/theme";
 import { AfterMatchFeedback } from "./after-match-feedback";
 import { EndMatchAction } from "./end-match";
 import { MembershipConfirm } from "./membership-confirm";
@@ -90,6 +90,9 @@ export function ChatView({
 }: Props) {
   const colors = useColors();
   const styles = useStyles();
+  // 大きい画面では、上のバー・やり取り・入力欄の中身を、スマホの幅で中央に置く（地と線は画面いっぱい。設計判断 187）
+  const inset = useSideInset();
+  const sides = (base: number) => (inset > 0 ? { paddingHorizontal: base + inset } : null);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -113,7 +116,7 @@ export function ChatView({
 
   return (
     <View style={styles.root}>
-      <View style={styles.header}>
+      <View style={[styles.header, sides(space.sm)]}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="メッセージ一覧へ戻る"
@@ -148,7 +151,7 @@ export function ChatView({
       </View>
 
       {menuOpen ? (
-        <View style={styles.menu}>
+        <View style={[styles.menu, sides(space.lg)]}>
           {onOpenProfile ? (
             <Pressable accessibilityRole="link" onPress={onOpenProfile}>
               <Text style={styles.menuLink}>プロフィールとAIどうしの会話を見る</Text>
@@ -167,7 +170,7 @@ export function ChatView({
       <ScrollView
         ref={scrollRef}
         style={styles.body}
-        contentContainerStyle={styles.bodyContent}
+        contentContainerStyle={[styles.bodyContent, sides(space.lg)]}
         keyboardShouldPersistTaps="handled"
         onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
       >
@@ -294,11 +297,11 @@ export function ChatView({
       </ScrollView>
 
       {data.closed ? (
-        <View style={styles.footer}>
+        <View style={[styles.footer, sides(space.md)]}>
           <Notice title="この本マッチングは終了しました">メッセージは送れません。</Notice>
         </View>
       ) : data.locked ? null : (
-        <View style={[styles.footer, styles.composer]}>
+        <View style={[styles.footer, styles.composer, sides(space.md)]}>
           <TextInput
             ref={inputRef}
             accessibilityLabel="メッセージを入力"

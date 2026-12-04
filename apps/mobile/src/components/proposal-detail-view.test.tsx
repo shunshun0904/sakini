@@ -1,7 +1,19 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet, type ViewStyle } from "react-native";
 import { ApiError } from "@sakini/api-client";
 import type { ProposalDetail } from "@/lib/proposals";
+import { SCREEN_MAX_WIDTH } from "@/theme";
 import { ProposalDetailView } from "./proposal-detail-view";
+
+// 画面の大きさ（大きい画面のテストだけ替え、テストのたびにスマホの幅へ戻す）
+const mockWindow = { width: 390, height: 844, scale: 3, fontScale: 1 };
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+  __esModule: true,
+  default: () => mockWindow,
+}));
+afterEach(() => {
+  mockWindow.width = 390;
+});
 
 const base: ProposalDetail = {
   id: "p1",
@@ -193,5 +205,19 @@ describe("ProposalDetailView", () => {
     await fireEvent.press(screen.getAllByText("ブロックする").at(-1)!);
     expect(onBlock).toHaveBeenCalledTimes(1);
     expect(screen.getByText("ブロックできませんでした。時間をおいてお試しください。")).toBeTruthy();
+  });
+
+  it("写真は、大きい画面でもスマホの幅の画面と同じ大きさで横に並べる（設計判断 187）", async () => {
+    const photoUrls = ["https://example.com/1.jpg", "https://example.com/2.jpg"];
+    const photoWidth = () =>
+      StyleSheet.flatten(
+        screen.getByLabelText("あやねさんの写真 1").parent?.props.style as ViewStyle,
+      )?.width;
+    await renderDetail({ ...base, photoUrls });
+    expect(photoWidth()).toBe(Math.round(390 * 0.8));
+
+    mockWindow.width = 1024;
+    await renderDetail({ ...base, photoUrls });
+    expect(photoWidth()).toBe(Math.round(SCREEN_MAX_WIDTH * 0.8));
   });
 });

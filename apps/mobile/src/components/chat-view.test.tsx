@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { useState } from "react";
+import { StyleSheet, type ViewStyle } from "react-native";
 import {
   END_MATCH_TEXT,
   MESSAGE_CAUTION_NOTES,
@@ -7,7 +8,24 @@ import {
   type MembershipPlanMonths,
 } from "@sakini/shared";
 import type { ChatData } from "@/lib/messages";
+import { SCREEN_MAX_WIDTH, space } from "@/theme";
 import { ChatView, type MembershipOffer } from "./chat-view";
+
+// 画面の大きさ（大きい画面のテストだけ替え、テストのたびにスマホの幅へ戻す）
+const mockWindow = { width: 390, height: 844, scale: 3, fontScale: 1 };
+jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
+  __esModule: true,
+  default: () => mockWindow,
+}));
+afterEach(() => {
+  mockWindow.width = 390;
+});
+
+/** 左右の余白（左右だけの指定がなければ、四方の余白） */
+function paddingOf(element: { props: { style?: unknown } } | null): ViewStyle["padding"] {
+  const style = StyleSheet.flatten(element?.props.style as ViewStyle) ?? {};
+  return style.paddingHorizontal ?? style.padding;
+}
 
 const base: ChatData = {
   matchId: "m1",
@@ -290,5 +308,19 @@ describe("ChatView", () => {
     await fireEvent.press(screen.getByRole("button", { name: "メニュー" }));
     expect(screen.queryByText("本マッチングを終える")).toBeNull();
     expect(screen.getByText("通報する")).toBeTruthy();
+  });
+
+  it("大きい画面では、上のバーと入力欄の中身をスマホの幅で中央に置く（地は画面いっぱい。設計判断 187）", async () => {
+    await renderChat(base);
+    const header = () => screen.getByRole("button", { name: "メッセージ一覧へ戻る" }).parent;
+    const composer = () => screen.getByLabelText("メッセージを入力").parent;
+    expect(paddingOf(header())).toBe(space.sm);
+    expect(paddingOf(composer())).toBe(space.md);
+
+    mockWindow.width = 1024;
+    await renderChat(base);
+    const side = (1024 - SCREEN_MAX_WIDTH) / 2;
+    expect(paddingOf(header())).toBe(space.sm + side);
+    expect(paddingOf(composer())).toBe(space.md + side);
   });
 });

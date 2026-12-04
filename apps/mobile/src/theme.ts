@@ -1,4 +1,4 @@
-import { StyleSheet, useColorScheme } from "react-native";
+import { StyleSheet, useColorScheme, useWindowDimensions } from "react-native";
 
 /**
  * 色（Web の apps/web/src/app/globals.css とそろえる。設計判断 116）。
@@ -138,3 +138,26 @@ export const font = {
   lead: 16,
   title: 24,
 } as const;
+
+/**
+ * 画面の中身の幅の上限（設計判断 187）。大きい画面（タブレット・折りたたみの端末を開いたとき）では、
+ * 中身をスマホの幅で中央に置く。Android 16 は、最小幅 600dp 以上の画面では縦の固定（app.json の
+ * orientation）を無視して横向きにも広げるため。スマホ（幅 430 前後まで）では効かない
+ */
+export const SCREEN_MAX_WIDTH = 480;
+
+/** 中身を SCREEN_MAX_WIDTH の幅で中央に置く（背景は画面いっぱいのまま、中身を包む部品に付ける） */
+export const columnStyle = {
+  width: "100%",
+  maxWidth: SCREEN_MAX_WIDTH,
+  alignSelf: "center",
+} as const;
+
+/**
+ * 画面が SCREEN_MAX_WIDTH より広いときの、左右それぞれの余り。背景と区切りの線を画面いっぱいにしたまま、
+ * 中身を余白で中央へ寄せる所（メッセージの画面の上のバーと入力欄など）に足す
+ */
+export function useSideInset(): number {
+  const { width } = useWindowDimensions();
+  return Math.max(0, Math.floor((width - SCREEN_MAX_WIDTH) / 2));
+}

@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Modal, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { phaseNotices, type PhaseNoticeStore } from "@/lib/phase-notice";
-import { brandGradient, font, makeStyles, radius, space, useColors } from "@/theme";
+import { brandGradient, columnStyle, font, makeStyles, radius, space, useColors } from "@/theme";
 import { Text } from "./text";
 import { Button } from "./ui";
 
@@ -148,7 +148,9 @@ const useStyles = makeStyles((colors) => ({
     padding: space.xl,
     backgroundColor: `${colors.scrim}80`,
   },
+  // 大きい画面では、スマホの幅で中央に出す（設計判断 187）
   sheet: {
+    ...columnStyle,
     backgroundColor: colors.surface,
     borderRadius: 28,
     padding: space.xl,

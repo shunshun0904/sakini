@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { FlatList, Modal, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { font, makeStyles, radius, space } from "@/theme";
+import { columnStyle, font, makeStyles, radius, space } from "@/theme";
 import { Text } from "./text";
 
 export type SelectOption = { value: string; label: string };
@@ -122,7 +122,9 @@ const useStyles = makeStyles((colors) => ({
   placeholder: { flex: 1, color: colors.muted, fontSize: 17 },
   chevron: { color: colors.muted, fontSize: 14 },
   backdrop: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.35)" },
+  // 大きい画面では、スマホの幅で中央に出す（設計判断 187）
   sheet: {
+    ...columnStyle,
     maxHeight: "70%",
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.lg,

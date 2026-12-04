@@ -144,3 +144,68 @@ export function splitPhrases(text: string): string[] {
   }
   return phrases;
 }
+
+/** WORD JOINER（U+2060）。幅がなく、前後で改行させない文字 */
+export const WORD_JOINER = "⁠";
+
+/** 漢字・かな・全角の記号など（何もしなければ、この文字の前後で改行されうる） */
+function isCjk(char: string): boolean {
+  const code = char.codePointAt(0) ?? 0;
+  return (
+    (code >= 0x2e80 && code <= 0x9fff) ||
+    (code >= 0xf900 && code <= 0xfaff) ||
+    (code >= 0xfe30 && code <= 0xfe4f) ||
+    (code >= 0xff00 && code <= 0xffef) ||
+    (code >= 0x20000 && code <= 0x3ffff)
+  );
+}
+
+/** 前の文字と組になって1字に見える文字（結合する濁点・異体字セレクタ・ゼロ幅接合子・肌の色など） */
+function isCombining(char: string): boolean {
+  const code = char.codePointAt(0) ?? 0;
+  return (
+    (code >= 0x0300 && code <= 0x036f) ||
+    (code >= 0x1ab0 && code <= 0x1aff) ||
+    (code >= 0x1dc0 && code <= 0x1dff) ||
+    (code >= 0x20d0 && code <= 0x20ff) ||
+    code === 0x200c ||
+    code === 0x200d ||
+    code === 0x3099 ||
+    code === 0x309a ||
+    (code >= 0xfe00 && code <= 0xfe0f) ||
+    (code >= 0xfe20 && code <= 0xfe2f) ||
+    (code >= 0x1f3fb && code <= 0x1f3ff) ||
+    (code >= 0xe0100 && code <= 0xe01ef)
+  );
+}
+
+/**
+ * まとまり（splitPhrases）の中の文字の間に WORD JOINER を入れ、まとまりの間でだけ改行されるようにする
+ * （アプリ用。React Native の文字には <wbr> と keep-all がないため。設計判断 186）。
+ * WORD JOINER の前後では改行しない（Unicode の改行の規則 UAX #14 の LB11）。漢字・かなの隣にだけ入れ
+ * （英字の語の中は、もともと改行しない）、空白の隣と、前の文字と組になる文字の前には入れない。
+ * まとまりが1つだけの文言は、そのまま返す（入らない幅では、どのみち語の途中で折り返すため）。
+ * 1つのまとまりも入らない幅では、端末が語の途中で折り返す（はみ出さない）
+ */
+export function joinWithinPhrases(text: string): string {
+  const phrases = splitPhrases(text);
+  if (phrases.length <= 1) return text;
+  return phrases
+    .map((phrase) => {
+      const chars = [...phrase];
+      let joined = chars[0] ?? "";
+      for (let i = 1; i < chars.length; i++) {
+        const previous = chars[i - 1]!;
+        const char = chars[i]!;
+        const join =
+          (isCjk(previous) || isCjk(char)) &&
+          !/\s/.test(previous) &&
+          !/\s/.test(char) &&
+          !isCombining(char) &&
+          previous !== "‍";
+        joined += join ? WORD_JOINER + char : char;
+      }
+      return joined;
+    })
+    .join("");
+}
