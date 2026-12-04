@@ -57,8 +57,9 @@ describe("AgeFormView", () => {
     await fireEvent.press(submit);
     expect(props.onSubmit).not.toHaveBeenCalled();
 
-    // 撮る所と要らない所は、選んだ書類で変わる（設計判断 167）
-    expect(screen.getByText(ID_DOCUMENT_TEXT.myNaLicense)).toBeTruthy();
+    // 撮る所と要らない所は、選んだ書類で変わる（設計判断 167）。外国のパスポートも使える（設計判断 184）
+    expect(screen.getByText(ID_DOCUMENT_TEXT.help)).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "在留カード・特別永住者証明書" })).toBeTruthy();
     expect(screen.getByText(documentImageHelp(null))).toBeTruthy();
     await fireEvent.press(screen.getByRole("radio", { name: "マイナンバーカード（表面のみ）" }));
     expect(screen.getByText("裏面（個人番号）は撮影しないでください")).toBeTruthy();

@@ -102,12 +102,20 @@ export function documentImageHelp(type: DocumentType | null): string {
   return `生年月日、書類の名前、発行したところ（公安委員会など）が読み取れるように、${side}の全体を撮影してください。${skip}は要りません。画像は審査が終わりしだい削除します。`;
 }
 
+const FOREIGN_PASSPORT = "パスポートは、日本以外の国のものも使えます。";
+const MY_NA_LICENSE = `マイナ免許証（運転免許の情報を入れたマイナンバーカード）だけをお持ちの方は、「${documentTypeLabel("my_number_card")}」を選んでください。`;
+
 /**
- * 書類の種類の案内（Web とアプリで共通。設計判断 167）。
- * マイナ免許証は、カードの表面に免許の情報が書かれないので、マイナンバーカードとして出してもらう
+ * 書類の種類の案内（Web とアプリで共通。設計判断 167・184）。
+ * - パスポートは、発行した国を問わない。施行規則の書き方は「旅券その他の年齢又は生年月日を証する書面」で、
+ *   日本の旅券に限っていない（届出のときに窓口でも確かめる。docs/filings.md）
+ * - マイナ免許証は、カードの表面に免許の情報が書かれないので、マイナンバーカードとして出してもらう
  */
 export const ID_DOCUMENT_TEXT = {
-  myNaLicense: `マイナ免許証（運転免許の情報を入れたマイナンバーカード）だけをお持ちの方は、「${documentTypeLabel("my_number_card")}」を選んでください。`,
+  foreignPassport: FOREIGN_PASSPORT,
+  myNaLicense: MY_NA_LICENSE,
+  /** 書類の種類の欄に出す案内（上の2つ） */
+  help: `${FOREIGN_PASSPORT}${MY_NA_LICENSE}`,
 } as const;
 
 /**

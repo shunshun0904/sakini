@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { PATHS, formatServiceArea, isNationwide } from "@sakini/shared";
+import { PATHS, serviceAreaLead } from "@sakini/shared";
 import { OnboardingSteps } from "@/components/onboarding-steps";
 import { PageTitle } from "@/components/ui/card";
 import { requirePageAccess } from "@/lib/onboarding";
@@ -15,14 +15,8 @@ export default async function AreaPage() {
   return (
     <div>
       <OnboardingSteps current="area" />
-      <PageTitle
-        title="お住まいの都道府県"
-        lead={
-          isNationwide(serviceArea)
-            ? "全国どこにお住まいでもご利用いただけます。お住まいの都道府県は、お相手に表示し、お相手探しの条件にも使います。"
-            : `現在の提供エリアは${formatServiceArea(serviceArea)}です。エリア外の方は待機リストでお待ちいただき、提供を始めたらメールでお知らせします。`
-        }
-      />
+      {/* 全国のときは、日本国内にお住まいの方が対象だと書く（アプリと同じ文言。設計判断 184） */}
+      <PageTitle title="お住まいの都道府県" lead={serviceAreaLead(serviceArea)} />
       <AreaForm initial={state.profile.prefecture} />
     </div>
   );

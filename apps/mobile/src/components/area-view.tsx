@@ -1,8 +1,7 @@
 import {
   PREFECTURES,
-  formatServiceArea,
-  isNationwide,
   isPrefectureCode,
+  serviceAreaLead,
   type PrefectureCode,
 } from "@sakini/shared";
 import { useState } from "react";
@@ -43,14 +42,8 @@ export function AreaView({
   return (
     <View style={styles.stack}>
       <OnboardingSteps current="area" />
-      <Title
-        title="お住まいの都道府県"
-        lead={
-          isNationwide(serviceArea)
-            ? "全国どこにお住まいでもご利用いただけます。お住まいの都道府県は、お相手に表示し、お相手探しの条件にも使います。"
-            : `現在の提供エリアは${formatServiceArea(serviceArea)}です。エリア外の方は待機リストでお待ちいただき、提供を始めたらメールでお知らせします。`
-        }
-      />
+      {/* 全国のときは、日本国内にお住まいの方が対象だと書く（Web と同じ文言。設計判断 184） */}
+      <Title title="お住まいの都道府県" lead={serviceAreaLead(serviceArea)} />
       <Field label="都道府県">
         <SelectField
           label="都道府県"

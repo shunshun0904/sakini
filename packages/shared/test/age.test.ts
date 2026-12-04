@@ -7,7 +7,7 @@ import {
   parseIsoDate,
   todayInJapan,
 } from "../src/age";
-import { DOCUMENT_TYPES } from "../src/constants/labels";
+import { DOCUMENT_TYPES, documentTypeLabel } from "../src/constants/labels";
 
 describe("documentImageHelp（設計判断 167）", () => {
   it("どの書類も、法律が求める3つ（生年月日・書類の名称・発行者）を読み取れるように撮ってもらう", () => {
@@ -39,6 +39,28 @@ describe("documentImageHelp（設計判断 167）", () => {
   it("マイナ免許証の人には、マイナンバーカードを選んでもらう（選択肢の名前と同じ）", () => {
     const myNumber = DOCUMENT_TYPES.find((d) => d.value === "my_number_card");
     expect(ID_DOCUMENT_TEXT.myNaLicense).toContain(`「${myNumber?.label}」を選んでください`);
+  });
+});
+
+describe("外国籍の方の書類（設計判断 184）", () => {
+  it("書類の種類の欄で、外国のパスポートも使えることと、マイナ免許証の選び方を伝える", () => {
+    expect(ID_DOCUMENT_TEXT.foreignPassport).toBe("パスポートは、日本以外の国のものも使えます。");
+    expect(ID_DOCUMENT_TEXT.help).toBe(
+      `${ID_DOCUMENT_TEXT.foreignPassport}${ID_DOCUMENT_TEXT.myNaLicense}`,
+    );
+  });
+
+  it("特別永住者証明書は、在留カードと同じ選択肢で、表面だけを撮ってもらう（DB の値は変えない）", () => {
+    expect(documentTypeLabel("residence_card")).toBe("在留カード・特別永住者証明書");
+    expect(documentImageHelp("residence_card")).toContain(
+      "表面の全体を撮影してください。裏面は要りません。",
+    );
+    expect(DOCUMENT_TYPES.map((d) => d.value)).toEqual([
+      "drivers_license",
+      "my_number_card",
+      "passport",
+      "residence_card",
+    ]);
   });
 });
 

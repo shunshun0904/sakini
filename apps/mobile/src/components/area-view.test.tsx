@@ -8,7 +8,10 @@ describe("AreaView", () => {
   it("都道府県を一覧から選んで送る", async () => {
     const onSubmit = jest.fn().mockResolvedValue(null);
     await render(<AreaView initial={null} serviceArea={ALL} onSubmit={onSubmit} />);
-    expect(screen.getByText(/全国どこにお住まいでも/)).toBeTruthy();
+    // 海外にお住まいの方は対象外なので、日本国内が対象だと書く（設計判断 184）
+    expect(
+      screen.getByText(/^日本国内にお住まいの方なら、全国どこでもご利用いただけます。/),
+    ).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("button", { name: "都道府県：未選択" }));
     await fireEvent.press(screen.getByRole("radio", { name: "東京都" }));

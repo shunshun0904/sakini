@@ -14,7 +14,8 @@ export type SessionStatus = Enums["session_status"];
  * 年齢確認に使える書類。マイナンバーカードは表面のみ（個人番号は受け取らない）。
  * side は撮ってもらう所、skip は要らない所で、撮影の案内（age.ts の documentImageHelp）に使う。
  * 法律（施行規則 第5条第1項第1号）が求めるのは、生年月日・書類の名称・発行者の名称が書かれた部分だけで、
- * どの書類も1枚に収まる（設計判断 167）
+ * どの書類も1枚に収まる（設計判断 167）。
+ * 在留カードの選択肢は、特別永住者証明書もまとめる（どちらも表面だけ。DB の値は residence_card のまま。設計判断 184）
  */
 export const DOCUMENT_TYPES: readonly {
   value: DocumentType;
@@ -32,7 +33,12 @@ export const DOCUMENT_TYPES: readonly {
     skip: "裏面",
   },
   { value: "passport", label: "パスポート", side: "顔写真のページ", skip: "ほかのページ" },
-  { value: "residence_card", label: "在留カード", side: "表面", skip: "裏面" },
+  {
+    value: "residence_card",
+    label: "在留カード・特別永住者証明書",
+    side: "表面",
+    skip: "裏面",
+  },
 ];
 
 export const DOCUMENT_TYPE_VALUES = DOCUMENT_TYPES.map((d) => d.value) as [

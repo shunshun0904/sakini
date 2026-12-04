@@ -79,6 +79,18 @@ export function isNationwide(codes: readonly string[]): boolean {
   return PREFECTURES.every((p) => set.has(p.code));
 }
 
+/**
+ * お住まいの都道府県の画面の説明（Web とアプリで共通）。
+ * 海外にお住まいの方は対象外（居住地は都道府県から選ぶだけ）なので、全国のときは日本国内が対象だと書く
+ * （設計判断 184。規約は変えない）
+ */
+export function serviceAreaLead(codes: readonly string[]): string {
+  if (isNationwide(codes)) {
+    return "日本国内にお住まいの方なら、全国どこでもご利用いただけます。お住まいの都道府県は、お相手に表示し、お相手探しの条件にも使います。";
+  }
+  return `現在の提供エリアは${formatServiceArea(codes)}です。エリア外の方は待機リストでお待ちいただき、提供を始めたらメールでお知らせします。`;
+}
+
 /** 提供エリアを「全国」や「東京都・神奈川県」のような表示用の文字列にする */
 export function formatServiceArea(codes: readonly string[]): string {
   if (isNationwide(codes)) return "全国";
