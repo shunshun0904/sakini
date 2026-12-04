@@ -10,8 +10,11 @@
 --     まとめて作り、見える時刻（visible_at）を割り当てる（深夜1〜6時を除き、3分の2を19時〜翌1時に。
 --     service_settings の talk_schedule）。本人は見える時刻を過ぎた発言だけを読める（RLS）
 --   ・いいねは2晩目の6時から（likes_from）。見送りはいつでも。返事の期限は、会話が終わってから72時間
---   ・会話が終わったら「AIの感想」（2人の AI の判定の理由と相性の目安）を見せる。不適切な内容の確かめは毎晩
---     （見つかった内容は運営に知らせる。会話は止めない。設計判断 101）
+--   ・会話が終わったら「AIの感想」（2人の AI の判定の理由と相性の目安）を見せる
+--   ・不適切な内容（勧誘・差別・性的な内容・攻撃的な言い方・18歳未満の疑い）は、毎晩、発言を見せる前に確かめる。
+--     見つかった晩の発言は本人に見せずに残し（運営だけが見る）、会話を終えて、返事を待っている提案を期限切れにする
+--     （これまで見つかった会話から提案を作らなかったのと同じ。1晩目なら AIマッチングを作らない。運営に知らせる。
+--     設計判断 101）。勧誘の前ぶれは知らせるだけで、会話は続ける（設計判断 104）
 --   ・2人ともいいねしたら本マッチングにして、AI どうしの会話を止める。ブロック・利用停止・退会でも止める。
 --     見送りでは止めない（見送ったことがお相手に分からないように）
 --   ・毎晩の自動のAIマッチングは一晩2人（plan_limits.daily_sessions。紹介の特典は2倍の4人）。
@@ -69,7 +72,7 @@ alter table public.agent_sessions
   add column last_talk_on date,
   add column talk_started_on date,
   add column ended_reason text
-    check (ended_reason in ('completed', 'matched', 'blocked', 'unavailable', 'failed')),
+    check (ended_reason in ('completed', 'matched', 'blocked', 'unavailable', 'failed', 'flagged')),
   add column proposal_ttl_hours integer check (proposal_ttl_hours > 0),
   add constraint agent_sessions_days_done_within check (days_done <= talk_days);
 comment on column public.agent_sessions.talk_days is
@@ -81,7 +84,8 @@ comment on column public.agent_sessions.last_talk_on is '最後に発言を残�
 comment on column public.agent_sessions.talk_started_on is '1晩目の発言を残したバッチの日（設計判断 197）';
 comment on column public.agent_sessions.ended_reason is
   '数晩の会話を終えた理由：completed（話し終えた）・matched（本マッチングになった）・blocked（ブロック）・'
-  'unavailable（利用停止・退会など）・failed（発言を作れなかった）。本人には見せない（ブロックが分からないように。設計判断 197）';
+  'unavailable（利用停止・退会など）・failed（発言を作れなかった）・flagged（不適切な内容が見つかった。設計判断 101）。'
+  '本人には見せない（ブロックが分からないように。設計判断 197）';
 comment on column public.agent_sessions.proposal_ttl_hours is
   '会話が終わってから返事を待つ時間（途中で会話を終えたときに使う。設計判断 197）';
 
@@ -95,16 +99,18 @@ grant select (id, user_a, user_b, persona_a_id, persona_b_id, created_at) on pub
 
 -- -----------------------------------------------------------------------------
 -- 5. 発言（agent_messages）：何晩目の発言か（day）と、本人に見せる時刻（visible_at）。
+--   不適切な内容が見つかった晩の発言は、見せる時刻を null にして残す（本人には見せない。運営だけが見る）。
 --   AI の判定（agent_judgments）にも見せる時刻を付ける（会話が終わったときに「AIの感想」として見せる）。
 --   前の流れの発言と判定は、作った時刻から見える
 -- -----------------------------------------------------------------------------
 alter table public.agent_messages
   add column day smallint not null default 1 check (day between 1 and 14),
-  add column visible_at timestamptz not null default now();
+  add column visible_at timestamptz default now();
 update public.agent_messages set visible_at = created_at;
 comment on column public.agent_messages.day is '何晩目の発言か（前の流れの会話は 1。設計判断 197）';
 comment on column public.agent_messages.visible_at is
-  '本人に見せる時刻（バッチがその晩の発言に割り当てる。これより前は本人も読めない。設計判断 197）';
+  '本人に見せる時刻（バッチがその晩の発言に割り当てる。これより前は本人も読めない。設計判断 197）。'
+  'null は本人に見せない発言（不適切な内容が見つかった晩。運営だけが見る。設計判断 101）';
 create index agent_messages_session_visible_idx on public.agent_messages (session_id, visible_at);
 
 alter table public.agent_judgments add column visible_at timestamptz not null default now();
@@ -188,12 +194,13 @@ create table private.talk_usage (
   session_id uuid not null references public.agent_sessions (id) on delete cascade,
   day smallint not null check (day between 1 and 14),
   run_date date not null,
-  outcome text not null check (outcome in ('saved', 'skipped', 'retry', 'failed')),
+  outcome text not null check (outcome in ('saved', 'withheld', 'skipped', 'retry', 'failed')),
   token_usage jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
 comment on table private.talk_usage is
-  '数晩の会話で、晩ごとに使ったトークン（saved 残した・skipped 会話がもう止まっていた・retry やり直す・failed あきらめた）。'
+  '数晩の会話で、晩ごとに使ったトークン（saved 残した・withheld 不適切な内容が見つかり、見せずに会話を終えた・'
+  'skipped 会話がもう止まっていた・retry やり直す・failed あきらめた）。'
   '1日のトークンの上限（tokens_used_on）に使う。サーバーだけが読み書きする（設計判断 197）';
 create index talk_usage_session_id_idx on private.talk_usage (session_id);
 create index talk_usage_run_date_idx on private.talk_usage (run_date);
@@ -271,11 +278,63 @@ end;
 $$;
 revoke all on function private.sum_token_usage(jsonb, jsonb) from public;
 
--- 数晩の会話を途中で終える（本マッチング・ブロック・利用停止や退会・作れなかった）。
---   まだ見えていない発言と AIの感想は消す（止めたあとに、続きが見えないように）。
+-- 見せてはいけない不適切な内容があるか（p_flags の category と、判定の concerns の category）。
+-- 知らせるだけの種類（勧誘の前ぶれ solicitation_sign。ワーカーの NOTIFY_ONLY_CONCERNS と合わせる。設計判断 104）と、
+-- 知らない種類（記録しない）は数えない
+create function private.has_blocking_flags(p_flags jsonb, p_judgments jsonb)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select exists (
+    select 1
+    from jsonb_array_elements(case when jsonb_typeof(p_flags) = 'array' then p_flags else '[]'::jsonb end) as f
+    where jsonb_typeof(f) = 'object'
+      and f->>'category' = any (enum_range(null::public.conversation_flag_category)::text[])
+      and f->>'category' <> 'solicitation_sign'
+  ) or exists (
+    select 1
+    from jsonb_array_elements(case when jsonb_typeof(p_judgments) = 'array' then p_judgments else '[]'::jsonb end) as j
+    cross join lateral jsonb_array_elements(
+      case when jsonb_typeof(j->'concerns') = 'array' then j->'concerns' else '[]'::jsonb end
+    ) as c
+    where jsonb_typeof(j) = 'object'
+      and jsonb_typeof(c) = 'object'
+      and c->>'category' = any (enum_range(null::public.conversation_flag_category)::text[])
+      and c->>'category' <> 'solicitation_sign'
+  );
+$$;
+revoke all on function private.has_blocking_flags(jsonb, jsonb) from public;
+
+-- その晩の確かめで見つかった不適切な内容を記録する（[{speaker, category, excerpt}]。発言した側の本人に結び付け、
+-- 運営の画面「会話の不適切な内容」に出す。設計判断 101）。話す側・種類・抜き書きのないものは残さない
+create function private.record_talk_flags(p_session public.agent_sessions, p_flags jsonb)
+returns void
+language sql
+security definer
+set search_path = ''
+as $$
+  insert into public.conversation_flags (session_id, flagged_user_id, speaker, category, excerpt)
+  select p_session.id,
+         case when f->>'speaker' = 'a' then p_session.user_a else p_session.user_b end,
+         (f->>'speaker')::public.session_side,
+         (f->>'category')::public.conversation_flag_category,
+         left(btrim(f->>'excerpt'), 200)
+  from jsonb_array_elements(case when jsonb_typeof(p_flags) = 'array' then p_flags else '[]'::jsonb end) as f
+  where jsonb_typeof(f) = 'object'
+    and f->>'speaker' in ('a', 'b')
+    and f->>'category' = any (enum_range(null::public.conversation_flag_category)::text[])
+    and coalesce(btrim(f->>'excerpt'), '') <> '';
+$$;
+revoke all on function private.record_talk_flags(public.agent_sessions, jsonb) from public;
+
+-- 数晩の会話を途中で終える（本マッチング・ブロック・利用停止や退会・作れなかった・不適切な内容が見つかった）。
+--   まだ見えていない発言と AIの感想は消す（止めたあとに、続きが見えないように。本人に見せない発言（visible_at が
+--   null）は、運営が確かめられるように残す）。
 --   何も見えていなければ（2人ともこの AIマッチングを知らない）、提案ごと取り消す。
 --   見えていれば、最後に見えた発言の時刻を会話の終わりにし、返事を待っている提案は、p_expire なら期限切れに
---   （ブロック・利用停止・退会。ブロックのときの block_user と同じ）、そうでなければ会話の終わりから返事を待つ。
+--   （ブロック・利用停止・退会・不適切な内容。ブロックのときの block_user と同じ）、そうでなければ会話の終わりから返事を待つ。
 --   最後の晩を残し終えたあと（status = 'done'）でも、まだ見えていない発言があれば同じように止める。
 --   止めたら true。前の流れの会話・止める会話がないときは false
 create function private.end_talk(p_session_id uuid, p_reason text, p_expire boolean)
@@ -377,8 +436,11 @@ revoke all on function private.talk_participant(uuid, uuid) from public;
 
 -- その晩の発言を残す（p_day 晩目）。ワーカーが running にした会話だけ（1晩目は queued から、2晩目からは talking から）。
 --   p_messages：[{turn, speaker, content, visible_at}]（発言の順に見える時刻が進み、前の晩の発言より後）
---   p_flags：その晩の不適切な内容の確かめで見つかったもの [{speaker, category, excerpt}]（運営に知らせる。会話は止めない）
+--   p_flags：その晩の確かめで見つかった、知らせるだけの内容（勧誘の前ぶれ）[{speaker, category, excerpt}]
+--     （運営に知らせる。会話は続ける。設計判断 104）
 --   p_judgments：最後の晩に、2人の AI の判定（AIの感想）[{side, decision, score, reasons, concerns}]
+--   知らせるだけの種類のほかの不適切な内容（p_flags と判定の concerns）がある晩は、見せずに会話を終えるので
+--   withhold_talk_day を使う（ここに渡すと 22023。見せてしまわないように DB でも止める。設計判断 101）
 --   1晩目：2人に提案（AIマッチング）を作る。最初の発言が見えたときから本人に見せ、いいねは likes_open_day 晩目の
 --     quiet_end_hour 時から。期限は見込み（最後の晩の終わりから p_ttl_hours 時間）。会話の間にブロックされた組は作らずに終える
 --   最後の晩：判定を会話の終わり（最後の発言が見える時刻）から見せ、返事の期限を会話の終わりから p_ttl_hours 時間にする
@@ -419,6 +481,9 @@ begin
   end if;
   if jsonb_typeof(p_messages) is distinct from 'array' or jsonb_array_length(p_messages) = 0 then
     raise exception 'messages must be a non-empty array' using errcode = '22023';
+  end if;
+  if private.has_blocking_flags(p_flags, p_judgments) then
+    raise exception 'conversations with blocking flags must be withheld' using errcode = '22023';
   end if;
 
   select * into v_session from public.agent_sessions s where s.id = p_session_id for update;
@@ -476,18 +541,8 @@ begin
          (m->>'visible_at')::timestamptz
   from jsonb_array_elements(p_messages) as m;
 
-  -- その晩の確かめで見つかった不適切な内容（発言した側の本人に結び付ける。設計判断 101）
-  insert into public.conversation_flags (session_id, flagged_user_id, speaker, category, excerpt)
-  select p_session_id,
-         case when f->>'speaker' = 'a' then v_session.user_a else v_session.user_b end,
-         (f->>'speaker')::public.session_side,
-         (f->>'category')::public.conversation_flag_category,
-         left(btrim(f->>'excerpt'), 200)
-  from jsonb_array_elements(case when jsonb_typeof(p_flags) = 'array' then p_flags else '[]'::jsonb end) as f
-  where jsonb_typeof(f) = 'object'
-    and f->>'speaker' in ('a', 'b')
-    and f->>'category' = any (enum_range(null::public.conversation_flag_category)::text[])
-    and coalesce(btrim(f->>'excerpt'), '') <> '';
+  -- その晩の確かめで見つかった、知らせるだけの内容（発言した側の本人に結び付ける。設計判断 101・104）
+  perform private.record_talk_flags(v_session, p_flags);
 
   v_final := p_day >= v_session.talk_days;
 
@@ -574,6 +629,82 @@ end;
 $$;
 comment on function public.save_talk_day(uuid, integer, jsonb, jsonb, integer, jsonb, jsonb) is
   '数晩の会話（設計判断 197）：その晩の発言を、見える時刻とともに残す。1晩目に2人の AIマッチングを作り、最後の晩に AIの感想を残す（ワーカーだけが使う）';
+
+-- 不適切な内容（勧誘・差別・性的な内容・攻撃的な言い方・18歳未満の疑い）が見つかった晩（p_day 晩目）の発言を、
+-- 本人に見せずに残し（visible_at は null。運営だけが見る）、見つかった内容を記録して、会話を終える（flagged）。
+-- これまで見つかった会話から提案を作らなかったのと同じく、1晩目なら AIマッチングを作らない（2人とも知らない）。
+-- 2晩目からは、見えている所までで会話を終え、返事を待っている提案を期限切れにする（理由は本人に見せない。設計判断 101）。
+--   p_messages：[{turn, speaker, content}]、p_flags：見つかったもの全部 [{speaker, category, excerpt}]
+--   （見せてはいけない内容が1つもないときは 22023。知らせるだけの内容なら save_talk_day を使う）
+--   会話がもう止まっていたか、別の実行が先に残していたら、使ったトークンだけ数えて withheld = false を返す
+create function public.withhold_talk_day(
+  p_session_id uuid,
+  p_day integer,
+  p_messages jsonb,
+  p_token_usage jsonb,
+  p_flags jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_session public.agent_sessions;
+  v_usage jsonb := case when jsonb_typeof(p_token_usage) = 'object' then p_token_usage else '{}'::jsonb end;
+  v_last_turn integer;
+begin
+  if p_day is null or p_day not between 1 and 14 then
+    raise exception 'day must be between 1 and 14' using errcode = '22023';
+  end if;
+  if jsonb_typeof(p_messages) is distinct from 'array' or jsonb_array_length(p_messages) = 0 then
+    raise exception 'messages must be a non-empty array' using errcode = '22023';
+  end if;
+  if not private.has_blocking_flags(p_flags, null) then
+    raise exception 'flags must include a blocking category' using errcode = '22023';
+  end if;
+
+  select * into v_session from public.agent_sessions s where s.id = p_session_id for update;
+  if not found then
+    raise exception 'session not found' using errcode = 'P0002';
+  end if;
+
+  if v_session.status <> 'running' or v_session.turns_per_day is null or v_session.days_done <> p_day - 1 then
+    insert into private.talk_usage (session_id, day, run_date, outcome, token_usage)
+    values (p_session_id, p_day, v_session.run_date, 'skipped', v_usage);
+    update public.agent_sessions s
+    set token_usage = private.sum_token_usage(s.token_usage, v_usage)
+    where s.id = p_session_id;
+    return jsonb_build_object('withheld', false, 'status', v_session.status);
+  end if;
+
+  select max(m.turn) into v_last_turn from public.agent_messages m where m.session_id = p_session_id;
+  if exists (select 1 from jsonb_array_elements(p_messages) as m where (m->>'turn')::int <= v_last_turn) then
+    raise exception 'messages must follow the previous nights' using errcode = '22023';
+  end if;
+
+  insert into public.agent_messages (session_id, turn, speaker, content, day, visible_at)
+  select p_session_id, (m->>'turn')::int, (m->>'speaker')::public.session_side, m->>'content', p_day, null
+  from jsonb_array_elements(p_messages) as m;
+  perform private.record_talk_flags(v_session, p_flags);
+
+  update public.agent_sessions s
+  set days_done = p_day,
+      last_talk_on = v_session.run_date,
+      talk_started_on = coalesce(s.talk_started_on, v_session.run_date),
+      token_usage = private.sum_token_usage(s.token_usage, v_usage),
+      attempt = 0,
+      error = null
+  where s.id = p_session_id;
+  insert into private.talk_usage (session_id, day, run_date, outcome, token_usage)
+  values (p_session_id, p_day, v_session.run_date, 'withheld', v_usage);
+
+  perform private.end_talk(p_session_id, 'flagged', true);
+  return jsonb_build_object('withheld', true, 'status', 'done');
+end;
+$$;
+comment on function public.withhold_talk_day(uuid, integer, jsonb, jsonb, jsonb) is
+  '数晩の会話（設計判断 197）：不適切な内容が見つかった晩の発言を本人に見せずに残し、会話を終える（設計判断 101。ワーカーだけが使う）';
 
 -- その晩の発言を作れなかった会話を戻す。1晩目（まだ何も残していない）は queued（やり直す）か failed（あきらめる。
 -- これまでどおり、本人には知らせない）。2晩目からは talking（次の実行でやり直す）か、見えている所までで会話を終える。
@@ -731,7 +862,8 @@ comment on function public.list_talks_to_continue(date, integer) is
 -- -----------------------------------------------------------------------------
 -- 11. 10分ごとのジョブ（service role だけ）：AIマッチングの始まりと、AI どうしの会話の終わりを知らせる
 --   start：最初の発言が見えたとき（返事を待っている提案）。end：最後の発言が見えたとき（返事を待っているか、
---   いいねしてお相手の返事を待っている提案。本マッチングになったものは除く）。メールとプッシュ通知
+--   いいねしてお相手の返事を待っている提案。本マッチングになったものと、ブロック・利用停止や退会・不適切な内容で
+--   止めた会話は除く）。メールとプッシュ通知
 --   知らせる時刻を先に記録する（知らせない提案も記録して、次から取り出さない）。知らせるのは、利用中（お休み中を
 --   含む）で、お互いにブロックしておらず、メールかプッシュ通知をオンにした人だけ
 -- -----------------------------------------------------------------------------
@@ -798,6 +930,12 @@ as $$
     where mk.end_marked
       and mk.status in ('pending', 'accepted')
       and not exists (select 1 from public.matches m where m.session_id = mk.session_id)
+      -- ブロック・利用停止や退会・不適切な内容で止めた会話は、本マッチングにならないので終わりを知らせない
+      -- （いいねして待っている人にも。ブロックなどが分からないように）
+      and not exists (
+        select 1 from public.agent_sessions s
+        where s.id = mk.session_id and s.ended_reason in ('blocked', 'unavailable', 'flagged')
+      )
   )
   select c.kind, c.id, c.user_id, u.email::text, rp.display_name, cp.display_name, c.likes_from, c.expires_at,
          now(),
@@ -933,6 +1071,7 @@ comment on function public.release_talk_progress_push(uuid, date, timestamptz) i
 
 revoke all on function public.save_talk_day(uuid, integer, jsonb, jsonb, integer, jsonb, jsonb)
   from public, anon, authenticated;
+revoke all on function public.withhold_talk_day(uuid, integer, jsonb, jsonb, jsonb) from public, anon, authenticated;
 revoke all on function public.release_talk(uuid, text, jsonb, boolean, integer) from public, anon, authenticated;
 revoke all on function public.end_talk(uuid, text) from public, anon, authenticated;
 revoke all on function public.reset_stale_sessions(timestamptz, integer) from public, anon, authenticated;
@@ -942,6 +1081,7 @@ revoke all on function public.release_talk_notification(uuid, text, timestamptz)
 revoke all on function public.claim_talk_progress_pushes(integer) from public, anon, authenticated;
 revoke all on function public.release_talk_progress_push(uuid, date, timestamptz) from public, anon, authenticated;
 grant execute on function public.save_talk_day(uuid, integer, jsonb, jsonb, integer, jsonb, jsonb) to service_role;
+grant execute on function public.withhold_talk_day(uuid, integer, jsonb, jsonb, jsonb) to service_role;
 grant execute on function public.release_talk(uuid, text, jsonb, boolean, integer) to service_role;
 grant execute on function public.end_talk(uuid, text) to service_role;
 grant execute on function public.reset_stale_sessions(timestamptz, integer) to service_role;

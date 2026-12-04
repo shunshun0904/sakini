@@ -204,10 +204,10 @@ select pg_temp.start_talk('a', 'b', '2099-12-06');
 select is(
   public.save_talk_day(
     pg_temp.sid('a', 'b'), 1, pg_temp.msgs(0, array[-180, -120, 60, 120, 180, 240]), '{"total_tokens": 100}', 72,
-    '[{"speaker": "b", "category": "solicitation", "excerpt": "  LINEを教えて  "},
-      {"speaker": "x", "category": "sexual", "excerpt": "話し手が分からない"},
+    '[{"speaker": "b", "category": "solicitation_sign", "excerpt": "  副業の勉強会を主宰しています  "},
+      {"speaker": "x", "category": "solicitation_sign", "excerpt": "話し手が分からない"},
       {"speaker": "a", "category": "unknown", "excerpt": "種類が分からない"},
-      {"speaker": "a", "category": "sexual", "excerpt": "   "}]'),
+      {"speaker": "a", "category": "solicitation_sign", "excerpt": "   "}]'),
   '{"saved": true, "status": "talking"}'::jsonb,
   '1晩目の発言を残すと、会話は途中（talking）になる'
 );
@@ -236,8 +236,9 @@ select is(
 select is(
   (select array_agg(flagged_user_id::text || '/' || speaker::text || '/' || category::text || '/' || excerpt)
    from public.conversation_flags where session_id = pg_temp.sid('a', 'b')),
-  array[pg_temp.u('b')::text || '/b/solicitation/LINEを教えて'],
-  'その晩の確かめで見つかった内容は、発言した側の本人に結び付けて運営に知らせる（形の合わないものは捨てる）'
+  array[pg_temp.u('b')::text || '/b/solicitation_sign/副業の勉強会を主宰しています'],
+  'その晩の確かめで見つかった、知らせるだけの内容（勧誘の前ぶれ）は、発言した側の本人に結び付けて運営に知らせる'
+  || '（形の合わないものは捨てる）'
 );
 select is(public.tokens_used_on('2099-12-06'), 100::bigint, '数晩の会話のトークンは、発言を作った晩の日に数える');
 
@@ -413,7 +414,7 @@ select is(
     pg_temp.sid('a', 'b'), 3, pg_temp.msgs(12, array[620, 640, 660, 680, 700, 720]), '{"total_tokens": 300}', 72,
     '[]',
     '[{"side": "a", "decision": "ok", "score": 0.8, "reasons": ["話が広がった"],
-       "concerns": [{"category": "harassment", "excerpt": "きつい言い方"}]},
+       "concerns": [{"category": "solicitation_sign", "excerpt": "投資の勉強会を開いている"}]},
       {"side": "b", "decision": "ng", "score": 0.6, "reasons": ["趣味が違う"]}]'),
   '{"saved": true, "status": "done"}'::jsonb,
   '最後の晩の発言を残すと、会話は話し終えた（done）になる'
@@ -440,9 +441,10 @@ select is(
 );
 select is(
   (select count(*) from public.conversation_flags
-   where session_id = pg_temp.sid('a', 'b') and flagged_user_id = pg_temp.u('b') and category = 'harassment'),
-  1::bigint,
-  '判定の AI が見つけた内容も、発言した側（判定した側の相手）に結び付けて知らせる'
+   where session_id = pg_temp.sid('a', 'b') and flagged_user_id = pg_temp.u('b')
+     and category = 'solicitation_sign'),
+  2::bigint,
+  '判定の AI が見つけた、知らせるだけの内容も、発言した側（判定した側の相手）に結び付けて知らせる'
 );
 select is(
   pg_temp.as_user('a', $$
@@ -870,6 +872,106 @@ select is(
   (select count(*) from public.list_test_agent_pending_proposals() where proposal_id = pg_temp.pid('i', 'j', 'j')),
   1::bigint,
   'いいねを受け付け始めたら、架空の利用者は返事をする'
+);
+
+-- -----------------------------------------------------------------------------
+-- 18. 不適切な内容が見つかった晩：発言を本人に見せずに残し、会話を終える（設計判断 101）
+--   勧誘の前ぶれは知らせるだけ（save_talk_day で残し、会話は続ける。設計判断 104）
+-- -----------------------------------------------------------------------------
+select pg_temp.start_talk('d', 'j', '2099-12-06');
+select throws_ok(
+  $$ select public.save_talk_day(pg_temp.sid('d', 'j'), 1, pg_temp.msgs(0, array[60, 120, 180, 240, 300, 360]),
+       '{}', 72, '[{"speaker": "b", "category": "solicitation", "excerpt": "投資の勉強会に来ませんか"}]') $$,
+  '22023', 'conversations with blocking flags must be withheld',
+  '見せてはいけない内容が見つかった晩は、見せる形では残せない'
+);
+select throws_ok(
+  $$ select public.save_talk_day(pg_temp.sid('d', 'j'), 1, pg_temp.msgs(0, array[60, 120, 180, 240, 300, 360]),
+       '{}', 72, '[]',
+       '[{"side": "a", "decision": "ng", "score": 0.1, "reasons": [],
+          "concerns": [{"category": "harassment", "excerpt": "ひどい言い方"}]}]') $$,
+  '22023', 'conversations with blocking flags must be withheld',
+  '判定の AI が見せてはいけない内容を見つけたときも、見せる形では残せない'
+);
+select throws_ok(
+  $$ select public.withhold_talk_day(pg_temp.sid('d', 'j'), 1, pg_temp.msgs(0, array[60, 120]), '{}',
+       '[{"speaker": "b", "category": "solicitation_sign", "excerpt": "副業の勉強会を主宰しています"}]') $$,
+  '22023', 'flags must include a blocking category',
+  '知らせるだけの内容では、見せずに終えない（save_talk_day で残す）'
+);
+select is(
+  public.withhold_talk_day(pg_temp.sid('d', 'j'), 1, pg_temp.msgs(0, array[60, 120, 180, 240, 300, 360]),
+    '{"total_tokens": 7}',
+    '[{"speaker": "b", "category": "solicitation", "excerpt": "投資の勉強会に来ませんか"},
+      {"speaker": "a", "category": "solicitation_sign", "excerpt": "副業の話"}]'),
+  '{"status": "done", "withheld": true}'::jsonb,
+  '1晩目に見つかったら、見せずに会話を終える'
+);
+select is(
+  (select row(s.status, s.ended_reason, s.days_done, s.talk_started_on,
+              (select count(*) from public.proposals p where p.session_id = s.id),
+              (select count(*) from public.agent_messages m where m.session_id = s.id and m.visible_at is null),
+              (s.token_usage ->> 'total_tokens')::int)::text
+   from public.agent_sessions s where s.id = pg_temp.sid('d', 'j')),
+  '(done,flagged,1,2099-12-06,0,6,7)',
+  '1晩目なら AIマッチングを作らない（2人とも知らない）。発言は見せる時刻なしで残す（運営だけが見る）'
+);
+select set_eq(
+  $$ select flagged_user_id, category::text from public.conversation_flags where session_id = pg_temp.sid('d', 'j') $$,
+  $$ values (pg_temp.u('j'), 'solicitation'), (pg_temp.u('d'), 'solicitation_sign') $$,
+  '見つかった内容は、発言した側の本人に結び付けて運営に知らせる'
+);
+select is(
+  (select array_agg(outcome || ':' || (token_usage ->> 'total_tokens')) from private.talk_usage
+   where session_id = pg_temp.sid('d', 'j')),
+  array['withheld:7'],
+  '晩ごとの記録に、見せずに終えたことと使ったトークンを残す（1日のトークンに数える）'
+);
+select is(
+  public.withhold_talk_day(pg_temp.sid('d', 'j'), 1, pg_temp.msgs(0, array[60]), '{"total_tokens": 2}',
+    '[{"speaker": "b", "category": "solicitation", "excerpt": "投資の勉強会に来ませんか"}]'),
+  '{"status": "done", "withheld": false}'::jsonb,
+  '終えた会話には残さない（使ったトークンだけ数える）'
+);
+
+-- 2晩目に見つかった（発言は [-300, -240, -180, -120, -60, 30] 分。5つめまでが見えている）
+select pg_temp.start_talk('e', 'j', '2099-12-06');
+select public.save_talk_day(pg_temp.sid('e', 'j'), 1, pg_temp.msgs(0, array[-300, -240, -180, -120, -60, 30]),
+                            '{}', 72);
+update public.proposals set likes_from = now() - interval '1 minute' where session_id = pg_temp.sid('e', 'j');
+select is(pg_temp.respond('e', 'j', 'e', true), 'accepted/false', 'いいねして、お相手の返事を待っている');
+select pg_temp.claim('e', 'j', '2099-12-07');
+select is(
+  public.withhold_talk_day(pg_temp.sid('e', 'j'), 2, pg_temp.msgs(6, array[400, 500, 600, 700, 800, 900]),
+    '{}', '[{"speaker": "a", "category": "harassment", "excerpt": "ひどい言い方"}]'),
+  '{"status": "done", "withheld": true}'::jsonb,
+  '2晩目に見つかったら、見せずに会話を終える'
+);
+select is(
+  (select row(s.status, s.ended_reason, s.days_done,
+              (select count(*) from public.agent_messages m where m.session_id = s.id and m.visible_at is null),
+              (select count(*) from public.agent_messages m where m.session_id = s.id and m.visible_at is not null))::text
+   from public.agent_sessions s where s.id = pg_temp.sid('e', 'j')),
+  '(done,flagged,2,6,5)',
+  '見えている所までで会話を終える。見つかった晩の発言は見せる時刻なしで残し、まだ見えていない前の晩の発言は消す'
+);
+select set_eq(
+  $$ select user_id, status::text as status, talk_ends_at = now() - interval '60 minutes' as ended_then
+     from public.proposals where session_id = pg_temp.sid('e', 'j') $$,
+  $$ values (pg_temp.u('e'), 'accepted', true), (pg_temp.u('j'), 'expired', true) $$,
+  '返事を待っている提案は期限切れにする（ブロック・利用停止と同じ見え方）'
+);
+select is(
+  pg_temp.as_user('e', format($$ select count(*)::text from public.agent_messages where session_id = %L $$,
+                              pg_temp.sid('e', 'j'))),
+  '5',
+  '本人は、見つかった晩の発言を読めない（見えていた所まで）'
+);
+select is(
+  (select count(*) from public.claim_talk_notifications(200, true)
+   where proposal_id in (pg_temp.pid('e', 'j', 'e'), pg_temp.pid('e', 'j', 'j'))),
+  0::bigint,
+  '不適切な内容で止めた会話は、いいねして待っている人にも終わりを知らせない'
 );
 
 select * from finish();

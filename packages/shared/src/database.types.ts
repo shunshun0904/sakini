@@ -204,7 +204,7 @@ export type Database = {
           session_id: string;
           speaker: Database["public"]["Enums"]["session_side"];
           turn: number;
-          visible_at: string;
+          visible_at: string | null;
         };
         ComputedFields: never;
         Insert: {
@@ -215,7 +215,7 @@ export type Database = {
           session_id: string;
           speaker: Database["public"]["Enums"]["session_side"];
           turn: number;
-          visible_at?: string;
+          visible_at?: string | null;
         };
         Update: {
           content?: string;
@@ -225,7 +225,7 @@ export type Database = {
           session_id?: string;
           speaker?: Database["public"]["Enums"]["session_side"];
           turn?: number;
-          visible_at?: string;
+          visible_at?: string | null;
         };
         Relationships: [
           {
@@ -3013,6 +3013,16 @@ export type Database = {
       unhide_discover_user: { Args: { p_target_id: string }; Returns: undefined };
       unread_message_count: { Args: Record<PropertyKey, never>; Returns: number };
       unregister_push_token: { Args: { p_token: string; p_user_id: string }; Returns: undefined };
+      withhold_talk_day: {
+        Args: {
+          p_day: number;
+          p_flags: Json;
+          p_messages: Json;
+          p_session_id: string;
+          p_token_usage: Json;
+        };
+        Returns: Json;
+      };
     };
     Enums: {
       ai_report_category:
