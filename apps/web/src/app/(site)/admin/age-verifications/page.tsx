@@ -285,7 +285,11 @@ function ReviewImage({ url, alt, caption }: { url?: string | null; alt: string; 
         <a href={url} target="_blank" rel="noreferrer" className="block">
           {/* 署名URLの画像は最適化サーバーを通さない */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={url} alt={alt} className="max-h-80 w-full rounded-xl bg-line object-contain" />
+          <img
+            src={url}
+            alt={alt}
+            className="max-h-80 w-full rounded-xl bg-line object-contain md:max-h-[32rem]"
+          />
         </a>
       ) : (
         <Alert tone="warn">画像が見つかりません。</Alert>

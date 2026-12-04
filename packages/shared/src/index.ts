@@ -29,6 +29,7 @@ export * from "./persona-style";
 export * from "./onboarding";
 export * from "./partner-area";
 export * from "./phase";
+export * from "./phrases";
 export * from "./profile-completeness";
 export * from "./proposals";
 export * from "./referral";

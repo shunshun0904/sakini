@@ -8,7 +8,7 @@ export async function SiteNotice() {
   const notice = await getSiteNotice();
   if (!notice) return null;
   return (
-    <div className="mx-auto w-full max-w-md px-4 pt-3">
+    <div className="site-column mx-auto w-full max-w-md px-4 pt-3">
       <section
         aria-label="お知らせ"
         className="rounded-2xl border border-warn/40 bg-warn-soft px-4 py-3 text-sm"

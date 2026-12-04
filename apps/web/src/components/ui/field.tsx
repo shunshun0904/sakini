@@ -1,4 +1,5 @@
 import type { ComponentProps, ReactNode } from "react";
+import { Phrases } from "@/components/phrases";
 
 export const inputClass =
   "w-full rounded-xl border border-line bg-surface px-4 py-3 text-base text-ink placeholder:text-muted/70 focus:border-brand focus:outline-none aria-[invalid=true]:border-danger";
@@ -87,6 +88,7 @@ export function ChoiceOption({
   onChange,
   label,
   disabled,
+  compact = false,
 }: {
   type: "radio" | "checkbox";
   name: string;
@@ -95,12 +97,19 @@ export function ChoiceOption({
   onChange: (checked: boolean) => void;
   label: string;
   disabled?: boolean;
+  /**
+   * 2列に並べるときの小さめの選択肢（文字と余白を詰め、スマホの幅でも
+   * 「ファッション」などが語の途中で改行しないようにする。設計判断 186）
+   */
+  compact?: boolean;
 }) {
   return (
     <label
-      className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-4 py-2 transition-colors ${
-        checked ? "border-brand bg-brand-soft" : "border-line bg-surface"
-      } ${disabled ? "cursor-not-allowed opacity-50" : ""}`}
+      className={`flex min-h-12 cursor-pointer items-center rounded-xl border py-2 transition-colors ${
+        compact ? "gap-2 px-3 text-sm" : "gap-3 px-4"
+      } ${checked ? "border-brand bg-brand-soft" : "border-line bg-surface"} ${
+        disabled ? "cursor-not-allowed opacity-50" : ""
+      }`}
     >
       <input
         type={type}
@@ -111,7 +120,7 @@ export function ChoiceOption({
         onChange={(e) => onChange(e.target.checked)}
         className="size-5 shrink-0 accent-[var(--color-brand)]"
       />
-      <span>{label}</span>
+      <Phrases text={label} />
     </label>
   );
 }

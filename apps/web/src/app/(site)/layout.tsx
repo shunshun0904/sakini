@@ -11,7 +11,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
     return (
       <>
         <SiteNotice />
-        <main className="mx-auto w-full max-w-md px-4 pb-12 pt-6">{children}</main>
+        <main className="site-column mx-auto w-full max-w-md px-4 pb-12 pt-6">{children}</main>
       </>
     );
   }
@@ -24,7 +24,7 @@ export default async function SiteLayout({ children }: { children: ReactNode }) 
     <>
       <SiteHeader signedIn={signedIn} />
       <SiteNotice />
-      <main className="mx-auto w-full max-w-md px-4 pt-6">{children}</main>
+      <main className="site-column mx-auto w-full max-w-md px-4 pt-6">{children}</main>
       <SiteFooter />
     </>
   );

@@ -1,11 +1,12 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
+import { Phrases } from "@/components/phrases";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger";
 
 // 押すと少し沈み、主のボタンはティールから水色へのグラデーションに光のにじみと、なぞると光が横切る（設計判断 116）
 const base =
-  "relative inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-6 text-base font-bold tracking-[0.1em] transition-[transform,filter,box-shadow,border-color,color,background-color] duration-200 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100";
+  "relative inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full px-6 text-center text-base font-bold tracking-[0.1em] transition-[transform,filter,box-shadow,border-color,color,background-color] duration-200 ease-out active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100";
 
 const variants: Record<Variant, string> = {
   primary:
@@ -37,7 +38,7 @@ export function Button({
       className={buttonClass(variant, className)}
     >
       {loading ? <Spinner /> : null}
-      {children}
+      <Label>{children}</Label>
     </button>
   );
 }
@@ -60,9 +61,14 @@ export function ButtonLink({
 }: ButtonLinkProps) {
   return (
     <Link href={href} className={buttonClass(variant, className)} aria-describedby={describedBy}>
-      {children}
+      <Label>{children}</Label>
     </Link>
   );
+}
+
+/** 文字だけのボタンは、区切りの良い所で改行する（設計判断 186） */
+function Label({ children }: { children: ReactNode }) {
+  return typeof children === "string" ? <Phrases text={children} /> : children;
 }
 
 export function Spinner() {

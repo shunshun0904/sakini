@@ -12,6 +12,7 @@ import {
   withdrawalRefundNotice,
   type LocationStatus,
 } from "@sakini/shared";
+import { Phrases } from "@/components/phrases";
 import { Card, PageTitle } from "@/components/ui/card";
 import { requirePageAccess } from "@/lib/onboarding";
 import { DeleteAccount } from "./delete-account";
@@ -78,11 +79,11 @@ export default async function SettingsPage() {
           <h2 className="text-lg font-bold">プロフィール</h2>
           <Card className="divide-y divide-line p-0">
             <Link href={PATHS.profile} className="block px-5 py-4">
-              プロフィール（質問票）と写真の編集
+              <Phrases text="プロフィール（質問票）と写真の編集" />
             </Link>
             {state.hasActivePersona || state.profile.questionnaire_completed_at ? (
               <Link href={PATHS.agent} className="block px-5 py-4">
-                あなたのAIの確認・作り直し
+                <Phrases text="あなたのAIの確認・作り直し" />
               </Link>
             ) : null}
             <Link href={PATHS.area} className="block px-5 py-4">

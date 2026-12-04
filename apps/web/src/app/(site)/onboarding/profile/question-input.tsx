@@ -104,28 +104,35 @@ export function QuestionInput({
           error={error}
           required={question.required}
         >
-          <div className="grid grid-cols-2 gap-2">
-            {question.options.map((option) => {
-              const checked = selected.includes(option.value);
-              return (
-                <ChoiceOption
-                  key={option.value}
-                  type="checkbox"
-                  name={question.id}
-                  value={option.value}
-                  label={option.label}
-                  checked={checked}
-                  disabled={!checked && max !== undefined && selected.length >= max}
-                  onChange={(isChecked) =>
-                    onChange(
-                      isChecked
-                        ? [...selected, option.value]
-                        : selected.filter((v) => v !== option.value),
-                    )
-                  }
-                />
-              );
-            })}
+          {/*
+            2列に並べ、入れ物が狭い（18rem 未満。カードの中の 320px の幅など）ときは1列にする。
+            2列で「ファッション」などの6文字が1行に入る幅を保つ（設計判断 186）
+          */}
+          <div className="@container">
+            <div className="grid gap-2 @min-[18rem]:grid-cols-2">
+              {question.options.map((option) => {
+                const checked = selected.includes(option.value);
+                return (
+                  <ChoiceOption
+                    key={option.value}
+                    compact
+                    type="checkbox"
+                    name={question.id}
+                    value={option.value}
+                    label={option.label}
+                    checked={checked}
+                    disabled={!checked && max !== undefined && selected.length >= max}
+                    onChange={(isChecked) =>
+                      onChange(
+                        isChecked
+                          ? [...selected, option.value]
+                          : selected.filter((v) => v !== option.value),
+                      )
+                    }
+                  />
+                );
+              })}
+            </div>
           </div>
         </ChoiceFieldset>
       );

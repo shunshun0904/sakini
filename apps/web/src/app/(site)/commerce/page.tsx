@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PATHS, TERMS_VERSION, membershipSalesTerms, membershipTermItems } from "@sakini/shared";
 import { LegalPage } from "@/components/legal-page";
+import { Phrases } from "@/components/phrases";
 import { publicPageMetadata } from "@/lib/indexing";
 
 export const metadata: Metadata = publicPageMetadata(PATHS.commerce, {
@@ -40,7 +41,7 @@ export default function CommercePage() {
         <br />
         事前登録とβ版の期間中は、すべての機能を無料で提供します（有料会員の販売は、正式公開の日から始めます）。詳しくは
         <Link href={PATHS.pricing} className="underline">
-          料金プラン
+          <Phrases text="料金プラン" />
         </Link>
         をご覧ください。
       </>,
@@ -63,7 +64,9 @@ export default function CommercePage() {
       <dl className="divide-y divide-line rounded-2xl border border-line bg-surface">
         {rows.map(([label, value]) => (
           <div key={label} className="grid gap-1 px-4 py-3 sm:grid-cols-[10rem_1fr]">
-            <dt className="font-bold">{label}</dt>
+            <dt className="font-bold">
+              <Phrases text={label} />
+            </dt>
             <dd>{value}</dd>
           </div>
         ))}

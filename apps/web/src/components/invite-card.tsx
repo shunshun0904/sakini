@@ -9,6 +9,7 @@ import {
   type ReferralSummary,
   type ServicePhase,
 } from "@sakini/shared";
+import { Phrases } from "@/components/phrases";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -79,23 +80,36 @@ export function InviteCard({
         <p className="mt-0.5 text-2xl font-extrabold tracking-[0.2em]">{summary.code}</p>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <Button type="button" variant="secondary" onClick={copy}>
-          {copied ? "コピーしました" : "リンクをコピー"}
+      {/*
+        2つのボタンは、文字が1行に入るときだけ横に並べ、入らなければ縦に積む（設計判断 186）。
+        ・min-w-fit：主のボタン（sheen）は overflow: hidden のため、そのままでは文字より細く縮んで切れる
+        ・span で包む：文字列のまま渡すとボタンが区切り（<wbr>）を入れ、ブラウザによっては nowrap でも
+          ボタンの中で改行して、横に並んだままになる
+      */}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={copy}
+          className="min-w-fit flex-1 whitespace-nowrap"
+        >
+          <span>{copied ? "コピーしました" : "リンクをコピー"}</span>
         </Button>
-        <Button type="button" onClick={share}>
-          友だちに送る
+        <Button type="button" onClick={share} className="min-w-fit flex-1 whitespace-nowrap">
+          <span>友だちに送る</span>
         </Button>
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
 
       <dl className="divide-y divide-line rounded-2xl border border-line text-sm">
         <div className="flex justify-between gap-3 px-4 py-2.5">
-          <dt className="text-muted">あなたの特典</dt>
-          <dd className="text-right font-bold">{benefit.title}</dd>
+          <dt className="shrink-0 text-muted">あなたの特典</dt>
+          <dd className="text-right font-bold">
+            <Phrases text={benefit.title} />
+          </dd>
         </div>
         <div className="flex justify-between gap-3 px-4 py-2.5">
-          <dt className="text-muted">登録した友だち</dt>
+          <dt className="shrink-0 text-muted">登録した友だち</dt>
           <dd className="text-right">
             <span className="font-bold">{summary.invited.qualified}人</span>
             {summary.invited.pending > 0 ? (
@@ -106,35 +120,42 @@ export function InviteCard({
           </dd>
         </div>
         <div className="flex justify-between gap-3 px-4 py-2.5">
-          <dt className="text-muted">今月の特典</dt>
+          <dt className="shrink-0 text-muted">今月の特典</dt>
           <dd className="text-right">
             {summary.rewardedThisMonth}/{summary.monthlyLimit}人分
           </dd>
         </div>
         {summary.freeMonths.pending > 0 ? (
           <div className="flex justify-between gap-3 px-4 py-2.5">
-            <dt className="text-muted">1か月無料</dt>
+            <dt className="shrink-0 text-muted">1か月無料</dt>
             <dd className="text-right">
               <span className="font-bold">{summary.freeMonths.pending}か月分</span>
-              <span className="block text-xs text-muted">
-                {phase === "live"
-                  ? "有料会員の申し込みで使われます"
-                  : "正式公開の後、有料会員の申し込みで使われます"}
-              </span>
+              <Phrases
+                className="block text-xs text-muted"
+                text={
+                  phase === "live"
+                    ? "有料会員の申し込みで使われます"
+                    : "正式公開の後、有料会員の申し込みで使われます"
+                }
+              />
             </dd>
           </div>
         ) : null}
         {summary.freeMonths.applied > 0 ? (
           <div className="flex justify-between gap-3 px-4 py-2.5">
-            <dt className="text-muted">使った1か月無料</dt>
+            <dt className="shrink-0 text-muted">使った1か月無料</dt>
             <dd className="text-right">{summary.freeMonths.applied}か月分</dd>
           </div>
         ) : null}
         {aiBonusUntilLabel ? (
           <div className="flex justify-between gap-3 px-4 py-2.5">
-            <dt className="text-muted">AIの会話が2倍</dt>
+            <dt className="shrink-0 text-muted">AIの会話が2倍</dt>
             <dd className="text-right font-bold">
-              {phase === "prelaunch" ? "β版の公開の日から数えます" : `${aiBonusUntilLabel}まで`}
+              <Phrases
+                text={
+                  phase === "prelaunch" ? "β版の公開の日から数えます" : `${aiBonusUntilLabel}まで`
+                }
+              />
             </dd>
           </div>
         ) : null}

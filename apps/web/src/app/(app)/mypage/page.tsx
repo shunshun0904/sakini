@@ -19,6 +19,7 @@ import { ChatIcon, ChevronRightIcon, HeartIcon, SparkleIcon, UserIcon } from "@/
 import { InviteCard } from "@/components/invite-card";
 import { ProfileCompletenessCard } from "@/components/profile-completeness";
 import { MembershipButton } from "@/components/membership-button";
+import { Phrases } from "@/components/phrases";
 import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
@@ -56,8 +57,10 @@ function MenuList({ label, items }: { label: string; items: Item[] }) {
                   </span>
                 ) : null}
                 <span className="min-w-0 flex-1">
-                  <span className="block font-bold">{item.label}</span>
-                  {item.note ? <span className="block text-xs text-muted">{item.note}</span> : null}
+                  <Phrases className="block font-bold" text={item.label} />
+                  {item.note ? (
+                    <Phrases className="block text-xs text-muted" text={item.note} />
+                  ) : null}
                 </span>
                 <ChevronRightIcon width={18} height={18} className="shrink-0 text-muted" />
               </Link>

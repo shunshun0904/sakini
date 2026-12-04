@@ -26,7 +26,7 @@ const HEADER_STYLE = { viewTransitionName: "site-header" } as const;
 export function SiteHeader({ signedIn }: { signedIn: boolean }) {
   return (
     <header className={HEADER_CLASS} style={HEADER_STYLE}>
-      <div className="mx-auto flex h-14 max-w-md items-center justify-between px-4">
+      <div className="site-column mx-auto flex h-14 max-w-md items-center justify-between px-4">
         <Link href={signedIn ? PATHS.onboarding : PATHS.top}>
           <Logo />
         </Link>
@@ -70,7 +70,7 @@ export function SiteFooter() {
   const googlePlayPackage = publicEnv.googlePlayPackage;
   return (
     <footer className="mt-16 border-t border-line">
-      <div className="mx-auto max-w-md space-y-3 px-4 py-8 text-sm text-muted">
+      <div className="site-column mx-auto max-w-md space-y-3 px-4 py-8 text-sm text-muted">
         <p className="font-bold text-ink">{MINIMUM_AGE}歳未満の方はご利用いただけません。</p>
         {googlePlayPackage ? (
           <AppDownloadLink pkg={googlePlayPackage} placement="footer" variant="link" />
