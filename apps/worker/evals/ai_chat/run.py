@@ -455,7 +455,12 @@ class _EvalStore:
         answer: str,
         token_usage: dict[str, Any],
         concerns: list[dict[str, str]],
+        *,
+        engine_name: str,
+        engine_version: str,
     ) -> bool:
+        # 部品と返事の指示の版は、実行ごとの記録（provenance の engine・ai_chat_prompt）に残すので、
+        # ここでは使わない
         if turn_id in self.answers or turn_id in self.discarded:
             return False
         self.answers[turn_id] = answer

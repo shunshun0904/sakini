@@ -74,9 +74,17 @@ class FakeStore:
     def context(self, turn_id: int) -> dict[str, Any] | None:
         return self.row
 
-    def answer(self, turn_id, answer, token_usage, concerns) -> bool:
+    def answer(
+        self, turn_id, answer, token_usage, concerns, *, engine_name, engine_version
+    ) -> bool:
         self.answers.append(
-            {"turn_id": turn_id, "answer": answer, "usage": token_usage, "concerns": concerns}
+            {
+                "turn_id": turn_id,
+                "answer": answer,
+                "usage": token_usage,
+                "concerns": concerns,
+                "engine": (engine_name, engine_version),
+            }
         )
         return self.saved
 
@@ -119,6 +127,8 @@ def test_reply_saves_the_answer_and_the_concerns() -> None:
             "answer": "パン屋めぐりをしています。",
             "usage": {"total_tokens": 120},
             "concerns": [{"category": "solicitation_sign", "excerpt": "勉強会"}],
+            # 返事を作った部品の名前と版（設計判断 196）
+            "engine": ("fixed", "test"),
         }
     ]
     assert store.discards == []
@@ -520,7 +530,14 @@ def test_store_calls_the_functions_with_the_secret_key() -> None:
 
     store = store_with(handler)
     assert store.context(7)["talker_name"] == "たける"
-    assert store.answer(7, "はい", {"total_tokens": 5}, [{"category": "sexual", "excerpt": "x"}])
+    assert store.answer(
+        7,
+        "はい",
+        {"total_tokens": 5},
+        [{"category": "sexual", "excerpt": "x"}],
+        engine_name="claude",
+        engine_version="0.1.0+aichat-v3",
+    )
     store.discard(8, {"total_tokens": 3})
     store.close()
     assert calls == [
@@ -532,6 +549,8 @@ def test_store_calls_the_functions_with_the_secret_key() -> None:
                 "p_answer": "はい",
                 "p_token_usage": {"total_tokens": 5},
                 "p_concerns": [{"category": "sexual", "excerpt": "x"}],
+                "p_engine_name": "claude",
+                "p_engine_version": "0.1.0+aichat-v3",
             },
             "secret",
         ),

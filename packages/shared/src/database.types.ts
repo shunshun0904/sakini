@@ -418,6 +418,8 @@ export type Database = {
           answered_at: string | null;
           chat_id: string;
           created_at: string;
+          engine_name: string | null;
+          engine_version: string | null;
           hidden_from_owner: boolean;
           id: number;
           question: string;
@@ -429,6 +431,8 @@ export type Database = {
           answered_at?: string | null;
           chat_id: string;
           created_at?: string;
+          engine_name?: string | null;
+          engine_version?: string | null;
           hidden_from_owner?: boolean;
           id?: never;
           question: string;
@@ -439,6 +443,8 @@ export type Database = {
           answered_at?: string | null;
           chat_id?: string;
           created_at?: string;
+          engine_name?: string | null;
+          engine_version?: string | null;
           hidden_from_owner?: boolean;
           id?: never;
           question?: string;
@@ -2252,7 +2258,14 @@ export type Database = {
         }[];
       };
       answer_ai_chat_turn: {
-        Args: { p_answer: string; p_concerns: Json; p_token_usage: Json; p_turn_id: number };
+        Args: {
+          p_answer: string;
+          p_concerns: Json;
+          p_engine_name?: string;
+          p_engine_version?: string;
+          p_token_usage: Json;
+          p_turn_id: number;
+        };
         Returns: boolean;
       };
       app_requirements: {

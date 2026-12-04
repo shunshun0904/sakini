@@ -148,6 +148,10 @@ select throws_ok(
   $$select token_usage from public.ai_chat_turns$$, '42501', null, '利用者は、使ったトークンを読めない'
 );
 select throws_ok(
+  $$select engine_name, engine_version from public.ai_chat_turns$$, '42501', null,
+  '利用者は、返事を作った部品の名前と版を読めない'
+);
+select throws_ok(
   $$select enjoyed_at from public.ai_chats$$, '42501', null, '利用者は、「楽しかった」の時刻を直接読めない'
 );
 
@@ -169,18 +173,20 @@ select results_eq(
 
 select ok(
   public.answer_ai_chat_turn((select id from turn1), '  週末は山歩きをしています。  ',
-                             '{"total_tokens": 1200}', '[]'),
+                             '{"total_tokens": 1200}', '[]', 'claude', ' 0.1.0+aichat-v3 '),
   '返事を残す'
 );
 select ok(
-  not public.answer_ai_chat_turn((select id from turn1), '二度目の返事', '{"total_tokens": 100}', '[]'),
+  not public.answer_ai_chat_turn((select id from turn1), '二度目の返事', '{"total_tokens": 100}', '[]',
+                                 'mock', '0.1.0'),
   'すでに返事がある質問には、残さない（false）'
 );
 select results_eq(
-  $$select answer, answered_at is not null, hidden_from_owner, (token_usage ->> 'total_tokens')::int
+  $$select answer, answered_at is not null, hidden_from_owner, (token_usage ->> 'total_tokens')::int,
+           engine_name, engine_version
     from public.ai_chat_turns where id = (select id from turn1)$$,
-  $$values ('週末は山歩きをしています。'::text, true, false, 1200)$$,
-  '返事と時刻と使ったトークンが残る'
+  $$values ('週末は山歩きをしています。'::text, true, false, 1200, 'claude'::text, '0.1.0+aichat-v3'::text)$$,
+  '返事と時刻と使ったトークン、返事を作った部品の名前と版（前後の空白は除く）が残る。二度目の返事では変わらない'
 );
 select throws_ok(
   $$select public.answer_ai_chat_turn(1, '   ', '{}', '[]')$$, '22023', null, '空の返事は残さない'
@@ -308,6 +314,11 @@ select ok(
     (select id from public.ai_chat_turns where question = 'はじめまして'), 'はじめまして！', '{"total_tokens": 500}', '[]'
   ),
   '2人目の返事を残す'
+);
+select results_eq(
+  $$select engine_name, engine_version from public.ai_chat_turns where question = 'はじめまして'$$,
+  $$values (null::text, null::text)$$,
+  '部品の名前と版を渡さない（前のワーカーの）返事は、null で残る'
 );
 set local role authenticated;
 set local request.jwt.claims to '{"sub":"ac000000-0000-0000-0000-000000000001","role":"authenticated"}';
