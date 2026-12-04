@@ -54,9 +54,9 @@ select throws_ok(
   '42501', null, '利用者は、ほかの人の出し直しの状況を読めない（運営の画面と審査の API だけ）'
 );
 select throws_ok(
-  $$insert into public.age_verifications (user_id, document_type, storage_path, selfie_path)
+  $$insert into public.age_verifications (user_id, document_type, storage_path, selfie_path, family_name)
     values ('a9e70000-0000-0000-0000-000000000001', 'drivers_license',
-            'a9e70000-0000-0000-0000-000000000001/doc4.jpg', 'a9e70000-0000-0000-0000-000000000001/selfie4.jpg')$$,
+            'a9e70000-0000-0000-0000-000000000001/doc4.jpg', 'a9e70000-0000-0000-0000-000000000001/selfie4.jpg', '山田')$$,
   '42501', null, '上限に達したら、申請できない（API を通さなくても）'
 );
 reset role;
@@ -85,9 +85,9 @@ select results_eq(
   '運営が認めると、それより前の却下は数えない'
 );
 select lives_ok(
-  $$insert into public.age_verifications (user_id, document_type, storage_path, selfie_path)
+  $$insert into public.age_verifications (user_id, document_type, storage_path, selfie_path, family_name)
     values ('a9e70000-0000-0000-0000-000000000001', 'drivers_license',
-            'a9e70000-0000-0000-0000-000000000001/doc4.jpg', 'a9e70000-0000-0000-0000-000000000001/selfie4.jpg')$$,
+            'a9e70000-0000-0000-0000-000000000001/doc4.jpg', 'a9e70000-0000-0000-0000-000000000001/selfie4.jpg', '山田')$$,
   '出し直しを認めたあとは、申請できる'
 );
 reset role;

@@ -95,8 +95,11 @@ export type Database = {
       };
       age_verifications: {
         Row: {
+          blocks_retry: boolean;
           created_at: string;
           document_type: Database["public"]["Enums"]["document_type"];
+          family_name: string | null;
+          given_name: string | null;
           id: string;
           image_deleted_at: string | null;
           reject_reason: string | null;
@@ -110,8 +113,11 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          blocks_retry?: boolean;
           created_at?: string;
           document_type: Database["public"]["Enums"]["document_type"];
+          family_name?: string | null;
+          given_name?: string | null;
           id?: string;
           image_deleted_at?: string | null;
           reject_reason?: string | null;
@@ -124,8 +130,11 @@ export type Database = {
           user_id: string;
         };
         Update: {
+          blocks_retry?: boolean;
           created_at?: string;
           document_type?: Database["public"]["Enums"]["document_type"];
+          family_name?: string | null;
+          given_name?: string | null;
           id?: string;
           image_deleted_at?: string | null;
           reject_reason?: string | null;
@@ -2004,6 +2013,14 @@ export type Database = {
           verification_id: string;
         }[];
       };
+      age_verification_name_matches: {
+        Args: { p_name_keys: string[]; p_verification_ids: string[] };
+        Returns: {
+          matched_status: string;
+          matched_user_id: string;
+          verification_id: string;
+        }[];
+      };
       age_verification_retries: {
         Args: { p_user_ids: string[] };
         Returns: {
@@ -2538,7 +2555,10 @@ export type Database = {
       };
       review_age_verification: {
         Args: {
+          p_block_retry?: boolean;
           p_decision: Database["public"]["Enums"]["review_status"];
+          p_name_birth_date?: string;
+          p_name_keys?: string[];
           p_reject_reason?: string;
           p_reviewer_id: string;
           p_verification_id: string;

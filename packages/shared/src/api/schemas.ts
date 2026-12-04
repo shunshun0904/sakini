@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AI_REPORT_CATEGORY_VALUES, AI_REPORT_EXCERPT_MAX } from "../ai-report";
-import { isAdult } from "../age";
+import { PERSON_NAME_MAX_LENGTH, isAdult } from "../age";
 import { MEMBERSHIP_PLAN_MONTHS } from "../billing";
 import { ATTRIBUTION_VALUE_PATTERN } from "../attribution";
 import { DOCUMENT_TYPE_VALUES } from "../constants/labels";
@@ -124,6 +124,32 @@ export const areaResponseSchema = z.object({
 export type AreaResponse = z.infer<typeof areaResponseSchema>;
 
 // POST /api/age-verifications --------------------------------------------------
+/**
+ * 書類のとおりの姓・名の1つの欄（設計判断 188）。どの国の文字も使え（漢字・かな・ローマ字など）、
+ * 文字のあいだの空白（全角も）・中黒・ハイフン・アポストロフィ・ピリオド・「＝」（カタカナの外国の名前）も
+ * 受け付ける。数字と、文字で始まらないものははじく
+ */
+const PERSON_NAME_PATTERN = /^[\p{L}\p{M}][\p{L}\p{M} \u3000・･'’.\-‐－=＝]*$/u;
+
+function personNamePart({ required }: { required: boolean }) {
+  const label = required ? "姓" : "名";
+  return z
+    .string({ error: `${label}を入れてください` })
+    .trim()
+    .max(PERSON_NAME_MAX_LENGTH, {
+      error: `${label}は${PERSON_NAME_MAX_LENGTH}文字までで入れてください`,
+    })
+    .refine((v) => !required || v.length > 0, { error: `${label}を入れてください` })
+    .refine((v) => v.length === 0 || PERSON_NAME_PATTERN.test(v), {
+      error: `${label}は、書類に書かれているとおりに文字で入れてください（数字や記号は使えません）`,
+    });
+}
+
+/** 書類のとおりの姓（必須。設計判断 188）。Web とアプリのフォームでも、送る前に確かめる */
+export const familyNameSchema = personNamePart({ required: true });
+/** 書類のとおりの名（書類に名がない方は空。設計判断 188） */
+export const givenNameSchema = personNamePart({ required: false });
+
 export const ageVerificationRequestSchema = z
   .object({
     documentType: z.enum(DOCUMENT_TYPE_VALUES, { error: "書類の種類を選んでください" }),
@@ -135,6 +161,10 @@ export const ageVerificationRequestSchema = z
     birthDate: z.iso
       .date({ error: "生年月日を入力してください" })
       .refine((v) => isAdult(v), { error: "18歳未満の方はご利用いただけません" }),
+    /** 書類のとおりの姓（運営が書類と照らし合わせる。審査が済んだら消す。設計判断 188） */
+    familyName: familyNameSchema,
+    /** 書類のとおりの名（書類に名がない方は空） */
+    givenName: givenNameSchema.default(""),
   })
   .refine((v) => v.selfiePath !== v.storagePath, {
     error: "書類とは別に、自撮りを撮影してください",

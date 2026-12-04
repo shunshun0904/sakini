@@ -3,7 +3,7 @@
  * profiles.terms_version がこれより古い（またはない）利用者には、同意画面を出し直す（設計判断 175）。
  * Web のサーバーの値が正で、アプリは GET /api/consent で読む（アプリに組み込んだ値は、読めないときだけ使う）
  */
-export const TERMS_VERSION = "2026-11-30";
+export const TERMS_VERSION = "2026-12-04";
 
 /** 利用できる年齢の下限（出会い系サイト規制法により18歳未満は利用不可） */
 export const MINIMUM_AGE = 18;

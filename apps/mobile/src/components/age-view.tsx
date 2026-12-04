@@ -6,9 +6,14 @@ import {
   ID_DOCUMENT_TEXT,
   MINIMUM_AGE,
   PATHS,
+  PERSON_NAME_MAX_LENGTH,
+  PERSON_NAME_TEXT,
   SELFIE_TIPS,
+  ageRetryBlockedText,
   documentImageHelp,
   documentTypeLabel,
+  familyNameSchema,
+  givenNameSchema,
   isAdult,
   selfiePoseOf,
   todayInJapan,
@@ -32,7 +37,7 @@ import { font, makeStyles, radius, space } from "@/theme";
 import { CameraDenied } from "./camera-denied";
 import { OnboardingSteps } from "./onboarding-steps";
 import { SelectField } from "./select-field";
-import { Button, Card, Field, Muted, Notice, RadioRow, Title } from "./ui";
+import { Button, Card, Field, Muted, Notice, RadioRow, TextField, Title } from "./ui";
 import { Text } from "./text";
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => ({
@@ -96,6 +101,12 @@ function BirthDateField({
   );
 }
 
+/** 氏名の欄の入力を確かめる（API と同じ決まり。設計判断 188）。問題がなければ null */
+function nameError(schema: typeof familyNameSchema, value: string): string | null {
+  const result = schema.safeParse(value);
+  return result.success ? null : (result.error.issues[0]?.message ?? null);
+}
+
 /** 撮った・選んだ画像の確認 */
 function Preview({ image, label }: { image: PickedImage; label: string }) {
   const styles = useStyles();
@@ -146,6 +157,12 @@ export function AgeFormView({
   const styles = useStyles();
   const [documentType, setDocumentType] = useState<DocumentType | null>(null);
   const [parts, setParts] = useState<DateParts>(() => dateParts(initialBirthDate));
+  const [familyName, setFamilyName] = useState("");
+  const [givenName, setGivenName] = useState("");
+  const [nameErrors, setNameErrors] = useState<{
+    familyName: string | null;
+    givenName: string | null;
+  }>({ familyName: null, givenName: null });
   const [document, setDocument] = useState<PickedImage | null>(null);
   const [selfie, setSelfie] = useState<PickedImage | null>(null);
   const [denied, setDenied] = useState<Denied>(null);
@@ -155,7 +172,12 @@ export function AgeFormView({
   const selectedDocument = DOCUMENT_TYPES.find((d) => d.value === documentType);
   const poseInfo = selfiePoseOf(pose);
   const birthDate = toIsoDate(parts);
-  const ready = documentType !== null && birthDate !== null && document && selfie;
+  const ready =
+    documentType !== null &&
+    birthDate !== null &&
+    familyName.trim().length > 0 &&
+    document &&
+    selfie;
 
   async function pick(run: () => Promise<PickResult>, set: (image: PickedImage) => void) {
     setError(null);
@@ -174,9 +196,25 @@ export function AgeFormView({
       setError(`${MINIMUM_AGE}歳未満の方はご利用いただけません。`);
       return;
     }
+    const errors = {
+      familyName: nameError(familyNameSchema, familyName),
+      givenName: nameError(givenNameSchema, givenName),
+    };
+    setNameErrors(errors);
+    if (errors.familyName || errors.givenName) {
+      setError("お名前の欄を確かめてください。");
+      return;
+    }
     setPending(true);
     setError(null);
-    const problem = await onSubmit({ documentType, birthDate, document, selfie });
+    const problem = await onSubmit({
+      documentType,
+      birthDate,
+      familyName: familyName.trim(),
+      givenName: givenName.trim(),
+      document,
+      selfie,
+    });
     if (problem) {
       setError(problem);
       setPending(false);
@@ -216,6 +254,34 @@ export function AgeFormView({
         </View>
       </Field>
       {selectedDocument?.note ? <Notice tone="warn">{selectedDocument.note}</Notice> : null}
+
+      {/* 書類のとおりの姓・名（運営が書類と照らし合わせる。審査が済んだら消し、符号だけ残す。
+          Web と同じ文言。設計判断 188） */}
+      <Field label="お名前（書類のとおり）" help={PERSON_NAME_TEXT.help}>
+        <View style={styles.names}>
+          <TextField
+            label={PERSON_NAME_TEXT.familyLabel}
+            value={familyName}
+            onChangeText={setFamilyName}
+            autoComplete="name-family"
+            textContentType="familyName"
+            autoCorrect={false}
+            maxLength={PERSON_NAME_MAX_LENGTH}
+            error={nameErrors.familyName}
+          />
+          <TextField
+            label={PERSON_NAME_TEXT.givenLabel}
+            help={PERSON_NAME_TEXT.givenHelp}
+            value={givenName}
+            onChangeText={setGivenName}
+            autoComplete="name-given"
+            textContentType="givenName"
+            autoCorrect={false}
+            maxLength={PERSON_NAME_MAX_LENGTH}
+            error={nameErrors.givenName}
+          />
+        </View>
+      </Field>
 
       <BirthDateField parts={parts} today={today} onChange={setParts} />
 
@@ -278,8 +344,10 @@ export function AgeFormView({
   );
 }
 
-/** 申請したあとの画面（審査中・承認済み。Web の /onboarding/age と同じ文言） */
-/** 却下が上限に達したとき（Web の /onboarding/age と同じ文言。設計判断 80） */
+/**
+ * 画面から出し直せないとき（Web の /onboarding/age と同じ文言）。却下が上限に達したとき（設計判断 80）と、
+ * 同じ人の登録として却下したとき（すでに登録されている・ご利用いただけません。設計判断 188）
+ */
 export function AgeBlockedView({
   rejectReason,
   onOpenContact,
@@ -288,19 +356,23 @@ export function AgeBlockedView({
   onOpenContact: () => void;
 }) {
   const styles = useStyles();
+  const blocked = ageRetryBlockedText(rejectReason);
   return (
     <View style={styles.stack}>
       <OnboardingSteps current="age" />
       <Title title="年齢確認" />
-      <Notice tone="danger" title={AGE_RETRY_BLOCKED_TEXT.title}>
-        {AGE_RETRY_BLOCKED_TEXT.body}
+      <Notice tone="danger" title={blocked.title}>
+        {blocked.body}
       </Notice>
-      {rejectReason ? <Muted>前回の理由：{rejectReason}</Muted> : null}
+      {blocked === AGE_RETRY_BLOCKED_TEXT && rejectReason ? (
+        <Muted>前回の理由：{rejectReason}</Muted>
+      ) : null}
       <Button onPress={onOpenContact}>お問い合わせ</Button>
     </View>
   );
 }
 
+/** 申請したあとの画面（審査中・承認済み。Web の /onboarding/age と同じ文言） */
 export function AgeStatusView({
   approved,
   latest,
@@ -369,6 +441,7 @@ export function AgeStatusView({
 const useStyles = makeStyles((colors) => ({
   stack: { gap: space.lg },
   choices: { gap: space.sm },
+  names: { gap: space.md },
   dateRow: { flexDirection: "row", gap: space.sm },
   dateYear: { flex: 1.4 },
   datePart: { flex: 1 },

@@ -2,6 +2,8 @@ import {
   AGE_REJECT_REASON_MINOR,
   PATHS,
   adminReviewRequestSchema,
+  ageRetryBlockedText,
+  isBlockingAgeRejection,
   type AdminReviewRequest,
   type OkResponse,
 } from "@sakini/shared";
@@ -13,6 +15,7 @@ import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib
 import { sendMailSafely } from "@/lib/mailer";
 import { publicEnv } from "@/lib/env";
 import { removeIdDocumentImages } from "@/lib/id-documents";
+import { identityKeySecret, identityNameKeys } from "@/lib/identity-keys";
 import { applyFreeMonthsAsCredit, referralParties } from "@/lib/referral-rewards";
 import { getServicePhase } from "@/lib/service-phase";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -25,7 +28,39 @@ function isMinorRejection(body: AdminReviewRequest): boolean {
   return body.decision === "rejected" && body.rejectReason?.trim() === AGE_REJECT_REASON_MINOR;
 }
 
-/** 審査の結果のメール。却下で出し直しの上限に達したら、出し直しの代わりにお問い合わせへ案内する（設計判断 80） */
+/**
+ * 同じ人の登録（すでに登録している・利用停止の人と同じ）として却下するか。
+ * 却下の回数の上限を待たずに、画面から出し直せなくする（設計判断 188）
+ */
+function isBlockingRejection(body: AdminReviewRequest): boolean {
+  return body.decision === "rejected" && isBlockingAgeRejection(body.rejectReason);
+}
+
+/**
+ * 承認するときに残す、氏名と生年月日の符号（同じ人の二重登録を見つける。設計判断 188）。
+ * 氏名のない申請（氏名の欄を足す前の申請）や、鍵がない本番では残さない
+ */
+function approvalNameKeys(
+  target: { family_name: string | null; given_name: string | null },
+  birthDate: string | null | undefined,
+): { keys: string[]; birthDate: string } | null {
+  if (!target.family_name || !birthDate) return null;
+  const secret = identityKeySecret();
+  if (!secret) {
+    console.error("[identity] ACCOUNT_SIGNAL_SECRET is not set: name keys are not kept");
+    return null;
+  }
+  const keys = identityNameKeys(
+    { familyName: target.family_name, givenName: target.given_name, birthDate },
+    secret,
+  );
+  return keys.length > 0 ? { keys, birthDate } : null;
+}
+
+/**
+ * 審査の結果のメール。却下で出し直しの上限に達したら、出し直しの代わりにお問い合わせへ案内する（設計判断 80）。
+ * 同じ人の登録として却下したときは、その旨とお問い合わせを案内する（設計判断 188）
+ */
 async function reviewMail(
   admin: ReturnType<typeof createSupabaseAdminClient>,
   userId: string,
@@ -67,6 +102,13 @@ async function reviewMail(
         "",
         `${publicEnv.siteUrl}/home`,
       ].join("\n"),
+    };
+  }
+  if (isBlockingRejection(body)) {
+    const blocked = ageRetryBlockedText(body.rejectReason);
+    return {
+      subject: `【Sakini】${blocked.title}`,
+      text: [blocked.body, "", `${publicEnv.siteUrl}${PATHS.contact}`].join("\n"),
     };
   }
   const { data: retry, error } = await admin.rpc("age_verification_retries", {
@@ -114,18 +156,22 @@ export const POST = withErrorHandling(
     // 本人確認のやり直しか（承認すると依頼が消えるので、審査の前に読む）
     const { data: target, error: targetError } = await admin
       .from("age_verifications")
-      .select("user_id")
+      .select("user_id, family_name, given_name")
       .eq("id", id)
       .maybeSingle();
     if (targetError) throw targetError;
     if (!target) throw new HttpError("not_found");
     const { data: before, error: beforeError } = await admin
       .from("profiles")
-      .select("reverification_requested_at")
+      .select("reverification_requested_at, birth_date")
       .eq("user_id", target.user_id)
       .maybeSingle();
     if (beforeError) throw beforeError;
     const reverification = Boolean(before?.reverification_requested_at);
+    const blocking = isBlockingRejection(body);
+    // 承認するときは、氏名と生年月日の符号を残す（氏名そのものは、審査が済むと DB が消す。設計判断 188）
+    const nameKeys =
+      body.decision === "approved" ? approvalNameKeys(target, before?.birth_date) : null;
     // 18歳未満なら、審査を記録する前に定期購読を止めておく（止められなければ何も変えずに失敗させる）
     const minor = isMinorRejection(body);
     if (minor) await cancelSubscription(admin, target.user_id);
@@ -135,10 +181,18 @@ export const POST = withErrorHandling(
       p_reviewer_id: operator.id,
       p_decision: body.decision,
       ...(body.rejectReason ? { p_reject_reason: body.rejectReason } : {}),
+      ...(blocking ? { p_block_retry: true } : {}),
+      ...(nameKeys ? { p_name_keys: nameKeys.keys, p_name_birth_date: nameKeys.birthDate } : {}),
     });
     if (error) {
       if (error.code === "P0002") throw new HttpError("not_found");
       if (error.code === "55000") throw new HttpError("conflict", "この申請はすでに審査済みです。");
+      if (error.message.includes("birth date changed")) {
+        throw new HttpError(
+          "conflict",
+          "審査の途中で、申告の生年月日が変わりました。画面を開き直してから、もう一度審査してください。",
+        );
+      }
       if (error.message.includes("under 18")) {
         throw new HttpError(
           "precondition_failed",
@@ -184,7 +238,13 @@ export const POST = withErrorHandling(
       targetType: "age_verification",
       targetId: id,
       targetUserId: reviewed.user_id,
-      detail: { decision: body.decision, reverification, ...(minor ? { minor: true } : {}) },
+      detail: {
+        decision: body.decision,
+        reverification,
+        ...(minor ? { minor: true } : {}),
+        ...(blocking ? { blocked: true } : {}),
+        ...(nameKeys ? { nameKeys: nameKeys.keys.length } : {}),
+      },
     });
 
     // 18歳未満と分かったら、退会と同じように登録の内容を消し、ログインできなくする（審査の記録は残る）

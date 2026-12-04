@@ -1,9 +1,14 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import {
+  AGE_DUPLICATE_TEXT,
+  AGE_REJECT_REASON_DUPLICATE,
+  AGE_REJECT_REASON_UNAVAILABLE,
   AGE_RETRY_BLOCKED_TEXT,
   AGE_STEP_TEXT,
+  AGE_UNAVAILABLE_TEXT,
   ID_DOCUMENT_TEXT,
   PATHS,
+  PERSON_NAME_TEXT,
   REVERIFICATION_TEXT,
   documentImageHelp,
 } from "@sakini/shared";
@@ -23,6 +28,12 @@ async function chooseBirthDate(year: string, month: string, day: string) {
   await fireEvent.press(screen.getByRole("radio", { name: month }));
   await fireEvent.press(screen.getByRole("button", { name: "生まれた日：未選択" }));
   await fireEvent.press(screen.getByRole("radio", { name: day }));
+}
+
+/** 書類のとおりの姓・名を入れる（設計判断 188） */
+async function enterName(family: string, given = "") {
+  await fireEvent.changeText(screen.getByLabelText(PERSON_NAME_TEXT.familyLabel), family);
+  if (given) await fireEvent.changeText(screen.getByLabelText(PERSON_NAME_TEXT.givenLabel), given);
 }
 
 function renderForm(overrides: Partial<Parameters<typeof AgeFormView>[0]> = {}) {
@@ -49,7 +60,7 @@ describe("AgeFormView", () => {
     expect(screen.getByText(AGE_STEP_TEXT.lead)).toBeTruthy();
   });
 
-  it("書類の種類・生年月日・書類の画像・自撮りがそろうと申請できる", async () => {
+  it("書類の種類・お名前・生年月日・書類の画像・自撮りがそろうと申請できる", async () => {
     const { props, view } = renderForm();
     await view;
     expect(screen.getByText("ピースサインを顔の横に")).toBeTruthy();
@@ -64,6 +75,8 @@ describe("AgeFormView", () => {
     await fireEvent.press(screen.getByRole("radio", { name: "マイナンバーカード（表面のみ）" }));
     expect(screen.getByText("裏面（個人番号）は撮影しないでください")).toBeTruthy();
     expect(screen.getByText(/表面の全体を撮影してください。裏面は要りません。/)).toBeTruthy();
+    expect(screen.getByText(PERSON_NAME_TEXT.help)).toBeTruthy();
+    await enterName(" 山田 ", "太郎");
     await chooseBirthDate("1995年", "4月", "3日");
     await fireEvent.press(screen.getByRole("button", { name: "書類を撮影する" }));
     expect(props.onPickDocument).toHaveBeenCalledWith("camera");
@@ -75,9 +88,33 @@ describe("AgeFormView", () => {
     expect(props.onSubmit).toHaveBeenCalledWith({
       documentType: "my_number_card",
       birthDate: "1995-04-03",
+      familyName: "山田",
+      givenName: "太郎",
       document: { uri: "file:///document.jpg", width: 1200, height: 900 },
       selfie: { uri: "file:///selfie.jpg", width: 1200, height: 900 },
     });
+  });
+
+  it("お名前は書類のとおりに。姓がないと申請できず、数字や記号だけの名前ははじく（設計判断 188）", async () => {
+    const { props, view } = renderForm({ initialBirthDate: "1990-01-15" });
+    await view;
+    await fireEvent.press(screen.getByRole("radio", { name: "パスポート" }));
+    await fireEvent.press(screen.getByRole("button", { name: "書類を撮影する" }));
+    await fireEvent.press(screen.getByRole("button", { name: "自撮りを撮影する" }));
+    const submit = screen.getByRole("button", { name: "提出する" });
+    await fireEvent.press(submit);
+    expect(props.onSubmit).not.toHaveBeenCalled();
+    await enterName("YAMADA", "TARO2");
+    await fireEvent.press(submit);
+    expect(await screen.findByText("お名前の欄を確かめてください。")).toBeTruthy();
+    expect(screen.getByText(/名は、書類に書かれているとおりに文字で入れてください/)).toBeTruthy();
+    expect(props.onSubmit).not.toHaveBeenCalled();
+    // 書類に名がない方は、名を空のまま出せる
+    await fireEvent.changeText(screen.getByLabelText(PERSON_NAME_TEXT.givenLabel), "");
+    await fireEvent.press(submit);
+    expect(props.onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ familyName: "YAMADA", givenName: "" }),
+    );
   });
 
   it("書類は写真から選べる。自撮りはカメラだけ（写真から選ぶボタンは書類の欄だけ）", async () => {
@@ -94,6 +131,7 @@ describe("AgeFormView", () => {
     const { props, view } = renderForm({ initialBirthDate: "2008-11-25" });
     await view;
     await fireEvent.press(screen.getByRole("radio", { name: "運転免許証" }));
+    await enterName("山田");
     await fireEvent.press(screen.getByRole("button", { name: "書類を撮影する" }));
     await fireEvent.press(screen.getByRole("button", { name: "自撮りを撮影する" }));
     await fireEvent.press(screen.getByRole("button", { name: "提出する" }));
@@ -125,6 +163,7 @@ describe("AgeFormView", () => {
     expect(screen.getByRole("button", { name: "生まれた年：1990年" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("radio", { name: "パスポート" }));
     expect(screen.getByText(/顔写真のページの全体を撮影してください。/)).toBeTruthy();
+    await enterName("YAMADA", "TARO");
     await fireEvent.press(screen.getByRole("button", { name: "書類を撮影する" }));
     await fireEvent.press(screen.getByRole("button", { name: "自撮りを撮影する" }));
     await fireEvent.press(screen.getByRole("button", { name: "提出する" }));
@@ -186,6 +225,20 @@ describe("AgeBlockedView", () => {
     expect(screen.queryByText("提出する")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "お問い合わせ" }));
     expect(onOpenContact).toHaveBeenCalledTimes(1);
+  });
+
+  it("同じ人の登録として却下されたら、その文言でお問い合わせへ案内する（設計判断 188）", async () => {
+    await render(
+      <AgeBlockedView rejectReason={AGE_REJECT_REASON_DUPLICATE} onOpenContact={jest.fn()} />,
+    );
+    expect(screen.getByText(AGE_DUPLICATE_TEXT.title)).toBeTruthy();
+    expect(screen.getByText(AGE_DUPLICATE_TEXT.body)).toBeTruthy();
+    expect(screen.queryByText(/前回の理由/)).toBeNull();
+    await render(
+      <AgeBlockedView rejectReason={AGE_REJECT_REASON_UNAVAILABLE} onOpenContact={jest.fn()} />,
+    );
+    expect(screen.getByText(AGE_UNAVAILABLE_TEXT.body)).toBeTruthy();
+    expect(screen.queryByText(AGE_RETRY_BLOCKED_TEXT.title)).toBeNull();
   });
 });
 

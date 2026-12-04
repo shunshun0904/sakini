@@ -5,6 +5,7 @@ import {
   PATHS,
   PRELAUNCH_INVITE_LEAD,
   REVERIFICATION_TEXT,
+  ageRetryBlockedText,
   isReverificationRequested,
   documentTypeLabel,
   isSelfiePose,
@@ -45,18 +46,22 @@ export default async function AgeVerificationPage() {
     .maybeSingle();
 
   if (needsAgeVerificationSubmission(state)) {
-    // 却下が上限に達したら、出し直しのフォームの代わりにお問い合わせへ案内する（設計判断 80）
+    // 却下が上限に達したら（同じ人の登録として却下したときも）、出し直しのフォームの代わりに
+    // お問い合わせへ案内する（設計判断 80・188）
     const { data: retry, error: retryError } = await supabase.rpc("age_verification_retry");
     if (retryError) throw retryError;
     if (retry?.[0]?.blocked) {
+      const blocked = ageRetryBlockedText(latest?.reject_reason);
       return (
         <div className="space-y-6">
           <OnboardingSteps current="age" />
           <PageTitle title="年齢確認" />
-          <Alert tone="danger" title={AGE_RETRY_BLOCKED_TEXT.title}>
-            {AGE_RETRY_BLOCKED_TEXT.body}
+          <Alert tone="danger" title={blocked.title}>
+            {blocked.body}
           </Alert>
-          {latest?.status === "rejected" && latest.reject_reason ? (
+          {blocked === AGE_RETRY_BLOCKED_TEXT &&
+          latest?.status === "rejected" &&
+          latest.reject_reason ? (
             <p className="text-sm text-muted">前回の理由：{latest.reject_reason}</p>
           ) : null}
           <ButtonLink href={PATHS.contact}>お問い合わせ</ButtonLink>

@@ -14,7 +14,7 @@ locals {
     stripe_secret_key          = "Stripe のシークレットキー"
     stripe_webhook_secret      = "Stripe の Webhook の署名シークレット"
     database_url               = "Supabase の DB の接続先（Session pooler。パスワード入り）。毎晩のバックアップだけが使う"
-    account_signal_secret      = "端末と通信元を鍵付きのハッシュにする鍵（不正な複数アカウントの検出。設計判断 100）"
+    account_signal_secret      = "端末と通信元、年齢確認の氏名と生年月日を鍵付きのハッシュにする鍵（不正な複数アカウントと二重登録の検出。設計判断 100・188）"
   }
   # 使うときだけ作る秘密：Expo のアクセストークン（var.expo_access_token_enabled。設計判断 102）と、
   # Google Play の API を使うサービスアカウントの鍵（var.google_play_enabled。設計判断 106）
