@@ -20,6 +20,11 @@ function proposal(overrides: Partial<ProposalRow>): ProposalRow {
     distance_band: null as unknown as ProposalRow["distance_band"],
     proposal_id: "p1",
     status: "pending",
+    likes_from: null as unknown as string,
+    talk_ends_at: null as unknown as string,
+    talk_day: null as unknown as number,
+    talk_days: null as unknown as number,
+    talk_status: "legacy",
     ...overrides,
   };
 }

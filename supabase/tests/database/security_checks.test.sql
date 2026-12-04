@@ -56,9 +56,9 @@ select is(
    from information_schema.column_privileges
    where grantee = 'authenticated' and table_schema = 'public' and table_name = 'profiles'
      and privilege_type = 'UPDATE'),
-  array['ai_chat_open', 'discoverable', 'display_name', 'email_notifications', 'gender', 'push_notifications',
-        'research_participation', 'seeking_gender'],
-  '利用者が自分で書き換えられるプロフィールの列は、この8つだけ（通知の設定と、さがすに出るか（設計判断 122）、研究・分析への協力（設計判断 147）、提案のお相手が自分の AI と話せるか（設計判断 190）を含む。状態・年齢確認・本人確認のやり直し・研究・分析への協力を切り替えた日時などはサーバーだけ）'
+  array['ai_chat_open', 'auto_matching', 'discoverable', 'display_name', 'email_notifications', 'gender',
+        'push_notifications', 'research_participation', 'seeking_gender'],
+  '利用者が自分で書き換えられるプロフィールの列は、この9つだけ（通知の設定と、さがすに出るか（設計判断 122）、研究・分析への協力（設計判断 147）、提案のお相手が自分の AI と話せるか（設計判断 190）、毎晩の自動のAIマッチングを受けるか（設計判断 197）を含む。状態・年齢確認・本人確認のやり直し・研究・分析への協力を切り替えた日時などはサーバーだけ）'
 );
 
 select is(

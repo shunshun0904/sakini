@@ -8,6 +8,7 @@ import { cacheReadShare, estimateUsd, formatUsd, summarizeCost } from "@/lib/llm
 const SESSION_STATUS_LABELS = {
   queued: "待ち",
   running: "実行中",
+  talking: "数晩の会話の途中",
   done: "完了",
   failed: "失敗",
 } as const;
