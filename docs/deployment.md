@@ -69,6 +69,7 @@ CLI の版が違うときは `--help` で確かめてから実行してくださ
 | B12  | 電気通信事業の届出（#18）と、インターネット異性紹介事業の届出（#17。β版の公開の前日まで）を出す                       | `docs/filings.md`             |
 | B13  | 届出が済んだら、管理画面の「サービスの段階」で β版にする                                                              | 8.                            |
 | B14  | （任意）年齢確認の機械の確認を影の運用で始める（プライバシーポリシーの改定と AWS の設定のあとに。設計判断 174）       | 11.1                          |
+| B15  | （任意）顔の数値での二重登録の照らし合わせを始める（マイグレーションと AWS の設定のあとに。設計判断 189）             | 11.3                          |
 
 **C. 正式公開（料金の開始）の前**
 
@@ -1142,7 +1143,8 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
   年齢確認では書類のとおりの氏名を入れてもらい、審査の画面の「同じ人の可能性」で運営が確かめる（188。手順は
   `docs/review-guide.md` の 2.8）。氏名は審査が済むと消し、承認した人の氏名と生年月日の符号だけを
   `private.identity_name_keys` に残す（鍵は `account-signal-secret`。3.4）。利用停止の人の符号は、退会のあとも残す
-  （残す期間は弁護士の確認 #19 で決め、決まったら消す仕組みを足す）
+  （残す期間は弁護士の確認 #19 で決め、決まったら消す仕組みを足す）。年齢確認の自撮りの顔の数値は、年齢確認のタスクが
+  Rekognition のコレクションで照らし合わせ、審査の画面の「顔が似ている人」に出す（設計判断 189。動かし方は 11.3）
   - Google Play Console のデータ セーフティで、「Personal info」の「Name」（ニックネームも含む）に、目的
     「Fraud prevention, security, and compliance」を足す（共有しない。審査が済むまで保存するので、すぐ消す扱いにはしない。
     [Google Play Console ヘルプ](https://support.google.com/googleplay/android-developer/answer/10787469)、2026年12月4日に確かめた）
@@ -1621,3 +1623,50 @@ rm -rf /tmp/sakini-backup-drill
 - 止める：`enable_age_checks = false` で `terraform apply`（予定・タスク・ロールが消える。残した結果は画面に出たまま）
 - 費用：1件ごとに Rekognition を2回（DetectFaces・CompareFaces）、Claude を2回（書類と自撮り。画像1枚ずつと短い答え）呼ぶ。
   タスクは30分ごとに数分（0.25 vCPU・1 GB）。料金は AWS の料金のページで確かめ、実際の額は Cost Explorer で見る
+
+### 11.3 顔の数値での二重登録の照らし合わせ（設計判断 189）
+
+同じタスク（30分ごと）の中で、機械の確認より先に、審査待ちの年齢確認の自撮りを、Amazon Rekognition（東京）のコレクションの顔と
+照らし合わせます（Terraform の `enable_face_matching`。既定は止めている。機械の確認とは別に有効にできる）。
+
+- 自撮りの顔で、コレクションの中の似ている顔（似ている度合いが `face_match_similarity` 以上。既定90。20人まで）を探してから
+  （SearchFacesByImage）、自撮りのいちばん大きい顔を登録する（IndexFaces）。コレクションに残るのは顔の画像に戻せない数値だけで、
+  画像は要求の中で渡すだけ。顔に付ける外部の ID は申請の ID（氏名やメールアドレスは渡さない）
+- 結果は `private.identity_faces`・`identity_face_matches` に残し、運営の画面「年齢確認の審査」の各申請に「顔が似ている人」として出す
+  （見方は `docs/review-guide.md` の 2.9）。同じ人かを決めるのは運営
+- 却下した申請と、ふつうに退会した人の顔は、DB のトリガーが消す順番待ち（`private.identity_face_deletions`）に入れ、次の回の
+  タスクが Rekognition から消す。利用停止の人の顔は、登録し直しを止めるため退会後も残す（期間は弁護士の確認 #19 で決める）
+- 承認した人の顔は残す（あとから申請した人と照らし合わせるため）。有効にする前に承認した人の顔はない
+- 運営者と審査用のアカウント（`review_accounts`）は照らし合わせない
+
+1. プライバシーポリシーに顔の数値の記載があること（設計判断 188 の改定で先に入れた。規約の版を上げて公開してあること）
+2. 11.1 の 2.（AI サービスのオプトアウトポリシー）を済ませる（Rekognition に渡す自撮りを、AWS のサービスの改善に使わせない）
+3. マイグレーション `20261204160000_identity_faces.sql` を当ててから、画面とワーカーをデプロイする（3.7）。画面の「年齢確認の審査」は
+   この関数を読むので、当てる前に新しい画面を出すと、審査のページが開けない
+4. `terraform.tfvars` に `enable_face_matching = true` を足して `terraform apply`（コレクション `sakini-production-faces` と、
+   年齢確認のタスク・予定・ロールができる。機械の確認を止めたままなら、ロールに Bedrock と顔の検出・照合の権限は付かない）
+5. 確かめる：30分以内に、CloudWatch Logs の `/sakini/production/batch`（ストリームの名前が `age-check/` で始まる）の
+   `age checks finished` の行で、`"faces"` が `"enabled": true` で、全体が `"ok": true` であること。審査待ちの申請に
+   「顔の数値の照らし合わせ：…」か「顔が似ている人」が出ること
+6. Google Play Console のデータ セーフティで、「Photos」の目的に「Fraud prevention, security, and compliance」が入っているかを
+   確かめ、なければ足す（共有しない）
+
+### 11.4 顔の照らし合わせの運用
+
+- 失敗したとき：AWS・Supabase の失敗は、30分あけて3回までやり直す（機械の確認と同じ `AGE_CHECK_MAX_ATTEMPTS`）。3回とも失敗した
+  申請は照らし合わせないまま（画面は「まだ済んでいません」）なので、目視だけで審査する。失敗が3件続くと、その回は残りを次の回に回し、
+  タスクの失敗として運営にメール（「定期のタスクの失敗」）と Sentry で知らせる。ログは `face match: verification=... outcome=...`
+- 顔を消せないとき（権限の誤りなど）：ログに `face deletions failed` が出て、タスクの失敗として知らせる。消す順番待ちは残るので、
+  直せば次の回に消える。順番待ちの数は Supabase の SQL エディタで見る
+
+  ```sql
+  select count(*) from private.identity_face_deletions;
+  ```
+
+- 似ている度合いの下限（`face_match_similarity`）：別の人ばかり出るなら上げ、同じ人を見落としていたら下げる
+- 止める：`enable_face_matching = false` で `terraform apply`。**コレクション（利用停止の人の分を含む、顔の数値のすべて）が消える**。
+  DB の照らし合わせの結果は残り、画面に出たまま。また有効にすると空のコレクションから始まり、それまでの人とは照らし合わせられない
+- 費用：申請1件ごとに2回（SearchFacesByImage・IndexFaces）。東京では1枚 0.0013 ドル（月100万枚まで）、顔の保存は1,000件で
+  月 0.013 ドル（AWS の価格表〔Price List API の東京の Amazon Rekognition〕。2026-09-11 版で確かめた）。たとえば申請が月1,000件なら
+  約 2.6 ドル、顔が1万件たまって月 0.13 ドル。消す（DeleteFaces）と一覧（ListFaces。登録の途中で止まった顔を探すときだけ）を含めた
+  実際の額は Cost Explorer で見る

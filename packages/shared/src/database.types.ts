@@ -2013,6 +2013,17 @@ export type Database = {
           verification_id: string;
         }[];
       };
+      age_verification_face_checks: {
+        Args: { p_verification_ids: string[] };
+        Returns: {
+          face_found: boolean;
+          indexed_at: string;
+          matched_status: string;
+          matched_user_id: string;
+          similarity: number;
+          verification_id: string;
+        }[];
+      };
       age_verification_name_matches: {
         Args: { p_name_keys: string[]; p_verification_ids: string[] };
         Returns: {
@@ -2069,6 +2080,13 @@ export type Database = {
           bonus_picks: number;
           granted: boolean;
           max_bonus_picks: number;
+        }[];
+      };
+      claim_identity_faces: {
+        Args: { p_limit?: number; p_max_attempts?: number; p_now?: string; p_retry_after?: string };
+        Returns: {
+          selfie_path: string;
+          verification_id: string;
         }[];
       };
       claim_message_notifications: {
@@ -2226,6 +2244,7 @@ export type Database = {
       end_match: { Args: { p_match_id: string }; Returns: undefined };
       expire_proposals: { Args: Record<PropertyKey, never>; Returns: number };
       find_user_id_by_email: { Args: { p_email: string }; Returns: string };
+      finish_identity_face_deletions: { Args: { p_ids: number[] }; Returns: number };
       get_match_detail: {
         Args: { p_match_id: string };
         Returns: {
@@ -2261,6 +2280,14 @@ export type Database = {
       google_play_plan_months: { Args: { p_base_plan_id: string }; Returns: number };
       hidden_message_body: { Args: Record<PropertyKey, never>; Returns: string };
       hide_discover_user: { Args: { p_target_id: string }; Returns: undefined };
+      identity_face_deletions_due: {
+        Args: { p_limit?: number };
+        Returns: {
+          face_id: string;
+          id: number;
+          verification_id: string;
+        }[];
+      };
       is_operator: { Args: Record<PropertyKey, never>; Returns: boolean };
       issue_selfie_pose: { Args: Record<PropertyKey, never>; Returns: string };
       jst_day_start: { Args: Record<PropertyKey, never>; Returns: string };
@@ -2509,6 +2536,10 @@ export type Database = {
           status: string;
           user_id: string;
         }[];
+      };
+      record_identity_face: {
+        Args: { p_face_id: string; p_matches?: Json; p_now?: string; p_verification_id: string };
+        Returns: boolean;
       };
       record_signup_attribution: {
         Args: {

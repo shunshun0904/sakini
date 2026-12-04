@@ -33,6 +33,12 @@ import {
   identityNameKeys,
   type NameMatch,
 } from "@/lib/identity-keys";
+import {
+  collectFaceChecks,
+  faceMatchedUserIds,
+  type FaceCheck,
+  type FaceMatchKind,
+} from "@/lib/identity-faces";
 
 /** 署名URLの有効期間（秒）。身分証の画像は短くする */
 const SIGNED_URL_TTL = 120;
@@ -107,7 +113,22 @@ export default async function AgeVerificationQueue() {
       : { data: [], error: null };
   if (matchError) throw matchError;
   const matchesById = collectNameMatches(pendingKeys, storedMatches ?? []);
-  const matchedIds = [...new Set([...matchesById.values()].flat().map((m) => m.userId))];
+  // 自撮りの顔の数値で似ている人（設計判断 189）。ワーカーが数十分ごとに、審査待ちの自撮りを照らし合わせる
+  const verificationIds = (rows ?? []).map((r) => r.id);
+  const { data: faceRows, error: faceError } =
+    verificationIds.length > 0
+      ? await admin.rpc("age_verification_face_checks", { p_verification_ids: verificationIds })
+      : { data: [], error: null };
+  if (faceError) throw faceError;
+  const faceById = collectFaceChecks(faceRows ?? []);
+  // 照らし合わせを止めている間は、顔の欄を出さない（このページのどれかに結果があれば、動いているとみなす）
+  const faceMatchingOn = faceById.size > 0;
+  const matchedIds = [
+    ...new Set([
+      ...[...matchesById.values()].flat().map((m) => m.userId),
+      ...faceMatchedUserIds(faceById),
+    ]),
+  ];
   const { data: matchedProfiles, error: matchedError } =
     matchedIds.length > 0
       ? await admin
@@ -170,7 +191,6 @@ export default async function AgeVerificationQueue() {
   const urlByPath = new Map((signed ?? []).map((s) => [s.path, s.signedUrl]));
 
   // 機械の確認の結果（設計判断 174。β版の間は参考に出すだけ）と、運営の判断との突き合わせ
-  const verificationIds = (rows ?? []).map((r) => r.id);
   const [{ data: checks, error: checkError }, { data: summary, error: summaryError }] =
     await Promise.all([
       verificationIds.length > 0
@@ -188,7 +208,7 @@ export default async function AgeVerificationQueue() {
     <div className="space-y-6">
       <PageTitle
         title="年齢確認の審査"
-        lead={`次の4つを確かめてください。①書類の生年月日と申告の生年月日が一致し、${MINIMUM_AGE}歳以上である（書類の名称と発行者も写っていること）②自撮りの顔が、書類の写真と同じ人である ③自撮りが、指定したポーズになっている ④申告のお名前が、書類の氏名と同じである。「同じ人の可能性」が出たら、相手と同じ人かも確かめてください。審査が済むと、書類と自撮りの画像と、申告のお名前は削除されます。`}
+        lead={`次の4つを確かめてください。①書類の生年月日と申告の生年月日が一致し、${MINIMUM_AGE}歳以上である（書類の名称と発行者も写っていること）②自撮りの顔が、書類の写真と同じ人である ③自撮りが、指定したポーズになっている ④申告のお名前が、書類の氏名と同じである。「同じ人の可能性」や「顔が似ている人」が出たら、相手と同じ人かも確かめてください。審査が済むと、書類と自撮りの画像と、申告のお名前は削除されます。`}
       />
       <p className="text-sm">
         却下が上限に届き、画面から出し直せなくなった人は「
@@ -269,6 +289,13 @@ export default async function AgeVerificationQueue() {
                     people={matchedById}
                     photosByUser={photosByUser}
                   />
+                  {faceMatchingOn && row.selfie_path ? (
+                    <FaceMatches
+                      check={faceById.get(row.id)}
+                      people={matchedById}
+                      photosByUser={photosByUser}
+                    />
+                  ) : null}
                   <ComparePhotos photos={comparePhotos} reverify={reverify} />
                   {age !== null && age < MINIMUM_AGE ? (
                     <Alert tone="danger">
@@ -310,7 +337,7 @@ export default async function AgeVerificationQueue() {
   );
 }
 
-const MATCH_LABELS: Record<NameMatch["kind"], string> = {
+const MATCH_LABELS: Record<NameMatch["kind"] | FaceMatchKind, string> = {
   unavailable: "利用停止の人（退会後も含む）",
   registered: "登録済みのアカウント",
   pending: "審査待ちの別の申請",
@@ -344,45 +371,132 @@ function NameMatches({
         」で却下してください（画面から出し直せなくなります）。審査待ちどうしなら、先の申請を確かめてから決めます。
       </Alert>
       <ul className="space-y-3">
-        {matches.map((match) => {
-          const person = people.get(match.userId);
-          const photos = (photosByUser.get(match.userId) ?? []).slice(0, 3);
-          return (
-            <li key={match.userId} className="space-y-2 rounded-xl border border-line p-3 text-sm">
-              <p>
-                <span className="font-bold">{MATCH_LABELS[match.kind]}</span>
-                {person ? (
-                  <span className="text-muted">
-                    ：{person.display_name ?? "（表示名なし）"}・
-                    {PROFILE_STATUS_LABELS[person.status]}・{formatDateTime(person.created_at)}{" "}
-                    登録・{person.user_id.slice(0, 8)}
-                  </span>
-                ) : (
-                  <span className="text-muted">：{match.userId.slice(0, 8)}</span>
-                )}
-              </p>
-              {photos.length > 0 ? (
-                <ul className="grid grid-cols-3 gap-2 sm:max-w-sm">
-                  {photos.map((photo, index) => (
-                    <li key={photo.id}>
-                      {/* 署名URLの画像は最適化サーバーを通さない */}
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={photo.url}
-                        alt={`相手のプロフィールの写真（${index + 1}枚目）`}
-                        className="aspect-square w-full rounded-lg bg-line object-cover"
-                      />
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-xs text-muted">相手のプロフィールの写真はありません。</p>
-              )}
-            </li>
-          );
-        })}
+        {matches.map((match) => (
+          <MatchedPersonItem
+            key={match.userId}
+            userId={match.userId}
+            label={MATCH_LABELS[match.kind]}
+            people={people}
+            photosByUser={photosByUser}
+          />
+        ))}
       </ul>
     </section>
+  );
+}
+
+/**
+ * 自撮りの顔が似ている人（顔の数値の照らし合わせ。設計判断 189）。似ている度合いが高くても、親子・きょうだいや
+ * よく似た別の人のこともあるので、決めるのは運営が書類・自撮り・写真で確かめてから。同じ人と確かめたら、
+ * 出し直せなくする却下の理由を選ぶ（氏名と生年月日の照らし合わせと同じ）
+ */
+function FaceMatches({
+  check,
+  people,
+  photosByUser,
+}: {
+  check: FaceCheck | undefined;
+  people: Map<string, MatchedPerson>;
+  photosByUser: Map<string, ComparePhoto[]>;
+}) {
+  if (!check || check.state === "waiting") {
+    return (
+      <p className="text-sm text-muted">
+        顔の数値の照らし合わせは、まだ済んでいません（数十分ごとに照らし合わせます）。
+      </p>
+    );
+  }
+  if (check.state === "no_face") {
+    return (
+      <p className="text-sm text-muted">
+        自撮りから顔を読み取れず、顔の数値の照らし合わせはできませんでした。
+      </p>
+    );
+  }
+  if (check.matches.length === 0) {
+    return (
+      <p className="text-sm text-muted">
+        顔の数値の照らし合わせ：自撮りの顔が似ている人はいません。
+      </p>
+    );
+  }
+  const unavailable = check.matches.some((m) => m.kind === "unavailable");
+  return (
+    <section className="space-y-3" aria-label="顔が似ている人">
+      <Alert
+        tone={unavailable ? "danger" : "warn"}
+        title={`顔が似ている人：自撮りの顔の数値が似ている人が${check.matches.length}人います`}
+      >
+        親子・きょうだいや、よく似た別の人のこともあります。書類・自撮りと、相手の写真や登録の時期を見比べてください。
+        同じ人と確かめたら、
+        {unavailable ? `利用停止の人は「${AGE_REJECT_REASON_UNAVAILABLE}」、` : ""}
+        登録済みの人は「{AGE_REJECT_REASON_DUPLICATE}
+        」で却下してください（画面から出し直せなくなります）。審査待ちどうしなら、先の申請を確かめてから決めます。
+      </Alert>
+      <ul className="space-y-3">
+        {check.matches.map((match) => (
+          <MatchedPersonItem
+            key={match.userId}
+            userId={match.userId}
+            label={MATCH_LABELS[match.kind]}
+            note={`似ている度合い ${match.similarity}`}
+            people={people}
+            photosByUser={photosByUser}
+          />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** 同じ人の可能性の相手1人分（区分・表示名・状態・登録の時期と、プロフィールの写真3枚まで） */
+function MatchedPersonItem({
+  userId,
+  label,
+  note,
+  people,
+  photosByUser,
+}: {
+  userId: string;
+  label: string;
+  note?: string;
+  people: Map<string, MatchedPerson>;
+  photosByUser: Map<string, ComparePhoto[]>;
+}) {
+  const person = people.get(userId);
+  const photos = (photosByUser.get(userId) ?? []).slice(0, 3);
+  return (
+    <li className="space-y-2 rounded-xl border border-line p-3 text-sm">
+      <p>
+        <span className="font-bold">{label}</span>
+        {person ? (
+          <span className="text-muted">
+            ：{person.display_name ?? "（表示名なし）"}・{PROFILE_STATUS_LABELS[person.status]}・
+            {formatDateTime(person.created_at)} 登録・{person.user_id.slice(0, 8)}
+          </span>
+        ) : (
+          <span className="text-muted">：{userId.slice(0, 8)}</span>
+        )}
+      </p>
+      {note ? <p className="font-bold">{note}</p> : null}
+      {photos.length > 0 ? (
+        <ul className="grid grid-cols-3 gap-2 sm:max-w-sm">
+          {photos.map((photo, index) => (
+            <li key={photo.id}>
+              {/* 署名URLの画像は最適化サーバーを通さない */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={photo.url}
+                alt={`相手のプロフィールの写真（${index + 1}枚目）`}
+                className="aspect-square w-full rounded-lg bg-line object-cover"
+              />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-xs text-muted">相手のプロフィールの写真はありません。</p>
+      )}
+    </li>
   );
 }
 

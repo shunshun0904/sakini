@@ -77,6 +77,20 @@ AWS の認証はタスクのロール（`infra/terraform/app/age_check.tf`）で
 | `AGE_CHECK_BATCH_SIZE` | 20 | 1回に確かめる申請の数 |
 | `AGE_CHECK_MAX_ATTEMPTS` | 3 | AWS などの失敗（`error`）をやり直す回数の上限（30分おく） |
 | `AGE_CHECK_FAILURE_LIMIT` | 3 | 失敗がこの回数続いたら、残りは次の回に回す |
+| `FACE_MATCH_COLLECTION` | （空） | 顔の照らし合わせに使う Rekognition のコレクションの ID（空なら照らし合わせない） |
+| `FACE_MATCH_SIMILARITY` | 90 | 似ている顔として審査の画面に出す、似ている度合いの下限（0〜100） |
+
+### 顔の数値での二重登録の照らし合わせ
+
+同じタスクの中で、機械の確認の前に動きます（`age_check/identity_faces.py`。設計判断 189）。`FACE_MATCH_COLLECTION` が空なら何もしません。
+
+1. 退会・却下で消すことになった顔（`identity_face_deletions_due`）を、コレクションから消す
+2. 自撮りがある審査待ちの申請を取り（`claim_identity_faces`）、SearchFacesByImage で似ている顔を探してから、
+   IndexFaces で自撮りのいちばん大きい顔を登録する（外部の ID は申請の ID）
+3. 結果を `record_identity_face` で DB に残す（DB が受け取らなかったら、登録した顔をすぐ消す）
+
+コレクションに残るのは顔の特徴の数値だけで、顔の画像には戻せません。途中で止まっても、次の回に申請の ID で
+登録済みの顔を探して使い、重なった顔は消します。`AGE_CHECK_ENABLED` とは別に動かせます。
 
 ## 開発
 

@@ -40,8 +40,8 @@ locals {
       local.supabase_secret_key_of.backup,
       "database_url",
     ]
-    }, var.enable_age_checks ? {
-    # 年齢確認の機械の確認（設計判断 174）。ワーカーと同じ Supabase の鍵だけを読む
+    }, local.age_check_task ? {
+    # 年齢確認の機械の確認と顔の照らし合わせ（設計判断 174・189）。ワーカーと同じ Supabase の鍵だけを読む
     age_check = [local.supabase_secret_key_of.worker]
   } : {})
 }

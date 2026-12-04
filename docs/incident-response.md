@@ -137,6 +137,7 @@ CI とデプロイのワークフローは、GitHub の Secrets を使ってい�
 | おおよその位置                                 | `user_locations`                                                 | 住んでいるあたりが分かる                                                                                                           |
 | 端末と通信元のハッシュ                         | `account_signals`                                                | 鍵（`account-signal-secret`）も漏れたら、通信元（IP アドレス）を割り出されうる                                                     |
 | 氏名と生年月日の符号                           | `private.identity_name_keys`                                     | 鍵も漏れたら、氏名と生年月日の組を試して登録の有無を確かめられうる。審査待ちの氏名は `age_verifications`                           |
+| 自撮りの顔の数値                               | Rekognition のコレクション（東京）・`private.identity_faces`     | 顔の画像には戻せない。AWS の権限も漏れたら、顔の写真で照らし合わせて登録の有無を確かめられうる（CloudTrail で見る）                |
 | 決済                                           | Stripe・Google Play                                              | カードの番号はサービスに置いていない                                                                                               |
 
 - 鍵が漏れたとき：その鍵で何がされたかを見る。Supabase の secret キーなら、Logs の API Gateway で、secret キーの呼び出しが

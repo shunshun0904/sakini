@@ -9,6 +9,8 @@ EventBridge Scheduler が決まった間隔で ECS のタスクとして起動�
 承認・却下はしない。
 確かめる順：書類を読む（Claude）→ 自撮りの顔を見る・書類の顔と比べる（Rekognition）
 → 手の形を見る（Claude）。
+同じタスクで、機械の確認より先に、自撮りの顔の数値での二重登録の照らし合わせ（設計判断 189。
+identity_faces.py）も動く。機械の確認と照らし合わせは、別々に動かしたり止めたりできる。
 画像はメモリの中だけで扱い、ファイルにもログにも残さない。ログに出すのは申請の ID と結果の種類だけ。
 """
 
@@ -26,8 +28,15 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from sakini_worker.age_check.collection import FaceHit
 from sakini_worker.age_check.decision import CheckResult, decide, error_result, review_result
 from sakini_worker.age_check.faces import FaceAnalyzer, FaceComparison, SelfieFaces
+from sakini_worker.age_check.identity_faces import (
+    FaceDeletion,
+    FaceJob,
+    FaceReport,
+    run_face_matching,
+)
 from sakini_worker.age_check.images import ImageUnreadable, normalize_image
 from sakini_worker.age_check.reader import PoseReading, Reader, ReaderRefused
 from sakini_worker.config import Settings, get_settings
@@ -151,6 +160,54 @@ class SupabaseCheckStore:
         )
         _check_status(response, "recording a check")
         return response.json() is True
+
+    # ---------------------------------------------------- 顔の照らし合わせ（設計判断 189）
+
+    def claim_faces(self, limit: int, max_attempts: int) -> list[FaceJob]:
+        response = self._client.post(
+            "/rest/v1/rpc/claim_identity_faces",
+            json={"p_limit": limit, "p_max_attempts": max_attempts},
+        )
+        _check_status(response, "claiming face matches")
+        return [
+            FaceJob(verification_id=row["verification_id"], selfie_path=row["selfie_path"])
+            for row in response.json()
+        ]
+
+    def record_face(
+        self, verification_id: str, face_id: str | None, matches: list[FaceHit]
+    ) -> bool:
+        response = self._client.post(
+            "/rest/v1/rpc/record_identity_face",
+            json={
+                "p_verification_id": verification_id,
+                "p_face_id": face_id,
+                "p_matches": [{"face_id": m.face_id, "similarity": m.similarity} for m in matches],
+            },
+        )
+        _check_status(response, "recording a face match")
+        return response.json() is True
+
+    def face_deletions(self, limit: int) -> list[FaceDeletion]:
+        response = self._client.post(
+            "/rest/v1/rpc/identity_face_deletions_due", json={"p_limit": limit}
+        )
+        _check_status(response, "listing face deletions")
+        return [
+            FaceDeletion(
+                id=int(row["id"]),
+                verification_id=row["verification_id"],
+                face_id=row.get("face_id"),
+            )
+            for row in response.json()
+        ]
+
+    def finish_face_deletions(self, ids: list[int]) -> int:
+        response = self._client.post(
+            "/rest/v1/rpc/finish_identity_face_deletions", json={"p_ids": ids}
+        )
+        _check_status(response, "finishing face deletions")
+        return int(response.json())
 
 
 @dataclass
@@ -280,9 +337,17 @@ def run_age_checks(
     return report
 
 
+def _summary(report: AgeCheckReport, faces: FaceReport) -> str:
+    return json.dumps(
+        {**asdict(report), "faces": asdict(faces), "ok": report.ok and faces.ok},
+        ensure_ascii=False,
+    )
+
+
 def main(settings: Settings | None = None) -> None:
     import sentry_sdk
 
+    from sakini_worker.age_check.collection import build_collection
     from sakini_worker.age_check.faces import build_faces
     from sakini_worker.age_check.reader import build_reader
     from sakini_worker.observability import configure_logging, init_sentry
@@ -291,35 +356,54 @@ def main(settings: Settings | None = None) -> None:
     # 画像の URL（利用者の ID が入る）を、要求のたびにログへ出さない
     logging.getLogger("httpx").setLevel(logging.WARNING)
     settings = settings or get_settings()
-    if not settings.age_check_enabled:
-        print(json.dumps({**asdict(AgeCheckReport(enabled=False)), "ok": True}))
+    faces_enabled = bool(settings.face_match_collection)
+    report = AgeCheckReport(enabled=settings.age_check_enabled)
+    faces = FaceReport(enabled=faces_enabled)
+    if not settings.age_check_enabled and not faces_enabled:
+        print(_summary(report, faces))
         return
     init_sentry(settings, "age-check")
     store = SupabaseCheckStore(
         settings.supabase_url, settings.supabase_secret_key, settings.request_timeout_seconds
     )
     try:
-        report = run_age_checks(
-            store,
-            build_reader(
-                settings.age_check_aws_region,
-                settings.age_check_model,
-                READER_TIMEOUT,
-                MAX_RETRIES,
-            ),
-            build_faces(settings.age_check_aws_region, FACES_TIMEOUT, MAX_RETRIES),
-            face_threshold=settings.age_check_face_similarity,
-            batch_size=settings.age_check_batch_size,
-            max_attempts=settings.age_check_max_attempts,
-            failure_limit=settings.age_check_failure_limit,
-        )
+        # 顔の照らし合わせを先に（費用が小さく、審査の画面に早く出したい）
+        if faces_enabled:
+            faces = run_face_matching(
+                store,
+                build_collection(
+                    settings.age_check_aws_region,
+                    settings.face_match_collection,
+                    settings.face_match_similarity,
+                    FACES_TIMEOUT,
+                    MAX_RETRIES,
+                ),
+                batch_size=settings.age_check_batch_size,
+                max_attempts=settings.age_check_max_attempts,
+                failure_limit=settings.age_check_failure_limit,
+            )
+        if settings.age_check_enabled:
+            report = run_age_checks(
+                store,
+                build_reader(
+                    settings.age_check_aws_region,
+                    settings.age_check_model,
+                    READER_TIMEOUT,
+                    MAX_RETRIES,
+                ),
+                build_faces(settings.age_check_aws_region, FACES_TIMEOUT, MAX_RETRIES),
+                face_threshold=settings.age_check_face_similarity,
+                batch_size=settings.age_check_batch_size,
+                max_attempts=settings.age_check_max_attempts,
+                failure_limit=settings.age_check_failure_limit,
+            )
     except Exception:
         logger.exception("age checks failed")
         sentry_sdk.flush()
         sys.exit(1)
     finally:
         store.close()
-    line = json.dumps({**asdict(report), "ok": report.ok}, ensure_ascii=False)
+    line = _summary(report, faces)
     logger.info("age checks finished: %s", line)
     print(line)
     if report.errors or report.stopped:
@@ -328,6 +412,14 @@ def main(settings: Settings | None = None) -> None:
             + (" (stopped after repeated failures)" if report.stopped else ""),
             level="warning",
         )
+    if faces.errors or not faces.ok:
+        sentry_sdk.capture_message(
+            f"face matching: {faces.errors} failed"
+            + (" (stopped after repeated failures)" if faces.stopped else "")
+            + (" (could not delete faces)" if faces.deletion_failed else ""),
+            level="warning",
+        )
     sentry_sdk.flush()
-    # 失敗が続いて止めたときは、タスクの失敗として運営に知らせる（設定の誤りなど）
-    sys.exit(0 if report.ok else 1)
+    # 失敗が続いて止めたときと、顔を消せなかったときは、タスクの失敗として運営に知らせる
+    # （設定の誤りなど）
+    sys.exit(0 if report.ok and faces.ok else 1)
