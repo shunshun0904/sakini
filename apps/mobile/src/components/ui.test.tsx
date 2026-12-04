@@ -61,7 +61,7 @@ describe("画面の背景のシャボン玉（設計判断 136・173）", () => 
     expect(screen.queryByTestId("screen-backdrop", HIDDEN)).toBeNull();
   });
 
-  it("写真が玉の数より少なければ、残りは写真のない玉にする（男性の写真が2枚のとき）", async () => {
+  it("写真が玉の数より少なければ、残りは写真のない玉にする（写真が2枚のとき）", async () => {
     await render(
       <Screen>
         <WithBackdrop names={["male-1", "male-2"]} />
@@ -74,7 +74,7 @@ describe("画面の背景のシャボン玉（設計判断 136・173）", () => 
   });
 
   it("写真は用意した画像だけ（知らない名前は飛ばす）。同じ並びには同じ配列を返す", () => {
-    expect(backdropPhotos(["female-1", "male-3", "male-2"]).map((p) => p.key)).toEqual([
+    expect(backdropPhotos(["female-1", "no-such-photo", "male-2"]).map((p) => p.key)).toEqual([
       "female-1",
       "male-2",
     ]);
