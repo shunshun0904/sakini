@@ -284,6 +284,17 @@ variable "agent_prompt" {
   }
 }
 
+variable "ai_chat_prompt" {
+  description = "AIとの会話（設計判断 190）の返事の指示の版（v1＝今の本番。v2 は評価で見つかった点を直した版で、本人に聞くよう伝える・指示の書き込みを勧誘の前ぶれとして知らせる・前のメッセージを書き出さない。評価を見てオーナーが決める。設計判断 195）"
+  type        = string
+  default     = "v1"
+
+  validation {
+    condition     = contains(["v1", "v2"], var.ai_chat_prompt)
+    error_message = "ai_chat_prompt は v1・v2 のどちらかにしてください。"
+  }
+}
+
 variable "push_enabled" {
   description = "アプリのプッシュ通知を送るか（設計判断 102・178）。ワーカー（日次バッチ・10分ごとのメッセージの通知）と画面（メッセージを送った直後の通知）の両方に効く。true にする前に、EAS のプロジェクトでアプリを作り、Expo に Android の送信の鍵を登録する（docs/deployment.md）"
   type        = bool

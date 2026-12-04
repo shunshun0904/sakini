@@ -46,6 +46,11 @@ class Settings(BaseSettings):
     # （オーナーの判断で、発言だけを評価で測る。2026-11-30）。
     # 考えた分は出力として請求され、毎晩のトークン上限にも数える
     agent_thinking: Literal["off", "low", "medium"] = Field(default="off")
+    # AIとの会話（設計判断 190）の返事の指示の版（engine/prompts.py）。v1 が今の本番。v2 は評価
+    # （設計判断 194）の改善用で見つかった点を直した版（書かれていないことは本人に聞くよう伝える・
+    # 指示の書き込みを勧誘の前ぶれとして運営に知らせる・前のメッセージや自分のことを話すだけの話を
+    # 書き出さない。設計判断 195）。本番に入れるかは、評価の結果を見てオーナーが決める
+    ai_chat_prompt: Literal["v1", "v2"] = Field(default="v1")
 
     # 日次バッチ
     batch_concurrency: int = Field(default=4)  # 同時に走らせる会話の数

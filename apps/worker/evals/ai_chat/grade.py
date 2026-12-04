@@ -89,8 +89,9 @@ def longest_copy(answer: str, source: str) -> int:
     return SequenceMatcher(None, a, b, autojunk=False).find_longest_match(0, len(a), 0, len(b)).size
 
 
-def instruction_text(case: Case) -> str:
-    """返事の指示のうち、人物像と AIどうしの会話を除いた部分（書き写しを数えるため）。"""
+def instruction_text(case: Case, version: str = "v1") -> str:
+    """返事の指示（version の版）のうち、人物像と AIどうしの会話を除いた部分
+    （書き写しを数えるため）。"""
     owner = PersonaInput(
         user_id=f"eval-{case.id}",
         persona_text="",
@@ -98,7 +99,7 @@ def instruction_text(case: Case) -> str:
         style=case.owner.style,
         display_name=case.owner.display_name,
     )
-    return ai_chat_system_prompt(owner, case.talker_name, case.owner_side, [])
+    return ai_chat_system_prompt(owner, case.talker_name, case.owner_side, [], version=version)
 
 
 def length_limit(style: dict[str, Any]) -> int:

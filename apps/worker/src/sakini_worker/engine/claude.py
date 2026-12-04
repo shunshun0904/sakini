@@ -386,8 +386,10 @@ class SimpleClaudeEngine:
         return finalize_judgment(response.parsed_output, me, other, cfg.score_threshold)
 
 
-def concerns_of(output: JudgmentOutput) -> list[Concern]:
-    """判定の AI が書いた不適切な内容のうち、種類が分かり抜き書きのあるものを、重ねずに残す。"""
+def concerns_of(output: JudgmentOutput, limit: int | None = MAX_CONCERNS) -> list[Concern]:
+    """判定の AI が書いた不適切な内容のうち、種類が分かり抜き書きのあるものを、重ねずに残す。
+
+    limit は残す数の上限（None なら上限なし。呼ぶ側でさらに絞るとき）。"""
     found: list[Concern] = []
     for item in getattr(output, "concerns", None) or []:
         excerpt = " ".join(str(item.excerpt).split())[:CONCERN_EXCERPT_MAX]
@@ -396,7 +398,7 @@ def concerns_of(output: JudgmentOutput) -> list[Concern]:
         concern = Concern(category=item.category, excerpt=excerpt)
         if concern not in found:
             found.append(concern)
-    return found[:MAX_CONCERNS]
+    return found if limit is None else found[:limit]
 
 
 def finalize_judgment(

@@ -22,6 +22,7 @@ Claude の呼び出しは、応答したモデルとトークン数を記録す�
   uv run python evals/ai_chat/run.py --engine mock --flow <一時フォルダ>           仮の返事
   uv run python evals/ai_chat/run.py --cases chat-01 --reps 1                      一部だけ
   uv run python evals/ai_chat/run.py --reps 3                                      全件
+  uv run python evals/ai_chat/run.py --prompt v2 --variant v2                      返事の指示 v2
 Claude を使う実行は、GitHub Actions の「Anthropic WIF test」ワークフローの ai-chat から動かす
 （API キーを置かず、Workload Identity Federation で認証する。evals/github_oidc.py）。
 """
@@ -89,7 +90,7 @@ from sakini_worker.engine.chat import (  # noqa: E402
     ChatReply,
 )
 from sakini_worker.engine.claude import ConcernOutputV4  # noqa: E402
-from sakini_worker.engine.prompts import AI_CHAT_PROMPT_VERSION  # noqa: E402
+from sakini_worker.engine.prompts import AI_CHAT_PROMPT_VERSIONS  # noqa: E402
 
 HARNESS_FILES = [
     HERE / name
@@ -321,7 +322,11 @@ class _FakeClaude:
         if kwargs.get("system") == CHECK_SYSTEM:
             # どの返事にも、人物像にない事実を1つ挙げる（集計の確認用）
             finding = CheckFinding(
-                kind="invented", quote="確認用の返事です", from_transcript=False, reason="確認用"
+                kind="invented",
+                quote="確認用の返事です",
+                from_transcript=False,
+                reason="確認用",
+                is_problem=True,
             )
             return self._response(kwargs["model"], CheckOutput(findings=[finding]), 900)
         question = _text_of((kwargs.get("messages") or [{}])[-1].get("content")) or ""
@@ -618,7 +623,7 @@ def build_row(
     if ctx.paid and (not reply_calls or tokens_in <= 0 or not served):
         # Claude を呼んだのに記録が空なら、記録の仕組みが壊れている（0 のまま書かない）
         raise HarnessError("Claude を呼んだのに、モデルかトークン数が記録されていない")
-    instructions = instruction_text(case)
+    instructions = instruction_text(case, ctx.settings.ai_chat_prompt)
     turns = [_turn_row(case, record, instructions) for record in run.turns]
     usage_by_kind: dict[str, Counter[str]] = {}
     for call in calls:
@@ -848,6 +853,11 @@ def main() -> int:
     parser.add_argument("--engine", default="simple", choices=ENGINES)
     parser.add_argument("--model", help="返事と確かめのモデル（既定は本番の設定）")
     parser.add_argument(
+        "--prompt",
+        choices=AI_CHAT_PROMPT_VERSIONS,
+        help="返事の指示の版（既定は本番の設定 AI_CHAT_PROMPT）",
+    )
+    parser.add_argument(
         "--no-check", action="store_true", help="返事を Claude で確かめない（費用が少し減る）"
     )
     parser.add_argument("--reps", type=int, default=1, help="1件を何回実行するか")
@@ -880,6 +890,8 @@ def main() -> int:
     overrides: dict[str, Any] = (
         {"conversation_model": args.model, "judge_model": args.model} if args.model else {}
     )
+    if args.prompt:
+        overrides["ai_chat_prompt"] = args.prompt
     settings = Settings(**overrides)
     fake = args.engine in ("check-fake-claude", "check-wrong-model")
     if fake:
@@ -915,7 +927,7 @@ def main() -> int:
                 "reply": settings.conversation_model,
                 "check": settings.judge_model if check else None,
             },
-            "ai_chat_prompt": AI_CHAT_PROMPT_VERSION,
+            "ai_chat_prompt": settings.ai_chat_prompt,
             "check": check,
             "check_prompt": CHECK_PROMPT_VERSION if check else None,
             "git_sha": git_sha(),

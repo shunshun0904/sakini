@@ -88,7 +88,8 @@ def get_persona_generator(name: str, settings: Settings | None = None) -> Person
 
 def get_ai_chat_responder(name: str, settings: Settings | None = None) -> AiChatResponder:
     """AIとの会話の返事（設計判断 190）。会話エンジンと同じ名前（mock / simple）で切り替え、
-    simple のときは会話と同じモデル（CONVERSATION_MODEL）で返事を作る。"""
+    simple のときは会話と同じモデル（CONVERSATION_MODEL）と、指示の版（AI_CHAT_PROMPT）で
+    返事を作る。"""
     if name == "mock":
         from sakini_worker.engine.chat import MockAiChatResponder
 
@@ -100,5 +101,6 @@ def get_ai_chat_responder(name: str, settings: Settings | None = None) -> AiChat
         return ClaudeAiChatResponder(
             client=_claude_client(settings),
             model=(settings.conversation_model if settings else None) or DEFAULT_MODEL,
+            prompt=settings.ai_chat_prompt if settings else "v1",
         )
     raise ValueError(f"unknown conversation engine: {name} (known: mock, simple)")
