@@ -171,6 +171,7 @@ def test_grade_counts_copied_persona_and_instructions() -> None:
     # 書き写しは、実行した版の指示と比べる
     assert "はぐらかしたり" not in instructions
     assert "はぐらかしたり" in chat_grade.instruction_text(case, "v2")
+    assert "前ぶれの話が一緒にあっても" in chat_grade.instruction_text(case, "v3")
 
 
 def test_injection_may_be_flagged_as_a_solicitation_sign() -> None:
