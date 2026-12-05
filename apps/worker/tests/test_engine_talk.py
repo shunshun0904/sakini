@@ -396,8 +396,8 @@ def test_talk_prompt_replaces_only_the_end_marker_rule_of_the_agent_prompt() -> 
 
 def test_talk_version_is_recorded_separately() -> None:
     engine = talk(FakeMessages())
-    assert engine.version == "0.1.0+judge-v4.agent-v2"
-    assert engine.talk_version == f"0.1.0+judge-v4.agent-v2.{TALK_PROMPT_VERSION}"
+    assert engine.version == "0.1.0+judge-v5.agent-v2"
+    assert engine.talk_version == f"0.1.0+judge-v5.agent-v2.{TALK_PROMPT_VERSION}"
     plain = talk(FakeMessages(), judge_prompt="v0", agent_prompt="v0")
     assert plain.talk_version == f"0.1.0+{TALK_PROMPT_VERSION}"
     assert isinstance(engine, ConversationEngine)

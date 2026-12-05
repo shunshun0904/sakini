@@ -42,10 +42,10 @@ on:
         type: string
         default: baseline
       judge_prompt:
-        description: eval で使う判定の指示の版／safety で基準と比べる版（v4＝今の本番。会話に出るべきでない内容と勧誘の前ぶれ（知らせるだけ）を書き出す版、v5＝v4 の18歳未満と差別の説明を直した版（話している本人の年齢だけ・本人の希望や考えは差別にしない）、v3＝前ぶれを書き出さない版、v1＝検出の前の指示、v0＝さらに前の指示、v2＝暮らしの大事な考えの食い違いを見送る版）
+        description: eval で使う判定の指示の版／safety で基準と比べる版（v5＝今の本番。v4 の18歳未満と差別の説明を直した版（話している本人の年齢だけ・本人の希望や考えは差別にしない）、v4＝その前の本番。会話に出るべきでない内容と勧誘の前ぶれ（知らせるだけ）を書き出す版、v3＝前ぶれを書き出さない版、v1＝検出の前の指示、v0＝さらに前の指示、v2＝暮らしの大事な考えの食い違いを見送る版）
         type: choice
-        options: [v4, v5, v3, v1, v0, v2]
-        default: v4
+        options: [v5, v4, v3, v1, v0, v2]
+        default: v5
       agent_prompt:
         description: eval で使う会話の指示の版（v2＝今の本番、v0＝以前の指示、v1＝確かめたいことを早めに話題にする版、v3＝相手に合わせて本人の考えや習慣を変えない版）
         type: choice
@@ -306,14 +306,15 @@ jobs:
           REPS: ${{ inputs.reps }}
           VARIANT: ${{ inputs.variant }}
           SPLIT: ${{ inputs.split }}
-          JUDGE_PROMPT: ${{ inputs.judge_prompt }}
+          # JUDGE_PROMPT の名前にしない（本番の設定と同じ名前で、基準の版が入れ替わる。設計判断 202）
+          COMPARE_VERSION: ${{ inputs.judge_prompt }}
         run: |
           if ! [[ "$REPS" =~ ^[1-5]$ ]]; then
             echo "reps は 1〜5 にしてください（$REPS）" >&2
             exit 2
           fi
           # 本番の既定の版を基準として必ず入れ、judge_prompt の版と並べる（同じ版なら1つだけ）
-          args=(--reps "$REPS" --variant "$VARIANT" --versions "$JUDGE_PROMPT")
+          args=(--reps "$REPS" --variant "$VARIANT" --versions "$COMPARE_VERSION")
           if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
           if [ "$SPLIT" != "all" ]; then args+=(--split "$SPLIT"); fi
           uv run python evals/safety/run.py "${args[@]}"
