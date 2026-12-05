@@ -35,11 +35,13 @@ locals {
       var.expo_access_token_enabled ? ["expo_access_token"] : [],
       var.google_play_enabled ? ["google_play_service_account"] : [],
     )
-    # 毎晩のバックアップ（DB の接続先を読めるのはここだけ）
+    # 毎晩のバックアップ（DB の接続先を読めるのは、こことマイグレーションだけ）
     backup = [
       local.supabase_secret_key_of.backup,
       "database_url",
     ]
+    # デプロイの前のマイグレーション（migrate.tf。設計判断 199）。DB の接続先だけを読む
+    migrate = ["database_url"]
     }, local.age_check_task ? {
     # 年齢確認の機械の確認と顔の照らし合わせ（設計判断 174・189）。ワーカーと同じ Supabase の鍵だけを読む
     age_check = [local.supabase_secret_key_of.worker]

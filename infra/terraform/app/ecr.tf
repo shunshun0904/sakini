@@ -1,8 +1,9 @@
 # コンテナのイメージの置き場所。デプロイのたびに、コミットのタグ（不変）と main のタグ（動かす版）を載せる。
-# main 以外のタグは上書きできない（同じタグに別のイメージを載せて差し替えられないようにする）
+# main 以外のタグは上書きできない（同じタグに別のイメージを載せて差し替えられないようにする）。
+# migrate は、デプロイの前に本番の DB にマイグレーションを当てるタスクのイメージ（migrate.tf。設計判断 199）
 
 locals {
-  repositories = toset(["web", "worker"])
+  repositories = toset(["web", "worker", "migrate"])
 }
 
 resource "aws_ecr_repository" "app" {

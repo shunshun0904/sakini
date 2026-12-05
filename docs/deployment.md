@@ -18,7 +18,10 @@ EventBridge Scheduler（毎晩）──> ECS：日次バッチ（ワーカーと
   そのうえで、`/internal/*` には共有シークレット（`X-Internal-Secret`）も求めます
 - 秘密の値は Secrets Manager に置き、ECS がそれぞれのタスクに要るものだけを渡します。Terraform の状態には秘密を残しません
 - 構成は Terraform（`infra/terraform`）で作ります。デプロイは GitHub Actions（`.github/workflows/deploy-aws.yml`）から、
-  AWS の鍵を置かずに OIDC で行います
+  AWS の鍵を置かずに OIDC で行います。main の CI が通るたびに、まだ当てていないマイグレーションを本番の DB に当ててから、
+  画面とワーカーを入れ替えます（3.7。設計判断 199）
+- 本番のほかに、試す環境（ステージング・開発）は作りません。事前登録の間は、本番で新しい機能の動きを確かめます
+  （本番=ステージング=開発。オーナーの判断 2026-12-05。設計判断 151・199）
 
 コマンドは Terraform 1.17.2、AWS プロバイダー 6.74.0、Supabase CLI 3.3.0 で確かめています（Terraform の構成は `terraform validate` まで）。
 CLI の版が違うときは `--help` で確かめてから実行してください。
@@ -108,7 +111,13 @@ Free には自動のバックアップがなく、1週間使われないとプ�
 
 本番のプロジェクト（東京）は作成済みで、2026-11-26 に、その時点の全42本（foundation から foreign_key_indexes まで）を適用しました。
 2026-12-05 に `20261204200000_ai_chat_turn_engine.sql` まで（全78本）を当て、続けて画面とワーカーを `43449b4` でデプロイしました。
-新しいマイグレーションが main に入ったら、オーナーが次の手順（Supabase CLI）で本番に当てます。
+同じ日に、残りの3本（`20261205100000_talk_status.sql` から `20261205100200_test_agent_terms_version_4.sql` まで。全81本）を
+Claude が Supabase のコネクタで当て（オーナーの判断。記録の `created_by` は `claude-code (Supabase connector)`）、
+続けて画面とワーカーを `283acc7` でデプロイしました。
+
+3.7.1 で自動のデプロイを始めたあとは、main に入ったマイグレーションを、デプロイのワークフローが画面とワーカーを入れ替える前に、
+AWS の中のタスクで当てます（3.7。設計判断 199）。始める前と、自動のデプロイを止めているときは、オーナーが次の手順
+（Supabase CLI）で本番に当ててからデプロイします。
 実行する場所は、**オーナーのパソコン**か、**AWS のコンソールの CloudShell**（下の「CloudShell で実行するとき」）です。
 
 パソコンで実行するときに、はじめに用意するもの（1回だけ）：
@@ -134,9 +143,13 @@ pnpm exec supabase migration list --remote      # 当てたあと、手元と本
   - 当てる前：前の晩のバックアップがあることを確かめる（S3 の `db/<日付>/`。「定期のタスクが失敗しました」のメールが来ていない）。
     `--dry-run` に出たマイグレーションが、当てると決めたもの（PR や手順に書いた名前と順番）と同じであることを確かめ、違えば当てずに止める
   - 当てたあと：`migration list --remote` で、手元（Local）と本番（Remote）の列がそろったことを確かめ、下の Advisors を見る
+- 自動のデプロイ（3.7）では、Supabase CLI が当てる前に本番の記録と比べ、本番の記録にない版や、記録の最後より前の日時の版が
+  あれば、何も当てずに止まります（`--include-all` は付けない）。当てたマイグレーションの名前は、ワークフローのまとめ（Summary）に
+  出ます。前の晩のバックアップは確かめないので、「定期のタスクが失敗しました」のメールが来たら、直すまで自動のデプロイを止めます
+  （3.7 の `AUTO_DEPLOY`）。Advisors（下）は、当てたあとにときどき見ます
 - DB のパスワードは、ふつうは要りません。CLI 3.x は、パスワードを渡さないと、`login` した権限で一時的なログイン用のロールを作って本番の DB につなぎます。それができないと言われたときだけ、ダッシュボードのデータベースの設定（`https://supabase.com/dashboard/project/<プロジェクトの ref>/settings/database`）の「Reset database password」でパスワードを作り直し、`-p` で渡します（リポジトリやチャットには書かない）
 - Supabase CLI 3.x の `db push` は、何も付けないとローカルの DB が対象です。本番には `--remote` を付けます
-- DB に直接つなげる IP を絞ったあと（下の「DB・API キー・組織の守り」）は、`db push` の前に、作業するパソコン（CloudShell なら CloudShell）の IP を許可に足し、終わったら外します
+- DB に直接つなげる IP を絞ったあと（下の「DB・API キー・組織の守り」）は、`db push` の前に、作業するパソコン（CloudShell なら CloudShell）の IP を許可に足し、終わったら外します（自動のデプロイのタスクは NAT の IP から出るので、足すものはありません）
 - 適用後、ダッシュボードの Advisors（Security・Performance）で、次の想定どおりのもの以外に指摘がないことを確かめます。CI でも、マイグレーションを全部当てた DB で守りの検査を毎回動かしています（設計判断 108）
   - WARN「Public Can Execute SECURITY DEFINER Function」（未ログインで呼べる5つ：`app_requirements`・`current_site_notice`・`get_service_area_prefectures`・`referral_code_is_valid`・`service_phase`）と「Signed-In Users Can Execute SECURITY DEFINER Function」（ログイン後に呼べる40）：画面やアプリから RPC として呼ぶ関数で、マイグレーションで明示的に許可している（ほかの関数は、foundation で既定の実行の権限を外している）。数が増えたら、意図して許可したものか確かめる（ログイン後に呼べる関数の一覧は `supabase/tests/database/security_checks.test.sql`。Advisors の一覧と同じになる）
   - INFO「RLS Enabled No Policy」（23のテーブル）：サーバー（service role）と DB の関数だけが使うテーブルで、ポリシーがないので利用者からは読めない
@@ -227,6 +240,8 @@ Free プランで 2026-06-03 以降に作ったプロジェクトは、Supabase 
    - IP は `terraform -chdir=infra/terraform/app output nat_public_ips` で出る。それぞれに `/32` を付けて IPv4 の欄に入れ、IPv6 は足さない
      （毎晩のバックアップは Session pooler に IPv4 でつなぐ。10.1）
    - 画面・アプリ・ワーカーが使う API（HTTPS）は、この制限を受けない
+   - デプロイの前のマイグレーション（3.7。設計判断 199）も、毎晩のバックアップと同じく、NAT の IP から Session pooler につなぐので、
+     この許可で足りる
    - マイグレーションを当てるときだけ、作業するパソコンの IP（IPv6 も使っているならそれも）を足し、終わったら外す。
      許可は入れた一覧で置き換わるので、足すときは NAT の IP も一緒に入れる
    - 設定したら、10.1 の手順でバックアップを一度手で動かし、写しができることを確かめる
@@ -382,8 +397,9 @@ admin_allowed_cidrs = ["203.0.113.10/32"] # 今の IP は、家のネットワ�
 - 海外から開くときは、その国を `admin_allowed_countries` に足します（IP を書いているなら、その場所の IP も足す）。
   どちらも空にすると、絞り込みを止めます（`admin_allowed_countries = []`。戻すのを忘れない）
 - 日本の中継（VPN など）を使われると国の絞り込みはすり抜けられるので、二要素認証と操作の記録はそのまま守りの中心です
-- ECR（画面とワーカーのイメージ。載せたときに脆弱性を調べる。`main` 以外のタグは上書きできない）
+- ECR（画面・ワーカー・マイグレーションのイメージ。載せたときに脆弱性を調べる。`main` 以外のタグは上書きできない）
 - ECS（画面1つ〜4つ・ワーカーの内部API 1つ・日次バッチのタスク定義）、Service Connect、CPU による画面の数の増減
+- デプロイの前にマイグレーションを当てるタスク（`migrate.tf`。DB の接続先だけを読み、タスクのロールは持たない。3.7。設計判断 199）
 - EventBridge Scheduler（毎晩1時、日本時間。`batch_schedule` で変え、`batch_cron` も同じ時刻にする。設計判断 197）と、
   未読のメッセージのメール通知・AIマッチングの始まりと AI どうしの会話の終わりの知らせ（10分ごと。`message_notifications_schedule`）、
   運営への通知（通報の急増・審査の滞留。1時間ごと。`ops_alerts_schedule`）、3・6・12か月のプランの更新の前のお知らせ
@@ -392,10 +408,11 @@ admin_allowed_cidrs = ["203.0.113.10/32"] # 今の IP は、家のネットワ�
 - Amazon SES（ドメインの確認の DKIM、送り元のドメイン `mail.<ドメイン>`、DMARC）
 - GuardDuty と CloudTrail（組織でまとめて有効にしているなら `enable_guardduty`・`enable_cloudtrail` を false）
 - 運営への通知（`alerts.tf`）：画面の 5xx、正常な画面のタスクがない、ワーカーのタスクが動いていない、
-  WAF が同じ IP からの多すぎるアクセスを止めた（設計判断 183）、夜のバッチの失敗、
+  WAF が同じ IP からの多すぎるアクセスを止めた（設計判断 183）、夜のバッチの失敗、デプロイの前のマイグレーションの失敗（設計判断 199）、
   GuardDuty の重い検出を、SNS で `alert_email`（空なら `mail_operator_to`）にメールする。月の予算（`monthly_budget_usd`、既定 $200）の
   8割を超えたときと、超えそうなときにもメールする。**apply の後に届く SNS の確認メールのリンクを開く**（開くまで届かない）
-- GitHub Actions がデプロイに使うロール（このリポジトリの main ブランチだけ。イメージを載せてサービスを入れ替えることだけができる）
+- GitHub Actions がデプロイに使うロール（このリポジトリの main ブランチだけ。イメージを載せること、マイグレーションのタスクを
+  動かしてそのログを読むこと、サービスを入れ替えることだけができる。DB の接続先の秘密は読めない）
 
 最初の `apply` の直後は、イメージも秘密の値もまだないため、ECS のタスクは起動に失敗します（3.7 のデプロイで直ります）。
 出力は `terraform output` で見られます（次の手順で使います）。
@@ -421,7 +438,8 @@ unset value
   `account-signal-secret` は端末と通信元と、年齢確認の氏名と生年月日を鍵付きのハッシュにする鍵（設計判断 100・188）。
   変えると、それまでの記録や、承認した人と利用停止の人の氏名の符号と照らし合わせられなくなるので、一度入れたら変えない
 - `mail-smtp-url` は次の「メール（Amazon SES）」で作る。Stripe の2つは「4. Stripe」で作る（まだなら仮の値を入れ、後で入れ直す）
-- `database-url` は Supabase の DB の接続先（Session pooler。パスワード入り）。毎晩のバックアップだけが読む（10.1）
+- `database-url` は Supabase の DB の接続先（Session pooler。パスワード入り）。毎晩のバックアップ（10.1）と、デプロイの前の
+  マイグレーション（3.7。設計判断 199）だけが読む
 - 値を変えたら、ECS のタスクを入れ替える（3.7 のワークフローか、`aws ecs update-service --force-new-deployment`）。動いているタスクは古い値のまま
 - 漏れたときの差し替えの順番と、鍵ごとの作り直し方は `docs/incident-response.md` の 2.
 
@@ -481,6 +499,8 @@ GitHub のリポジトリの Settings → Secrets and variables → Actions → 
 | `ECS_CLUSTER`                          | `terraform output ecs_cluster`                              |
 | `ECR_WEB_REPOSITORY`                   | `terraform output ecr_repositories` の `web`                |
 | `ECR_WORKER_REPOSITORY`                | `terraform output ecr_repositories` の `worker`             |
+| `MIGRATE_TASK`                         | `terraform output -raw migrate_task` の値（3.7.1）          |
+| `AUTO_DEPLOY`                          | `true` で、main の CI が通るたびに出す（3.7.1）             |
 | `NEXT_PUBLIC_SUPABASE_URL`             | `https://<プロジェクトの ref>.supabase.co`                  |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase の publishable キー                                |
 | `NEXT_PUBLIC_SITE_URL`                 | `https://<本番のドメイン>`                                  |
@@ -497,18 +517,40 @@ GitHub のリポジトリの Settings → Secrets and variables → Actions → 
 
 ### 3.7 デプロイ
 
-GitHub の Actions → **Deploy to AWS** → Run workflow（ブランチは main）。
+- **自動**（3.7.1 で始めたあと）：main に入ったコミットの CI（`ci.yml`）が通ると、Deploy to AWS が動いてそのコミットを出します
+  （設計判断 199）。マージのたびに、CI（約9分）のあとにデプロイ（約10分の見込み）が動きます
+- **手で**：GitHub の Actions → **Deploy to AWS** → Run workflow（ブランチは main）
 
-- 今の main を出すときは、そのコミットの CI（`ci.yml`）が通っているかを最初に確かめ、通っていなければ止まります（設計判断 68）。
-  main に入った直後は CI が終わるのを待ってから動かします（戻すとき（`rollback_to`）は確かめません）
-- 画面とワーカーのイメージを作り、コミットのタグと `main` のタグで ECR に載せ、ECS のサービスを入れ替えて、落ち着くまで待ちます
+どちらも次の順に進みます。
+
+1. 画面・ワーカー・マイグレーションのイメージを作り、コミットのタグで ECR に載せる
+2. マイグレーションのタスク（`infra/migrate`。Terraform の `migrate.tf`）で、まだ当てていないマイグレーションを本番の DB に当てる。
+   1本ずつトランザクションで当てて記録し、失敗したらその1本は当てる前に戻って止まる。ここで止まったら、画面とワーカーは
+   前の版のまま（`main` のタグも付け替えないので、日次バッチも前の版で動く）。運営にメールが届く
+3. 画面とワーカーのイメージに `main` のタグを付け、ECS のサービスを入れ替えて、落ち着くまで待つ。新しい版が落ち着かないと、
+   ECS が前の版に自動で戻し（deployment circuit breaker）、ワークフローは失敗になる（マイグレーションは当てたまま）
+
+- 自動のとき、CI が終わるまでに main に新しいコミットが入っていたら、古い方は出しません（新しいコミットの CI が通ったら、そちらを出す）。
+  デプロイは1つずつ動き、待っている間に新しいデプロイが来たら、待っていた方はやめて新しい方を出します（動いている方は止めない）
+- 手で今の main を出すときは、そのコミットの CI が通っているかを最初に確かめ、通っていなければ止まります（設計判断 68。
+  戻すとき（`rollback_to`）は確かめません）
+- `target`（手のとき）：`all`（画面とワーカー）・`web`・`worker`・`migrate`（マイグレーションを当てるだけで、入れ替えない）。
+  マイグレーションは、どれを選んでも先に当てます。変数 `MIGRATE_TASK` がないときは、当てずに出して警告を出します
+  （自動のときと `migrate` のときは止まる）
 - イメージは、コミットごとに一度だけ作ります。そのコミットのイメージが ECR にもうあるときは作り直さず、それを出します
   （コミットのタグは上書きできません）。そのため、変数（3.6）を変えたあとに、出し終えたコミットで動かし直しても、変えた値は入りません。
-  変数を変えたら、新しいコミットを main に入れ、その CI が通ってから動かします（入れる変更がないときは、空のコミット
-  （`git commit --allow-empty`）の PR でも構いません）。変えたのが `NEXT_PUBLIC_` だけなら、`target` は `web` で足ります
-- 入れ替えに失敗したときは、ECS が前の版に自動で戻します
+  変数を変えたら、新しいコミットを main に入れ、その CI が通ってから動かします（自動のデプロイを始めていれば、CI が通ると出ます。
+  入れる変更がないときは、空のコミット（`git commit --allow-empty`）の PR でも構いません）。変えたのが `NEXT_PUBLIC_` だけなら、
+  手で動かすときの `target` は `web` で足ります
+- マイグレーションが失敗したとき：ワークフローのログ（「マイグレーションを当てる」）か、CloudWatch Logs の `/sakini/production/migrate`
+  で原因を見ます。当てたマイグレーションは書き換えず、直すマイグレーションを足して main に入れます（その CI のあとに、もう一度当てる）。
+  タスクが15分を超えたら止めて失敗にします（当てている途中の1本は、当てる前に戻る）
+- 入れ替えに失敗したときは、ECS が前の版に自動で戻します。ECS のサービスのイベントと CloudWatch Logs で原因を見ます
 - 日次バッチは、次の実行から新しいイメージを使います
-- **戻す**：`rollback_to` に戻したいコミット（40桁）を入れて動かすと、そのコミットのイメージを `main` に戻して入れ替えます（作り直しません）
+- **戻す**：`rollback_to` に戻したいコミット（40桁）を入れて動かすと、そのコミットのイメージを `main` に戻して入れ替えます（作り直しません）。
+  **マイグレーションは戻しません**（当てたものは戻せない）。そのため、マイグレーションは1つ前の版のコードとも動くように書きます
+  （列や表を消す・名前を変えるときは、先に使うのをやめたコードを出し、次のマイグレーションで消す）。戻す前に、変数 `AUTO_DEPLOY` を
+  `false` にします（戻している間に新しいコミットの CI が通ると、戻したものの上に新しい版を出すため）。直したら `true` に戻します
 - 構成（タスクの数・CPU・設定の値など）を変えるときは、`terraform.tfvars` を直して `terraform apply` します。タスク定義が変わると、ECS が入れ替えます
 - 画面からワーカーへの1回の要求を、間の Service Connect が待つ秒数は `worker_request_timeout_seconds`（既定120秒。設計判断 165）です。
   これを入れた版をはじめて当てるときは、`terraform apply` のあとにこのワークフローを `target` を `all` にして動かし、
@@ -518,11 +560,26 @@ GitHub の Actions → **Deploy to AWS** → Run workflow（ブランチは main
   （古いイメージのままだと `/tmp` に書けず、毎晩のバックアップが失敗します）。当てたら、10.1 の 4. のとおりバックアップを
   一度手で動かし、写しができることを確かめます
 
+#### 3.7.1 自動のデプロイを始める（1回だけ。設計判断 199）
+
+1. この版で `terraform plan` し、増えるのがマイグレーションのもの（ECR の `sakini/migrate`、ロググループ `/sakini/production/migrate`、
+   実行のロール、タスク定義、セキュリティグループ、失敗の知らせ）で、変わるのがデプロイのロールの権限・`database-url` の説明と、
+   まだ当てていない変更（日次バッチを1時にする変更など。8. の設計判断 197 の 2.）だけであることを確かめてから、`terraform apply` する
+2. `terraform -chdir=infra/terraform/app output -raw migrate_task` の値を、GitHub の変数 `MIGRATE_TASK` にそのまま入れる
+   （3.6。サブネットとセキュリティグループの ID などで、秘密ではない）
+3. Deploy to AWS を、`target` を `migrate` にして手で動かす。今の main のマイグレーションを当て終えていれば、ログが
+   「Remote database is up to date.」で終わる（AWS の中から本番の DB につながることと、権限の確かめ）。つながらずに止まったら、
+   Supabase の Network Restrictions（2. の「DB・API キー・組織の守り」）と、Secrets Manager の `database-url` を見る
+4. GitHub の変数 `AUTO_DEPLOY` を `true` にする。次に main に入ったコミットの CI が通ると、自動で出る。止めるときは `false` にする
+5. 最初の自動のデプロイで、CI のあとに Deploy to AWS が動いたこと、出したのが main の先頭のコミットだったこと、マイグレーションと
+   入れ替えが終わったことを、Actions の画面で確かめる（GitHub の自動の動き方は、ここで初めて確かめる）
+
 ### 3.8 確かめる
 
 - `https://<本番のドメイン>/api/health` が `{"status":"ok"}`（DB まで届く）。ロードバランサーは DB を見ない `/api/health/live` で見張っています
 - `curl -sI https://www.<本番のドメイン>/login` で、301 と `Location: https://<本番のドメイン>/login` が返る（www の転送。設計判断 111）
-- ECS のコンソールで、サービス `web` と `worker` のタスクが動いていること。ログは CloudWatch Logs の `/sakini/production/web`・`/worker`・`/batch`
+- ECS のコンソールで、サービス `web` と `worker` のタスクが動いていること。ログは CloudWatch Logs の `/sakini/production/web`・`/worker`・`/batch`・
+  `/migrate`（デプロイの前のマイグレーション）
 - ワーカーには外から届かない（公開の URL がない）。オンボーディングの「あなたのAI」のサンプル会話が作れれば、画面からワーカーに届いています
 - 日次バッチを手で動かす（サブネットとセキュリティグループは `terraform output batch_network`）：
 
@@ -1413,6 +1470,8 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
   - 会話の長さ（`plan_limits` の `talk_days`・`turns_per_day`）と、発言を見せる時刻の決まり（`service_settings` の
     `talk_schedule`）は SQL で変えられる。会話の長さは、変えた後に1晩目を話す会話から使う（途中の会話は、始めたときの長さのまま）
   - AIとの会話の返事の指示を新しい流れの言い回しにした `v4` は、評価の前なので既定にしていない（`ai_chat_prompt` は `v3` のまま）
+  - 本番では、2026-12-05 に 1. を済ませた（マイグレーションは Claude が Supabase のコネクタで当て、画面とワーカーは `283acc7`）。
+    2. は、自動のデプロイを始めるとき（3.7.1 の 1.）の `terraform apply` で一緒に当たる。1. のデプロイのあとなので、21時より前に済ませる
 
 - 毎晩のAIの会話の上限（設計判断 124）：返事をしていないAIマッチングが `plan_limits` の `max_pending_proposals`（既定5人）に
   達した人には、返事をするか期限が切れるまで会話を作らない（AI どうしが話している途中のものも数える。設計判断 197）。

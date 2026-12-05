@@ -13,7 +13,7 @@ locals {
     mail_smtp_url              = "SES の SMTP の接続先（smtps://ユーザー名:パスワード@ホスト:465）"
     stripe_secret_key          = "Stripe のシークレットキー"
     stripe_webhook_secret      = "Stripe の Webhook の署名シークレット"
-    database_url               = "Supabase の DB の接続先（Session pooler。パスワード入り）。毎晩のバックアップだけが使う"
+    database_url               = "Supabase の DB の接続先（Session pooler。パスワード入り）。毎晩のバックアップと、デプロイの前のマイグレーション（設計判断 199）だけが使う"
     account_signal_secret      = "端末と通信元、年齢確認の氏名と生年月日を鍵付きのハッシュにする鍵（不正な複数アカウントと二重登録の検出。設計判断 100・188）"
   }
   # 使うときだけ作る秘密：Expo のアクセストークン（var.expo_access_token_enabled。設計判断 102）と、
