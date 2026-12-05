@@ -51,6 +51,42 @@ class MessageNotification:
 
 
 @dataclass(frozen=True)
+class TalkNotification:
+    """AIマッチングの始まり（start）か、AI どうしの会話の終わり（end）の知らせ1件（設計判断 197）。
+
+    DB 関数 claim_talk_notifications の1行（提案ごと）。
+    """
+
+    kind: str  # start・end
+    proposal_id: str
+    recipient_id: str
+    email: str
+    recipient_name: str
+    likes_from: str | None  # いいねを受け付け始める時刻
+    expires_at: str | None  # 返事の期限（始まりのときは見込み）
+    notified_at: str
+    # メールを送ってよいかと、アプリのプッシュ通知の宛先（プッシュ通知を使うときだけ）
+    email_enabled: bool = True
+    push_tokens: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class TalkProgressPush:
+    """AI どうしの会話の途中を知らせるプッシュ通知1通（1人1日1通まで。設計判断 197）。
+
+    DB 関数 claim_talk_progress_pushes の1行。proposal_id は、いちばん新しく発言が見えた会話の提案。
+    talks は、その日に発言が見えた会話の数。
+    """
+
+    recipient_id: str
+    day: str
+    proposal_id: str
+    talks: int
+    pushed_at: str
+    push_tokens: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class OpsAlert:
     """運営への通知1件（DB 関数 claim_ops_alerts の1行）。
 
@@ -869,6 +905,72 @@ class SupabaseRepository:
                 "p_recipient_id": item.recipient_id,
                 "p_notified_at": item.notified_at,
             },
+        )
+
+    # ------------------------------------------- AI どうしの会話の知らせ（設計判断 197）
+
+    def claim_talk_notifications(
+        self, limit: int, include_push: bool = False
+    ) -> list[TalkNotification]:
+        """AIマッチングの始まりと会話の終わりを知らせる相手を取り出す
+        （知らせた時刻は DB 関数が記録する）。
+
+        include_push のときは、メールを止めていてもプッシュ通知の宛先がある人を含め、
+        宛先も受け取る。
+        """
+        rows = (
+            self._rpc(
+                "claim_talk_notifications", {"p_limit": limit, "p_include_push": include_push}
+            )
+            or []
+        )
+        return [
+            TalkNotification(
+                kind=row["kind"],
+                proposal_id=row["proposal_id"],
+                recipient_id=row["recipient_id"],
+                email=row.get("email") or "",
+                recipient_name=row.get("recipient_name") or "",
+                likes_from=row.get("likes_from"),
+                expires_at=row.get("expires_at"),
+                notified_at=row["notified_at"],
+                email_enabled=row.get("email_enabled") is True,
+                push_tokens=tuple(row.get("push_tokens") or ()),
+            )
+            for row in rows
+        ]
+
+    def release_talk_notification(self, item: TalkNotification) -> None:
+        """届けられなかった知らせの記録を戻す（次の回にもう一度知らせる）。"""
+        self._rpc(
+            "release_talk_notification",
+            {
+                "p_proposal_id": item.proposal_id,
+                "p_kind": item.kind,
+                "p_notified_at": item.notified_at,
+            },
+        )
+
+    def claim_talk_progress_pushes(self, limit: int) -> list[TalkProgressPush]:
+        """会話の途中をプッシュ通知で知らせる相手を取り出す（送った日は DB 関数が記録する）。"""
+        rows = self._rpc("claim_talk_progress_pushes", {"p_limit": limit}) or []
+        return [
+            TalkProgressPush(
+                recipient_id=row["recipient_id"],
+                day=row["day"],
+                proposal_id=row["proposal_id"],
+                talks=int(row.get("talks") or 1),
+                pushed_at=row["pushed_at"],
+                push_tokens=tuple(row.get("push_tokens") or ()),
+            )
+            for row in rows
+        ]
+
+    def release_talk_progress_push(self, item: TalkProgressPush) -> None:
+        """届けられなかった途中のプッシュ通知の記録を戻す（次の回にもう一度送る）。"""
+        self._rpc(
+            "release_talk_progress_push",
+            {"p_user_id": item.recipient_id, "p_day": item.day, "p_pushed_at": item.pushed_at},
         )
 
     # ------------------------------------------------- 更新の前のお知らせ（設計判断 133）

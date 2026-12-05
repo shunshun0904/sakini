@@ -14,6 +14,9 @@ EventBridge Scheduler が10分ごとに ECS のタスクとして起動する。
 ここで送るのは、すぐには送れなかった分と、前の版のアプリから送った分だけ。
 どちらで送っても、読むまで次は送らない。
 どれも送れなかった分は記録を戻し、次の回にもう一度送る。メールアドレスと宛先はログに出さない。
+
+同じ回に、AI どうしの数晩の会話の知らせ（AIマッチングの始まり・会話の終わり・途中のプッシュ通知。
+talk_notifications、設計判断 197）も送る。どちらかが失敗しても、もう一方は送る。
 """
 
 from __future__ import annotations
@@ -136,6 +139,7 @@ def main(settings: Settings | None = None) -> None:
 
     from sakini_worker.observability import configure_logging, init_sentry
     from sakini_worker.repository import SupabaseRepository
+    from sakini_worker.talk_notifications import TalkNotificationReport, run_talk_notifications
 
     configure_logging()
     settings = settings or get_settings()
@@ -143,24 +147,43 @@ def main(settings: Settings | None = None) -> None:
     repo = SupabaseRepository(
         settings.supabase_url, settings.supabase_secret_key, settings.request_timeout_seconds
     )
+    notifier = build_notifier(settings)
+    push = build_push_sender(settings)
+    report: MessageNotificationReport | None = None
+    talk_report: TalkNotificationReport | None = None
     try:
-        report = run_message_notifications(
-            repo, build_notifier(settings), settings.site_url, push=build_push_sender(settings)
-        )
-    except Exception:
-        logger.exception("message notifications failed")
-        sentry_sdk.flush()
-        sys.exit(1)
+        try:
+            report = run_message_notifications(repo, notifier, settings.site_url, push=push)
+        except Exception:
+            logger.exception("message notifications failed")
+        # AI どうしの会話の知らせ（設計判断 197）。メッセージの知らせが失敗しても送る
+        try:
+            talk_report = run_talk_notifications(repo, notifier, settings.site_url, push=push)
+        except Exception:
+            logger.exception("talk notifications failed")
     finally:
         repo.close()
-    line = json.dumps(asdict(report), ensure_ascii=False)
-    logger.info("message notifications finished: %s", line)
-    print(line)
-    if report.failed:
-        sentry_sdk.capture_message(
-            f"message notifications: {report.failed} mails failed", level="warning"
-        )
+    if report is not None:
+        line = json.dumps(asdict(report), ensure_ascii=False)
+        logger.info("message notifications finished: %s", line)
+        print(line)
+        if report.failed:
+            sentry_sdk.capture_message(
+                f"message notifications: {report.failed} mails failed", level="warning"
+            )
+    if talk_report is not None:
+        line = json.dumps({"talks": asdict(talk_report)}, ensure_ascii=False)
+        logger.info("talk notifications finished: %s", line)
+        print(line)
+        if talk_report.failed or talk_report.progress_failed:
+            sentry_sdk.capture_message(
+                f"talk notifications: {talk_report.failed} notifications and "
+                f"{talk_report.progress_failed} progress pushes failed",
+                level="warning",
+            )
     sentry_sdk.flush()
+    if report is None or talk_report is None:
+        sys.exit(1)
 
 
 if __name__ == "__main__":
