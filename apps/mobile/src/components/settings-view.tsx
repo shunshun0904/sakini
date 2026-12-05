@@ -4,6 +4,7 @@ import { ApiError } from "@sakini/api-client";
 import {
   AI_CHAT_TEXT,
   BLOCK_LIST_TEXT,
+  AUTO_MATCHING_TEXT,
   DISCOVER_TEXT,
   EMAIL_CHANGE_TEXT,
   PATHS,
@@ -113,6 +114,7 @@ export function SettingsView({
   const [notify, setNotify] = useState(data.emailNotifications);
   const [push, setPush] = useState(data.pushNotifications);
   const [listed, setListed] = useState(data.discoverable);
+  const [auto, setAuto] = useState(data.autoMatching);
   const [research, setResearch] = useState(data.researchParticipation);
   const [aiChatOpen, setAiChatOpen] = useState(data.aiChatOpen);
   const [status, setStatus] = useState(data.status);
@@ -135,10 +137,11 @@ export function SettingsView({
 
   async function update(body: SettingsUpdateRequest) {
     // 押した直後に表示を切り替え、保存に失敗したら元に戻す
-    const previous = { notify, push, listed, research, aiChatOpen, status };
+    const previous = { notify, push, listed, auto, research, aiChatOpen, status };
     if (body.emailNotifications !== undefined) setNotify(body.emailNotifications);
     if (body.pushNotifications !== undefined) setPush(body.pushNotifications);
     if (body.discoverable !== undefined) setListed(body.discoverable);
+    if (body.autoMatching !== undefined) setAuto(body.autoMatching);
     if (body.researchParticipation !== undefined) setResearch(body.researchParticipation);
     if (body.aiChatOpen !== undefined) setAiChatOpen(body.aiChatOpen);
     if (body.agentPaused !== undefined) setStatus(body.agentPaused ? "paused" : "active");
@@ -149,6 +152,7 @@ export function SettingsView({
       setNotify(result.emailNotifications);
       setPush(result.pushNotifications);
       setListed(result.discoverable);
+      setAuto(result.autoMatching);
       setResearch(result.researchParticipation);
       setAiChatOpen(result.aiChatOpen);
       setStatus((current) => toStatus(result.status, current));
@@ -156,6 +160,7 @@ export function SettingsView({
       setNotify(previous.notify);
       setPush(previous.push);
       setListed(previous.listed);
+      setAuto(previous.auto);
       setResearch(previous.research);
       setAiChatOpen(previous.aiChatOpen);
       setStatus(previous.status);
@@ -214,7 +219,7 @@ export function SettingsView({
           <Card>
             <SwitchRow
               label="メール通知"
-              description="AIマッチング、本マッチング、メッセージをメールでお知らせします。"
+              description="AIマッチングの始まりと、AIどうしの会話の終わり、本マッチング、メッセージをメールでお知らせします。"
               value={notify}
               disabled={busy}
               onValueChange={(value) => void update({ emailNotifications: value })}
@@ -222,7 +227,7 @@ export function SettingsView({
             <View style={styles.divider} />
             <SwitchRow
               label="プッシュ通知"
-              description="AIマッチングとメッセージを、このアプリの通知でお知らせします（端末の設定で通知を許可したときだけ届きます）。"
+              description="AIマッチングの始まりと、AIどうしの会話の進み具合（1日1通まで）・終わり、メッセージを、このアプリの通知でお知らせします（端末の設定で通知を許可したときだけ届きます）。"
               value={push}
               disabled={busy}
               onValueChange={(value) => void update({ pushNotifications: value })}
@@ -234,6 +239,15 @@ export function SettingsView({
               value={paused}
               disabled={busy || !data.canPause}
               onValueChange={(value) => void update({ agentPaused: value })}
+            />
+            <View style={styles.divider} />
+            {/* お休み（新しいことを全部止める）とは別の設定。お休みの間に切り替えた分は、再開してから効く（設計判断 197） */}
+            <SwitchRow
+              label={AUTO_MATCHING_TEXT.settingLabel}
+              description={AUTO_MATCHING_TEXT.settingDescription}
+              value={auto}
+              disabled={busy || !data.canPause}
+              onValueChange={(value) => void update({ autoMatching: value })}
             />
             <View style={styles.divider} />
             <SwitchRow

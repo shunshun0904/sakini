@@ -71,8 +71,8 @@ DEFAULT_PLAN = {
     "talk_days": 3,
     "turns_per_day": 6,
 }
-# 友だち紹介の特典（女性）：期間中は毎晩のAIの会話が2倍（設計判断 164。共有の
-# REFERRAL_AI_BONUS_MULTIPLIER と合わせる。期間の日数は DB が決める）
+# 友だち紹介の特典（女性）：期間中は毎晩のAIマッチングが2倍（一晩に2人→4人。設計判断 164・197。
+# 共有の REFERRAL_AI_BONUS_MULTIPLIER と合わせる。期間の日数は DB が決める）
 REFERRAL_AI_BONUS_MULTIPLIER = 2
 # 事前登録の間の挙動テスト（設計判断 141）：架空の利用者が自動で「いいね」する割合と、
 # 本人らしさの評価の幅

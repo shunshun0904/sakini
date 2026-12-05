@@ -1,17 +1,24 @@
 import { Pressable, StyleSheet, View } from "react-native";
-import { COMPATIBILITY_TEXT, PROPOSAL_VIEW_LABELS, type ProposalView } from "@sakini/shared";
-import { formatDateTime } from "@/lib/format";
+import {
+  COMPATIBILITY_TEXT,
+  PROPOSAL_LIST_TEXT,
+  PROPOSAL_VIEW_LABELS,
+  TALK_TEXT,
+  type ProposalView,
+} from "@sakini/shared";
 import type { ProposalItem, ProposalList } from "@/lib/proposals";
-import { font, makeStyles, radius, space } from "@/theme";
+import { font, makeStyles, radius, space, useColors } from "@/theme";
+import { HeartIcon } from "./icons";
+import { LiveDot, RiseIn } from "./motion";
 import { ProfilePhoto } from "./photo";
-import { RiseIn } from "./motion";
-import { Card, Muted, SectionTitle } from "./ui";
+import { Card, SectionTitle } from "./ui";
 import { Text } from "./text";
 
 const STRONG_PILL: ProposalView[] = ["awaiting_you", "matched"];
 
 /**
- * AIマッチングしたお相手の一覧（Web の /proposals と同じ。新着と、これまでのお相手）。データを受け取って描くだけ。
+ * AIマッチングしたお相手の一覧（Web の /proposals と同じ）。会話が終わって返事を待っているお相手・
+ * AI どうしが話している途中のお相手・これまでのお相手に分ける（設計判断 197）。データを受け取って描くだけ。
  */
 export function ProposalListView({
   data,
@@ -21,35 +28,38 @@ export function ProposalListView({
   onOpen: (item: ProposalItem) => void;
 }) {
   const styles = useStyles();
-  const empty = data.fresh.length === 0 && data.past.length === 0;
+  const empty = data.waiting.length === 0 && data.talking.length === 0 && data.past.length === 0;
   return (
     <View style={styles.stack}>
       {empty ? (
         <Card>
           <Text style={styles.emptyText}>
-            まだAIマッチングしたお相手はいません。
-            {data.phase === "prelaunch"
-              ? "β版の公開から、あなたのAIがお相手と話し始めます。"
-              : "毎晩、あなたのAIがお相手と話してみます。"}
+            {PROPOSAL_LIST_TEXT.empty}
+            {PROPOSAL_LIST_TEXT.emptyNext({
+              prelaunch: data.phase === "prelaunch",
+              autoMatching: data.autoMatching,
+            })}
           </Text>
         </Card>
       ) : null}
 
-      {data.fresh.length > 0 ? (
-        <View style={styles.section}>
-          <SectionTitle>新しいAIマッチング</SectionTitle>
-          {/* カードは順に浮かび上がる（設計判断 117） */}
-          {data.fresh.map((item, index) => (
-            <RiseIn key={item.id} delay={Math.min(index, 5) * 90}>
-              <FreshCard item={item} onPress={() => onOpen(item)} />
-            </RiseIn>
-          ))}
-        </View>
-      ) : null}
+      {(["waiting", "talking"] as const).map((key) =>
+        data[key].length > 0 ? (
+          <View key={key} style={styles.section}>
+            <SectionTitle>{PROPOSAL_LIST_TEXT.sections[key]}</SectionTitle>
+            {/* カードは順に浮かび上がる（設計判断 117） */}
+            {data[key].map((item, index) => (
+              <RiseIn key={item.id} delay={Math.min(index, 5) * 90}>
+                <ProposalCard item={item} onPress={() => onOpen(item)} />
+              </RiseIn>
+            ))}
+          </View>
+        ) : null,
+      )}
 
       {data.past.length > 0 ? (
         <View style={styles.section}>
-          <SectionTitle>これまでのお相手</SectionTitle>
+          <SectionTitle>{PROPOSAL_LIST_TEXT.sections.past}</SectionTitle>
           <View style={styles.grid}>
             {data.past.map((item) => (
               <PastCard key={item.id} item={item} onPress={() => onOpen(item)} />
@@ -65,13 +75,22 @@ function ageLabel(age: number | null): string {
   return age !== null ? `${age}歳` : "";
 }
 
-/** 新着のお相手（写真を大きく見せる。Web の components/proposal-card.tsx） */
-function FreshCard({ item, onPress }: { item: ProposalItem; onPress: () => void }) {
+/**
+ * 返事を待っているお相手・話している途中のお相手（写真を大きく見せる。Web の components/proposal-card.tsx）。
+ * AI どうしが話している途中は、何日目かを出す（判定の理由と相性の目安は、会話が終わってから。設計判断 197）
+ */
+function ProposalCard({ item, onPress }: { item: ProposalItem; onPress: () => void }) {
+  const colors = useColors();
   const styles = useStyles();
+  const progress = item.talking ? TALK_TEXT.progress(item.talking.day, item.talking.days) : null;
+  // 読み上げでは、名前と一緒に、話している途中か・返事の案内も伝える
+  const label = [item.name + "さん", ageLabel(item.age), item.area ?? "", progress ?? "", item.note]
+    .filter((part) => part !== "")
+    .join(" ");
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${item.name}さん ${ageLabel(item.age)} ${item.area ?? ""}`.trim()}
+      accessibilityLabel={label}
       onPress={onPress}
       style={({ pressed }) => [styles.freshCard, pressed && styles.pressed]}
     >
@@ -96,6 +115,12 @@ function FreshCard({ item, onPress }: { item: ProposalItem; onPress: () => void 
         </View>
       </View>
       <View style={styles.freshBody}>
+        {progress ? (
+          <View style={styles.progress}>
+            <LiveDot />
+            <Text style={styles.progressLabel}>{progress}</Text>
+          </View>
+        ) : null}
         {item.interests.length > 0 ? (
           <View style={styles.chips} accessibilityLabel="趣味">
             {item.interests.slice(0, 5).map((label) => (
@@ -107,11 +132,16 @@ function FreshCard({ item, onPress }: { item: ProposalItem; onPress: () => void 
         ) : null}
         {item.highlight ? (
           <View style={styles.highlight}>
-            <Text style={styles.highlightTitle}>✦ AIどうしの会話から</Text>
+            <Text style={styles.highlightTitle}>✦ {PROPOSAL_LIST_TEXT.highlight(item.talk)}</Text>
             <Text style={styles.body}>{item.highlight}</Text>
           </View>
         ) : null}
-        <Muted>回答期限：{formatDateTime(item.expiresAt)}</Muted>
+        <View style={styles.noteRow}>
+          {item.view === "awaiting_partner" ? (
+            <HeartIcon color={colors.heart} size={12} filled />
+          ) : null}
+          <Text style={styles.note}>{item.note}</Text>
+        </View>
       </View>
     </Pressable>
   );
@@ -188,6 +218,10 @@ const useStyles = makeStyles((colors) => ({
   captionAge: { fontSize: 18, fontWeight: "700" },
   captionArea: { color: colors.white, fontSize: font.small, opacity: 0.9 },
   freshBody: { padding: space.lg, gap: space.md },
+  progress: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  progressLabel: { color: colors.brandStrong, fontSize: font.small, fontWeight: "700" },
+  noteRow: { flexDirection: "row", alignItems: "center", gap: space.xs },
+  note: { flexShrink: 1, color: colors.muted, fontSize: 12, lineHeight: 18 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: {
     color: colors.brandStrong,

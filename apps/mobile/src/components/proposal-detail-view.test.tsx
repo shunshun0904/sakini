@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { StyleSheet, type ViewStyle } from "react-native";
 import { ApiError } from "@sakini/api-client";
-import { AI_CHAT_TEXT, type AiChatResponse } from "@sakini/shared";
+import { AI_CHAT_TEXT, COMPATIBILITY_TEXT, TALK_TEXT, type AiChatResponse } from "@sakini/shared";
 import type { ProposalDetail } from "@/lib/proposals";
 import { SCREEN_MAX_WIDTH } from "@/theme";
 import type { AiChatActions } from "./ai-chat-talk";
@@ -39,11 +39,38 @@ const base: ProposalDetail = {
   mySide: "b",
   labels: { a: "あやねさんのAI", b: "あなたのAI" },
   view: "awaiting_you",
+  talk: "legacy",
+  likesFrom: null,
+  talkDay: null,
+  talkDays: null,
   expiresAt: "2026-11-27T00:00:00Z",
   matchId: null,
   photoUrls: [],
   myName: "ゆうた",
   myPhotoUrl: null,
+};
+
+/** いまの時刻（日本時間 11月24日 21:00） */
+const NOW = new Date("2026-11-24T12:00:00Z");
+
+/**
+ * AI どうしが話している途中（2日目まで見えている。設計判断 197）。判定の理由と相性の目安は、
+ * 会話が終わるまで読み込みで外している
+ */
+const talking: ProposalDetail = {
+  ...base,
+  reasons: [],
+  compatibility: null,
+  messages: [1, 2, 7, 8].map((turn) => ({
+    turn,
+    speaker: turn % 2 === 1 ? ("a" as const) : ("b" as const),
+    content: `発言${turn}`,
+    day: turn <= 6 ? 1 : 2,
+  })),
+  talk: "talking",
+  likesFrom: "2026-11-25T21:00:00Z",
+  talkDay: 2,
+  talkDays: 3,
 };
 
 /** AIとの会話（設計判断 190）。運営が使えるようにしていて、まだ話していない */
@@ -80,11 +107,13 @@ async function renderDetail(
     onReportAi = jest.fn(async () => undefined),
     onBlock = jest.fn(async () => undefined),
     chat = null,
+    now = NOW,
   }: {
     onReport?: jest.Mock;
     onReportAi?: jest.Mock;
     onBlock?: jest.Mock;
     chat?: AiChatResponse | null;
+    now?: Date;
   } = {},
 ) {
   const onOpenChat = jest.fn();
@@ -97,20 +126,27 @@ async function renderDetail(
       onReportAi={onReportAi}
       onBlock={onBlock}
       onOpenChat={onOpenChat}
+      now={now}
     />,
   );
   return { onReport, onReportAi, onBlock, onOpenChat };
 }
 
 describe("ProposalDetailView", () => {
-  it("名前・共通の趣味・会話からの理由・自己紹介を出し、会話は4件まで見せて続きを開ける", async () => {
+  it("名前・共通の趣味・AIの感想（理由と相性の目安）・自己紹介を出し、前の流れの会話は4件まで見せて続きを開ける", async () => {
     await renderDetail(base);
     expect(screen.getByRole("header", { name: "あやね　30歳" })).toBeTruthy();
     expect(screen.getByLabelText("旅行（共通）")).toBeTruthy();
+    expect(screen.getByRole("header", { name: `✦ ${TALK_TEXT.impressionTitle}` })).toBeTruthy();
     expect(screen.getByText("休日の過ごし方が近い")).toBeTruthy();
-    expect(screen.getByText("相性 83%")).toBeTruthy();
-    expect(screen.getByText("AIどうしの会話からの目安です")).toBeTruthy();
+    // 相性の目安は、AIの感想の中に、意味の説明と一緒に1つだけ出す
+    expect(screen.getAllByText("相性 83%")).toHaveLength(1);
+    expect(
+      screen.getByText(`${TALK_TEXT.impressionLead}相性の％は、${COMPATIBILITY_TEXT.note}`),
+    ).toBeTruthy();
     expect(screen.getByText("都内で働いています。")).toBeTruthy();
+    // 前の流れの会話は、日ごとに区切らない
+    expect(screen.queryByText(TALK_TEXT.dayLabel(1))).toBeNull();
     expect(screen.getByText("発言4")).toBeTruthy();
     expect(screen.queryByText("発言5")).toBeNull();
     await fireEvent.press(screen.getByText("続きを読む（残り4件）"));
@@ -122,6 +158,63 @@ describe("ProposalDetailView", () => {
     await renderDetail({ ...base, view: "awaiting_partner" });
     expect(screen.getByText("いいねしました！")).toBeTruthy();
     expect(screen.getByText(/あやねさんの返事を待っています/)).toBeTruthy();
+    expect(screen.getByText(/（期限：11月27日（金）9:00）。$/)).toBeTruthy();
+  });
+
+  it("AI どうしが話している途中は、何日目かと、いいねを受け付け始める時刻を出し、会話を日ごとに区切る（設計判断 197）", async () => {
+    await renderDetail(talking);
+    expect(screen.getByText(TALK_TEXT.progress(2, 3))).toBeTruthy();
+    expect(
+      screen.getByText(
+        `${TALK_TEXT.schedule}${TALK_TEXT.likesFrom("2026-11-25T21:00:00Z")}${TALK_TEXT.declineAnytime}${TALK_TEXT.impressionLater}`,
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole("header", { name: TALK_TEXT.dayLabel(1) })).toBeTruthy();
+    expect(screen.getByRole("header", { name: TALK_TEXT.dayLabel(2) })).toBeTruthy();
+    expect(screen.getByLabelText(`AIどうしの会話（${TALK_TEXT.dayLabel(2)}）`)).toBeTruthy();
+    // 数晩の会話は畳まず、続きが届くことを書く
+    expect(screen.getByText("発言8")).toBeTruthy();
+    expect(screen.queryByText(/続きを読む/)).toBeNull();
+    expect(screen.getByText(TALK_TEXT.more)).toBeTruthy();
+    // AIの感想（相性の目安）は会話が終わってから
+    expect(screen.queryByRole("header", { name: `✦ ${TALK_TEXT.impressionTitle}` })).toBeNull();
+    expect(screen.queryByText(/相性/)).toBeNull();
+  });
+
+  it("話している途中でも、いいねを受け付け始めたら、そのことを書く", async () => {
+    await renderDetail(talking, { now: new Date("2026-11-25T22:00:00Z") });
+    expect(
+      screen.getByText(
+        `${TALK_TEXT.schedule}${TALK_TEXT.likesOpenDuringTalk}${TALK_TEXT.impressionLater}`,
+      ),
+    ).toBeTruthy();
+  });
+
+  it("話している途中にいいねしたら、会話が続くことを伝え、期限は出さない", async () => {
+    await renderDetail({ ...talking, view: "awaiting_partner" });
+    expect(screen.getByText(TALK_TEXT.progress(2, 3))).toBeTruthy();
+    expect(screen.getByText(`${TALK_TEXT.schedule}${TALK_TEXT.impressionLater}`)).toBeTruthy();
+    expect(screen.getByText(TALK_TEXT.likedDuringTalk("あやね"))).toBeTruthy();
+    expect(screen.queryByText(/期限/)).toBeNull();
+  });
+
+  it("会話が終わったら、AIの感想を読んで決めるよう案内する", async () => {
+    await renderDetail({
+      ...talking,
+      talk: "ended",
+      reasons: ["話のテンポが合う", "休日の過ごし方が違う"],
+      compatibility: 58,
+    });
+    expect(screen.getByText(TALK_TEXT.ended)).toBeTruthy();
+    expect(
+      screen.getByText("会話の全体と「AIの感想」を読んで、本マッチングするか決めましょう。"),
+    ).toBeTruthy();
+    expect(screen.getByRole("header", { name: `✦ ${TALK_TEXT.impressionTitle}` })).toBeTruthy();
+    expect(screen.getByText("休日の過ごし方が違う")).toBeTruthy();
+    expect(screen.getByText("相性 58%")).toBeTruthy();
+    expect(screen.queryByText(TALK_TEXT.progress(2, 3))).toBeNull();
+    expect(screen.queryByText(TALK_TEXT.more)).toBeNull();
+    expect(screen.getByRole("header", { name: TALK_TEXT.dayLabel(2) })).toBeTruthy();
   });
 
   it("本マッチングしたら知らせ、「メッセージを送る」でやり取りを開く", async () => {

@@ -2,7 +2,9 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import {
   AI_CHAT_TALKERS_TEXT,
   ALREADY_REGISTERED_TEXT,
+  AUTO_MATCHING_TEXT,
   CONVERSATION_COUNT_TEXT,
+  HOME_MATCHING_TEXT,
   PATHS,
   PENDING_LIMIT_TEXT,
   QUESTIONNAIRE_REVIEW_TEXT,
@@ -16,7 +18,8 @@ const base: HomeData = {
   step: { kind: "home" },
   phase: "beta",
   paused: false,
-  summary: { awaitingYou: 2, newMatches: 1, talks: 3, unread: 4 },
+  autoMatching: true,
+  summary: { awaitingYou: 2, talking: false, newMatches: 1, talks: 3, unread: 4 },
   suggestReview: false,
   pendingLimit: 5,
   conversations: 12,
@@ -233,5 +236,59 @@ describe("HomeView", () => {
   it("返事待ちが上限より少なければ、案内しない", async () => {
     await renderHome(base);
     expect(screen.queryByText(PENDING_LIMIT_TEXT.title)).toBeNull();
+  });
+
+  describe("AIどうしの数晩の会話（設計判断 197）", () => {
+    it("返事を待っているお相手と、AIどうしが話している途中なら、そう出す", async () => {
+      await renderHome({ ...base, summary: { ...base.summary!, talking: true } });
+      expect(screen.getByText("AIがお相手と話しています")).toBeTruthy();
+    });
+
+    it("返事を待っているお相手がいなければ、今夜もAIが選ぶことと、待つ間の光の玉を出す", async () => {
+      await renderHome({ ...base, summary: { ...base.summary!, awaitingYou: 0 } });
+      expect(screen.getByText("今夜もAIがお相手を選びます")).toBeTruthy();
+      expect(screen.getByText(HOME_MATCHING_TEXT.waitingTitle)).toBeTruthy();
+      expect(screen.getByText(HOME_MATCHING_TEXT.waitingBody)).toBeTruthy();
+      expect(screen.queryByText(AUTO_MATCHING_TEXT.homeTitle)).toBeNull();
+    });
+
+    it("毎晩の自動のAIマッチングを止めていれば、そのことと、設定から始められることを出す（光の玉は出さない）", async () => {
+      await renderHome({
+        ...base,
+        autoMatching: false,
+        summary: { ...base.summary!, awaitingYou: 0 },
+      });
+      expect(screen.getByText("さがすで、お相手を選べます")).toBeTruthy();
+      expect(screen.getByText(AUTO_MATCHING_TEXT.homeTitle)).toBeTruthy();
+      expect(screen.getByText(/設定から、また始められます。/)).toBeTruthy();
+      expect(screen.queryByText(HOME_MATCHING_TEXT.waitingTitle)).toBeNull();
+    });
+
+    it("自分で止めているときは、返事待ちの上限の案内ではなく、止めていることを出す", async () => {
+      await renderHome({
+        ...base,
+        autoMatching: false,
+        summary: { ...base.summary!, awaitingYou: 5 },
+      });
+      expect(screen.getByText(AUTO_MATCHING_TEXT.homeTitle)).toBeTruthy();
+      expect(screen.queryByText(PENDING_LIMIT_TEXT.title)).toBeNull();
+      // 返事を待っているお相手がいれば、見出しはそちら
+      expect(screen.getByText("AIが先に話しておきました")).toBeTruthy();
+    });
+
+    it("お休み中・事前登録の間は、自動を止めている案内を出さない", async () => {
+      await renderHome({ ...base, autoMatching: false, paused: true });
+      expect(screen.getByText("お相手探しはお休み中です")).toBeTruthy();
+      expect(screen.queryByText(AUTO_MATCHING_TEXT.homeTitle)).toBeNull();
+
+      await renderHome({
+        ...base,
+        autoMatching: false,
+        phase: "prelaunch",
+        summary: { ...base.summary!, awaitingYou: 0 },
+      });
+      expect(screen.getByText("事前登録ありがとうございます")).toBeTruthy();
+      expect(screen.queryByText(AUTO_MATCHING_TEXT.homeTitle)).toBeNull();
+    });
   });
 });

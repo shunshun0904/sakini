@@ -8,7 +8,7 @@ type TouchClient = {
 
 /**
  * 開いたことを記録する（設計判断 124）。ログインしている間、起動したときと前面に戻ったときに、
- * 前の記録から1時間たっていれば記録する（しばらく開いていない人には、毎晩のAIの会話を作らないため。
+ * 前の記録から1時間たっていれば記録する（しばらく開いていない人は、毎晩の新しいAIマッチングの相手にしないため。
  * DB 関数 touch_activity も1時間で区切る）。記録できなかったときは、次に前面に戻ったときにまた試す
  */
 export function useActivityHeartbeat(supabase: TouchClient, signedIn: boolean): void {

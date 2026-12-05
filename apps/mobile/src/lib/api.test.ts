@@ -28,6 +28,7 @@ describe("createAppApi", () => {
             discoverable: true,
             researchParticipation: true,
             aiChatOpen: true,
+            autoMatching: false,
             status: "active",
           }),
           { status: 200 },
@@ -43,6 +44,7 @@ describe("createAppApi", () => {
       discoverable: true,
       researchParticipation: true,
       aiChatOpen: true,
+      autoMatching: false,
       status: "active",
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -51,6 +53,26 @@ describe("createAppApi", () => {
     expect(init?.method).toBe("PATCH");
     expect((init?.headers as Record<string, string>).Authorization).toBe("Bearer token-123");
     expect(init?.credentials).toBe("omit");
+  });
+
+  it("前の版のサーバーが毎晩の自動のAIマッチングを返さなくても、オン（既定）として読む（設計判断 197）", async () => {
+    const fetchMock = jest.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            emailNotifications: true,
+            pushNotifications: true,
+            discoverable: true,
+            researchParticipation: true,
+            aiChatOpen: true,
+            status: "active",
+          }),
+          { status: 200 },
+        ),
+    );
+    const api = createAppApi(config, sessionSource("token-123"), fetchMock as typeof fetch);
+    const result = await api.updateSettings({ discoverable: true });
+    expect(result.autoMatching).toBe(true);
   });
 
   it("有料会員の申し込みとお支払いの管理（Stripe）は持たない（設計判断 70）", () => {

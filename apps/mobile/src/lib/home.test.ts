@@ -59,7 +59,36 @@ describe("summarizeHome", () => {
       ],
       NOW,
     );
-    expect(summary).toEqual({ awaitingYou: 1, newMatches: 1, talks: 1, unread: 2 });
+    expect(summary).toEqual({
+      awaitingYou: 1,
+      talking: false,
+      newMatches: 1,
+      talks: 1,
+      unread: 2,
+    });
+  });
+
+  it("AIどうしが話している途中のお相手は、期限の見込みを過ぎていても返事待ちに数え、話している途中かを返す（設計判断 197）", () => {
+    const talking = proposal({
+      proposal_id: "talking",
+      talk_status: "talking",
+      // 会話の途中の期限は見込み（会話が延びると、見込みを過ぎることがある）
+      expires_at: "2026-11-24T11:00:00Z",
+      likes_from: "2026-11-25T21:00:00Z",
+      talk_day: 1,
+      talk_days: 3,
+    });
+    const ended = proposal({ proposal_id: "ended", talk_status: "ended" });
+    expect(summarizeHome([talking, ended], [], NOW)).toMatchObject({
+      awaitingYou: 2,
+      talking: true,
+    });
+    expect(summarizeHome([ended], [], NOW)).toMatchObject({ awaitingYou: 1, talking: false });
+    // いいねして返事を待っている途中の会話は、あなたの返事待ちに数えない
+    expect(summarizeHome([{ ...talking, status: "accepted" }], [], NOW)).toMatchObject({
+      awaitingYou: 0,
+      talking: false,
+    });
   });
 });
 
@@ -123,12 +152,26 @@ describe("loadHome", () => {
       step: { kind: "home" },
       phase: "beta",
       paused: false,
-      summary: { awaitingYou: 1, newMatches: 1, talks: 0, unread: 0 },
+      autoMatching: true,
+      summary: { awaitingYou: 1, talking: false, newMatches: 1, talks: 0, unread: 0 },
       suggestReview: false,
       pendingLimit: 5,
       conversations: 7,
       aiChatTalkers: 3,
     });
+  });
+
+  it("毎晩の自動のAIマッチングを止めていれば、そのことを返す（設計判断 197）", async () => {
+    const supabase = fakeSupabase(
+      {
+        profiles: { ...readyProfile, auto_matching: false },
+        age_verifications: { status: "approved" },
+        agent_personas: { id: "persona-1" },
+      },
+      { service_phase: "beta", list_my_proposals: [], list_my_matches: [] },
+    );
+    const home = await loadHome(supabase, "u1", { now: NOW });
+    expect(home?.autoMatching).toBe(false);
   });
 
   it("AIが話した人数を読めなくても、ホームは出す（数を出さないだけ。設計判断 126）", async () => {
@@ -142,7 +185,13 @@ describe("loadHome", () => {
       ["my_conversation_count"],
     );
     const home = await loadHome(supabase, "u1", { now: NOW });
-    expect(home?.summary).toEqual({ awaitingYou: 0, newMatches: 0, talks: 0, unread: 0 });
+    expect(home?.summary).toEqual({
+      awaitingYou: 0,
+      talking: false,
+      newMatches: 0,
+      talks: 0,
+      unread: 0,
+    });
     expect(home?.conversations).toBeNull();
   });
 

@@ -1,7 +1,9 @@
 import {
   AI_CHAT_TALKERS_TEXT,
   ALREADY_REGISTERED_TEXT,
+  AUTO_MATCHING_TEXT,
   CONVERSATION_COUNT_TEXT,
+  HOME_MATCHING_TEXT,
   PATHS,
   PENDING_LIMIT_TEXT,
   QUESTIONNAIRE_REVIEW_TEXT,
@@ -51,6 +53,8 @@ export function HomeView({
   const styles = useStyles();
   const { step, summary } = data;
   const prelaunch = data.phase === "prelaunch";
+  // 毎晩の自動のAIマッチングを止めているか（設計判断 197。Web のホームと同じ）
+  const autoOff = step.kind === "home" && !prelaunch && !data.paused && !data.autoMatching;
 
   return (
     <View style={styles.stack}>
@@ -132,15 +136,24 @@ export function HomeView({
         </Notice>
       ) : null}
 
-      {/* 返事待ちが上限に達して、毎晩のAIの会話を止めているとき（設計判断 124。Web のホームと同じ） */}
+      {/* 返事待ちが上限に達して、毎晩の自動のAIマッチングを止めているとき（設計判断 124。Web のホームと同じ）。
+          自分で止めているときは、そちらを案内する */}
       {step.kind === "home" &&
       summary &&
       !prelaunch &&
       !data.paused &&
+      !autoOff &&
       data.pendingLimit !== null &&
       pendingLimitReached(summary.awaitingYou, data.pendingLimit) ? (
         <Notice title={PENDING_LIMIT_TEXT.title}>
           {PENDING_LIMIT_TEXT.body(data.pendingLimit)}
+        </Notice>
+      ) : null}
+
+      {/* 毎晩の自動のAIマッチングを止めているとき（設計判断 197。Web のホームと同じ） */}
+      {autoOff ? (
+        <Notice title={AUTO_MATCHING_TEXT.homeTitle}>
+          {AUTO_MATCHING_TEXT.homeBody}設定から、また始められます。
         </Notice>
       ) : null}
 
@@ -149,15 +162,14 @@ export function HomeView({
       summary &&
       !prelaunch &&
       !data.paused &&
+      !autoOff &&
       summary.awaitingYou === 0 ? (
         <RiseIn delay={120}>
           <Card>
             <View style={styles.orbCard}>
               <AiOrb />
-              <Text style={styles.cardTitle}>あなたのAIが、毎晩お相手と話してみます</Text>
-              <Muted>
-                AIマッチングしたら、お知らせします。あなたは待っているだけで大丈夫です。
-              </Muted>
+              <Text style={styles.cardTitle}>{HOME_MATCHING_TEXT.waitingTitle}</Text>
+              <Muted>{HOME_MATCHING_TEXT.waitingBody}</Muted>
             </View>
           </Card>
         </RiseIn>
@@ -260,13 +272,16 @@ function headline(data: HomeData): string {
       return "ご利用いただけません";
     case "alreadyRegistered":
       return ALREADY_REGISTERED_TEXT.title;
-    case "home":
-      if (data.summary && data.summary.awaitingYou > 0 && data.phase !== "prelaunch") {
-        return "AIが先に話しておきました";
-      }
-      return data.phase === "prelaunch"
-        ? "事前登録ありがとうございます"
-        : "今夜もAIがお相手と話します";
+    case "home": {
+      // Web のホームと同じ見出し（返事を待っているお相手がいれば、話している途中か・終わったか。設計判断 197）
+      const prelaunch = data.phase === "prelaunch";
+      return HOME_MATCHING_TEXT.headline({
+        awaitingYou: prelaunch ? 0 : (data.summary?.awaitingYou ?? 0),
+        talking: data.summary?.talking ?? false,
+        prelaunch,
+        autoMatching: prelaunch || data.paused || data.autoMatching,
+      });
+    }
   }
 }
 

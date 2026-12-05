@@ -2,25 +2,29 @@ import { ScrollView, View, useWindowDimensions } from "react-native";
 import {
   AI_CHAT_TEXT,
   COMPATIBILITY_TEXT,
+  TALK_TEXT,
+  formatJstMoment,
+  likesOpen,
   truncateAiReportExcerpt,
   type AiChatResponse,
   type AiReportRequest,
 } from "@sakini/shared";
-import { formatDateTime } from "@/lib/format";
 import type { ProposalDetail } from "@/lib/proposals";
 import { font, makeStyles, radius, SCREEN_MAX_WIDTH, space } from "@/theme";
 import { AiChatTalk, type AiChatActions } from "./ai-chat-talk";
 import { AiChatTurnList } from "./ai-chat-turns";
 import { AiReportAction } from "./ai-report";
 import { ConversationLog } from "./conversation-log";
+import { LiveDot } from "./motion";
 import { ProfilePhoto } from "./photo";
 import { SafetyActions, type ReportInput } from "./safety-actions";
 import { Button, Card, Muted, Notice } from "./ui";
 import { Text } from "./text";
 
 /**
- * お相手のプロフィール（Web の /proposals/[id] と同じ）。写真・自己紹介・AIどうしの会話と、
- * あなたのAIが「相性がよさそう」と思った理由を見せる。いいね／見送るは画面の下（RespondActions）。
+ * お相手のプロフィール（Web の /proposals/[id] と同じ）。写真・自己紹介・AIどうしの会話を見せる。
+ * AIどうしは数日かけて話し、発言は見える時刻から1日目・2日目…と届く。会話が終わったら「AIの感想」
+ * （あなたの AI の感想と相性の目安）を出す（設計判断 197）。いいね／見送るは画面の下（RespondActions）。
  * AIとの会話（設計判断 190）：お相手の AI と話す欄と、お相手が自分の AI と話した会話（持ち主が読む）
  */
 export function ProposalDetailView({
@@ -31,6 +35,7 @@ export function ProposalDetailView({
   onReportAi,
   onBlock,
   onOpenChat,
+  now = new Date(),
 }: {
   data: ProposalDetail;
   /** AIとの会話（API の GET /api/proposals/{id}/ai-chat）。読めなかったときは null（欄を出さない） */
@@ -43,9 +48,16 @@ export function ProposalDetailView({
   onBlock: () => Promise<void>;
   /** 本マッチングのやり取りを開く */
   onOpenChat: (matchId: string) => void;
+  /** いまの時刻（いいねを受け付けているかの案内に使う。テストで決めるため） */
+  now?: Date;
 }) {
   const styles = useStyles();
   const { name } = data;
+  // AI どうしが話している途中か（返事をしたあとも、会話は続く。設計判断 197）
+  const talking =
+    data.talk === "talking" && (data.view === "awaiting_you" || data.view === "awaiting_partner");
+  // AIの感想（あなたの AI の判定の理由と、相性の目安）は会話が終わってから（読み込みで外している）
+  const impression = data.reasons.length > 0 || data.compatibility !== null;
   // 運営が止めているときは話す欄を出さない。話せなくなっても、話した会話は読める
   const talk = aiChat?.talk;
   const showTalk = talk !== undefined && talk.enabled && (talk.available || talk.turns.length > 0);
@@ -55,17 +67,8 @@ export function ProposalDetailView({
       <Photos name={name} urls={data.photoUrls} />
 
       <View style={styles.headline}>
-        <View style={styles.badgeRow}>
-          <Text style={styles.badge}>✦ AIマッチング</Text>
-          {data.compatibility !== null ? (
-            <>
-              <Text style={styles.compatibility}>
-                {COMPATIBILITY_TEXT.label(data.compatibility)}
-              </Text>
-              <Text style={styles.compatibilityNote}>{COMPATIBILITY_TEXT.note}</Text>
-            </>
-          ) : null}
-        </View>
+        {/* 相性の目安は、下の「AIの感想」に、意味の説明と一緒に出す */}
+        <Text style={styles.badge}>✦ AIマッチング</Text>
         <Text style={styles.name} accessibilityRole="header">
           {name}
           {data.age !== null ? <Text style={styles.age}>　{data.age}歳</Text> : null}
@@ -86,14 +89,56 @@ export function ProposalDetailView({
         ) : null}
       </View>
 
+      {talking ? (
+        <View style={styles.talking}>
+          <View style={styles.talkingTitleRow}>
+            <LiveDot />
+            <Text style={styles.talkingTitle}>
+              {TALK_TEXT.progress(data.talkDay, data.talkDays)}
+            </Text>
+          </View>
+          <Text style={styles.body}>
+            {TALK_TEXT.schedule}
+            {data.view === "awaiting_you"
+              ? likesOpen(data.likesFrom, now) || !data.likesFrom
+                ? TALK_TEXT.likesOpenDuringTalk
+                : `${TALK_TEXT.likesFrom(data.likesFrom)}${TALK_TEXT.declineAnytime}`
+              : null}
+            {TALK_TEXT.impressionLater}
+          </Text>
+        </View>
+      ) : null}
+      {data.talk === "ended" && data.view === "awaiting_you" ? (
+        <Notice title={TALK_TEXT.ended}>
+          {impression
+            ? "会話の全体と「AIの感想」を読んで、本マッチングするか決めましょう。"
+            : "会話の全体を読んで、本マッチングするか決めましょう。"}
+        </Notice>
+      ) : null}
+
       <StatusNotice data={data} onOpenChat={onOpenChat} />
 
-      {data.reasons.length > 0 ? (
+      {/* AIの感想：会話が終わってから、あなたの AI の感想と相性の目安を出す（設計判断 197）。
+          会話のあとの判定で AIマッチングを止めないので、合わないところを挙げることもある（印は付けない） */}
+      {impression ? (
         <Card>
-          <Text style={styles.cardTitleBrand}>✦ AIどうしの会話から</Text>
+          <View style={styles.impressionHeader}>
+            <Text style={styles.cardTitleBrand} accessibilityRole="header">
+              ✦ {TALK_TEXT.impressionTitle}
+            </Text>
+            {data.compatibility !== null ? (
+              <Text style={styles.compatibility}>
+                {COMPATIBILITY_TEXT.label(data.compatibility)}
+              </Text>
+            ) : null}
+          </View>
+          <Muted>
+            {TALK_TEXT.impressionLead}
+            {data.compatibility !== null ? `相性の％は、${COMPATIBILITY_TEXT.note}` : null}
+          </Muted>
           {data.reasons.map((reason) => (
             <View key={reason} style={styles.reason}>
-              <Text style={styles.check}>✓</Text>
+              <View style={styles.reasonDot} />
               <Text style={[styles.body, styles.flex]}>{reason}</Text>
             </View>
           ))}
@@ -118,11 +163,14 @@ export function ProposalDetailView({
 
       <Card>
         <Text style={styles.cardTitle}>AIどうしの会話</Text>
+        {/* 数晩の会話は日ごとに区切り、畳まない（新しい日の発言を読みに来るため）。前の流れは今のまま畳む */}
         <ConversationLog
           messages={data.messages}
           mySide={data.mySide}
           labels={data.labels}
-          collapseAfter={4}
+          collapseAfter={data.talk === "legacy" ? 4 : undefined}
+          byDay={data.talk !== "legacy"}
+          more={data.talk === "talking" ? TALK_TEXT.more : undefined}
         />
         <AiReportAction
           target={{ source: "conversation", sessionId: data.sessionId }}
@@ -216,9 +264,10 @@ function StatusNotice({
     case "awaiting_partner":
       return (
         <Notice tone="ok" title="いいねしました！">
-          {name}
-          さんの返事を待っています。お互いに「いいね」したら本マッチング。メールとアプリでお知らせします（期限：
-          {formatDateTime(data.expiresAt)}）。
+          {/* 会話の途中は、期限がまだ見込みなので出さない（設計判断 197） */}
+          {data.talk === "talking"
+            ? TALK_TEXT.likedDuringTalk(name)
+            : `${name}さんの返事を待っています。お互いに「いいね」したら本マッチング。メールとアプリでお知らせします（期限：${formatJstMoment(data.expiresAt)}）。`}
         </Notice>
       );
     case "matched": {
@@ -254,7 +303,25 @@ const useStyles = makeStyles((colors) => ({
   photo: { borderRadius: radius.lg },
   photoRow: { gap: space.sm },
   headline: { gap: space.xs },
-  badgeRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm },
+  // AI どうしが話している途中の帯（Web の詳細の role="status" の帯）
+  talking: {
+    gap: space.xs,
+    borderRadius: radius.lg,
+    borderColor: colors.brand,
+    borderWidth: 1,
+    backgroundColor: colors.brandSoft,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+  },
+  talkingTitleRow: { flexDirection: "row", alignItems: "center", gap: space.sm },
+  talkingTitle: { color: colors.ink, fontSize: font.small, fontWeight: "800" },
+  impressionHeader: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: space.sm,
+  },
   compatibility: {
     color: colors.surface,
     backgroundColor: colors.brand,
@@ -265,7 +332,6 @@ const useStyles = makeStyles((colors) => ({
     paddingVertical: space.xs,
     overflow: "hidden",
   },
-  compatibilityNote: { color: colors.muted, fontSize: 12 },
   badge: {
     alignSelf: "flex-start",
     color: colors.brandStrong,
@@ -295,7 +361,13 @@ const useStyles = makeStyles((colors) => ({
   cardTitle: { color: colors.ink, fontSize: font.body, fontWeight: "800" },
   cardTitleBrand: { color: colors.brandStrong, fontSize: font.body, fontWeight: "800" },
   reason: { flexDirection: "row", gap: space.sm },
-  check: { color: colors.brandText, fontSize: font.body, fontWeight: "800" },
+  reasonDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginTop: 7,
+    backgroundColor: colors.brand,
+  },
   body: { color: colors.ink, fontSize: font.small, lineHeight: 21 },
   flex: { flex: 1 },
 }));

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { ApiError } from "@sakini/api-client";
 import {
   AI_CHAT_TEXT,
+  AUTO_MATCHING_TEXT,
   BLOCK_LIST_TEXT,
   EMAIL_CHANGE_TEXT,
   PATHS,
@@ -19,6 +20,7 @@ const active: SettingsData = {
   emailNotifications: true,
   pushNotifications: true,
   discoverable: true,
+  autoMatching: true,
   researchParticipation: true,
   aiChatOpen: true,
   aiChatEnabled: false,
@@ -51,7 +53,7 @@ async function renderSettings(
           discoverable: body.discoverable ?? data.discoverable,
           researchParticipation: body.researchParticipation ?? data.researchParticipation,
           aiChatOpen: body.aiChatOpen ?? data.aiChatOpen,
-          autoMatching: body.autoMatching ?? true,
+          autoMatching: body.autoMatching ?? data.autoMatching,
           status:
             body.agentPaused === undefined ? data.status : body.agentPaused ? "paused" : "active",
         }) satisfies SettingsResponse,
@@ -183,6 +185,34 @@ describe("SettingsView", () => {
     );
     expect(onUpdate).toHaveBeenLastCalledWith({ agentPaused: true });
     expect(screen.getByText("一時停止中")).toBeTruthy();
+  });
+
+  it("毎晩の自動のAIマッチングは、お休みとは別に切り替えて保存する（設計判断 197）", async () => {
+    const toggle = () => screen.getByRole("switch", { name: AUTO_MATCHING_TEXT.settingLabel });
+    const { onUpdate } = await renderSettings(active);
+    expect(screen.getByText(AUTO_MATCHING_TEXT.settingDescription)).toBeTruthy();
+    expect(toggle().props.value).toBe(true);
+    await fireEvent(toggle(), "valueChange", false);
+    expect(onUpdate).toHaveBeenCalledWith({ autoMatching: false });
+    expect(toggle().props.value).toBe(false);
+    // お休みの状態は変えない
+    expect(screen.getByRole("switch", { name: "お相手探しをお休みする" }).props.value).toBe(false);
+
+    // お休み中も切り替えられる（再開してから効く）。登録の途中は切り替えられない
+    await renderSettings({ ...active, status: "paused", autoMatching: false });
+    expect(toggle().props.value).toBe(false);
+    expect(toggle().props.disabled).toBe(false);
+    await renderSettings({ ...active, status: "onboarding", canPause: false, inService: false });
+    expect(toggle().props.disabled).toBe(true);
+  });
+
+  it("メール通知の説明に、AIマッチングの始まりと会話の終わりを書く（設計判断 197）", async () => {
+    await renderSettings(active);
+    expect(
+      screen.getByText(
+        "AIマッチングの始まりと、AIどうしの会話の終わり、本マッチング、メッセージをメールでお知らせします。",
+      ),
+    ).toBeTruthy();
   });
 
   it("保存できなければ元に戻し、理由を出す", async () => {

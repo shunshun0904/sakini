@@ -65,7 +65,7 @@ export type ChatData = {
   photoUrl: string | null;
   /** お相手のプロフィール（提案の画面）。自分宛ての提案がなければ null */
   proposalId: string | null;
-  /** あなたのAIが「相性がよさそう」と思った理由（最初のメッセージの話題のヒント） */
+  /** 「AIの感想」の相性がよさそうな点（AIどうしの会話を終えて、あなたのAIが感じたこと。最初のメッセージの話題のヒント） */
   topics: string[];
   /** 新しい200件（古い順） */
   messages: ChatMessage[];

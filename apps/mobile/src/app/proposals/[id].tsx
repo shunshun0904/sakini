@@ -6,7 +6,6 @@ import type { AiChatActions } from "@/components/ai-chat-talk";
 import { ProposalDetailView } from "@/components/proposal-detail-view";
 import { RespondActions } from "@/components/respond-actions";
 import { BackLink, Button, Notice, Screen } from "@/components/ui";
-import { formatDateTime } from "@/lib/format";
 import { loadProposalDetail, type ProposalDetail } from "@/lib/proposals";
 import { useServices, useSession } from "@/lib/services";
 import { useColors } from "@/theme";
@@ -17,7 +16,10 @@ type Result =
 /** 画面に出すもの（プロフィールと、AIとの会話。AIとの会話は読めなければ null で、欄を出さない） */
 type Loaded = { result: Result; aiChat: AiChatResponse | null };
 
-/** お相手のプロフィール（Web の /proposals/[id]）。いいね／見送る、AIとの会話、通報・ブロック */
+/**
+ * お相手のプロフィール（Web の /proposals/[id]）。いいね／見送る、AIとの会話、通報・ブロック。
+ * AI どうしの会話は毎日少しずつ届くので、引っぱって読み直せる（設計判断 197）
+ */
 export default function ProposalScreen() {
   const colors = useColors();
   const router = useRouter();
@@ -93,7 +95,9 @@ export default function ProposalScreen() {
         counterpartPhotoUrl={data.photoUrls[0] ?? null}
         myName={data.myName}
         myPhotoUrl={data.myPhotoUrl}
-        expiresLabel={formatDateTime(data.expiresAt)}
+        talk={data.talk}
+        likesFrom={data.likesFrom}
+        expiresAt={data.expiresAt}
         onRespond={(decision, likenessRating) =>
           api.respondToProposal(data.id, { decision, likenessRating })
         }
