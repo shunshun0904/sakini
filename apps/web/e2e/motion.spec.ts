@@ -58,7 +58,7 @@ test.describe("動きあり", () => {
       await tabs.getByRole("link", { name: "ホーム" }).click();
       await expect(page).toHaveURL(/\/home$/);
       await expect(
-        page.getByRole("heading", { level: 1, name: /今夜もAIがお相手と話します/ }),
+        page.getByRole("heading", { level: 1, name: /今夜もAIがお相手を選びます/ }),
       ).toBeVisible();
     } finally {
       // 後の日次バッチのお相手に混ざらないよう、お休みにする

@@ -6,6 +6,8 @@ import {
   END_MATCH_TEXT,
   HIDDEN_MESSAGE_BODY,
   MESSAGE_CAUTION_NOTES,
+  PROPOSAL_LIST_TEXT,
+  TALK_TEXT,
   TERMS_VERSION,
 } from "@sakini/shared";
 import {
@@ -19,9 +21,11 @@ import {
 } from "./helpers";
 
 /**
- * M3：日次バッチ → AIマッチング → 双方の「いいね」で本マッチング → メッセージ（Realtime）→ 通報とブロック
- * → 運営の対応（メッセージの非表示・利用停止）。
+ * M3：日次バッチ → AIマッチング → AI どうしの数晩の会話（設計判断 197）→ 双方の「いいね」で本マッチング
+ * → メッセージ（Realtime）→ 通報とブロック → 運営の対応（メッセージの非表示・利用停止）。
  * 年齢確認までの手続きは onboarding.spec.ts で確かめているので、ここでは DB に直接用意する。
+ * 会話は毎晩のバッチで1晩ずつ進み、発言は見える時刻から少しずつ届く。夜と時刻を待たずに、DB の時刻を
+ * ずらして進める（revealTalk・openLikes・nextNight）。
  */
 
 const OPERATOR_EMAIL = "ops-e2e@example.com";
@@ -172,7 +176,124 @@ function runDailyBatch(): Record<string, unknown> {
   return JSON.parse(last) as Record<string, unknown>;
 }
 
-test.describe("M3：日次バッチから AIマッチング・本マッチング・メッセージ・通報まで", () => {
+/**
+ * 10分ごとのジョブ（メッセージと、AI どうしの会話の知らせ）を1回動かし、会話の知らせの集計を返す
+ * （AIマッチングの始まり started・会話の終わり ended。設計判断 197）
+ */
+function runNotifications(): Record<string, unknown> {
+  const stdout = execFileSync(
+    "uv",
+    ["run", "python", "-m", "sakini_worker.message_notifications"],
+    {
+      cwd: WORKER_DIR,
+      encoding: "utf8",
+      timeout: 120_000,
+    },
+  );
+  const line = stdout
+    .trim()
+    .split("\n")
+    .findLast((l) => l.startsWith('{"talks"'));
+  return (JSON.parse(line ?? "{}") as { talks?: Record<string, unknown> }).talks ?? {};
+}
+
+/** 2人の AI どうしの会話（どちらが a の側でもよい） */
+async function findSession(x: string, y: string) {
+  const { data, error } = await adminClient()
+    .from("agent_sessions")
+    .select("id, status, days_done, talk_days, ended_reason")
+    .or(`and(user_a.eq.${x},user_b.eq.${y}),and(user_a.eq.${y},user_b.eq.${x})`)
+    .single();
+  if (error) throw error;
+  return data as {
+    id: string;
+    status: string;
+    days_done: number;
+    talk_days: number;
+    ended_reason: string | null;
+  };
+}
+
+/**
+ * 見える時刻を待たずに、これまでの晩の発言を見えるようにする（発言の順のまま、1分ずつ過去へずらす）。
+ * 提案の見せ始め（opens_at）は最初の発言に、会話が終わっていれば、会話の終わり（talk_ends_at）と
+ * AIの感想（判定）は最後の発言に合わせる
+ */
+async function revealTalk(sessionId: string): Promise<void> {
+  const admin = adminClient();
+  const { data: messages, error } = await admin
+    .from("agent_messages")
+    .select("id")
+    .eq("session_id", sessionId)
+    .not("visible_at", "is", null)
+    .order("turn");
+  if (error) throw error;
+  if (!messages?.length) throw new Error(`no messages in ${sessionId}`);
+  const now = Date.now();
+  const at = (i: number) => new Date(now - (messages.length - i) * 60_000).toISOString();
+  const updates = await Promise.all(
+    messages.map((m: { id: number }, i: number) =>
+      admin
+        .from("agent_messages")
+        .update({ visible_at: at(i) })
+        .eq("id", m.id),
+    ),
+  );
+  const failed = updates.find((u) => u.error);
+  if (failed?.error) throw failed.error;
+  const last = at(messages.length - 1);
+  for (const { error: e } of [
+    await admin
+      .from("proposals")
+      .update({ opens_at: at(0) })
+      .eq("session_id", sessionId),
+    await admin
+      .from("proposals")
+      .update({ talk_ends_at: last })
+      .eq("session_id", sessionId)
+      .not("talk_ends_at", "is", null),
+    await admin.from("agent_judgments").update({ visible_at: last }).eq("session_id", sessionId),
+  ]) {
+    if (e) throw e;
+  }
+}
+
+/** いいねの受け付けを始める（2晩目の朝6時を待つ代わり） */
+async function openLikes(sessionId: string): Promise<void> {
+  const { error } = await adminClient()
+    .from("proposals")
+    .update({ likes_from: new Date(Date.now() - 60_000).toISOString() })
+    .eq("session_id", sessionId);
+  if (error) throw error;
+}
+
+/**
+ * 次の晩へ進める。日次バッチは、続きを1日に1晩だけ話す（前に話したバッチの日より後の日だけ）ので、
+ * 前に話した日を前日（日本時間）にする
+ */
+async function nextNight(sessionId: string): Promise<void> {
+  const yesterday = new Date(Date.now() + 9 * 3_600_000 - 86_400_000).toISOString().slice(0, 10);
+  const { error } = await adminClient()
+    .from("agent_sessions")
+    .update({ last_talk_on: yesterday })
+    .eq("id", sessionId)
+    .eq("status", "talking");
+  if (error) throw error;
+}
+
+/**
+ * 毎晩の自動のAIマッチングを止める（設計判断 197）。2晩目からのバッチで、ほかの人と新しく組まないようにする
+ * （途中の会話は続く）
+ */
+async function stopAutoMatching(ids: string[]): Promise<void> {
+  const { error } = await adminClient()
+    .from("profiles")
+    .update({ auto_matching: false })
+    .in("user_id", ids);
+  if (error) throw error;
+}
+
+test.describe("M3：日次バッチから AIマッチング・数晩の会話・本マッチング・メッセージ・通報まで", () => {
   let a: Member;
   let b: Member;
 
@@ -192,46 +313,83 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
       .eq("status", "active");
   });
 
-  test("AIマッチングしたお相手と双方が「いいね」すると本マッチングになり、通報で運営が利用停止にできる", async ({
+  test("AIマッチングしたお相手と、AIどうしの数晩の会話を読んでから双方が「いいね」すると本マッチングになり、通報で運営が利用停止にできる", async ({
     page,
     browser,
   }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(300_000);
 
-    // 1. 日次バッチ：2人のAIが会話し、双方 OK なので AIマッチング（お互いに紹介が届く）
-    const report = runDailyBatch();
-    expect(report.created_sessions).toBeGreaterThanOrEqual(1);
-    expect(report.matched_pairs).toBeGreaterThanOrEqual(1);
-    await waitForMail(a.email, "AIマッチングしました");
+    // 1. 日次バッチ（1晩目）：2人を AIマッチングし、AIどうしが1晩目を話す（設計判断 197）。
+    //    最初の発言が見えたら、10分ごとのジョブがお互いに知らせる（メールにお相手の名前は書かない）
+    const first = runDailyBatch();
+    expect(first.created_sessions).toBeGreaterThanOrEqual(1);
+    expect(first.started_talks).toBeGreaterThanOrEqual(1);
+    const session = await findSession(a.id, b.id);
+    expect(session).toMatchObject({ status: "talking", days_done: 1, talk_days: 3 });
+    // 2晩目からは、ほかの人と新しく組まないよう、毎晩の自動のAIマッチングを止める（途中の会話は続く）
+    await stopAutoMatching([a.id, b.id]);
+    await revealTalk(session.id);
+    expect(runNotifications().started).toBeGreaterThanOrEqual(2);
+    const startMail = await waitForMail(a.email, "AIマッチングしました");
+    expect(startMail.text).not.toContain(b.name);
     await waitForMail(b.email, "AIマッチングしました");
+    const { data: proposal, error: proposalError } = await adminClient()
+      .from("proposals")
+      .select("id, likes_from")
+      .eq("session_id", session.id)
+      .eq("user_id", a.id)
+      .single();
+    if (proposalError) throw proposalError;
+    const likesFrom = proposal.likes_from as string;
 
-    // 2. あおい：ホームのカードからプロフィールを開き、会話を読んで「いいね」
+    // 2. あおい：ホームのカードは、AIどうしが話している途中（1日目）。相性の目安と AIの感想は会話が終わってから。
+    //    いいねは2晩目の朝6時から（押せない。API も受け付けない）。見送るのはいつでもできる
     await loginWithEmail(page, a.email);
     await page.goto("/home");
-    await expect(page.getByRole("heading", { name: "AIが先に話しておきました" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "AIがお相手と話しています" })).toBeVisible();
     const card = page.getByRole("link", { name: /かなた.*34歳/ });
-    await expect(card).toBeVisible();
-    // 相性の目安（2人の AI の判定の点数の平均。設計判断 90）。紹介は双方 OK のときだけなので60%以上
-    const percent = Number(
-      /相性 (\d+)%/.exec((await card.getByText(/相性 \d+%/).textContent()) ?? "")?.[1],
-    );
-    expect(percent).toBeGreaterThanOrEqual(60);
-    expect(percent).toBeLessThanOrEqual(100);
+    await expect(card.getByText(TALK_TEXT.progress(1, 3))).toBeVisible();
+    await expect(
+      card.getByText(TALK_TEXT.likesFromShort(likesFrom), { exact: true }),
+    ).toBeVisible();
+    await expect(card.getByText(/相性 \d+%/)).toHaveCount(0);
     await snap(page, "m3-01-home");
     await card.click();
     await expect(page.getByRole("heading", { level: 1, name: /かなた/ })).toBeVisible();
-    await expect(page.getByText(`相性 ${percent}%`)).toBeVisible();
-    await expect(page.getByText("AIどうしの会話からの目安です")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "AIどうしの会話から" })).toBeVisible();
     await expect(
-      page.getByRole("list", { name: "AIどうしの会話" }).getByRole("listitem"),
-    ).not.toHaveCount(0);
+      page.getByRole("status").filter({ hasText: TALK_TEXT.progress(1, 3) }),
+    ).toContainText(
+      `${TALK_TEXT.likesFrom(likesFrom)}${TALK_TEXT.declineAnytime}${TALK_TEXT.impressionLater}`,
+    );
+    await expect(
+      page.getByRole("list", { name: "AIどうしの会話（1日目）" }).getByRole("listitem"),
+    ).toHaveCount(6);
+    await expect(page.getByText(TALK_TEXT.more)).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: TALK_TEXT.impressionTitle, exact: true }),
+    ).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "いいね", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "見送る", exact: true })).toBeEnabled();
+    const early = await page.request.post(`/api/proposals/${proposal.id}/respond`, {
+      data: { decision: "accepted", likenessRating: 4 },
+    });
+    expect(early.status()).toBe(412);
     await snap(page, "m3-02-profile");
-    // 会話は最初の数件だけ見せ、残りは「続きを読む」で開く
-    await page.getByText(/続きを読む（残り\d+件）/).click();
+
+    // 3. 2晩目（夜を待たずに進める）：会話の続きが届き、いいねできるようになる。あおいは会話の途中で「いいね」
+    await nextNight(session.id);
+    const second = runDailyBatch();
+    expect(second.talks_to_continue).toBeGreaterThanOrEqual(1);
+    expect(await findSession(a.id, b.id)).toMatchObject({ status: "talking", days_done: 2 });
+    await revealTalk(session.id);
+    await openLikes(session.id);
+    await page.reload();
     await expect(
-      page.getByRole("list", { name: "AIどうしの会話の続き" }).getByRole("listitem").first(),
-    ).toBeVisible();
+      page.getByRole("status").filter({ hasText: TALK_TEXT.progress(2, 3) }),
+    ).toContainText(TALK_TEXT.likesOpenDuringTalk);
+    await expect(
+      page.getByRole("list", { name: "AIどうしの会話（2日目）" }).getByRole("listitem"),
+    ).toHaveCount(6);
     // いいね → 本人らしさを選ぶまで送れない。ここは動きありで流す（いいねの粒と、送ったあとのハート。設計判断 116）
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.getByRole("button", { name: "いいね", exact: true }).click();
@@ -241,18 +399,67 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await snap(page, "m3-03-like", { full: false, settle: 600 });
     await sheet.getByRole("button", { name: "いいねを送る" }).click();
     await expect(page.getByText("いいねしました！")).toBeVisible();
+    await expect(page.getByText(TALK_TEXT.likedDuringTalk(b.name))).toBeVisible();
     await page.emulateMedia({ reducedMotion: "reduce" });
 
-    // 3. かなた：別の端末で「いいね」→ 本マッチング成立（お祝いの画面は動きありで流す）。
-    // 先にいいねしたあおいにメールが届く
+    // 4. 3晩目（最後の晩）：あおいがいいねしても、会話は最後まで続く。会話が終わると、AIの感想（あなたの AI の
+    //    判定の理由と相性の目安）が届き、お互いに知らせる
+    await nextNight(session.id);
+    const third = runDailyBatch();
+    expect(third.finished_talks).toBeGreaterThanOrEqual(1);
+    expect(await findSession(a.id, b.id)).toMatchObject({
+      status: "done",
+      days_done: 3,
+      ended_reason: "completed",
+    });
+    await revealTalk(session.id);
+    expect(runNotifications().ended).toBeGreaterThanOrEqual(2);
+    await waitForMail(a.email, "AIどうしの会話が終わりました");
+    await waitForMail(b.email, "AIどうしの会話が終わりました");
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { name: TALK_TEXT.impressionTitle, exact: true }),
+    ).toBeVisible();
+    // 相性の目安（2人の AI の判定の点数の平均。設計判断 90）
+    const percent = Number(
+      /相性 (\d+)%/.exec((await page.getByText(/^相性 \d+%$/).textContent()) ?? "")?.[1],
+    );
+    expect(percent).toBeGreaterThanOrEqual(0);
+    expect(percent).toBeLessThanOrEqual(100);
+    await expect(page.getByText("AIどうしの会話からの目安です")).toBeVisible();
+    for (const day of [1, 2, 3]) {
+      await expect(
+        page.getByRole("list", { name: `AIどうしの会話（${day}日目）` }).getByRole("listitem"),
+      ).toHaveCount(6);
+    }
+    await expect(page.getByText(TALK_TEXT.more)).toHaveCount(0);
+    await expect(
+      page.getByText(/かなたさんの返事を待っています。お互いに「いいね」したら本マッチング/),
+    ).toBeVisible();
+    await snap(page, "m3-03a-impression");
+
+    // 5. かなた：別の端末で。会話が終わって返事を待っているお相手がホームに出る。会話の全体と AIの感想を
+    //    読んで「いいね」→ 本マッチング成立（お祝いの画面は動きありで流す）。先にいいねしたあおいにメールが届く
     const bContext = await browser.newContext({
       ...devices["Pixel 7"],
       reducedMotion: "no-preference",
     });
     const bPage = await bContext.newPage();
     await loginWithEmail(bPage, b.email);
-    await bPage.goto("/proposals");
-    await bPage.getByRole("link", { name: /あおい.*32歳/ }).click();
+    await bPage.goto("/home");
+    await expect(bPage.getByRole("heading", { name: "AIが先に話しておきました" })).toBeVisible();
+    const bCard = bPage.getByRole("link", { name: /あおい.*32歳/ });
+    await expect(bCard.getByText(`相性 ${percent}%`)).toBeVisible();
+    await expect(bCard.getByText(/^回答期限：/)).toBeVisible();
+    await bCard.click();
+    await expect(bPage.getByText(TALK_TEXT.ended)).toBeVisible();
+    await expect(
+      bPage.getByText("会話の全体と「AIの感想」を読んで、本マッチングするか決めましょう。"),
+    ).toBeVisible();
+    await expect(
+      bPage.getByRole("heading", { name: TALK_TEXT.impressionTitle, exact: true }),
+    ).toBeVisible();
+    await snap(bPage, "m3-03b-ended", { settle: 600 });
     await bPage.getByRole("button", { name: "いいね", exact: true }).click();
     await choose(bPage, /あなたらしかったですか/, "5：とても自分らしい");
     await bPage.getByRole("button", { name: "いいねを送る" }).click();
@@ -260,7 +467,7 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await snap(bPage, "m3-04-matched", { full: false, settle: 2200 });
     await waitForMail(a.email, "本マッチングしました");
 
-    // 4. かなた（男性・無料会員）：本マッチング後のメッセージは有料会員から。申し込みは決済の準備中
+    // 6. かなた（男性・無料会員）：本マッチング後のメッセージは有料会員から。申し込みは決済の準備中
     await bPage.getByRole("link", { name: "メッセージを送る" }).click();
     await expect(bPage).toHaveURL(/\/messages\/[0-9a-f-]{36}$/);
     await expect(
@@ -317,7 +524,7 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await snap(bPage, "m3-05b-pricing-free");
     await bPage.goto(bChatUrl);
 
-    // 5. あおい（女性・無料）：最初のメッセージを送る（例文をタップすると入力欄に入る）
+    // 7. あおい（女性・無料）：最初のメッセージを送る（例文をタップすると入力欄に入る）
     await page.goto("/messages");
     await page.getByRole("link", { name: /かなた/ }).click();
     await expect(page.getByText("かなたさんと本マッチングしました！")).toBeVisible();
@@ -328,14 +535,14 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await page.getByRole("button", { name: "送信" }).click();
     await expect(chatHistory(page).getByText("はじめまして、あおいです。")).toBeVisible();
 
-    // 6. かなた：届いたことと件数は分かるが、読むには有料会員が必要
+    // 8. かなた：届いたことと件数は分かるが、読むには有料会員が必要
     await bPage.reload();
     await expect(bPage.getByText("あおいさんからメッセージが1件届いています")).toBeVisible();
     await expect(bPage.getByText("はじめまして、あおいです。")).toHaveCount(0);
     await bPage.goto("/messages");
     await expect(bPage.getByText("メッセージが届いています（有料会員で読めます）")).toBeVisible();
 
-    // 7. かなたが有料会員になる（決済サービスの Webhook の代わりに DB へ記録する）と、読めて返信できる
+    // 9. かなたが有料会員になる（決済サービスの Webhook の代わりに DB へ記録する）と、読めて返信できる
     const { error: subscribeError } = await adminClient()
       .from("subscriptions")
       .insert({
@@ -357,7 +564,7 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await bPage.getByRole("button", { name: "送信" }).click();
     await expect(chatHistory(bPage).getByText("はじめまして、かなたです。")).toBeVisible();
 
-    // 8. あおい：画面下のタブとメッセージ一覧に未読が出る。開くと読め、未読は消える
+    // 10. あおい：画面下のタブとメッセージ一覧に未読が出る。開くと読め、未読は消える
     await page.reload();
     await expect(page.getByRole("link", { name: "メッセージ（未読1件）" })).toBeVisible();
     await page.goto("/messages");
@@ -373,20 +580,20 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await expect(page.getByRole("link", { name: "メッセージ", exact: true })).toBeVisible();
     await page.getByRole("link", { name: /かなた/ }).click();
 
-    // 9. かなたの返信は、開いたままのあおいの画面に Realtime で届く
+    // 11. かなたの返信は、開いたままのあおいの画面に Realtime で届く
     await bPage.getByLabel("メッセージを入力").fill("週末はカフェ巡りをしています！");
     await bPage.getByRole("button", { name: "送信" }).click();
     await expect(page.getByText("週末はカフェ巡りをしています！")).toBeVisible();
     await snap(page, "m3-09-chat");
 
-    // 9b. お金・投資の話を含むメッセージには、受け取ったあおいの画面にだけ注意が出る（設計判断 79）
+    // 11b. お金・投資の話を含むメッセージには、受け取ったあおいの画面にだけ注意が出る（設計判断 79）
     await bPage.getByLabel("メッセージを入力").fill("いい副業の話があるので聞いてください");
     await bPage.getByRole("button", { name: "送信" }).click();
     await expect(page.getByText("いい副業の話があるので聞いてください")).toBeVisible();
     await expect(page.getByText(MESSAGE_CAUTION_NOTES.money)).toBeVisible();
     await expect(bPage.getByText(MESSAGE_CAUTION_NOTES.money)).toHaveCount(0);
 
-    // 10. あおいが通報（同時にブロック）→ 本マッチングは終了し、運営にメールが届く
+    // 12. あおいが通報（同時にブロック）→ 本マッチングは終了し、運営にメールが届く
     await page.getByRole("button", { name: "メニュー" }).click();
     await page.getByRole("button", { name: "通報する" }).click();
     await expect(page.getByRole("button", { name: "通報する" })).toBeDisabled();
@@ -401,7 +608,7 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await expect(bPage.getByText("この本マッチングは終了しました")).toBeVisible();
     await expect(bPage.getByLabel("メッセージを入力")).toHaveCount(0);
 
-    // 11. 運営：通報に付いた本マッチングのメッセージを確かめ、かなたのメッセージを非表示にして、利用停止にする
+    // 13. 運営：通報に付いた本マッチングのメッセージを確かめ、かなたのメッセージを非表示にして、利用停止にする
     const operatorContext = await browser.newContext();
     const operator = await operatorContext.newPage();
     await loginAsOperator(operator);
@@ -438,7 +645,7 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await expect(operator.getByText("対応済み", { exact: true })).toBeVisible();
     await waitForMail(b.email, "ご利用の停止について");
 
-    // 12. 利用停止になったかなたは使えなくなる。バッチの画面には今日の会話が出る
+    // 14. 利用停止になったかなたは使えなくなる。バッチの画面には今日の会話が出る
     await bPage.goto("/home");
     await expect(bPage).toHaveURL(/\/unavailable$/);
     // 運営の概要には、設計書の「公開後に追う指標」が出る（数はほかのテストの分も入るので見ない）
@@ -477,7 +684,7 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
     await expect(cost.getByText("利用中の人1人あたり")).toBeVisible();
     await snap(operator, "m3-11-admin-sessions");
 
-    // 13. ブロックしたあおいの一覧からは、かなたが消える。女性のマイページ
+    // 15. ブロックしたあおいの一覧からは、かなたが消える。女性のマイページ
     await page.goto("/proposals");
     await expect(page.getByRole("heading", { name: "お相手", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: /かなた/ })).toHaveCount(0);
@@ -501,7 +708,7 @@ test.describe("M3：日次バッチから AIマッチング・本マッチング
   });
 });
 
-test.describe("見送る・通報を「問題なし」で閉じる", () => {
+test.describe("会話の途中で見送る・通報を「問題なし」で閉じる", () => {
   let c: Member;
   let d: Member;
 
@@ -520,19 +727,28 @@ test.describe("見送る・通報を「問題なし」で閉じる", () => {
       .eq("status", "active");
   });
 
-  test("片方が見送ると本マッチングにならず、通報を「問題なし」で閉じても利用停止にならない", async ({
+  test("会話の途中でも見送れて、見送っても会話は続く。お相手があとから「いいね」しても本マッチングにならず、通報を「問題なし」で閉じても利用停止にならない", async ({
     page,
     browser,
   }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(240_000);
+    // 1晩目：AIマッチングし、AIどうしが話し始める
     const report = runDailyBatch();
-    expect(report.matched_pairs).toBeGreaterThanOrEqual(1);
+    expect(report.started_talks).toBeGreaterThanOrEqual(1);
+    const session = await findSession(c.id, d.id);
+    await stopAutoMatching([c.id, d.id]);
+    await revealTalk(session.id);
+    runNotifications();
     await waitForMail(c.email, "AIマッチングしました");
 
-    // 1. みお：見送る（本人らしさを選ぶまで送れない）
+    // 1. みお：会話の途中で、いいねはまだできないが、見送るのはいつでもできる（本人らしさを選ぶまで送れない）
     await loginWithEmail(page, c.email);
     await page.goto("/proposals");
+    await expect(
+      page.getByRole("heading", { name: PROPOSAL_LIST_TEXT.sections.talking, exact: true }),
+    ).toBeVisible();
     await page.getByRole("link", { name: /そうた/ }).click();
+    await expect(page.getByRole("button", { name: "いいね", exact: true })).toBeDisabled();
     await page.getByRole("button", { name: "見送る", exact: true }).click();
     const sheet = page.getByRole("dialog", { name: "見送る前に" });
     await expect(sheet.getByRole("button", { name: "見送る" })).toBeDisabled();
@@ -549,18 +765,29 @@ test.describe("見送る・通報を「問題なし」で閉じる", () => {
     await expect(page).toHaveURL(/\/onboarding\/profile\?step=tone$/);
     await expect(page.getByRole("heading", { name: "会話スタイル" })).toBeVisible();
 
-    // 2. そうた：あとから「いいね」しても、本マッチングにならない。
-    //    見送られたことは伝えない（期限までは「返事を待っています」と出す。packages/shared の proposals.ts）
+    // 2. 2晩目：見送っても、AIどうしの会話は続く（見送ったことをお相手に悟られないため）。いいねできるようになる
+    await nextNight(session.id);
+    const second = runDailyBatch();
+    expect(second.talks_to_continue).toBeGreaterThanOrEqual(1);
+    expect(await findSession(c.id, d.id)).toMatchObject({ status: "talking", days_done: 2 });
+    await revealTalk(session.id);
+    await openLikes(session.id);
+
+    // 3. そうた：あとから「いいね」しても、本マッチングにならない。
+    //    見送られたことは伝えない（「返事を待っています」と出す。packages/shared の proposals.ts）
     const dContext = await browser.newContext({ ...devices["Pixel 7"] });
     const dPage = await dContext.newPage();
     await loginWithEmail(dPage, d.email);
     await dPage.goto("/proposals");
     await dPage.getByRole("link", { name: /みお/ }).click();
+    await expect(
+      dPage.getByRole("status").filter({ hasText: TALK_TEXT.progress(2, 3) }),
+    ).toContainText(TALK_TEXT.likesOpenDuringTalk);
     await dPage.getByRole("button", { name: "いいね", exact: true }).click();
     await choose(dPage, /あなたらしかったですか/, "4：わりと自分らしい");
     await dPage.getByRole("button", { name: "いいねを送る" }).click();
     await expect(dPage.getByText("いいねしました！")).toBeVisible();
-    await expect(dPage.getByText(/みおさんの返事を待っています/)).toBeVisible();
+    await expect(dPage.getByText(TALK_TEXT.likedDuringTalk(c.name))).toBeVisible();
     await expect(dPage.getByText("このお相手は見送りました")).toHaveCount(0);
     const { count: matches } = await adminClient()
       .from("matches")
@@ -568,7 +795,7 @@ test.describe("見送る・通報を「問題なし」で閉じる", () => {
       .or(`and(user_a.eq.${c.id},user_b.eq.${d.id}),and(user_a.eq.${d.id},user_b.eq.${c.id})`);
     expect(matches).toBe(0);
 
-    // 3. そうた：AIどうしの会話を報告する（AI が作った内容の報告。理由を選ぶまで送れない）
+    // 4. そうた：AIどうしの会話を報告する（AI が作った内容の報告。理由を選ぶまで送れない）
     const operatorMail = process.env.MAIL_OPERATOR_TO ?? "ops@sakini.local";
     await dPage.getByRole("button", { name: "AI の内容を報告する" }).last().click();
     await expect(dPage.getByRole("button", { name: "報告する", exact: true })).toBeDisabled();
@@ -580,7 +807,7 @@ test.describe("見送る・通報を「問題なし」で閉じる", () => {
     ).toBeVisible();
     await waitForMail(operatorMail, "AI の内容の報告がありました");
 
-    // 4. そうたがみおを「18歳未満かもしれない」で通報する（ブロックはしない。くわしい内容は任意）。
+    // 5. そうたがみおを「18歳未満かもしれない」で通報する（ブロックはしない。くわしい内容は任意）。
     //    運営には至急のメールが届き、みおは対応まで日次バッチの対象から外れる（DB のテスト）
     await dPage.getByRole("button", { name: "通報する" }).click();
     await choose(dPage, /通報する理由/, "18歳未満かもしれない");
@@ -589,7 +816,7 @@ test.describe("見送る・通報を「問題なし」で閉じる", () => {
     await expect(dPage.getByText("通報を受け付けました。運営が内容を確認します。")).toBeVisible();
     await waitForMail(operatorMail, "18歳未満の疑いの通報がありました");
 
-    // 5. 運営：18歳未満の疑いは一覧の先頭に「至急」で出る。確かめて「問題なし」で閉じる。
+    // 6. 運営：18歳未満の疑いは一覧の先頭に「至急」で出る。確かめて「問題なし」で閉じる。
     //    みおは利用停止にならず、そのまま使える
     const operatorContext = await browser.newContext();
     const operator = await operatorContext.newPage();
@@ -621,7 +848,7 @@ test.describe("見送る・通報を「問題なし」で閉じる", () => {
     await page.goto("/home");
     await expect(page).toHaveURL(/\/home$/);
 
-    // 6. 運営：AI の内容の報告は、報告したときの内容と会話のページへのリンクを見て、対応済みにする
+    // 7. 運営：AI の内容の報告は、報告したときの内容と会話のページへのリンクを見て、対応済みにする
     await operator.goto("/admin/ai-reports");
     const aiReport = operator
       .getByRole("listitem")
@@ -672,7 +899,7 @@ test.describe("お相手の居住地は、近い人を優先するだけ（設�
       // 居住地では候補から外さないので、地域を広げる案内は出さない
       await loginWithEmail(page, member.email);
       await page.goto("/home");
-      await expect(page.getByRole("heading", { name: /今夜もAIがお相手と話します/ })).toBeVisible();
+      await expect(page.getByRole("heading", { name: /今夜もAIがお相手を選びます/ })).toBeVisible();
       await expect(page.getByText("お相手の地域を広げてみませんか？")).toHaveCount(0);
 
       // 質問票の居住地の設問は、近い人を優先する意味だと伝える

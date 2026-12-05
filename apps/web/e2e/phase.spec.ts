@@ -149,7 +149,7 @@ test.describe("サービスの段階", () => {
     expect(checkout.status()).toBe(409);
     await page.goto("/home");
     await expect(
-      page.getByRole("heading", { level: 1, name: "今夜もAIがお相手と話します" }),
+      page.getByRole("heading", { level: 1, name: "今夜もAIがお相手を選びます" }),
     ).toBeVisible();
 
     // 6. 段階が変わったので、β版のお知らせをもう一度1回だけ出す。帯は「β版」
@@ -162,7 +162,7 @@ test.describe("サービスの段階", () => {
     expect(await seenPhase(page)).toBe("beta");
     await page.reload();
     await expect(
-      page.getByRole("heading", { level: 1, name: "今夜もAIがお相手と話します" }),
+      page.getByRole("heading", { level: 1, name: "今夜もAIがお相手を選びます" }),
     ).toBeVisible();
     await expect(ribbon).toHaveText("β版");
     await expect(page.getByRole("dialog")).toHaveCount(0);
