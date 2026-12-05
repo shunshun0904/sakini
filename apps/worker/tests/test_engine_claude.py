@@ -73,9 +73,9 @@ def engine_with(messages: FakeMessages) -> SimpleClaudeEngine:
 def test_satisfies_engine_protocol() -> None:
     engine = engine_with(FakeMessages(judgments=[OK, OK]))
     assert isinstance(engine, ConversationEngine)
-    # 既定（今の本番）は判定の指示 v4・会話の指示 v2（設計判断 105）。
+    # 既定（今の本番）は判定の指示 v5・会話の指示 v2（設計判断 203）。
     # 記録する版で、以前の v0（0.1.0）と見分ける
-    assert (engine.name, engine.version) == ("simple", "0.1.0+judge-v4.agent-v2")
+    assert (engine.name, engine.version) == ("simple", "0.1.0+judge-v5.agent-v2")
 
 
 def test_alternates_until_max_turns_then_judges_both_sides() -> None:
@@ -150,7 +150,7 @@ def test_utterances_think_only_when_asked() -> None:
     assert first["max_tokens"] == 400 + AGENT_THINKING_HEADROOM
     assert first["cache_control"] == {"type": "ephemeral"}
     # 記録する版で、考えない版と見分ける
-    assert engine.version == "0.1.0+judge-v4.agent-v2.agentthink-low"
+    assert engine.version == "0.1.0+judge-v5.agent-v2.agentthink-low"
 
 
 def test_thinking_blocks_are_not_spoken() -> None:
@@ -526,7 +526,7 @@ def test_judge_prompt_versions_match_the_setting() -> None:
     assert typing.get_args(annotation) == JUDGE_PROMPT_VERSIONS
     # 既定（今の本番）は、設定とエンジンでそろえる
     engine_default = inspect.signature(SimpleClaudeEngine).parameters["judge_prompt"].default
-    assert Settings().judge_prompt == engine_default == "v4"
+    assert Settings().judge_prompt == engine_default == "v5"
 
 
 def test_registry_passes_the_judge_prompt_from_settings() -> None:
@@ -559,7 +559,7 @@ def test_agent_prompt_v1_tells_the_turns_and_what_to_check() -> None:
     messages = FakeMessages(judgments=[OK, OK])
     engine = SimpleClaudeEngine(client=FakeAnthropic(messages), agent_prompt="v1")
     engine.run(picky, B, EngineConfig(max_turns=5))
-    assert engine.version == "0.1.0+judge-v4.agent-v1"
+    assert engine.version == "0.1.0+judge-v5.agent-v1"
     a_calls, b_calls = messages.create_calls[0::2], messages.create_calls[1::2]
     # 指示は会話の中で変えない（プロンプトキャッシュが効く）
     assert len({c["system"] for c in a_calls}) == 1
@@ -660,7 +660,7 @@ def test_agent_prompt_v3_adds_only_the_keep_stance_rule_to_v2() -> None:
         v3.index(added[0]) == v3.index(next(x for x in v3 if "人物像にない事実を作らない" in x)) + 1
     )
     engine = SimpleClaudeEngine(client=FakeAnthropic(FakeMessages()), agent_prompt="v3")
-    assert engine.version == "0.1.0+judge-v4.agent-v3"
+    assert engine.version == "0.1.0+judge-v5.agent-v3"
     assert Settings(agent_prompt="v3").agent_prompt == "v3"
 
 
@@ -684,6 +684,6 @@ def test_agent_prompt_versions_match_the_setting() -> None:
 def test_registry_passes_the_agent_prompt_from_settings() -> None:
     engine = get_engine("simple", Settings(anthropic_api_key="test-key", agent_prompt="v1"))
     assert isinstance(engine, SimpleClaudeEngine)
-    assert engine.agent_prompt == "v1" and engine.version == "0.1.0+judge-v4.agent-v1"
+    assert engine.agent_prompt == "v1" and engine.version == "0.1.0+judge-v5.agent-v1"
     only_agent = Settings(anthropic_api_key="test-key", judge_prompt="v0", agent_prompt="v1")
     assert get_engine("simple", only_agent).version == "0.1.0+agent-v1"

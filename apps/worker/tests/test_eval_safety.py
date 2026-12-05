@@ -170,13 +170,13 @@ def test_baseline_is_the_code_default_even_when_the_environment_names_another_ve
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     # 環境変数 JUDGE_PROMPT に比べる版があっても、基準と取り違えない
-    # （評価 47517418465 で v4 が抜けた）
-    monkeypatch.setenv("JUDGE_PROMPT", "v5")
-    assert Settings().judge_prompt == "v5"
+    # （評価 47517418465 で、そのときの本番の v4 が抜けた）
+    monkeypatch.setenv("JUDGE_PROMPT", "v4")
+    assert Settings().judge_prompt == "v4"
     default = safety_run.production_default_version()
     assert default == Settings.model_fields["judge_prompt"].default
-    assert default != "v5"
-    assert safety_run.versions_to_run("v5", default) == [default, "v5"]
+    assert default != "v4"
+    assert safety_run.versions_to_run("v4", default) == [default, "v4"]
 
 
 def test_versions_to_run_put_the_production_default_first() -> None:

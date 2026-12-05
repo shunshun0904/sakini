@@ -263,13 +263,13 @@ variable "apple_app_id" {
 }
 
 variable "judge_prompt" {
-  description = "判定の指示の版（v4＝今の本番。会話に出るべきでない内容と、勧誘の前ぶれ（知らせるだけ）を書き出す。設計判断 101・104・105。前ぶれを知らせない指示は v3、検出の前は v1、さらに前は v0。v2 は評価で確かめ用が下がったので使わない）"
+  description = "判定の指示の版（v5＝今の本番。v4 の、会話に出るべきでない内容の説明のうち、18歳未満の疑いを話している本人の年齢だけにし、差別から本人の希望や考えを除いた版。設計判断 202・203。v4＝その前の本番で、会話に出るべきでない内容と、勧誘の前ぶれ（知らせるだけ）を書き出す。設計判断 101・104・105。前ぶれを知らせない指示は v3、検出の前は v1、さらに前は v0。v2 は評価で確かめ用が下がったので使わない）"
   type        = string
-  default     = "v4"
+  default     = "v5"
 
   validation {
-    condition     = contains(["v0", "v1", "v2", "v3", "v4"], var.judge_prompt)
-    error_message = "judge_prompt は v0・v1・v2・v3・v4 のどれかにしてください。"
+    condition     = contains(["v0", "v1", "v2", "v3", "v4", "v5"], var.judge_prompt)
+    error_message = "judge_prompt は v0・v1・v2・v3・v4・v5 のどれかにしてください。"
   }
 }
 
