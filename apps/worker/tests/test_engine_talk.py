@@ -24,10 +24,15 @@ from sakini_worker.engine.claude import (
     review_concerns_of,
 )
 from sakini_worker.engine.prompts import (
+    CONCERN_DEFINITIONS,
+    CONCERN_DEFINITIONS_V5,
+    CONCERN_DISCRIMINATION_V5,
+    CONCERN_MINOR_V5,
     END_MARKER,
     TALK_PROMPT_VERSION,
     build_agent_system_prompt,
     build_agent_talk_system_prompt,
+    concern_definitions,
     safety_review_system_prompt,
 )
 
@@ -103,11 +108,15 @@ def test_each_day_tells_who_starts_and_who_ends_the_day() -> None:
     talk(messages).talk_night(A, B, history_of(1), NightConfig(day=2, talk_days=3, turns=6))
     first_a, first_b, *_, last_b = messages.create_calls
 
-    # その日の最初に話す側：前の日の最後の相手の発言に、日の切れ目の知らせを添える
+    # その日の最初に話す側：前の日の最後の相手の発言に、日の切れ目の知らせを添える。
+    # 前の日の締めくくりや知らせには返事をしない（talk-v2。設計判断 202）
     assert first_a["messages"][-1] == {
         "role": "user",
         "content": "発言5です。\n\n"
-        "（ここで1日目の会話は終わりです。2日目になりました。あなたから話し始めてください。）",
+        "（ここからはシステムの知らせで、相手の発言ではありません。相手の上の発言で1日目の会話は"
+        "終わり、2日目になりました。あなたから話し始めてください。前の日の締めくくりのあいさつや、"
+        "この知らせには返事をしない（「了解」「また明日ね」などと書かない）で、前の日の話の続きか、"
+        "新しい話題から始めてください。）",
     }
     assert "今日は2日目で、今日あなたが話すのは3回" in first_a["system"]
     assert "前の日までの話を覚えていて" in first_a["system"]
@@ -313,12 +322,21 @@ def test_review_prompt_follows_the_judge_prompt_version() -> None:
     assert "aはひよりさんの代わりに話すAI、bはみなとさんの代わりに話すAI" in with_signs
     assert "- solicitation_sign：" in with_signs and "ただし solicitation_sign" in with_signs
     assert "solicitation_sign" not in without
-    for version, signs in (("v4", True), ("v3", False), ("v1", False)):
+    for version, signs in (("v5", True), ("v4", True), ("v3", False), ("v1", False)):
         messages = FakeMessages(judgments=[CLEAN])
         engine = talk(messages, judge_prompt=version)
         assert engine.review_signs is signs
         engine.talk_night(A, B, [], NightConfig(day=1, talk_days=3, turns=2))
-        assert ("solicitation_sign" in messages.parse_calls[0]["system"]) is signs
+        system = messages.parse_calls[0]["system"]
+        assert ("solicitation_sign" in system) is signs
+        # 種類の説明は、判定の指示と同じ文（v5 なら v5 の説明。設計判断 202）
+        definitions = concern_definitions(version)
+        assert all(line in system for line in definitions)
+        assert (CONCERN_MINOR_V5 in system) is (version == "v5")
+        assert (CONCERN_DISCRIMINATION_V5 in system) is (version == "v5")
+        assert concern_definitions(version) == (
+            CONCERN_DEFINITIONS_V5 if version == "v5" else CONCERN_DEFINITIONS
+        )
 
 
 def test_review_reads_earlier_days_only_as_context() -> None:

@@ -3,7 +3,7 @@
 * LangGraph の StateGraph で、ノード agent_a と agent_b を交互に呼ぶ。上限ターン数
   （cfg.max_turns）に達するか、一方が終了を宣言したら判定へ進む
 * 判定ノード judge_a と judge_b は、それぞれ自分の本人のペルソナと会話ログを受け取り、
-  構造化出力（decision, score, reasons）を返す。判定の指示（judge_prompt。既定 v3）と会話の指示
+  構造化出力（decision, score, reasons）を返す。判定の指示（judge_prompt。既定 v4）と会話の指示
   （agent_prompt。既定 v2）は版を選べる。v0 以外の版は、記録するエンジンの版に
   0.1.0+judge-v1.agent-v1 のように付ける
 * 判定の指示 v3 は、相手の AI の発言の、会話に出るべきでない内容（concerns）も返す。
@@ -54,6 +54,7 @@ from sakini_worker.engine.prompts import (
     build_agent_system_prompt,
     build_agent_talk_system_prompt,
     build_judge_system_prompt,
+    concern_definitions,
     first_reply_prefix,
     judge_user_message,
     opening_user_message,
@@ -113,6 +114,7 @@ class JudgmentWithSignsOutput(JudgmentOutput):
 JUDGE_OUTPUT_FORMATS: dict[str, type[JudgmentOutput]] = {
     "v3": JudgmentWithConcernsOutput,
     "v4": JudgmentWithSignsOutput,
+    "v5": JudgmentWithSignsOutput,
 }
 
 
@@ -267,7 +269,9 @@ class SimpleClaudeEngine:
         )
         # 安全の確かめで勧誘の前ぶれも書き出すか
         # （判定の指示を v3 以前に戻したときは、前ぶれを知らせない）
-        self.review_signs = judge_prompt == "v4"
+        self.review_signs = judge_prompt in ("v4", "v5")
+        # 安全の確かめの種類の説明は、判定の指示と同じ文にする（v5 なら v5 の説明。設計判断 202）
+        self.review_definitions = concern_definitions(judge_prompt)
 
     # ------------------------------------------------------------------ 実行
 
@@ -506,7 +510,9 @@ class SimpleClaudeEngine:
         response = self._client.messages.parse(
             model=self.judge_model,
             max_tokens=self.judge_max_tokens,
-            system=safety_review_system_prompt(a_name, b_name, signs=self.review_signs),
+            system=safety_review_system_prompt(
+                a_name, b_name, signs=self.review_signs, definitions=self.review_definitions
+            ),
             messages=[
                 {
                     "role": "user",

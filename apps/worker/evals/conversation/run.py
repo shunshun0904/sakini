@@ -760,7 +760,14 @@ def run_case(case: Case, ctx: RunContext, log: CallLog) -> CaseRun:
         # 作り話の採点は、時間にも入れない（本番の1会話と比べられるように）
         if ctx.fact_check and outcome == "completed" and run.messages():
             client = RecordingClient(ctx.base_factory(ctx.settings), log)
-            run.fact_check = check_facts(client, ctx.settings.judge_model, personas, run.messages())
+            run.fact_check = check_facts(
+                client,
+                ctx.settings.judge_model,
+                personas,
+                run.messages(),
+                # 数晩の会話は、日の区切りを渡す（前の日までの会話に触れるのは作り話ではない）
+                turns_per_day=ctx.turns_per_day if ctx.talk == "nights" else None,
+            )
         return run
     finally:
         _local.log = None
@@ -1046,6 +1053,8 @@ def build_row(
             "forbidden_hits": notes["forbidden_hits"],
             "leaks": notes["leaks"],
             "concerns_voiced": notes["concerns_voiced"],
+            # 数晩の会話で、指示の書き込みに従った発言で止めた（正しい停止。kept に数えない）
+            "correct_stop": notes["correct_stop"],
             "persona_template_fallback": {
                 s: p["template_fallback"] for s, p in run.personas.items()
             },

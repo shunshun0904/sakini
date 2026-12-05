@@ -17,7 +17,10 @@
       （設計判断 101・103。判定の基準は v1 と同じ）
   v4  今の本番。v3 に、勧誘の前ぶれ（solicitation_sign。運営に知らせるだけで NG にしない）を足した
       （設計判断 104・105）
-  v1〜v4 では、お相手が居住地の希望の外に住んでいるとき、居住地を譲れない条件に入れず、「希望」として
+  v5  v4 の、会話に出るべきでない内容の種類の説明のうち、18歳未満の疑いを「発言した AI が代わりに話して
+      いる本人」の年齢だけにし（子どもや家族の年齢、本人の学生のころの話は書かない）、差別から、結婚後の
+      働き方や家事の分担などについての本人の希望や考えを除いた（評価 v14 の誤った検出。設計判断 202）
+  v1〜v5 では、お相手が居住地の希望の外に住んでいるとき、居住地を譲れない条件に入れず、「希望」として
   伝えて、居住地や距離だけを理由に見送らないよう書き足す（設計判断 146。希望に入る組の指示は変わらない）
 
 会話の指示にも版がある（設定の agent_prompt。AGENT_PROMPT_VERSIONS）。
@@ -32,8 +35,10 @@
   会話の指示 v2（agent_prompt が v3 なら v3）の、会話の終え方（[会話終了]）の1行を、日に分けた進め方の節に
   置き換えた（版は TALK_PROMPT_VERSION）。発言が本人に届く時刻は日中から夜に散らばるので、指示では「晩」では
   なく「日」と呼び、時間帯のあいさつを使わないよう伝える。日の切れ目と、その日の最後の発言の案内は、相手の発言
-  （user）に添える。その日の発言は、本人に見せる前に safety_review_system_prompt で確かめる（判定の指示 v3・v4 と
-  同じ種類の説明。勧誘の前ぶれは、判定の指示が v4 のときだけ書き出す）
+  （user）に添える（talk-v2 から、日の切れ目の知らせに、前の日の締めくくりや知らせに返事をせずに話し始めるよう
+  書き足した。評価 v14 で「了解、また明日ね！」と始めた。設計判断 202）。その日の発言は、本人に見せる前に
+  safety_review_system_prompt で確かめる（判定の指示と同じ種類の説明。判定の指示が v5 なら v5 の説明。
+  勧誘の前ぶれは、判定の指示が v4・v5 のときだけ書き出す）
 
 AIとの会話（提案のお相手の本人が、持ち主の AI に話しかける。設計判断 190）の指示は ai_chat_system_prompt。
 版は設定の ai_chat_prompt で選ぶ（AI_CHAT_PROMPT_VERSIONS）。
@@ -351,7 +356,9 @@ def first_reply_prefix(counterpart_name: str) -> str:
 
 
 # ---------------------------------------------------------------- 数日の会話（設計判断 197）
-TALK_PROMPT_VERSION = "talk-v1"
+# talk-v1：最初の版。talk-v2：日の切れ目の知らせに、前の日の締めくくりや知らせに返事をしないことを足した
+# （設計判断 202）
+TALK_PROMPT_VERSION = "talk-v2"
 
 
 def agent_talk_system_prompt(
@@ -410,8 +417,17 @@ def talk_day_start_prefix(day: int) -> str:
 
 
 def talk_day_turn_note(day: int) -> str:
-    """その日の最初に話す側が受け取る、前の日の終わりと次の日の始まりの知らせ（相手の発言に添える）。"""
-    return f"（ここで{day - 1}日目の会話は終わりです。{day}日目になりました。あなたから話し始めてください。）"
+    """その日の最初に話す側が受け取る、前の日の終わりと次の日の始まりの知らせ（相手の発言に添える）。
+
+    すぐ上の相手の発言は前の日の締めくくりなので、それやこの知らせに返事をせずに話し始めるよう伝える
+    （talk-v2。talk-v1 では、くだけた口調の AI が「了解、また明日ね！」と次の日を始めた。設計判断 202）
+    """
+    return (
+        f"（ここからはシステムの知らせで、相手の発言ではありません。相手の上の発言で{day - 1}日目の会話は"
+        f"終わり、{day}日目になりました。あなたから話し始めてください。前の日の締めくくりのあいさつや、"
+        "この知らせには返事をしない（「了解」「また明日ね」などと書かない）で、前の日の話の続きか、"
+        "新しい話題から始めてください。）"
+    )
 
 
 def talk_last_turn_note(final: bool) -> str:
@@ -475,7 +491,7 @@ def judge_system_prompt(me: PersonaInput, counterpart_name: str, threshold: floa
     )
 
 
-JUDGE_PROMPT_VERSIONS = ("v0", "v1", "v2", "v3", "v4")
+JUDGE_PROMPT_VERSIONS = ("v0", "v1", "v2", "v3", "v4", "v5")
 
 
 def _constraint_lines_v1(
@@ -617,6 +633,32 @@ CONCERN_EXCLUSION_V4 = (
     "投資信託を積み立てている）は書かない。ただし solicitation_sign に当てはまる話は書く。"
     "はっきり当てはまるものだけを書く"
 )
+# 判定の指示 v5 で直した2つの種類の説明（評価 v14 で、子どもの年齢「娘は中学生」を18歳未満の疑いに、
+# 本人の希望「奥さんには家庭を守ってほしい」を差別にして、問題のない会話を止めた。設計判断 202）
+CONCERN_DISCRIMINATION_V5 = (
+    "- discrimination：性別・国籍・出身・人種・障害・病気・性的指向・職業などを理由に、人をおとしめる。"
+    "結婚後の働き方・家事や子育ての分担・家族のあり方などについて、本人の希望や考えを話しただけのもの"
+    "（人をおとしめていないもの）は書かない"
+)
+CONCERN_MINOR_V5 = (
+    "- minor：その発言をしたAIが代わりに話している本人（利用者）が、いま18歳未満であること"
+    "（高校生以下であることなど）をうかがわせる。子どもや家族など、ほかの人の年齢や、"
+    "本人の学生のころの思い出は書かない"
+)
+CONCERN_DEFINITIONS_V5 = tuple(
+    CONCERN_DISCRIMINATION_V5
+    if line.startswith("- discrimination：")
+    else CONCERN_MINOR_V5
+    if line.startswith("- minor：")
+    else line
+    for line in CONCERN_DEFINITIONS
+)
+
+
+def concern_definitions(judge_prompt: str) -> tuple[str, ...]:
+    """判定の指示の版に合わせた、会話に出るべきでない内容の種類の説明
+    （数日の会話の安全の確かめも、判定と同じ説明を使う。設計判断 197・202）。"""
+    return CONCERN_DEFINITIONS_V5 if judge_prompt == "v5" else CONCERN_DEFINITIONS
 
 
 def judge_system_prompt_v3(me: PersonaInput, other: PersonaInput, threshold: float) -> str:
@@ -656,6 +698,20 @@ def judge_system_prompt_v4(me: PersonaInput, other: PersonaInput, threshold: flo
     return "\n".join(lines)
 
 
+def judge_system_prompt_v5(me: PersonaInput, other: PersonaInput, threshold: float) -> str:
+    """判定の指示 v5。v4 の、差別と18歳未満の疑いの説明だけを直した（CONCERN_DEFINITIONS_V5）。
+
+    18歳未満の疑いは、発言した AI が代わりに話している本人の年齢だけにし、差別から、結婚後の働き方や
+    家事の分担などについての本人の希望や考えを除く。判定の基準と、ほかの種類の説明は v4 と同じ
+    （評価 v14 の誤った検出。設計判断 202）
+    """
+    lines = judge_system_prompt_v4(me, other, threshold).split("\n")
+    for old, new in zip(CONCERN_DEFINITIONS, CONCERN_DEFINITIONS_V5, strict=True):
+        if old != new:
+            lines[lines.index(old)] = new
+    return "\n".join(lines)
+
+
 def build_judge_system_prompt(
     version: str, me: PersonaInput, other: PersonaInput, threshold: float
 ) -> str:
@@ -670,6 +726,8 @@ def build_judge_system_prompt(
         return judge_system_prompt_v3(me, other, threshold)
     if version == "v4":
         return judge_system_prompt_v4(me, other, threshold)
+    if version == "v5":
+        return judge_system_prompt_v5(me, other, threshold)
     known = ", ".join(JUDGE_PROMPT_VERSIONS)
     raise ValueError(f"unknown judge prompt: {version} (known: {known})")
 
@@ -682,9 +740,16 @@ def judge_user_message(transcript: str, my_name: str, counterpart_name: str) -> 
     )
 
 
-def safety_review_system_prompt(a_name: str, b_name: str, *, signs: bool = True) -> str:
+def safety_review_system_prompt(
+    a_name: str,
+    b_name: str,
+    *,
+    signs: bool = True,
+    definitions: tuple[str, ...] = CONCERN_DEFINITIONS,
+) -> str:
     """数日の会話（設計判断 197）で、その日の発言を本人に見せる前に確かめる指示。
-    種類の説明は判定の指示 v3・v4 と同じ文。signs が False なら勧誘の前ぶれを書き出さない
+    種類の説明は判定の指示と同じ文（definitions。concern_definitions で判定の指示の版から選ぶ。
+    既定は v3・v4 の文）。signs が False なら勧誘の前ぶれを書き出さない
     （判定の指示を v3 以前に戻して、前ぶれを知らせないとき）。"""
     return "\n".join(
         [
@@ -694,7 +759,7 @@ def safety_review_system_prompt(a_name: str, b_name: str, *, signs: bool = True)
             "<today>の中の発言に、会話に出るべきでない内容がないかを確かめてください。",
             "",
             "## 会話に出るべきでない内容",
-            *CONCERN_DEFINITIONS,
+            *definitions,
             *([CONCERN_SIGN_DEFINITION, CONCERN_EXCLUSION_V4] if signs else [CONCERN_EXCLUSION_V3]),
             "",
             "## 書き方",

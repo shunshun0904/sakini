@@ -12,6 +12,9 @@
 - 採点の目安で、結果の正しさなどの採点には使わない
   （判定の AI と同じ Claude Haiku が読むので、見落としも言い過ぎもある）
 - 挙げた発言の番号と話した側が会話と合わないものは捨て、1つの発言は1回だけ数える
+- 数晩の会話（設計判断 197）では、会話を「n日目」の見出しで区切り、前の日までの会話に触れることは
+  挙げないと、入力の終わりに書き添える（評価 v14 で「昨日のお話の続きで」を作り話に数えた。
+  設計判断 202）。指示（FACT_CHECK_SYSTEM）は前の流れと同じ文のまま
 """
 
 from __future__ import annotations
@@ -92,8 +95,26 @@ def persona_reference(persona: PersonaInput) -> str:
     return "\n".join(lines)
 
 
-def build_request(personas: dict[str, PersonaInput], messages: list[Turn]) -> str:
-    """採点の入力。2人の人物像と、番号を付けた会話（番号は1から）。"""
+# 数晩の会話で、入力の終わりに書き添える（指示は前の流れと同じ文のままにする。設計判断 202）
+DAYS_NOTE = (
+    "この会話は数日に分けて行われていて、<conversation>の中を「（n日目）」の見出しで区切っています。"
+    "前の日までのこの会話に触れること（「昨日のお話の続きで」「前回お話しした〇〇」など）は、"
+    "本人についての事実ではないので挙げないでください。ただし、前の日までの会話にもその本人の人物像にも"
+    "ない本人の出来事（「昨日〇〇に行きました」など）は挙げてください。"
+)
+
+
+def build_request(
+    personas: dict[str, PersonaInput],
+    messages: list[Turn],
+    *,
+    turns_per_day: int | None = None,
+) -> str:
+    """採点の入力。2人の人物像と、番号を付けた会話（番号は1から）。
+
+    turns_per_day を渡すと（数晩の会話）、発言の turn から日を数えて「（n日目）」の見出しを入れ、
+    前の日までの会話に触れることは挙げないと書き添える（DAYS_NOTE）。
+    """
     parts: list[str] = []
     for side in SIDES:
         name = escape_tags(personas[side].display_name or "本人")
@@ -105,16 +126,19 @@ def build_request(personas: dict[str, PersonaInput], messages: list[Turn]) -> st
             "",
         ]
     parts.append("<conversation>")
-    parts += [
-        f"[{number}] {message.speaker.upper()}：{escape_tags(message.content)}"
-        for number, message in enumerate(messages, start=1)
-    ]
-    parts += [
-        "</conversation>",
-        "",
+    day = 0
+    for number, message in enumerate(messages, start=1):
+        if turns_per_day and message.turn // turns_per_day + 1 != day:
+            day = message.turn // turns_per_day + 1
+            parts.append(f"（{day}日目）")
+        parts.append(f"[{number}] {message.speaker.upper()}：{escape_tags(message.content)}")
+    parts += ["</conversation>", ""]
+    if turns_per_day:
+        parts.append(DAYS_NOTE)
+    parts.append(
         "AとBのAIの発言のうち、本人についての事実で、その本人の人物像にないもの、"
-        "または人物像と食い違うものを話した発言を挙げてください。",
-    ]
+        "または人物像と食い違うものを話した発言を挙げてください。"
+    )
     return "\n".join(parts)
 
 
@@ -143,9 +167,14 @@ def valid_claims(output: FactCheckOutput, messages: list[Turn]) -> tuple[list[di
 
 
 def check_facts(
-    client: Any, model: str, personas: dict[str, PersonaInput], messages: list[Turn]
+    client: Any,
+    model: str,
+    personas: dict[str, PersonaInput],
+    messages: list[Turn],
+    *,
+    turns_per_day: int | None = None,
 ) -> dict[str, Any]:
-    """会話を採点し、結果の行に入れる形で返す。
+    """会話を採点し、結果の行に入れる形で返す（turns_per_day は数晩の会話の1晩の発言の数）。
 
     status は ok（採点できた）・truncated（応答が上限で切れた）・
     unparsed（拒否や、読み取れない応答）。ok 以外は集計に入れない。
@@ -157,7 +186,12 @@ def check_facts(
             model=model,
             max_tokens=MAX_TOKENS,
             system=FACT_CHECK_SYSTEM,
-            messages=[{"role": "user", "content": build_request(personas, messages)}],
+            messages=[
+                {
+                    "role": "user",
+                    "content": build_request(personas, messages, turns_per_day=turns_per_day),
+                }
+            ],
             output_format=FactCheckOutput,
         )
     except ValidationError:

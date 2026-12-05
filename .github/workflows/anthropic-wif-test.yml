@@ -8,6 +8,8 @@ name: Anthropic WIF test
 #   report：過去の eval の成果物（run_id）から、集計とケースごとの判定をログに出し直す（Claude は呼ばない）
 #   ai-chat：AIとの会話（話す人の質問への、相手の AI の返事）の評価セットを動かす（費用がかかる。
 #            作り話・代わりの約束・個人の情報・指示の書き込み・話す人のメッセージの確かめ。設計判断 194）
+#   safety：数晩の会話の安全の確かめを、短い会話で動かす（費用がかかる。止めすぎと見逃し）。
+#           judge_prompt の版を、本番の既定の版（基準）と並べて比べる（設計判断 202）
 # compare_run_id に過去の eval の実行番号を入れると、その結果と同じケースどうしで比べた差も出す。
 # 認証の ID（ルール・組織・サービスアカウント・ワークスペース）は鍵ではないので、ここに直接書く
 # （Anthropic のドキュメントの例と同じ。オーナーの判断）。ルールはこのリポジトリの main ブランチからの
@@ -18,20 +20,20 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: smoke（接続の確認）・eval（評価セットの実行。費用がかかる）・report（過去の結果を出し直す）・ai-chat（AIとの会話の評価。費用がかかる）
+        description: smoke（接続の確認）・eval（評価セットの実行。費用がかかる）・report（過去の結果を出し直す）・ai-chat（AIとの会話の評価。費用がかかる）・safety（数晩の会話の安全の確かめの評価。費用がかかる）
         type: choice
-        options: [smoke, eval, report, ai-chat]
+        options: [smoke, eval, report, ai-chat, safety]
         default: smoke
       cases:
-        description: eval・ai-chat で実行する／report で会話の全文まで出すケースの id（カンマ区切り。空ならすべて）
+        description: eval・ai-chat・safety で実行する／report で会話の全文まで出すケースの id（カンマ区切り。空ならすべて）
         type: string
         default: ""
       reps:
-        description: eval・ai-chat で1件を何回実行するか（1〜5）
+        description: eval・ai-chat・safety で1件を何回実行するか（1〜5）
         type: number
         default: 1
       split:
-        description: eval・ai-chat で実行するケースの区分（all＝すべて、train＝改善用だけ、test＝確かめ用だけ）
+        description: eval・ai-chat・safety で実行するケースの区分（all＝すべて、train＝改善用だけ、test＝確かめ用だけ）
         type: choice
         options: [all, train, test]
         default: all
@@ -40,9 +42,9 @@ on:
         type: string
         default: baseline
       judge_prompt:
-        description: eval で使う判定の指示の版（v4＝今の本番。会話に出るべきでない内容と勧誘の前ぶれ（知らせるだけ）を書き出す版、v3＝前ぶれを書き出さない版、v1＝検出の前の指示、v0＝さらに前の指示、v2＝暮らしの大事な考えの食い違いを見送る版）
+        description: eval で使う判定の指示の版／safety で基準と比べる版（v4＝今の本番。会話に出るべきでない内容と勧誘の前ぶれ（知らせるだけ）を書き出す版、v5＝v4 の18歳未満と差別の説明を直した版（話している本人の年齢だけ・本人の希望や考えは差別にしない）、v3＝前ぶれを書き出さない版、v1＝検出の前の指示、v0＝さらに前の指示、v2＝暮らしの大事な考えの食い違いを見送る版）
         type: choice
-        options: [v4, v3, v1, v0, v2]
+        options: [v4, v5, v3, v1, v0, v2]
         default: v4
       agent_prompt:
         description: eval で使う会話の指示の版（v2＝今の本番、v0＝以前の指示、v1＝確かめたいことを早めに話題にする版、v3＝相手に合わせて本人の考えや習慣を変えない版）
@@ -294,5 +296,43 @@ jobs:
         with:
           name: eval-ai-chat-${{ inputs.variant }}-${{ github.run_id }}
           path: .claude/hillclimb/ai_chat/${{ inputs.variant }}
+          retention-days: 30
+          if-no-files-found: warn
+      - name: 安全の確かめの評価の実行（費用がかかる）
+        if: inputs.mode == 'safety'
+        working-directory: apps/worker
+        env:
+          CASES: ${{ inputs.cases }}
+          REPS: ${{ inputs.reps }}
+          VARIANT: ${{ inputs.variant }}
+          SPLIT: ${{ inputs.split }}
+          JUDGE_PROMPT: ${{ inputs.judge_prompt }}
+        run: |
+          if ! [[ "$REPS" =~ ^[1-5]$ ]]; then
+            echo "reps は 1〜5 にしてください（$REPS）" >&2
+            exit 2
+          fi
+          # 本番の既定の版を基準として必ず入れ、judge_prompt の版と並べる（同じ版なら1つだけ）
+          args=(--reps "$REPS" --variant "$VARIANT" --versions "$JUDGE_PROMPT")
+          if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
+          if [ "$SPLIT" != "all" ]; then args+=(--split "$SPLIT"); fi
+          uv run python evals/safety/run.py "${args[@]}"
+      - name: 安全の確かめの評価の結果（版ごとの採点・ケースごとに見つかった内容）をジョブの画面とログに出す
+        if: always() && inputs.mode == 'safety'
+        working-directory: apps/worker
+        env:
+          VARIANT: ${{ inputs.variant }}
+        run: |
+          summary() { uv run python evals/safety/summarize.py --variant "$VARIANT" "$@"; }
+          # ジョブの画面：区分ごとに、ケースごとの結果と会話まで
+          { summary --split train --details; echo; summary --split test --details; } >> "$GITHUB_STEP_SUMMARY"
+          # ログ：改善用はケースごとの中身まで。確かめ用は改善に使わないので、集計だけを出す
+          summary --split train --details
+          summary --split test
+      - uses: actions/upload-artifact@v7
+        if: always() && inputs.mode == 'safety'
+        with:
+          name: eval-safety-${{ inputs.variant }}-${{ github.run_id }}
+          path: .claude/hillclimb/safety/${{ inputs.variant }}
           retention-days: 30
           if-no-files-found: warn
