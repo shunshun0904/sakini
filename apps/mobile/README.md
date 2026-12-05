@@ -53,15 +53,35 @@ iOS と Android のアプリです。Expo SDK 58 と Expo Router（`src/app`）�
 
 PC と同じ Wi-Fi につないでください。本番の Supabase と Web につなぐときは、`.env` を本番の URL（https）にします。
 
+## 試験用のアプリと更新（EAS Build・EAS Update。設計判断 200）
+
+本番につながる試験用の Android のアプリを EAS Build で作り、main に入ったコミットを EAS Update で届けます。
+オーナーの準備と運用は `docs/deployment.md` の 3.15 にあります。
+
+- ビルドの設定（`eas.json`）：`preview` は端末に直接入れる APK、`production` は Google Play に載せる AAB。どちらも EAS の環境
+  `production` の値で作り、チャンネル `production` の更新を受け取る。GitHub の Actions → EAS Build で作る（main だけ）
+- 更新：Deploy to AWS が画面を入れ替えたあとに、`.github/workflows/eas-update.yml` が同じコミットの JavaScript を出す。
+  届くのは `app.json` の `version` が同じビルドだけ（`runtimeVersion` の `policy` が `appVersion`）
+- ネイティブの部分の見張り：ネイティブの部分（ネイティブのモジュールとその版・`app.json` のネイティブの設定・アイコンなど）の
+  指紋を `native-fingerprint.json` に残し、CI の `native:check` で比べる。変えたら `version` を上げ、`native:record` で記録を
+  書き直して、アプリを作り直す（`scripts/native-fingerprint.js`）
+- アプリが読む値（`EXPO_PUBLIC_*`）は、更新が届くと、更新を出した時の EAS の値に替わる。Firebase を使うかは、動いているときに
+  設定ファイルのあるビルドかで決める（`src/lib/firebase-analytics.ts`。`extra` は更新で替わるので使わない）
+- 設定の画面のいちばん下に、動いているアプリの版と更新の日時を出す（`src/lib/app-update.ts`）
+- 更新とビルドの前に、EAS の環境にアプリが読む値がそろっているかを確かめる（`scripts/check-eas-env.js`）。EAS Build で
+  プロジェクト ID がないときは、`app.config.ts` がビルドを止める
+
 ## コマンド
 
-| コマンド                                 | 内容                                                         |
-| ---------------------------------------- | ------------------------------------------------------------ |
-| `pnpm --filter @sakini/mobile start`     | 開発サーバー（Expo Go で開く）                               |
-| `pnpm --filter @sakini/mobile test`      | 単体テスト（jest-expo）                                      |
-| `pnpm --filter @sakini/mobile lint`      | ESLint（Expo の推奨設定）                                    |
-| `pnpm --filter @sakini/mobile typecheck` | TypeScript                                                   |
-| `pnpm --filter @sakini/mobile export`    | iOS と Android のバンドルを作る（CI でも動かす。`dist/` へ） |
+| コマンド                                     | 内容                                                                     |
+| -------------------------------------------- | ------------------------------------------------------------------------ |
+| `pnpm --filter @sakini/mobile start`         | 開発サーバー（Expo Go で開く）                                           |
+| `pnpm --filter @sakini/mobile test`          | 単体テスト（jest-expo）                                                  |
+| `pnpm --filter @sakini/mobile lint`          | ESLint（Expo の推奨設定）                                                |
+| `pnpm --filter @sakini/mobile typecheck`     | TypeScript                                                               |
+| `pnpm --filter @sakini/mobile export`        | iOS と Android のバンドルを作る（CI でも動かす。`dist/` へ）             |
+| `pnpm --filter @sakini/mobile native:check`  | ネイティブの部分が記録と同じかを確かめる（CI でも動かす。設計判断 200）  |
+| `pnpm --filter @sakini/mobile native:record` | `app.json` の `version` を上げたあとに、ネイティブの部分の記録を書き直す |
 
 画面をブラウザで確かめたいときは、`pnpm --filter @sakini/mobile web`（開発用。利用者向けの Web は `apps/web`）。
 
@@ -70,7 +90,8 @@ PC と同じ Wi-Fi につないでください。本番の Supabase と Web に�
 - バンドル ID（iOS の `ios.bundleIdentifier`、Android の `android.package`）。本番のドメインを逆にした形（例：`jp.example.sakini`）にし、一度公開したら変えない。
   ビルドの時に `SAKINI_ANDROID_PACKAGE`・`SAKINI_IOS_BUNDLE_ID` で入れる（`app.config.ts`）。本番の https の `EXPO_PUBLIC_WEB_URL` もあれば、
   招待リンクとメールのリンクをアプリで開く（App Links。`docs/deployment.md` の「アプリで開くリンク」。設計判断 99）
-- 配布の方法（EAS Build と EAS Submit など）と、Apple Developer Program・Google Play の開発者アカウント
+- 配布の方法：試験用のアプリは EAS Build で作っている（上の「試験用のアプリと更新」）。ストアへの載せ方（EAS Submit など）と、
+  Apple Developer Program・Google Play の開発者アカウント
 - CAPTCHA（設計判断 109）：公開用のビルドは `EXPO_PUBLIC_CAPTCHA_ENABLED=true` で作る。コードを送る・審査用ログインの前に、
   Web の確認の画面（`/captcha`）を WebView で開いて、ロボットによる操作でないことを確かめる。有効にする順番は `docs/deployment.md` の「2. Supabase」
 - プッシュ通知（設計判断 102）：EAS のプロジェクト ID をビルドの時に `EAS_PROJECT_ID` で入れると、登録の手続きが済んだ人に
@@ -106,6 +127,8 @@ PC と同じ Wi-Fi につないでください。本番の Supabase と Web に�
 | `src/lib/photos.ts`           | 写真の署名付きURL（見える写真は RLS が決める）                                                                                                                                                                                                                                                                                                                                              |
 | `src/lib/format.ts`           | 日時の表示（日本時間。Web と同じ形）                                                                                                                                                                                                                                                                                                                                                        |
 | `src/lib/web.ts`              | 規約などを、アプリの中のブラウザ（アプリ用の表示）で開く                                                                                                                                                                                                                                                                                                                                    |
+| `src/lib/app-update.ts`       | 動いている更新（EAS Update）と、設定の画面に出す版の表示（設計判断 200）                                                                                                                                                                                                                                                                                                                    |
+| `scripts/`                    | ネイティブの部分の見張り（`native-fingerprint.js`）と、EAS の環境の値の確かめ（`check-eas-env.js`）。どちらも設計判断 200                                                                                                                                                                                                                                                                   |
 | `assets/`                     | アイコンと起動画面（Web のアイコン `apps/web/public/icons/sakini.svg` から作った PNG）。Google Play の掲載用の `store-icon.png` は `apps/web/scripts/render-icons.mjs` で作る                                                                                                                                                                                                               |
 
 `src/app` の中のフォルダには `index.tsx` を置かず、`proposals.tsx` のようにフォルダと同じ名前のファイルにします。開発用の Web の書き出し（`expo export --platform web --dev`）では、画面ごとのファイル名が名前だけで決まるため、`index.tsx` が2つあると片方が上書きされ、Web 版が動かなくなります。

@@ -11,10 +11,14 @@
 #      失敗したらここで止まり、画面とワーカーは前の版のまま（main のタグも付け替えないので、日次バッチも前の版で動く）
 #   3. 画面とワーカーのイメージに main のタグを付け、ECS のサービスを入れ替える（日次バッチは次の実行から使う）。
 #      入れ替えに失敗して ECS が前の版に戻したら（deployment circuit breaker）、失敗にする
+#   4. 画面を入れ替えたら（all・web）、試験用のアプリへ同じコミットの更新を出す（eas-update.yml。リポジトリの変数
+#      EAS_UPDATE が "true" のときだけ。アプリがサーバーより先に新しくならないよう、入れ替えの後に出す。
+#      前のコミットに戻したときは、戻した先のアプリの中身を出し直す。設計判断 200）
 #   - 今の main を出すときは、そのコミットの CI が通っていることを確かめてから進む（設計判断 68）
 #   - rollback_to にコミットを入れると、そのコミットのイメージを main に戻して入れ替える（作り直さない）。
 #     マイグレーションは戻さないので、マイグレーションは前の版のコードとも動くように書く（docs/deployment.md）
-# 使う変数（Settings → Secrets and variables → Actions → Variables。秘密ではない値だけ）は docs/deployment.md
+# 使う変数（Settings → Secrets and variables → Actions → Variables。秘密ではない値だけ）と、アプリの更新に使う秘密
+# （EXPO_TOKEN）は docs/deployment.md
 name: Deploy to AWS
 
 on:
@@ -450,3 +454,22 @@ jobs:
           echo "入れ替えが終わりました：${services[*]}"
           echo "### 入れ替え" >> "$GITHUB_STEP_SUMMARY"
           echo "${services[*]} を \`$COMMIT\` にしました" >> "$GITHUB_STEP_SUMMARY"
+
+  # 試験用のアプリへの更新（設計判断 200）。画面（利用者向けの API）を入れ替えたときだけ出す。
+  # 失敗しても、画面とワーカーのデプロイはそのまま（このジョブだけ「Re-run failed jobs」でやり直せる）
+  app-update:
+    name: アプリの更新
+    needs: [prepare, deploy]
+    if: >-
+      needs.deploy.result == 'success' &&
+      vars.EAS_UPDATE == 'true' &&
+      contains(fromJSON('["all", "web"]'), inputs.target || 'all')
+    permissions:
+      contents: read
+    uses: ./.github/workflows/eas-update.yml
+    with:
+      commit: ${{ needs.prepare.outputs.commit }}
+      rollback: ${{ (inputs.rollback_to || '') != '' }}
+      eas_project_id: ${{ vars.EAS_PROJECT_ID }}
+    secrets:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}

@@ -32,6 +32,10 @@ updates:
       - dependency-name: "react-dom"
       - dependency-name: "@types/react"
       - dependency-name: "@types/react-dom"
+      # アプリに組み込まれるネイティブのモジュールは、上げたら app.json の version を上げてアプリを作り直す
+      # （CI の native:check が止める。設計判断 200）。手で、version を上げる PR の中で上げる
+      - dependency-name: "@sentry/react-native"
+      - dependency-name: "@react-native-firebase/*"
 
   # Python（ワーカー。uv.lock）
   - package-ecosystem: uv

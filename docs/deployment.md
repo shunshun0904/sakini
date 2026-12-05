@@ -21,7 +21,8 @@ EventBridge Scheduler（毎晩）──> ECS：日次バッチ（ワーカーと
   AWS の鍵を置かずに OIDC で行います。main の CI が通るたびに、まだ当てていないマイグレーションを本番の DB に当ててから、
   画面とワーカーを入れ替えます（3.7。設計判断 199）
 - 本番のほかに、試す環境（ステージング・開発）は作りません。事前登録の間は、本番で新しい機能の動きを確かめます
-  （本番=ステージング=開発。オーナーの判断 2026-12-05。設計判断 151・199）
+  （本番=ステージング=開発。オーナーの判断 2026-12-05。設計判断 151・199）。アプリは、本番につながる試験用の Android の
+  アプリを EAS Build で作り、画面のデプロイのたびに同じコミットの更新（EAS Update）を届けます（3.15。設計判断 200）
 
 コマンドは Terraform 1.17.2、AWS プロバイダー 6.74.0、Supabase CLI 3.3.0 で確かめています（Terraform の構成は `terraform validate` まで）。
 CLI の版が違うときは `--help` で確かめてから実行してください。
@@ -73,15 +74,16 @@ CLI の版が違うときは `--help` で確かめてから実行してくださ
 | B13  | 届出が済んだら、管理画面の「サービスの段階」で β版にする                                                              | 8.                            |
 | B14  | （任意）年齢確認の機械の確認を影の運用で始める（プライバシーポリシーの改定と AWS の設定のあとに。設計判断 174）       | 11.1                          |
 | B15  | （任意）顔の数値での二重登録の照らし合わせを始める（マイグレーションと AWS の設定のあとに。設計判断 189）             | 11.3                          |
+| B16  | 試験用のアプリ（Android）を EAS Build で作り、マージごとのアプリの更新を始める（設計判断 200）                        | 3.15                          |
 
 **C. 正式公開（料金の開始）の前**
 
-| 番号 | やること                                                                                           | 手順    |
-| ---- | -------------------------------------------------------------------------------------------------- | ------- |
-| C1   | Stripe の本番の設定（商品・価格・Webhook・カスタマーポータル）と、秘密の値の入れ直し（Notion #31） | 4.、3.4 |
-| C2   | Google Play の課金と、アプリの公開の準備（アプリの計測は 3.13。Notion #34・#84・#101）             | 4.1、7. |
-| C3   | 年齢確認を機械で自動に承認するかを、影の運用の結果から決める（設計判断 174）                       | 11.2    |
-| C4   | ログインの状態の更新の上限（NAT の IP ごと。既定で1時間1800回）が足りるかを見直す（設計判断 183）  | 2. の表 |
+| 番号 | やること                                                                                           | 手順          |
+| ---- | -------------------------------------------------------------------------------------------------- | ------------- |
+| C1   | Stripe の本番の設定（商品・価格・Webhook・カスタマーポータル）と、秘密の値の入れ直し（Notion #31） | 4.、3.4       |
+| C2   | Google Play の課金と、アプリの公開の準備（アプリの計測は 3.13。Notion #34・#84・#101）             | 4.1、7.、3.15 |
+| C3   | 年齢確認を機械で自動に承認するかを、影の運用の結果から決める（設計判断 174）                       | 11.2          |
+| C4   | ログインの状態の更新の上限（NAT の IP ごと。既定で1時間1800回）が足りるかを見直す（設計判断 183）  | 2. の表       |
 
 **費用の見込み**：A のうちは、ほとんどかかりません（ドメインの年額と、ホストゾーンの月 $0.50 は買ったときから。Supabase の Pro の
 月 $25 は 2026-11-26 から）。B の apply からは、AWS が月 約 $139〜153（2週間なら 約 $70〜77）。Claude・SES などは使った分です。
@@ -99,6 +101,8 @@ CLI の版が違うときは `--help` で確かめてから実行してくださ
 | SES の SMTP の接続先（`MAIL_SMTP_URL`）                                                 | Secrets Manager `sakini/production/mail-smtp-url`、Supabase Auth                                                    | 下の「メール（Amazon SES）」                             |
 | Stripe のシークレットキー・Webhook の署名シークレット                                   | Secrets Manager `stripe-secret-key`・`stripe-webhook-secret`                                                        | Stripe のダッシュボード（開発はテストモード）            |
 | 公開してよい値（Supabase の URL・publishable キー など）                                | GitHub のリポジトリの変数（画面のイメージを作るときに入れる）                                                       | 下の「GitHub の変数」                                    |
+| Expo のアクセストークン（`EXPO_TOKEN`。試験用のアプリの更新とビルド）                   | GitHub のリポジトリの秘密（Actions の Secrets）                                                                     | Expo のサイト（3.15）                                    |
+| アプリに埋め込む値とアプリのビルドの設定（`EXPO_PUBLIC_*`・パッケージ名など）           | EAS の環境変数（環境 `production`）                                                                                 | 3.15                                                     |
 | 秘密でない設定（ドメイン・運営の宛先・Price の ID など）                                | `infra/terraform/app/terraform.tfvars`（手元だけ）                                                                  | `terraform.tfvars.example` を写す                        |
 
 ## 2. Supabase
@@ -501,6 +505,8 @@ GitHub のリポジトリの Settings → Secrets and variables → Actions → 
 | `ECR_WORKER_REPOSITORY`                | `terraform output ecr_repositories` の `worker`             |
 | `MIGRATE_TASK`                         | `terraform output -raw migrate_task` の値（3.7.1）          |
 | `AUTO_DEPLOY`                          | `true` で、main の CI が通るたびに出す（3.7.1）             |
+| `EAS_PROJECT_ID`                       | EAS のプロジェクトの ID（3.15。アプリの更新とビルドに使う） |
+| `EAS_UPDATE`                           | `true` で、画面を出すたびにアプリの更新も出す（3.15）       |
 | `NEXT_PUBLIC_SUPABASE_URL`             | `https://<プロジェクトの ref>.supabase.co`                  |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase の publishable キー                                |
 | `NEXT_PUBLIC_SITE_URL`                 | `https://<本番のドメイン>`                                  |
@@ -514,6 +520,7 @@ GitHub のリポジトリの Settings → Secrets and variables → Actions → 
 
 `NEXT_PUBLIC_` の値は、画面のイメージを作るときに埋め込まれます。変えたら、まだ出していないコミットでデプロイします（3.7）。
 秘密でない画面の設定（`MAIL_FROM`・`MAIL_OPERATOR_TO`・`STRIPE_PRICE_ID`・`WORKER_URL`）は Terraform が ECS のタスクに入れます。
+Actions の **Secrets** には、Expo のアクセストークン `EXPO_TOKEN`（3.15）を入れます（AWS へは OIDC で入るので、AWS の鍵は置きません）。
 
 ### 3.7 デプロイ
 
@@ -529,6 +536,8 @@ GitHub のリポジトリの Settings → Secrets and variables → Actions → 
    前の版のまま（`main` のタグも付け替えないので、日次バッチも前の版で動く）。運営にメールが届く
 3. 画面とワーカーのイメージに `main` のタグを付け、ECS のサービスを入れ替えて、落ち着くまで待つ。新しい版が落ち着かないと、
    ECS が前の版に自動で戻し（deployment circuit breaker）、ワークフローは失敗になる（マイグレーションは当てたまま）
+4. 画面を入れ替えたとき（`target` が `all` か `web`）は、試験用のアプリへ同じコミットの更新を出す（変数 `EAS_UPDATE` が
+   `true` のとき。3.15）。失敗しても、画面とワーカーはそのまま（このジョブだけ「Re-run failed jobs」でやり直せる）
 
 - 自動のとき、CI が終わるまでに main に新しいコミットが入っていたら、古い方は出しません（新しいコミットの CI が通ったら、そちらを出す）。
   デプロイは1つずつ動き、待っている間に新しいデプロイが来たら、待っていた方はやめて新しい方を出します（動いている方は止めない）
@@ -548,6 +557,7 @@ GitHub のリポジトリの Settings → Secrets and variables → Actions → 
 - 入れ替えに失敗したときは、ECS が前の版に自動で戻します。ECS のサービスのイベントと CloudWatch Logs で原因を見ます
 - 日次バッチは、次の実行から新しいイメージを使います
 - **戻す**：`rollback_to` に戻したいコミット（40桁）を入れて動かすと、そのコミットのイメージを `main` に戻して入れ替えます（作り直しません）。
+  試験用のアプリにも、そのコミットのアプリの中身を更新として出し直します（3.15）。
   **マイグレーションは戻しません**（当てたものは戻せない）。そのため、マイグレーションは1つ前の版のコードとも動くように書きます
   （列や表を消す・名前を変えるときは、先に使うのをやめたコードを出し、次のマイグレーションで消す）。戻す前に、変数 `AUTO_DEPLOY` を
   `false` にします（戻している間に新しいコミットの CI が通ると、戻したものの上に新しい版を出すため）。直したら `true` に戻します
@@ -712,6 +722,8 @@ Android アプリを Google Play で公開したら、Web のトップ（一番�
    リポジトリには入れない（`.gitignore` で外している）
 3. EAS の環境変数に、ファイルの種類で `GOOGLE_SERVICES_JSON` を作り、`google-services.json` を入れる。ビルドのときにファイルの
    場所が入り、`apps/mobile/app.config.ts` が Firebase の設定を足す。入れないビルドでは、Firebase は動かず何も送らない
+   （アプリは、動いているときに Firebase の設定があるかを確かめる。設計判断 200）。入れたら、アプリを作り直す
+   （3.15。更新（EAS Update）では替わらない）
 4. **アプリを配る前に**、GitHub の変数 `NEXT_PUBLIC_APP_ANALYTICS_ENABLED` を `true` にして Web をデプロイし直す（3.7）。
    プライバシーポリシーの「8. 外部送信に関する公表」に、アプリから送る内容が出る（送る前に公表する。電気通信事業法27条の12）
 5. GA の管理画面の「データの収集」で、Google シグナルと広告のパーソナライズを使うかと、データの保持期間を決める
@@ -766,6 +778,130 @@ Android アプリを Google Play で公開したら、Web のトップ（一番�
 - ファイルは画面のサーバーが読んで返します（`apps/web/src/proxy.ts`）。standalone の Next.js では、proxy の書き換え
   （rewrite）の行き先が外のサイトとして扱われ、`public` のファイルに届かないためです
 - やめるときは、`corporate_domain` を消して apply します（証明書とレコードが消え、`CORPORATE_HOST` が空になる）
+
+### 3.15 試験用のアプリと、マージごとのアプリの更新（EAS Build・EAS Update。設計判断 200）
+
+本番（本番＝ステージング＝開発）につながる Android のアプリを EAS Build で作り、端末に入れて新しい機能の動きを確かめます。
+ふだんの変更は、画面のデプロイ（3.7）のあとに、アプリの JavaScript の更新（EAS Update）として同じアプリに届きます。
+アプリを作り直すのは、ネイティブの部分を変えたときと、ビルドに入る値（パッケージ名・プロジェクト ID・Firebase の設定ファイル）を
+変えたときだけです。
+
+```
+main の CI が通る → Deploy to AWS：マイグレーション → 画面とワーカーの入れ替え → アプリの更新（eas-update.yml）→ EAS
+試験用のアプリ（同じ version のビルド）：開いたときに更新を取りに行き、次に開いたときに切り替わる
+```
+
+- 更新を出すのは、画面（利用者向けの API）を入れ替えたあと（`target` が `all` か `web`）だけです。アプリの JavaScript が
+  サーバーより先に新しくならないようにするためです。`worker`・`migrate` のときと、入れ替えに失敗したときは出しません。
+  更新のワークフロー（`.github/workflows/eas-update.yml`）は、Deploy to AWS からだけ動きます
+- チャンネルは `production` の1つだけです。端末に直接入れるアプリ（ビルドの設定 `preview`。APK）も、Google Play の内部テストの
+  アプリ（`production`。AAB）も、同じ更新を受け取ります（`apps/mobile/eas.json`）
+- 更新が届くのは、`app.json` の `version` が同じビルドだけです（`runtimeVersion` の `policy` が `appVersion`）
+- アプリが読む公開の値（`EXPO_PUBLIC_*`）は、更新を出すときに EAS の環境 `production` から埋め込みます。値を変えたら、次の更新で
+  替わります（作り直さなくてよい）。すぐに替えたいときは、Deploy to AWS を手で、`target` を `web` にして動かします
+  （今の main を出し直し、その更新も出し直す）
+- Deploy to AWS で前のコミットに戻したとき（`rollback_to`）は、そのコミットのアプリの中身を出し直します（更新の仕組みを
+  入れる前のコミットに戻したときは出さない）。戻した先の `version` が今のアプリと違うときは、更新は届きません
+- 更新は、アプリを開いたときに取りに行き、次に開いたときに切り替わります（一度アプリを終了させてから開く）。設定の画面の
+  いちばん下に、動いている版と更新の日時が出ます（例：「バージョン 0.1.0（2026/12/06 10:15 の更新）」。ビルドに入っている
+  中身のままなら「バージョン 0.1.0」）
+- 更新で出した JavaScript のエラーは、Sentry で元のソースの場所が出ません（更新のソースマップは、まだ送っていない）
+- EAS は無料のプランでも使えますが、ビルドの回数などに上限があります（上限と料金は Expo のサイトで確かめる）
+
+**オーナーの準備（1回だけ）**
+
+1. EAS のプロジェクトを作る（プッシュ通知の 1. と同じもの。もう作ってあれば、それを使う）。手元で次を動かし、
+   「Would you like to create a project for @<アカウント>/sakini?」に yes と答えると、slug が `sakini` のプロジェクトができる
+   （slug が `app.json` と違うと、EAS の CLI が止まる）。「Project successfully linked (ID: …)」の ID（UUID の形）を控える。
+   このとき `app.json` に `extra.eas.projectId` が書き足されるので、元に戻す（ID はリポジトリに入れず、環境変数で渡す）
+
+   ```bash
+   cd apps/mobile
+   npx eas-cli@28.1.1 login
+   npx eas-cli@28.1.1 init
+   git checkout -- app.json
+   ```
+
+2. Expo のアクセストークンを作り（作り方は Expo の案内 https://docs.expo.dev/accounts/programmatic-access/ ）、GitHub の
+   リポジトリの Settings → Secrets and variables → Actions → **Secrets** に `EXPO_TOKEN` で入れる。個人のアカウントの
+   トークンより、ロボットのユーザーのトークンにする。漏れたときは、Expo のサイトで消して作り直す
+3. GitHub の変数（3.6）に `EAS_PROJECT_ID`（1. の ID）を入れる
+4. EAS の環境変数（プロジェクトの範囲、環境 `production`）に次を入れる。Expo のサイトのプロジェクトの環境変数の画面か、
+   `npx eas-cli@28.1.1 env:create production --name <名前> --value <値> --visibility plaintext` で入れる。見える範囲
+   （visibility）は「Plain text」にする（「Secret」にした値は、GitHub で更新を作るときに読めない）
+
+   | 名前                                   | 値                                                              |
+   | -------------------------------------- | --------------------------------------------------------------- |
+   | `EXPO_PUBLIC_SUPABASE_URL`             | `https://<プロジェクトの ref>.supabase.co`                      |
+   | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase の publishable キー                                    |
+   | `EXPO_PUBLIC_WEB_URL`                  | `https://<本番のドメイン>`                                      |
+   | `EXPO_PUBLIC_CAPTCHA_ENABLED`          | Turnstile を有効にするときに `true`（2. の CAPTCHA）            |
+   | `EXPO_PUBLIC_SENTRY_DSN`               | アプリの Sentry の DSN（5.。使わないなら入れない）              |
+   | `EAS_PROJECT_ID`                       | 1. の ID（GitHub の変数と同じ値）                               |
+   | `SAKINI_ANDROID_PACKAGE`               | パッケージ名（例：`jp.example.sakini`。一度公開したら変えない） |
+   | `SENTRY_DISABLE_AUTO_UPLOAD`           | `true`（ビルドでソースマップを送るまで。5. の 4.）              |
+   - `EAS_PROJECT_ID` は、GitHub と EAS の両方に入れる（ビルドは EAS の値だけで作る）。EAS にないと、ビルドが
+     「EAS の環境（production）に EAS_PROJECT_ID がありません」で止まる
+   - GitHub のワークフローは、更新とビルドの前に、アプリが読む値とパッケージ名がそろっているかを確かめ
+     （`apps/mobile/scripts/check-eas-env.js`）、足りなければ名前を挙げて止まる（値は表示しない）
+   - Firebase の計測（3.13）を使うときは、ファイルの種類の `GOOGLE_SERVICES_JSON` を足す
+
+5. Actions → **EAS Build** → Run workflow（ブランチは main、作るものは `preview`）。main の先頭のコミットの CI が通ってから
+   動かす（通っていなければ止まる）。ビルドは EAS で動き、実行の Summary に出るビルドのページで出来上がりを見る
+6. 出来上がったら、端末（Android）でビルドのページを開き、APK を入れる（提供元の分からないアプリを入れる許可を求められたら
+   許可する）。ログインして動くことと、設定の画面のいちばん下が「バージョン 0.1.0」であることを確かめる
+7. GitHub の変数 `EAS_UPDATE` を `true` にする
+8. 次に main に入ったコミットで確かめる：Deploy to AWS の実行で、画面の入れ替えのあとにジョブ「アプリの更新」が成功し、
+   Summary に更新のグループが出る（「version … のアプリがまだありません」と出たら、5. のビルドが終わっているかを見る）。
+   端末でアプリを終了させてから開き、もう一度終了させてから開くと、設定の画面のいちばん下に更新の日時が出る
+
+**ネイティブの部分を変えたとき**
+
+ネイティブのモジュールを足す・版を上げる、`app.json` のネイティブの設定（権限・プラグイン・アイコンなど）を変える、と
+CI（「アプリ（Expo）の iOS・Android のバンドルを作る」の中の `native:check`）が止まります。前の version のビルドに合わない
+JavaScript が届くと、アプリが落ちることがあるためです。
+
+1. `app.json` の `version` を上げる（例：`0.1.0` → `0.2.0`）
+2. `pnpm --filter @sakini/mobile native:record` で、記録（`apps/mobile/native-fingerprint.json`）を書き直す
+3. 同じ PR に入れてマージする（そのコミットからの更新は、新しい version のビルドにだけ届く）
+4. 画面のデプロイが済んだら、EAS Build でアプリを作り直して入れ直す（前の version のアプリは、古い中身のまま残る）
+
+- Dependabot の PR がネイティブのモジュールの版を上げたときも止まります。その PR に、同じ手順の version と記録の直しを足します
+- pnpm のパッチ（`patchedDependencies`）でネイティブのモジュールの中身を直したときは、この見張りでは気づけません
+  （モジュールは版で見ている）。そのときも version を上げます
+
+**Google Play の内部テスト（課金を試すとき）**
+
+課金（4.1）は、Google Play から入れたアプリで試します。
+
+1. EAS Build で `production`（AAB）を作る。Google Play に載せる番号（`versionCode`）は、EAS がビルドのたびに1つ上げる
+2. AAB をビルドのページから落とし、Play Console の内部テストに手で載せる（EAS Submit で載せる仕組みは、まだ作っていない）。
+   テスターに自分の Google アカウントを入れ、内部テストの案内から入れる（項目の名前は Play Console の画面で確かめる）
+
+- 端末に直接入れたアプリ（`preview`）と、Google Play から入れたアプリは署名が違うので、上書きして入れ替えられません。先に消してから入れます
+- アプリで開くリンク（7. の「アプリで開くリンク」）を、端末に直接入れたアプリで確かめるときは、EAS の Android の鍵（Google Play
+  ではアップロード鍵になる）の SHA-256 も `android_app_cert_sha256` にカンマで足す。`npx eas-cli@28.1.1 credentials --platform android`
+  の「SHA256 Fingerprint」で見られる
+
+**アプリだけを前に戻す**
+
+画面はそのままで、アプリの更新だけを戻すときは、手元で次を動かします（1. のログインのあと）。更新のグループの ID は、
+Deploy to AWS の Summary か、Expo のサイトのプロジェクトの更新の一覧で見ます。
+
+```bash
+cd apps/mobile
+export EAS_PROJECT_ID=<プロジェクトの ID>
+# 前の更新を、もう一度出す
+npx eas-cli@28.1.1 update:republish --group <グループの ID> --destination-channel production \
+  --platform android --message "戻す：<理由>"
+# ビルドに入っている中身に戻す
+npx eas-cli@28.1.1 update:roll-back-to-embedded --channel production --runtime-version <version> \
+  --platform android --message "戻す：<理由>"
+```
+
+- 次に main に入ったコミットの更新で、また新しい中身になります。それまでに直せないときは、`EAS_UPDATE` を `false` にします
+- 画面も一緒に戻すときは、3.7 の「戻す」を使います（アプリの更新も、戻したコミットの中身で出し直す）
+- やめるときは、GitHub の変数 `EAS_UPDATE` を `false` にします（入れたアプリは、最後に届いた更新のまま動く）
 
 ## 4. Stripe（有料会員の決済）
 
@@ -898,12 +1034,12 @@ DSN を入れたときだけ送ります（入れなければ何も送りませ�
 2. 画面：GitHub の変数 `NEXT_PUBLIC_SENTRY_DSN` に入れてデプロイし直す（`NEXT_PUBLIC_SENTRY_ENVIRONMENT` はワークフローが `production` にする）
 3. ワーカー（内部API と日次バッチの両方）：`terraform.tfvars` の `worker_sentry_dsn` に入れて `terraform apply`。
    日次バッチの時刻を変えたときは、`batch_schedule`（EventBridge Scheduler）と `batch_cron`（Sentry Crons の見張り。日本時間の crontab）を同じ時刻にする
-4. アプリ（設計判断 93）：公開用のビルドの環境変数に、次を入れる（EAS Build なら、その環境変数とシークレット）
+4. アプリ（設計判断 93）：公開用のビルドの環境変数に、次を入れる（EAS の環境 `production`。3.15）
    - `EXPO_PUBLIC_SENTRY_DSN`：アプリの DSN（アプリに埋め込まれる。DSN は公開してよい値）。入れなければ送らない。
      `EXPO_PUBLIC_SENTRY_ENVIRONMENT` を入れなければ、公開用のビルドは `production`
-   - エラーの場所を元のソースで見るため、ビルドでソースマップを送る：`SENTRY_AUTH_TOKEN`（秘密。シークレットに入れ、
+   - エラーの場所を元のソースで見るため、ビルドでソースマップを送る：`SENTRY_AUTH_TOKEN`（秘密。見える範囲を「Secret」にして入れ、
      リポジトリや `app.json` には書かない）・`SENTRY_ORG`・`SENTRY_PROJECT`。トークンがないとビルドが送るところで止まるので、
-     まだ送らないときは `SENTRY_DISABLE_AUTO_UPLOAD=true` を入れる
+     まだ送らないときは `SENTRY_DISABLE_AUTO_UPLOAD=true` を入れる。マージごとの更新（EAS Update）のソースマップは、まだ送らない
    - Google Play Console のデータ セーフティで、アプリのエラーの情報を集めることを申告する
      （データの種類「App info and performance」の「Crash logs」と「Diagnostics」。目的と共有の扱いは Play Console の案内に沿って選ぶ）
 5. 日次バッチの監視（Crons の `sakini-daily-matching`）は、最初の実行で自動で作られる。始まらない・4時間で終わらない・失敗したときに通知される
@@ -965,10 +1101,10 @@ NEXT_PUBLIC_SUPABASE_URL=https://<プロジェクトの ref>.supabase.co SUPABAS
 アプリの ID が決まるまでは、確認用のファイルは 404 で、リンクはこれまでどおりブラウザで開きます。
 
 1. パッケージ名を決める（一度公開したら変えない。`apps/mobile/README.md`）
-2. アプリを作るときに `SAKINI_ANDROID_PACKAGE`（パッケージ名）と `EXPO_PUBLIC_WEB_URL`（本番の https の URL）を入れる。
-   この2つがあるときだけ、アプリがそのドメインのリンクを受け取る（`apps/mobile/app.config.ts`）
+2. アプリを作るときに `SAKINI_ANDROID_PACKAGE`（パッケージ名）と `EXPO_PUBLIC_WEB_URL`（本番の https の URL）を入れる
+   （EAS の環境 `production`。3.15）。この2つがあるときだけ、アプリがそのドメインのリンクを受け取る（`apps/mobile/app.config.ts`）
 3. Play Console の「アプリの完全性」→「アプリの署名」で、アプリの署名の鍵の証明書の SHA-256 を写す
-   （手元で入れて試すアプリは、アップロード鍵の SHA-256 もカンマで足す）
+   （端末に直接入れて試すアプリは、アップロード鍵（EAS の Android の鍵。3.15）の SHA-256 もカンマで足す）
 4. `terraform.tfvars` に `android_app_package` と `android_app_cert_sha256` を入れて `terraform apply` し、画面をデプロイする。
    `https://<ドメイン>/.well-known/assetlinks.json` が JSON を返すことを確かめる
 5. 端末で `adb shell pm get-app-links <パッケージ名>` を実行し、ドメインが `verified` になっていること、
@@ -986,8 +1122,9 @@ AIマッチングと未読のメッセージを、メールに加えてアプリ
 どちらで送っても、同じお相手からは読むまで次を送りません。メールはこれまでどおり15分読まなかったら1回です。
 次の準備が済むまでは、アプリもサーバーも何もしません（既定で止めてある）。
 
-1. **オーナー**：Expo のアカウントで EAS のプロジェクトを作り、プロジェクト ID を控える。アプリを作るときに
-   `EAS_PROJECT_ID` に入れる（`apps/mobile/app.config.ts` が `extra.eas.projectId` に入れ、アプリが宛先を作れるようになる）
+1. **オーナー**：Expo のアカウントで EAS のプロジェクトを作り、プロジェクト ID を `EAS_PROJECT_ID` として EAS の環境と
+   GitHub の変数に入れる（3.15 の 1.〜4.。アプリの更新にも使う）。`apps/mobile/app.config.ts` が `extra.eas.projectId` に入れ、
+   アプリが宛先を作れるようになる
 2. **オーナー**：Android で届けるための Google の送信の鍵（Firebase のプロジェクトのサービスアカウントの鍵）を、
    EAS の Android の認証情報に登録する。手順は Expo のプッシュ通知の設定の手順書で確かめる
    （この作業をした環境からは Expo の手順書を読めなかったので、ここには書いていない）

@@ -44,15 +44,13 @@ export function screenNameOf(segments: readonly string[]): string {
 }
 
 /**
- * 収集するか：ビルドに Firebase の設定ファイルを入れ（app.config.ts の extra.firebaseAnalytics が true）、
- * 開発用のビルド（__DEV__）でないとき
+ * Firebase に触ってよいか：Android・iOS のビルドで、Expo Go（ネイティブのモジュールがない）でないとき。
+ * ビルドに Firebase の設定ファイルを入れたかは、Firebase が始まっているかで確かめる（firebase-analytics.ts）。
+ * app.config.ts の extra で渡さないのは、アプリの更新（EAS Update）が届くと、extra が更新を出した時の値
+ * （設定ファイルを読まない）に替わるため（設計判断 200）
  */
-export function shouldCollectAnalytics(extra: unknown, dev: boolean): boolean {
-  const configured =
-    typeof extra === "object" &&
-    extra !== null &&
-    (extra as { firebaseAnalytics?: unknown }).firebaseAnalytics === true;
-  return configured && !dev;
+export function canUseFirebase(platform: string, inExpoGo: boolean): boolean {
+  return (platform === "android" || platform === "ios") && !inExpoGo;
 }
 
 /** 開いている画面が変わるたびに、画面の名前を送る（計測しないビルドでは client が null で、何もしない） */

@@ -1,0 +1,102 @@
+# 試験用の Android アプリを EAS Build で作る（設計判断 200）。手で動かす：Actions → EAS Build → Run workflow。
+#   - preview：端末に直接入れる APK（端末でビルドのページを開いて入れる）
+#   - production：Google Play に載せる AAB（今は Google Play Console の内部テストに手で載せる。課金を試すのに要る）
+# どちらも本番（本番＝ステージング＝開発）につながり、マージのたびに出る更新（eas-update.yml）を受け取る。
+# 作り直すのは、ネイティブの部分を変えて app.json の version を上げたときと、EAS の環境の値（パッケージ名・
+# Firebase の設定ファイルなど）を変えたとき。Google Play に載せる番号（versionCode）は EAS が1つずつ上げる。
+# main だけ。そのコミットの CI が通ってから、画面のデプロイ（Deploy to AWS）が済んだあとに動かす。
+# ビルドは EAS で動き、この実行は頼むだけで終わる（出来上がりは Expo のサイトで見る）。
+# 使う秘密と変数（EXPO_TOKEN・EAS_PROJECT_ID）と EAS の環境の値は docs/deployment.md
+name: EAS Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: 作るもの（preview は端末に入れる APK、production は Google Play に載せる AAB）
+        type: choice
+        options: [preview, production]
+        default: preview
+
+permissions:
+  contents: read
+
+env:
+  PNPM_VERSION: 10.28.0
+  # eas.json の cli.version に合う版。上げるときは、使っているコマンドと出力（--json）の形を確かめる
+  EAS_CLI_VERSION: 28.1.1
+
+jobs:
+  build:
+    name: 試験用のアプリを作る（${{ inputs.profile }}）
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read # このコミットの CI の結果を読む
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+      PROFILE: ${{ inputs.profile }}
+      EXPO_NO_TELEMETRY: 1
+    steps:
+      - name: 秘密と変数と、このコミットの CI を確かめる
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [ -z "${EXPO_TOKEN:-}" ]; then
+            echo "リポジトリの秘密 EXPO_TOKEN がありません（docs/deployment.md）" >&2
+            exit 2
+          fi
+          if ! [[ "$EAS_PROJECT_ID" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; then
+            echo "リポジトリの変数 EAS_PROJECT_ID がないか、形が違います（EAS のプロジェクトの ID。docs/deployment.md）" >&2
+            exit 2
+          fi
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=1" \
+            --jq '.workflow_runs[0] // {} | "\(.status // "none") \(.conclusion // "none") \(.html_url // "")"')
+          read -r status conclusion url <<<"$run"
+          if [ "$status" != "completed" ] || [ "$conclusion" != "success" ]; then
+            echo "このコミット（$GITHUB_SHA）の CI が通っていません（$status・$conclusion）。通ってから動かしてください：$url" >&2
+            exit 2
+          fi
+          echo "CI は通っています：$url"
+
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: npm install -g pnpm@${{ env.PNPM_VERSION }} eas-cli@${{ env.EAS_CLI_VERSION }}
+      - run: pnpm install --frozen-lockfile
+
+      - name: EAS の環境に、アプリに要る値があるかを確かめる
+        working-directory: apps/mobile
+        run: eas env:exec production 'node scripts/check-eas-env.js --build' --non-interactive
+
+      - name: EAS Build に頼む
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          # 出力（--json）は標準出力に、途中の経過は標準エラー（このログ）に出る
+          eas build --platform android --profile "$PROFILE" --non-interactive --no-wait --json \
+            --message "${GITHUB_SHA:0:7} $(git log -1 --format=%s)" > "$RUNNER_TEMP/build.json"
+          url=$(jq -r '.[0] | "https://expo.dev/accounts/\(.app.ownerAccount.name)/projects/\(.app.slug)/builds/\(.id)"' \
+            "$RUNNER_TEMP/build.json")
+          version=$(jq -r '.[0].appVersion // "?"' "$RUNNER_TEMP/build.json")
+          echo "頼みました：$url"
+          {
+            echo "### 試験用のアプリ（$PROFILE）"
+            echo "- コミット：\`$GITHUB_SHA\`"
+            echo "- version：$version（この version の更新を受け取る）"
+            echo "- ビルドのページ：$url"
+            echo ""
+            if [ "$PROFILE" = "preview" ]; then
+              echo "出来上がったら、このビルドのページを端末（Android）で開き、APK を入れてください。"
+              echo "Google Play から入れたアプリが端末にあるときは、先に消してください（署名が違うため上書きできません）。"
+            else
+              echo "出来上がったら、AAB をビルドのページから落とし、Google Play Console の内部テストに手で載せてください（docs/deployment.md の 3.15）。"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -1,10 +1,5 @@
 import { renderHook } from "@testing-library/react-native";
-import {
-  screenNameOf,
-  shouldCollectAnalytics,
-  useScreenTracking,
-  type AnalyticsClient,
-} from "./analytics";
+import { canUseFirebase, screenNameOf, useScreenTracking, type AnalyticsClient } from "./analytics";
 
 describe("アプリの利用状況の計測（設計判断 134）", () => {
   it("画面の名前は、ファイルの並びからグループを除いたもの（番号は入れない。Web とそろえる）", () => {
@@ -24,13 +19,12 @@ describe("アプリの利用状況の計測（設計判断 134）", () => {
     expect(screenNameOf(["a".repeat(300)])).toHaveLength(100);
   });
 
-  it("集めるのは、Firebase の設定ファイルを入れたビルドで、開発用でないときだけ", () => {
-    expect(shouldCollectAnalytics({ firebaseAnalytics: true }, false)).toBe(true);
-    expect(shouldCollectAnalytics({ firebaseAnalytics: true }, true)).toBe(false);
-    expect(shouldCollectAnalytics({ firebaseAnalytics: false }, false)).toBe(false);
-    expect(shouldCollectAnalytics({ firebaseAnalytics: "true" }, false)).toBe(false);
-    expect(shouldCollectAnalytics(undefined, false)).toBe(false);
-    expect(shouldCollectAnalytics(null, false)).toBe(false);
+  it("Firebase に触るのは、Android・iOS のビルドで、Expo Go でないときだけ（設計判断 200）", () => {
+    expect(canUseFirebase("android", false)).toBe(true);
+    expect(canUseFirebase("ios", false)).toBe(true);
+    expect(canUseFirebase("android", true)).toBe(false);
+    expect(canUseFirebase("ios", true)).toBe(false);
+    expect(canUseFirebase("web", false)).toBe(false);
   });
 
   it("画面が変わったときだけ、その画面の名前を送る（送れなくてもアプリは止めない）", async () => {
