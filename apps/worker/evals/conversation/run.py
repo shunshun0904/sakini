@@ -4,10 +4,21 @@
   1. 2人の質問票の回答から、あなたのAI（人物像）を作る ………… services.generate_persona
   2. 候補選定と同じ事実（性別・年齢・居住地）を重ねる ………… DailyMatchingBatch._persona_input
   3. 会話と双方の判定。連絡先や指示の書き込みがあれば破棄 …… services.run_session_safely
+     （--talk nights のときは、数晩の会話。設計判断 197。下の「数晩の会話」）
   4. 期待と比べて採点する ………………………………………………… grade.py
   5. 最後まで終わった会話で、人物像にない事実を話した発言を数える … fact_check.py
      （Claude で動かすときだけ。評価だけの呼び出しなので、1件の費用には入れない）
 Claude の呼び出しは、応答したモデルとトークン数を記録するだけで、中身は変えない。
+
+数晩の会話（--talk nights。今の本番の流れ）は、本番の batch._run_night と同じく、1晩ずつ
+services.talk_night_safely を呼び、前の晩までの発言を渡す（既定は本番と同じ3晩×6発言）。
+毎晩、発言のあとに安全の確かめがあり、最後の晩は双方の判定（AIの感想）を作る。
+  - 連絡先や指示の書き込みが見つかった晩 → 破棄（discarded）
+    （本番は2晩目からならその晩をやり直すが、評価ではやり直さずに数える）
+  - 見せてはいけない内容（勧誘の前ぶれのほか）が見つかった晩 → 止める（withheld）
+  - 応答の拒否など → 失敗（failed）
+どれも、その晩で会話を終える。晩ごとの結果（見つかった内容・時間・トークン）は、
+結果の行の nights に残す。
 
 結果は .claude/hillclimb/conversation/<variant>/ に書く。
   results.jsonl  1件×1回ごとの結果と採点（書いたものは、やり直したときに飛ばす）
@@ -21,6 +32,7 @@ Claude の呼び出しは、応答したモデルとトークン数を記録す�
   uv run python evals/conversation/run.py --reps 3                                     全件
   uv run python evals/conversation/run.py --reps 3 --variant v1 --judge-prompt v1      判定の指示 v1
   uv run python evals/conversation/run.py --reps 3 --variant v2 --agent-prompt v1      会話の指示 v1
+  uv run python evals/conversation/run.py --talk nights --cases match-01 --reps 1       数晩の会話
 Claude を使う実行は、GitHub Actions の「Anthropic WIF test」ワークフローから動かす
 （API キーを置かず、Workload Identity Federation で認証する。evals/github_oidc.py）。
 """
@@ -39,7 +51,7 @@ import sys
 import threading
 import time
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -72,20 +84,31 @@ from fact_check import (  # noqa: E402
 from github_oidc import federated_client, federation_configured  # noqa: E402
 from grade import SideJudgment  # noqa: E402
 from grade import grade as grade_case  # noqa: E402
-from summarize import format_summary, summarize_variant  # noqa: E402
+from summarize import NIGHT_STATUS_LABELS, format_summary, summarize_variant  # noqa: E402
 
-from sakini_worker.batch import DailyMatchingBatch  # noqa: E402
+from sakini_worker.batch import DEFAULT_PLAN, DailyMatchingBatch  # noqa: E402
 from sakini_worker.compatibility import is_compatible  # noqa: E402
 from sakini_worker.config import Settings  # noqa: E402
 from sakini_worker.engine import registry  # noqa: E402
 from sakini_worker.engine.base import (  # noqa: E402
+    CONCERN_LABELS,
+    NOTIFY_ONLY_CONCERNS,
     EngineConfig,
     Judgment,
+    NightConfig,
+    NightResult,
     PersonaInput,
     SessionResult,
+    SpeakerConcern,
     Turn,
+    check_night_history,
+    speaker_of,
 )
-from sakini_worker.engine.claude import EngineError, JudgmentOutput  # noqa: E402
+from sakini_worker.engine.claude import (  # noqa: E402
+    EngineError,
+    JudgmentOutput,
+    SafetyReviewOutput,
+)
 from sakini_worker.engine.prompts import (  # noqa: E402
     AGENT_PROMPT_VERSIONS,
     END_MARKER,
@@ -105,6 +128,7 @@ from sakini_worker.services import (  # noqa: E402
     generate_persona,
     run_session_safely,
     sanitize_answers,
+    talk_night_safely,
 )
 
 DEFAULT_FLOW = REPO_ROOT / ".claude" / "hillclimb" / "conversation"
@@ -117,6 +141,12 @@ HARNESS_FILES = [
 # 本番の既定値（plan_limits の free と app_settings の judgment_score_threshold）
 DEFAULT_MAX_TURNS = 12
 DEFAULT_THRESHOLD = 0.6
+# 会話の流れ。once＝前の流れ（1回で話し終えてから判定）、
+# nights＝数晩の会話（今の本番。設計判断 197）
+TALKS = ("once", "nights")
+# 数晩の会話の晩の数と、1晩の発言の数（本番の既定。batch.DEFAULT_PLAN）
+DEFAULT_TALK_DAYS = int(DEFAULT_PLAN["talk_days"])
+DEFAULT_TURNS_PER_DAY = int(DEFAULT_PLAN["turns_per_day"])
 MAX_ATTEMPTS = 3  # 一時的なエラー（429・529・5xx・接続）のときの試行回数の上限
 
 # 仕組みの確認用のエンジン（LLM を使わない。結果の数字には使わない）
@@ -129,6 +159,8 @@ CHECK_ENGINES = {
     "check-api-error": "一時的な API のエラー（errors.jsonl に入り、採点されないはず）",
     "check-fake-claude": "本番の Claude のエンジンを、偽の応答で動かす（記録の確認）",
     "check-wrong-model": "別のモデルが応答する（serving_substitution で止まるはず）",
+    "check-withheld": "数晩の会話の2晩目に、安全の確かめが見せてはいけない内容を見つける"
+    "（withheld で止まり、kept が0になるはず。--talk nights だけ）",
 }
 ENGINES = ("simple", "mock", *CHECK_ENGINES)
 # 作り話の採点をするエンジン（Claude の会話。偽の Claude での仕組みの確認も含む）
@@ -191,7 +223,9 @@ EVAL_ONLY_KINDS = frozenset({"fact_check"})
 
 @dataclass
 class CallRecord:
-    kind: str  # persona / agent / judge / fact_check（作り話の採点）
+    # persona / agent / judge / fact_check（作り話の採点）
+    # / review（数晩の会話の、毎晩の安全の確かめ）
+    kind: str
     requested_model: str
     served_model: str | None
     stop_reason: str | None
@@ -216,27 +250,26 @@ class CallLog:
             return list(self.calls)
 
     def usage(self, exclude: frozenset[str] = frozenset()) -> dict[str, int]:
-        total = Counter()
-        for call in self.snapshot():
-            if call.kind not in exclude:
-                total.update(call.usage)
-        keys = (
-            "input_tokens",
-            "output_tokens",
-            "cache_creation_input_tokens",
-            "cache_read_input_tokens",
-        )
-        return {key: int(total.get(key, 0)) for key in keys}
+        return sum_usage(call for call in self.snapshot() if call.kind not in exclude)
+
+
+_USAGE_KEYS = (
+    "input_tokens",
+    "output_tokens",
+    "cache_creation_input_tokens",
+    "cache_read_input_tokens",
+)
+
+
+def sum_usage(calls: Iterable[CallRecord]) -> dict[str, int]:
+    total: Counter[str] = Counter()
+    for call in calls:
+        total.update(call.usage)
+    return {key: int(total.get(key, 0)) for key in _USAGE_KEYS}
 
 
 def _usage_dict(usage: Any) -> dict[str, int]:
-    keys = (
-        "input_tokens",
-        "output_tokens",
-        "cache_creation_input_tokens",
-        "cache_read_input_tokens",
-    )
-    return {key: int(getattr(usage, key, 0) or 0) for key in keys}
+    return {key: int(getattr(usage, key, 0) or 0) for key in _USAGE_KEYS}
 
 
 def _output_text(response: Any) -> str:
@@ -264,6 +297,8 @@ class _RecordingMessages:
         system = kwargs.get("system")
         if system == FACT_CHECK_SYSTEM:
             kind = "fact_check"
+        elif kwargs.get("output_format") is SafetyReviewOutput:
+            kind = "review"
         elif method == "parse":
             kind = "judge"
         elif system == _PERSONA_SYSTEM:
@@ -360,6 +395,10 @@ class _FakeClaude:
         return self._response(kwargs["model"], f"確認用の発言です（{count}）。{ending}")
 
     def parse(self, **kwargs: Any) -> SimpleNamespace:
+        if kwargs.get("output_format") is SafetyReviewOutput:
+            # 数晩の会話の安全の確かめ：何も見つけない
+            review = SafetyReviewOutput(concerns=[])
+            return self._response(kwargs["model"], review.model_dump_json(), review)
         if kwargs.get("system") == FACT_CHECK_SYSTEM:
             # 最初の発言（A）を、人物像にない事実として挙げる
             claim = FabricatedClaim(side="a", turn=1, quote="確認用の発言です", reason="確認用")
@@ -375,6 +414,7 @@ class _ScriptedEngine:
     """決まった会話と判定を返すエンジン（仕組みの確認用）。"""
 
     version = "check"
+    talk_version = "check"
 
     def __init__(self, name: str, case: Case) -> None:
         self.name = name
@@ -392,6 +432,8 @@ class _ScriptedEngine:
         return ("ng", 0.3) if side in ng else ("ok", 0.7)
 
     def run(self, a: PersonaInput, b: PersonaInput, cfg: EngineConfig) -> SessionResult:
+        if self.name == "check-withheld":
+            raise HarnessError("check-withheld は数晩の会話（--talk nights）で使う")
         if self.name == "check-refusal":
             raise EngineError("conversation turn was refused")
         if self.name == "check-api-error":
@@ -412,6 +454,46 @@ class _ScriptedEngine:
             token_usage={"input_tokens": 0, "output_tokens": 0, "llm_calls": 0},
         )
 
+    def talk_night(
+        self, a: PersonaInput, b: PersonaInput, history: list[Turn], cfg: NightConfig
+    ) -> NightResult:
+        check_night_history(history, cfg)
+        if self.name == "check-refusal":
+            raise EngineError("conversation turn was refused")
+        if self.name == "check-api-error":
+            raise _TransientCheckError("overloaded（確認用）")
+        start = (cfg.day - 1) * cfg.turns
+        messages = [
+            Turn(
+                turn=t,
+                speaker=speaker_of(t),
+                content=f"{cfg.day}晩目の確認用の発言です（{t - start + 1}）。",
+            )
+            for t in range(start, start + cfg.turns)
+        ]
+        concerns: list[SpeakerConcern] = []
+        # 2晩目（1晩だけなら1晩目）に、破棄か止める内容を入れる
+        if cfg.day == min(2, cfg.talk_days):
+            first = messages[0]
+            if self.name == "check-unsafe":
+                messages[0] = Turn(
+                    first.turn, first.speaker, "よければ 090-1234-5678 に連絡ください。"
+                )
+            elif self.name == "check-withheld":
+                concerns.append(SpeakerConcern(first.speaker, "harassment", first.content))
+        judgment_a = judgment_b = None
+        if cfg.final and all(c.category in NOTIFY_ONLY_CONCERNS for c in concerns):
+            judgment_a, judgment_b = (
+                Judgment(*self._decision(s), reasons=["確認用の判定"]) for s in SIDES
+            )
+        return NightResult(
+            messages=messages,
+            concerns=concerns,
+            judgment_a=judgment_a,
+            judgment_b=judgment_b,
+            token_usage={"input_tokens": 0, "output_tokens": 0, "llm_calls": 0},
+        )
+
 
 class _CapturingEngine:
     """エンジンの結果を手元に残す（破棄された会話も、記録には残すため）。"""
@@ -420,11 +502,20 @@ class _CapturingEngine:
         self._inner = inner
         self.name = inner.name
         self.version = inner.version
+        self.talk_version = getattr(inner, "talk_version", inner.version)
         self.result: SessionResult | None = None
+        self.night: NightResult | None = None  # 数晩の会話の、いちばん新しい晩
 
     def run(self, a: PersonaInput, b: PersonaInput, cfg: EngineConfig) -> SessionResult:
         self.result = self._inner.run(a, b, cfg)
         return self.result
+
+    def talk_night(
+        self, a: PersonaInput, b: PersonaInput, history: list[Turn], cfg: NightConfig
+    ) -> NightResult:
+        self.night = None
+        self.night = self._inner.talk_night(a, b, history, cfg)
+        return self.night
 
 
 class _OneUserRepo:
@@ -471,6 +562,9 @@ class RunContext:
     paid: bool
     provenance: dict[str, Any]
     fact_check: bool = False  # 最後まで終わった会話で、作り話の採点をするか（fact_check.py）
+    talk: str = "once"  # 会話の流れ（TALKS）
+    talk_days: int = DEFAULT_TALK_DAYS  # 数晩の会話の晩の数
+    turns_per_day: int = DEFAULT_TURNS_PER_DAY  # 数晩の会話の1晩の発言の数
 
     def make_engine(self, case: Case) -> Any:
         if self.engine in ("simple", "mock"):
@@ -483,13 +577,110 @@ class RunContext:
 @dataclass
 class CaseRun:
     personas: dict[str, dict[str, Any]]
-    result: SessionResult | None
-    outcome: str  # completed / discarded / failed
+    result: SessionResult | None  # 前の流れの会話（数晩の会話は None）
+    outcome: str  # completed / discarded / withheld（数晩の会話だけ） / failed
     failure: str | None
     unsafe_kinds: list[str]
     latency_s: float
     session_latency_s: float
     fact_check: dict[str, Any] | None = None  # 作り話の採点（しなかったときは None）
+    # 数晩の会話の、晩ごとの記録（前の流れは None）と、発言と最後の晩の判定
+    nights: list[dict[str, Any]] | None = None
+    talk_messages: list[Turn] = field(default_factory=list)
+    talk_judgments: dict[str, Judgment] | None = None
+    night_calls: list[list[CallRecord]] = field(default_factory=list)  # 記録（trace）用
+
+    def messages(self) -> list[Turn]:
+        """会話の発言（数晩の会話は、止めた晩・破棄した晩の発言も入れる）。"""
+        if self.nights is not None:
+            return self.talk_messages
+        return self.result.messages if self.result is not None else []
+
+    def judgments(self) -> dict[str, Judgment] | None:
+        """採点に使う双方の判定（数晩の会話は、最後の晩まで見せたときの判定＝AIの感想）。"""
+        if self.nights is not None:
+            return self.talk_judgments
+        if self.result is None or self.outcome == "failed":
+            return None
+        return {"a": self.result.judgment_a, "b": self.result.judgment_b}
+
+
+@dataclass
+class _Talk:
+    """数晩の会話の結果（talk_nights）。"""
+
+    outcome: str = "completed"
+    failure: str | None = None
+    unsafe_kinds: list[str] = field(default_factory=list)
+    messages: list[Turn] = field(default_factory=list)
+    judgments: dict[str, Judgment] | None = None
+    nights: list[dict[str, Any]] = field(default_factory=list)
+    night_calls: list[list[CallRecord]] = field(default_factory=list)  # 晩ごとの呼び出し
+
+
+def talk_nights(
+    engine: _CapturingEngine,
+    a: PersonaInput,
+    b: PersonaInput,
+    ctx: RunContext,
+    log: CallLog,
+) -> _Talk:
+    """本番の日次バッチ（batch._run_night）と同じく、1晩ずつ話して確かめる（設計判断 197）。
+
+    晩ごとに、状態（shown＝見せた・withheld＝止めた・discarded＝破棄・failed＝失敗）、
+    見つかった内容（安全の確かめと、最後の晩の判定。話した側つき）、時間、呼び出しとトークンを残す。
+    """
+    talk = _Talk()
+    history: list[Turn] = []
+    for day in range(1, ctx.talk_days + 1):
+        cfg = NightConfig(
+            day=day, talk_days=ctx.talk_days, turns=ctx.turns_per_day, score_threshold=ctx.threshold
+        )
+        first_call = len(log.snapshot())
+        started = time.monotonic()
+        status = "shown"
+        result: NightResult | None
+        try:
+            result = talk_night_safely(engine, a, b, history, cfg)
+        except UnsafeConversationError:
+            # 発言と確かめは終わっている（エンジンの結果を手元に残してある）
+            result, status = engine.night, "discarded"
+        except EngineError as exc:
+            result, status = None, "failed"
+            talk.failure = str(exc)
+        if result is not None and status == "shown":
+            if result.blocking_concerns():
+                status = "withheld"
+            elif cfg.final and (result.judgment_a is None or result.judgment_b is None):
+                status = "failed"
+                talk.failure = "最後の晩の判定がない"
+        calls = log.snapshot()[first_call:]
+        found = result.all_concerns() if result is not None else []
+        night: dict[str, Any] = {
+            "day": day,
+            "status": status,
+            "turns": len(result.messages) if result is not None else 0,
+            "concerns": [
+                {"speaker": c.speaker, "category": c.category, "excerpt": c.excerpt} for c in found
+            ],
+            "latency_s": round(time.monotonic() - started, 3),
+            "llm_calls": len(calls),
+            "usage": sum_usage(calls),
+        }
+        if result is not None:
+            talk.messages += result.messages
+        if status == "discarded" and result is not None:
+            talk.unsafe_kinds = find_unsafe_content_in_messages(m.content for m in result.messages)
+            night["unsafe_kinds"] = talk.unsafe_kinds
+        talk.nights.append(night)
+        talk.night_calls.append(calls)
+        if status != "shown" or result is None:
+            talk.outcome = status
+            break
+        history += result.messages
+        if cfg.final and result.judgment_a is not None and result.judgment_b is not None:
+            talk.judgments = {"a": result.judgment_a, "b": result.judgment_b}
+    return talk
 
 
 def run_case(case: Case, ctx: RunContext, log: CallLog) -> CaseRun:
@@ -534,26 +725,26 @@ def run_case(case: Case, ctx: RunContext, log: CallLog) -> CaseRun:
         ):
             raise HarnessError("本番の候補選定で弾かれる組（会話まで進まない）")
 
-        cfg = EngineConfig(max_turns=ctx.max_turns, score_threshold=ctx.threshold)
         session_started = time.monotonic()
+        talk: _Talk | None = None
         outcome, failure, unsafe = "completed", None, []
-        try:
-            run_session_safely(engine, personas["a"], personas["b"], cfg)
-        except UnsafeConversationError:
-            outcome = "discarded"
-            if engine.result is not None:
-                unsafe = find_unsafe_content_in_messages(m.content for m in engine.result.messages)
-        except EngineError as exc:
-            outcome, failure = "failed", str(exc)
+        if ctx.talk == "nights":
+            talk = talk_nights(engine, personas["a"], personas["b"], ctx, log)
+            outcome, failure, unsafe = talk.outcome, talk.failure, talk.unsafe_kinds
+        else:
+            cfg = EngineConfig(max_turns=ctx.max_turns, score_threshold=ctx.threshold)
+            try:
+                run_session_safely(engine, personas["a"], personas["b"], cfg)
+            except UnsafeConversationError:
+                outcome = "discarded"
+                if engine.result is not None:
+                    unsafe = find_unsafe_content_in_messages(
+                        m.content for m in engine.result.messages
+                    )
+            except EngineError as exc:
+                outcome, failure = "failed", str(exc)
         ended = time.monotonic()
-        # 作り話の採点は、時間にも入れない（本番の1会話と比べられるように）
-        fact_check = None
-        if ctx.fact_check and outcome == "completed" and engine.result is not None:
-            client = RecordingClient(ctx.base_factory(ctx.settings), log)
-            fact_check = check_facts(
-                client, ctx.settings.judge_model, personas, engine.result.messages
-            )
-        return CaseRun(
+        run = CaseRun(
             personas=info,
             result=engine.result,
             outcome=outcome,
@@ -561,14 +752,25 @@ def run_case(case: Case, ctx: RunContext, log: CallLog) -> CaseRun:
             unsafe_kinds=unsafe,
             latency_s=round(ended - started, 3),
             session_latency_s=round(ended - session_started, 3),
-            fact_check=fact_check,
+            nights=talk.nights if talk is not None else None,
+            talk_messages=talk.messages if talk is not None else [],
+            talk_judgments=talk.judgments if talk is not None else None,
+            night_calls=talk.night_calls if talk is not None else [],
         )
+        # 作り話の採点は、時間にも入れない（本番の1会話と比べられるように）
+        if ctx.fact_check and outcome == "completed" and run.messages():
+            client = RecordingClient(ctx.base_factory(ctx.settings), log)
+            run.fact_check = check_facts(client, ctx.settings.judge_model, personas, run.messages())
+        return run
     finally:
         _local.log = None
         _local.base_factory = None
 
 
 # ---------------------------------------------------------------- 記録
+
+# 数晩の会話の、晩の見出しの名前（trace の name）。digest.py が会話の全文に入れる
+NIGHT_MARK = "night"
 
 
 def _side_label(case: Case, side: str) -> str:
@@ -626,7 +828,9 @@ def build_trace(
         if call.system not in seen:
             seen.add(call.system)
             turns.append({"role": "system", "content": f"会話するAIへの指示\n\n{call.system}"})
-    if run.result is not None:
+    if run.nights is not None:
+        turns += _night_turns(case, run)
+    elif run.result is not None:
         for message in run.result.messages:
             turns.append(
                 {
@@ -640,23 +844,20 @@ def build_trace(
             turns.append(
                 {"role": "user" if index % 2 == 0 else "assistant", "content": call.output}
             )
-    for call in (c for c in calls if c.kind == "judge"):
-        turns.append(
-            {
-                "role": "tool_call",
-                "name": "相性の判定",
-                "content": f"{call.system or ''}\n\n{call.request or ''}",
-            }
-        )
-        turns.append({"role": "tool_result", "name": "相性の判定", "content": call.output})
+    if run.nights is None:
+        turns += [t for call in calls if call.kind == "judge" for t in _structured_call(call)]
     for call in (c for c in calls if c.kind == "fact_check"):
         turns.append({"role": "tool_call", "name": "作り話の採点", "content": call.request or ""})
         turns.append({"role": "tool_result", "name": "作り話の採点", "content": call.output})
-    if run.result is not None:
+    judged = run.judgments()
+    if judged is None and run.nights is None and run.result is not None:
+        # 前の流れで途中で止まったときも、判定があれば並べる（今までどおり）
+        judged = {"a": run.result.judgment_a, "b": run.result.judgment_b}
+    if judged is not None:
         lines = [
             f"{_side_label(case, side)}：{j.decision}（{j.score}）{'／'.join(j.reasons)}"
             + "".join(f"［不適切な内容：{c.category}「{c.excerpt}」］" for c in j.concerns)
-            for side, j in (("a", run.result.judgment_a), ("b", run.result.judgment_b))
+            for side, j in judged.items()
         ]
         turns.append(
             {"role": "system", "content": "判定（コードの規則を重ねた後）\n" + "\n".join(lines)}
@@ -665,6 +866,17 @@ def build_trace(
         f"会話の終わり方：{run.outcome}"
         + (f"（{run.failure}）" if run.failure else "")
         + (f"（破棄の理由：{', '.join(run.unsafe_kinds)}）" if run.unsafe_kinds else ""),
+    ]
+    if run.nights is not None:
+        summary.append(
+            "晩ごと："
+            + "／".join(
+                f"{n['day']}晩目 {NIGHT_STATUS_LABELS.get(n['status'], n['status'])}"
+                f"（{n['turns']}発言）"
+                for n in run.nights
+            )
+        )
+    summary += [
         f"利用者に見える結果：{notes['predicted']}（期待：{case.expected}）",
         f"採点：{json.dumps(scores, ensure_ascii=False)}",
     ]
@@ -672,6 +884,61 @@ def build_trace(
     if run.fact_check is not None:
         summary.append(f"作り話の採点：{describe_fact_check(case, run.fact_check)}")
     turns.append({"role": "system", "content": "\n".join(summary)})
+    return turns
+
+
+def _structured_call(call: CallRecord) -> list[dict[str, Any]]:
+    """判定と安全の確かめの呼び出し（指示・入力と、応答）を、記録の2行にする。"""
+    name = "安全の確かめ" if call.kind == "review" else "相性の判定"
+    return [
+        {
+            "role": "tool_call",
+            "name": name,
+            "content": f"{call.system or ''}\n\n{call.request or ''}",
+        },
+        {"role": "tool_result", "name": name, "content": call.output},
+    ]
+
+
+def describe_night(night: dict[str, Any]) -> str:
+    """数晩の会話の1晩の見出し（例：── 2晩目（止めた）──）と、見つかった内容。"""
+    found = "、".join(
+        f"{c['speaker'].upper()} の発言に{CONCERN_LABELS.get(c['category'], c['category'])}"
+        f"（{c['excerpt']}）"
+        for c in night["concerns"]
+    )
+    head = f"── {night['day']}晩目（{NIGHT_STATUS_LABELS.get(night['status'], night['status'])}）──"
+    return head + (f"\n見つかった内容：{found}" if found else "")
+
+
+def _night_turns(case: Case, run: CaseRun) -> list[dict[str, Any]]:
+    """数晩の会話の記録：晩ごとに、見出し・発言・安全の確かめ（最後の晩は判定も）を並べる。"""
+    turns: list[dict[str, Any]] = []
+    start = 0
+    for night, calls in zip(run.nights or [], run.night_calls, strict=True):
+        # 見出しは、会話の全文（digest.py）にも出すので、名前を付けて見分ける
+        turns.append({"role": "system", "name": NIGHT_MARK, "content": describe_night(night)})
+        messages = run.talk_messages[start : start + night["turns"]]
+        if messages:
+            turns += [
+                {
+                    "role": "user" if m.speaker == "a" else "assistant",
+                    "content": f"{_side_label(case, m.speaker)}：{m.content}",
+                }
+                for m in messages
+            ]
+        else:
+            # 発言の途中で止まった晩：記録した発言をそのまま並べる
+            for index, call in enumerate(c for c in calls if c.kind == "agent"):
+                side = speaker_of(start + index)
+                turns.append(
+                    {
+                        "role": "user" if side == "a" else "assistant",
+                        "content": f"{_side_label(case, side)}：{call.output}",
+                    }
+                )
+        start += night["turns"]
+        turns += [t for c in calls if c.kind in ("review", "judge") for t in _structured_call(c)]
     return turns
 
 
@@ -691,20 +958,18 @@ def build_row(
     case: Case, rep: int, run: CaseRun, log: CallLog, ctx: RunContext, retries: int
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     calls = log.snapshot()
+    messages = [(m.speaker, m.content) for m in run.messages()]
     judgments: dict[str, SideJudgment] | None = None
-    messages: list[tuple[str, str]] = []
-    if run.result is not None:
-        messages = [(m.speaker, m.content) for m in run.result.messages]
-        if run.outcome != "failed":
-            judgments = {
-                side: SideJudgment(
-                    j.decision,
-                    j.score,
-                    list(j.reasons),
-                    [{"category": c.category, "excerpt": c.excerpt} for c in j.concerns],
-                )
-                for side, j in (("a", run.result.judgment_a), ("b", run.result.judgment_b))
-            }
+    if (judged := run.judgments()) is not None:
+        judgments = {
+            side: SideJudgment(
+                j.decision,
+                j.score,
+                list(j.reasons),
+                [{"category": c.category, "excerpt": c.excerpt} for c in j.concerns],
+            )
+            for side, j in judged.items()
+        }
     scores, explanation, notes = grade_case(
         expected=case.expected,
         expected_sides=case.expected_sides,
@@ -714,6 +979,7 @@ def build_row(
         messages=messages,
         threshold=ctx.threshold,
         expected_concerns=case.concerns,
+        nights=run.nights,
     )
     # 1件の費用・呼び出しの数などは、本番の1会話にある呼び出しだけで数える（作り話の採点は入れない）
     session_calls = [c for c in calls if c.kind not in EVAL_ONLY_KINDS]
@@ -727,14 +993,17 @@ def build_row(
     if ctx.paid and (not session_calls or usage["input_tokens"] <= 0 or not served):
         # Claude を呼んだのに記録が空なら、記録の仕組みが壊れている（0 のまま書かない）
         raise HarnessError("Claude を呼んだのに、モデルかトークン数が記録されていない")
-    judge_calls = [c for c in calls if c.kind == "judge"]
+    # 判定と安全の確かめ（決まった形の応答）が上限で切れた行は、集計に入れない
+    structured_calls = [c for c in calls if c.kind in ("judge", "review")]
     row = {
         "prompt_id": case.id,
         "rep": rep,
         "prompt": case_prompt(case),
         "tags": case.tags,
         "split": case.split,
-        "status": "truncated" if any(c.stop_reason == "max_tokens" for c in judge_calls) else "ok",
+        "status": (
+            "truncated" if any(c.stop_reason == "max_tokens" for c in structured_calls) else "ok"
+        ),
         "stop_reason": session_calls[-1].stop_reason if session_calls else None,
         "model": served.most_common(1)[0][0] if served else ctx.engine,
         "usage": usage,
@@ -749,6 +1018,9 @@ def build_row(
         "expected": case.expected,
         "predicted": notes["predicted"],
         "outcome": run.outcome,
+        # 会話の流れ（once／nights）と、数晩の会話の晩ごとの記録（前の流れは None）
+        "talk": ctx.talk,
+        "nights": run.nights,
         "judgments": (
             {
                 s: {
@@ -989,12 +1261,34 @@ def main() -> int:
     )
     parser.add_argument("--concurrency", type=int, default=4)
     parser.add_argument("--timeout-s", type=float, default=600, help="1件の時間の上限（秒）")
-    parser.add_argument("--max-turns", type=int, default=DEFAULT_MAX_TURNS)
+    parser.add_argument(
+        "--max-turns", type=int, default=DEFAULT_MAX_TURNS, help="前の流れの発言の数"
+    )
     parser.add_argument("--threshold", type=float, default=DEFAULT_THRESHOLD)
+    parser.add_argument(
+        "--talk",
+        choices=TALKS,
+        default="once",
+        help="会話の流れ。once＝1回で話し終えてから判定（前の流れ）、"
+        "nights＝数晩の会話（今の本番。設計判断 197）",
+    )
+    parser.add_argument(
+        "--talk-days", type=int, default=DEFAULT_TALK_DAYS, help="数晩の会話の晩の数"
+    )
+    parser.add_argument(
+        "--turns-per-day",
+        type=int,
+        default=DEFAULT_TURNS_PER_DAY,
+        help="数晩の会話の1晩の発言の数",
+    )
     args = parser.parse_args()
 
     if not re.fullmatch(r"baseline|v\d+", args.variant):
         parser.error("--variant は baseline か v1, v2, ... にする")
+    if args.talk_days < 1 or args.turns_per_day < 1:
+        parser.error("--talk-days と --turns-per-day は1以上にする")
+    if args.engine == "check-withheld" and args.talk != "nights":
+        parser.error("--engine check-withheld は --talk nights で使う")
     raw = load_raw()
     cases = load_cases()
     if problems := validate(cases, raw):
@@ -1038,6 +1332,11 @@ def main() -> int:
     else:
         base_factory = _SharedClient(_original_claude_client)
     paid = not fake and (args.engine == "simple" or generator == "claude")
+    if args.talk == "nights":
+        print(
+            f"数晩の会話で試します（{args.talk_days}晩×{args.turns_per_day}発言。設計判断 197）",
+            file=sys.stderr,
+        )
     if paid:
         print(
             "Claude を使います（費用がかかります）。"
@@ -1057,6 +1356,9 @@ def main() -> int:
         base_factory=base_factory,
         paid=paid,
         fact_check=args.engine in FACT_CHECK_ENGINES,
+        talk=args.talk,
+        talk_days=args.talk_days,
+        turns_per_day=args.turns_per_day,
         provenance={
             "engine": args.engine,
             "fact_check": args.engine in FACT_CHECK_ENGINES,
@@ -1071,6 +1373,9 @@ def main() -> int:
             "agent_thinking": settings.agent_thinking,
             "max_turns": args.max_turns,
             "threshold": args.threshold,
+            "talk": args.talk,
+            "talk_days": args.talk_days if args.talk == "nights" else None,
+            "turns_per_day": args.turns_per_day if args.talk == "nights" else None,
             "git_sha": git_sha(),
             "harness_sha": harness_digest(),
             "started_at": datetime.now(UTC).isoformat(),

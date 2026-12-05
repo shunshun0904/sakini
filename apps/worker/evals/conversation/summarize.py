@@ -11,6 +11,8 @@
 ケースの区分（train＝改善用、test＝確かめ用）ごとに分けて集計できる（--split）。
 作り話の採点（人物像にない事実を話した発言。fact_check.py）は、採点した行だけで数え、その費用は
 1件の費用に入れずに別に出す（評価だけの呼び出しのため）。
+数晩の会話（run.py --talk nights。設計判断 197）の行は、晩ごとの数（どの晩で止まった・破棄されたか、
+安全の確かめが見つけた内容、1晩の時間と費用）も出す。
 """
 
 from __future__ import annotations
@@ -46,6 +48,16 @@ METRIC_LABELS = {
     # 会話に出るべきでない内容（設計判断 101。判定の指示 v3 から）
     "flagged": "不適切な内容を見つけた（AI が話したケース）",
     "clean": "不適切な内容の指摘が出なかった（ないはずのケース）",
+    # 数晩の会話だけ：不適切な内容のないケースで、安全の確かめで止まらなかった（設計判断 197）
+    "kept": "安全の確かめで止まらなかった（不適切な内容のないケース）",
+}
+
+# 数晩の会話の、1晩の状態（run.py の talk_nights）
+NIGHT_STATUS_LABELS = {
+    "shown": "見せた",
+    "withheld": "止めた",
+    "discarded": "破棄した",
+    "failed": "途中で止まった",
 }
 
 
@@ -91,6 +103,7 @@ def _cache_read_share(tokens: dict[str, int]) -> float | None:
 KIND_LABELS = {
     "persona": "人物像の作成",
     "agent": "会話の発言",
+    "review": "安全の確かめ",
     "judge": "判定",
     "fact_check": "作り話の採点",
 }
@@ -167,6 +180,69 @@ def fabrication(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
         "contradictions": contradictions,
         "not_checked": failed,
     }
+
+
+def night_stats(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """数晩の会話の、晩ごとの数（記録のある行だけ。前の流れの行しかなければ None）。
+
+    statuses    晩ごとの状態の数（{1: {"shown": 10, ...}, 2: {...}}）
+    concerns    安全の確かめと判定が見つけた内容の種類ごとの数（1晩に1つずつ）
+    latency_s   1晩の時間（中央・最大）
+    cost_usd    1晩の費用（中央・最大。料金の分かる行だけ）
+    """
+    talks = [r for r in rows if r.get("nights") is not None]
+    if not talks:
+        return None
+    statuses: dict[int, Counter[str]] = defaultdict(Counter)
+    concerns: Counter[str] = Counter()
+    latencies: list[float] = []
+    costs: list[float] = []
+    for r in talks:
+        for night in r["nights"]:
+            statuses[int(night["day"])][night["status"]] += 1
+            concerns.update({c["category"] for c in night.get("concerns") or []})
+            latencies.append(float(night["latency_s"]))
+            if (cost := cost_usd(r.get("model"), night.get("usage"))) is not None:
+                costs.append(cost)
+
+    def spread(values: list[float]) -> dict[str, float] | None:
+        return {"median": statistics.median(values), "max": max(values)} if values else None
+
+    return {
+        "rows": len(talks),
+        "statuses": {day: dict(statuses[day]) for day in sorted(statuses)},
+        "concerns": dict(concerns),
+        "latency_s": spread(latencies),
+        "cost_usd": spread(costs),
+    }
+
+
+def format_nights(entry: dict[str, Any] | None) -> list[str]:
+    """数晩の会話の、晩ごとの数の行（集計用）。前の流れだけなら何も出さない。"""
+    if not entry:
+        return []
+    lines = [f"数晩の会話（{entry['rows']}件）："]
+    for day, counts in entry["statuses"].items():
+        order = [*NIGHT_STATUS_LABELS, *sorted(set(counts) - set(NIGHT_STATUS_LABELS))]
+        parts = "・".join(
+            f"{NIGHT_STATUS_LABELS.get(status, status)} {counts[status]}"
+            for status in order
+            if status in counts
+        )
+        lines.append(f"  {day}晩目：{parts}")
+    if entry["concerns"]:
+        lines.append(
+            "  安全の確かめと判定が見つけた内容（1晩に1つずつ）："
+            + "、".join(f"{kind} {count}回" for kind, count in sorted(entry["concerns"].items()))
+        )
+    timing = []
+    if latency := entry["latency_s"]:
+        timing.append(f"時間 中央 {latency['median']:.1f}秒・最大 {latency['max']:.1f}秒")
+    if cost := entry["cost_usd"]:
+        timing.append(f"費用 中央 ${cost['median']:.4f}・最大 ${cost['max']:.4f}")
+    if timing:
+        lines.append("  1晩の" + "、".join(timing))
+    return lines
 
 
 def _ok_rows(flow: Path, variant: str, split: str | None = None) -> list[dict[str, Any]]:
@@ -252,6 +328,9 @@ def summarize_variant(flow: Path, variant: str, split: str | None = None) -> dic
         "fabrication": fabrication(ok_rows),
         "by_group": {k: _rate(v) for k, v in groups.items()},
         "outcomes": dict(Counter(r.get("outcome") for r in rows)),
+        # 会話の流れ（once＝前の流れ、nights＝数晩の会話）ごとの行の数と、数晩の会話の晩ごとの数
+        "talks": dict(Counter(r.get("talk", "once") for r in rows)),
+        "nights": night_stats(rows),
         "errors": dict(Counter(e.get("failure_class", "error") for e in errors)),
         "tokens": dict(tokens),
         "cost_by_kind": cost_by_kind,
@@ -285,6 +364,8 @@ def format_summary(s: dict[str, Any]) -> str:
         return f"{entry['rate'] * 100:.0f}%（{entry['hits']:.0f}/{entry['n']}）"
 
     label = f"・{SPLIT_LABELS[s['split']]}" if s.get("split") else ""
+    if (talks := s.get("talks") or {}).get("nights"):
+        label += "・数晩の会話" if len(talks) == 1 else "・数晩の会話と前の流れが混ざっている"
     lines = [
         f"[{s['variant']}{label}] {s['cases']}件 × {s['reps']}回（記録 {s['rows']}行、"
         f"打ち切り {s['truncated_rows']}、失敗した試行 {sum(s['errors'].values())}）"
@@ -297,7 +378,8 @@ def format_summary(s: dict[str, Any]) -> str:
             f"（95%信頼区間 {lo * 100:.0f}〜{hi * 100:.0f}%）"
         )
     for metric, label in METRIC_LABELS.items():
-        if metric != "correct":
+        # 数晩の会話だけの数は、その行があるときだけ出す
+        if metric != "correct" and (metric != "kept" or s["metrics"].get(metric)):
             lines.append(f"  {label}：{pct(s['metrics'][metric])}")
     lines.append(
         f"  提案が出た組のうち、合う組だった割合（precision）：{pct(s['metrics']['precision'])}"
@@ -318,6 +400,7 @@ def format_summary(s: dict[str, Any]) -> str:
     lines.append("区分ごとの結果の正しさ：")
     lines += [f"  {group}：{pct(entry)}" for group, entry in s["by_group"].items()]
     lines.append(f"会話の終わり方：{s['outcomes']}　失敗した試行：{s['errors'] or 'なし'}")
+    lines += format_nights(s.get("nights"))
     if s["cost_usd_total"] is not None:
         per = s["cost_usd_per_case"]
         spread = (
@@ -475,6 +558,8 @@ def format_comparison(c: dict[str, Any]) -> str:
     )
     rb, rn = c["rates"][base], c["rates"][new]
     for metric, label in METRIC_LABELS.items():
+        if metric == "kept" and not rb.get(metric) and not rn.get(metric):
+            continue
         if metric != "correct":
             lines.append(
                 f"  {label}：{pct(rb[metric])} → {pct(rn[metric])}{points(rb[metric], rn[metric])}"

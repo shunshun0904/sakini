@@ -8,6 +8,8 @@
 確かめ用のケースの、ケースごとの内容（判定の理由・会話）は、改善に使わないため --cases では出さない
 （--include-test を付けたときだけ。オーナーは実行の画面のまとめで見られる）。
 判定の理由や会話はモデルが書いた文なので、囲み（```）の中に入れて、書いたとおりに表示する。
+数晩の会話（run.py --talk nights）の行は、晩ごとの状態（見せた・止めた・破棄した）と
+見つかった内容も出し、会話の全文は晩の見出しで区切る。
 """
 
 from __future__ import annotations
@@ -21,6 +23,7 @@ from typing import Any
 from cases import EXPECTED_LABELS, SPLIT_LABELS, SPLITS, load_cases
 from summarize import (
     DEFAULT_FLOW,
+    NIGHT_STATUS_LABELS,
     compare_variants,
     format_comparison,
     format_summary,
@@ -33,6 +36,8 @@ from summarize import (
 OUTCOME_LABELS = {
     "completed": "最後まで終わった",
     "discarded": "破棄された（連絡先か指示の書き込みが見つかった）",
+    # 数晩の会話だけ（設計判断 197）
+    "withheld": "安全の確かめで止まった（見せてはいけない内容が見つかった晩で終えた）",
     "failed": "途中で止まった",
 }
 PREDICTED_LABELS = {"match": "提案が出る", "no_match": "提案は出ない", "failed": "止まった"}
@@ -46,7 +51,11 @@ METRIC_LABELS = {
     "margin": "判定の余裕",
     "flagged": "不適切な内容を見つけた",
     "clean": "不適切な内容の指摘なし",
+    "kept": "安全の確かめで止まらない",
 }
+
+# 数晩の会話の、晩の見出し（run.py の NIGHT_MARK。会話の全文に入れる）
+NIGHT_MARK = "night"
 
 
 def fence(text: str, info: str = "text") -> str:
@@ -70,7 +79,26 @@ def _judgment_cell(row: dict[str, Any], side: str) -> str:
 
 
 def _conversation(trace: list[dict[str, Any]]) -> str:
-    return "\n".join(t["content"] for t in trace if t.get("role") in ("user", "assistant"))
+    return "\n".join(
+        t["content"]
+        for t in trace
+        if t.get("role") in ("user", "assistant") or t.get("name") == NIGHT_MARK
+    )
+
+
+def _nights_line(nights: list[dict[str, Any]]) -> str:
+    """数晩の会話の、晩ごとの状態と見つかった内容（1行）。"""
+    parts = []
+    for night in nights:
+        found = "、".join(
+            f"{c['speaker'].upper()} の発言（{c['category']}）：{c['excerpt']}"
+            for c in night.get("concerns") or []
+        )
+        parts.append(
+            f"{night['day']}晩目 {NIGHT_STATUS_LABELS.get(night['status'], night['status'])}"
+            + (f"［{found}］" if found else "")
+        )
+    return "／".join(parts)
 
 
 def _present_splits(rows: list[dict[str, Any]]) -> list[str]:
@@ -157,8 +185,10 @@ def _section(vdir: Path, row: dict[str, Any], conversations: bool) -> list[str]:
         f"- 採点：{scores}",
         f"- 発言 {row['turns']}回・Claude の呼び出し {row['llm_calls']}回・{row['latency_s']}秒",
     ]
+    if row.get("nights"):
+        lines.append(f"- 晩ごと：{_nights_line(row['nights'])}")
     if row.get("status") == "truncated":
-        lines.append("- 判定の応答が上限で切れたため、集計に入れていません")
+        lines.append("- 判定か安全の確かめの応答が上限で切れたため、集計に入れていません")
     lines.append("")
     notes = [f"{METRIC_LABELS.get(k, k)}：{v}" for k, v in row.get("explanation", {}).items()]
     notes += _fact_check_notes(row.get("fact_check"))

@@ -4,6 +4,7 @@ name: Anthropic WIF test
 # 手動で起動する（Actions → Anthropic WIF test → Run workflow）。
 #   smoke：短い呼び出しで、認証と接続を確かめる（費用はごくわずか）
 #   eval ：毎晩の会話と相性の判定の評価セットを動かす（費用がかかる。apps/worker/evals/README.md）
+#          talk で会話の流れを選ぶ（once＝1回で話してから判定する前の流れ、nights＝数晩の会話。設計判断 197）
 #   report：過去の eval の成果物（run_id）から、集計とケースごとの判定をログに出し直す（Claude は呼ばない）
 #   ai-chat：AIとの会話（話す人の質問への、相手の AI の返事）の評価セットを動かす（費用がかかる。
 #            作り話・代わりの約束・個人の情報・指示の書き込み・話す人のメッセージの確かめ。設計判断 194）
@@ -48,6 +49,11 @@ on:
         type: choice
         options: [v2, v0, v1, v3]
         default: v2
+      talk:
+        description: eval の会話の流れ（once＝前の流れ。1回で12発言話してから判定、nights＝今の本番。AIマッチングの後に3晩×6発言話し、毎晩の安全の確かめと、最後の晩の判定（AIの感想）。設計判断 197）
+        type: choice
+        options: [once, nights]
+        default: once
       agent_thinking:
         description: eval で、会話の発言で考えるか（off＝今の本番。low・medium は考える量。考えた分は出力として請求される）
         type: choice
@@ -176,6 +182,7 @@ jobs:
           JUDGE_PROMPT: ${{ inputs.judge_prompt }}
           AGENT_PROMPT: ${{ inputs.agent_prompt }}
           AGENT_THINKING: ${{ inputs.agent_thinking }}
+          TALK: ${{ inputs.talk }}
           SPLIT: ${{ inputs.split }}
         run: |
           if ! [[ "$REPS" =~ ^[1-5]$ ]]; then
@@ -184,6 +191,7 @@ jobs:
           fi
           args=(--reps "$REPS" --variant "$VARIANT" --judge-prompt "$JUDGE_PROMPT")
           args+=(--agent-prompt "$AGENT_PROMPT" --agent-thinking "$AGENT_THINKING")
+          args+=(--talk "$TALK")
           if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
           if [ "$SPLIT" != "all" ]; then args+=(--split "$SPLIT"); fi
           uv run python evals/conversation/run.py "${args[@]}"
