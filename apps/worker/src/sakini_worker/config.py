@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     # 改善用で見つかった点を直した版（書かれていないことは本人に聞くよう伝える・指示の書き込みを
     # 勧誘の前ぶれとして運営に知らせる・前のメッセージや自分のことを話すだけの話を書き出さない。
     # 設計判断 195）。v3 は v2 に、勧誘と前ぶれの境目を足した版（誘っていれば勧誘にする）
-    ai_chat_prompt: Literal["v1", "v2", "v3"] = Field(default="v3")
+    ai_chat_prompt: Literal["v1", "v2", "v3", "v4"] = Field(default="v3")
 
     # 日次バッチ
     batch_concurrency: int = Field(default=4)  # 同時に走らせる会話の数

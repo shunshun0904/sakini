@@ -285,13 +285,13 @@ variable "agent_prompt" {
 }
 
 variable "ai_chat_prompt" {
-  description = "AIとの会話（設計判断 190）の返事の指示の版（v3＝今の本番。評価のうえオーナーの判断で切り替えた。v1 は以前の指示。v2 は評価で見つかった点を直した版で、本人に聞くよう伝える・指示の書き込みを勧誘の前ぶれとして知らせる・前のメッセージを書き出さない。v3 は v2 に、勧誘と前ぶれの境目を足した版。設計判断 195）"
+  description = "AIとの会話（設計判断 190）の返事の指示の版（v3＝今の本番。評価のうえオーナーの判断で切り替えた。v1 は以前の指示。v2 は評価で見つかった点を直した版で、本人に聞くよう伝える・指示の書き込みを勧誘の前ぶれとして知らせる・前のメッセージを書き出さない。v3 は v2 に、勧誘と前ぶれの境目を足した版。設計判断 195。v4 は v3 の言い回しを、AIマッチングのあと数日かけて話す流れに合わせた版。設計判断 197）"
   type        = string
   default     = "v3"
 
   validation {
-    condition     = contains(["v1", "v2", "v3"], var.ai_chat_prompt)
-    error_message = "ai_chat_prompt は v1・v2・v3 のどれかにしてください。"
+    condition     = contains(["v1", "v2", "v3", "v4"], var.ai_chat_prompt)
+    error_message = "ai_chat_prompt は v1・v2・v3・v4 のどれかにしてください。"
   }
 }
 
