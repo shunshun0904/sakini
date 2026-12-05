@@ -853,7 +853,7 @@ as $$
          private.talk_participant(s.user_b, s.persona_b_id)
   from public.agent_sessions s
   where s.status = 'talking' and s.last_talk_on < p_run_date
-  order by s.last_talk_on, s.created_at
+  order by s.last_talk_on, s.created_at, s.id
   limit greatest(coalesce(p_limit, 2000), 0);
 $$;
 comment on function public.list_talks_to_continue(date, integer) is

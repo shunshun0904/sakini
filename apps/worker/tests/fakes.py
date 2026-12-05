@@ -1,10 +1,13 @@
 """テスト用の偽の Repository（DB を使わない）。"""
 
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
+from sakini_worker.engine.base import CONCERN_CATEGORIES, NOTIFY_ONLY_CONCERNS
 from sakini_worker.persona.base import GeneratedPersona, ProfileFacts
+from sakini_worker.talk_schedule import TalkSchedule
 
 
 def complete_answers(**overrides: Any) -> dict[str, Any]:
@@ -96,7 +99,16 @@ class FakeRepository:
         return row
 
     def get_plan_limits(self, plan: str) -> dict[str, Any] | None:
-        return {"plan": plan, "daily_sessions": 3, "max_turns": 12, "proposal_ttl_hours": 72}
+        # 1晩に新しく始める会話は2組、3晩×1晩6発言（設計判断 197）
+        return {
+            "plan": plan,
+            "daily_sessions": 2,
+            "max_turns": 12,
+            "proposal_ttl_hours": 72,
+            "max_pending_proposals": 5,
+            "talk_days": 3,
+            "turns_per_day": 6,
+        }
 
     def get_setting(self, key: str) -> Any:
         return self.settings.get(key)
@@ -106,6 +118,39 @@ class FakeRepository:
 
 
 # ---------------------------------------------------------------------------- 日次バッチ用
+
+JST = ZoneInfo("Asia/Tokyo")
+# 日次バッチを動かす時刻（毎晩1時ごろ。その日の6時から翌1時までに、その晩の発言を見せる。
+# 設計判断 197）
+BATCH_NOW = datetime(2026, 11, 24, 1, 0, tzinfo=JST)
+
+
+def _has_blocking(flags: Any, judgments: Any) -> bool:
+    """見せてはいけない内容（知らせるだけの種類のほか）があるか
+    （DB の private.has_blocking_flags）。"""
+    found = [f.get("category") for f in flags or []]
+    found += [c.get("category") for j in judgments or [] for c in j.get("concerns") or []]
+    return any(c in CONCERN_CATEGORIES and c not in NOTIFY_ONLY_CONCERNS for c in found)
+
+
+def _sum_usage(a: dict[str, Any], b: dict[str, Any] | None) -> dict[str, Any]:
+    total = dict(a)
+    for key, value in (b or {}).items():
+        if isinstance(value, int | float):
+            total[key] = total.get(key, 0) + value
+    return total
+
+
+def _jst_at(day: date, hour: int) -> datetime:
+    return datetime(day.year, day.month, day.day, hour, tzinfo=JST)
+
+
+def _at(value: str | None) -> datetime | None:
+    return datetime.fromisoformat(value) if value else None
+
+
+def _turn(message: dict[str, Any]) -> int:
+    return int(message["turn"])
 
 
 def candidate_row(user_id: str, **overrides: Any) -> dict[str, Any]:
@@ -144,27 +189,43 @@ def candidate_row(user_id: str, **overrides: Any) -> dict[str, Any]:
     return row
 
 
+# talk_participant が返す、話す人の情報（日次バッチの候補と同じ形）
+PARTICIPANT_KEYS = (
+    "user_id",
+    "display_name",
+    "gender",
+    "seeking_gender",
+    "birth_date",
+    "prefecture",
+    "plan",
+    "persona_text",
+    "hard_constraints",
+    "style",
+)
+
+
 class FakeBatchRepository(FakeRepository):
-    """日次バッチが使う DB 関数を、DB と同じ決まりでまねる。"""
+    """日次バッチが使う DB 関数を、DB と同じ決まりでまねる（いまの時刻は now）。"""
 
     def __init__(self) -> None:
         super().__init__()
         self.settings.update({"daily_token_limit": 10_000_000, "token_alert_ratio": 0.8})
+        self.now = BATCH_NOW
         self.candidates: list[dict[str, Any]] = []
+        # 話す人（今夜の候補でない人を含む。続きの会話の話す人に使う）と、いま話を続けられない人
+        # （利用停止・退会・本人確認のやり直し中など。DB の talk_participant が null を返す）
+        self.people: dict[str, dict[str, Any]] = {}
+        self.unavailable: set[str] = set()
         self.blocks: set[tuple[str, str]] = set()
         self.sessions: list[dict[str, Any]] = []
         self.proposals: list[dict[str, Any]] = []
-        self.emails: dict[str, str] = {}
-        self.notifications_off: set[str] = set()
-        # アプリのプッシュ通知の宛先（設計判断 102）
-        self.push_tokens: dict[str, list[str]] = {}
-        self.push_off: set[str] = set()
-        self.deleted_push_tokens: list[str] = []
-        self.expired = 0
+        # 記録した不適切な内容（conversation_flags）と、晩ごとに使ったトークン（private.talk_usage）
+        self.flags: list[dict[str, Any]] = []
+        self.talk_usage: list[dict[str, Any]] = []
+        self.fail_save: set[str] = set()
         # 最後の更新から90日たった位置情報（消した件数と、呼ばれた回数。設計判断 118）
         self.purged_locations = 0
         self.location_purges = 0
-        self.fail_complete: set[str] = set()
         self.ai_bonus: set[str] = set()
         self.stale_personas: list[str] = []
         # さがす（設計判断 122）：選んだ記録、さがすに出ていない人、保存した一覧の候補
@@ -185,7 +246,7 @@ class FakeBatchRepository(FakeRepository):
     def add_candidate(self, user_id: str, **overrides: Any) -> dict[str, Any]:
         row = candidate_row(user_id, **overrides)
         self.candidates.append(row)
-        self.emails[user_id] = f"{user_id}@example.com"
+        self.people[user_id] = row
         return row
 
     def add_test_candidate(
@@ -194,10 +255,14 @@ class FakeBatchRepository(FakeRepository):
         """挙動テストの対象を足す（agent なら架空の利用者、そうでなければテスト用アカウント）。"""
         row = candidate_row(user_id, **overrides)
         self.test_candidates.append(row)
-        self.emails[user_id] = f"{user_id}@example.com"
+        self.people[user_id] = row
         if agent:
             self.test_agents.add(user_id)
         return row
+
+    def stop_candidate(self, user_id: str) -> None:
+        """今夜の候補から外す（お休み中など）。話す人としては残る（途中の会話は続く）。"""
+        self.candidates = [c for c in self.candidates if c["user_id"] != user_id]
 
     def add_session(self, user_a: str, user_b: str, **fields: Any) -> dict[str, Any]:
         self._clock += 1
@@ -215,7 +280,17 @@ class FakeBatchRepository(FakeRepository):
             "token_usage": {},
             "error": None,
             "started_at": None,
+            "finished_at": None,
             "created_at": self._clock,
+            # 数晩の会話（設計判断 197）。turns_per_day が null なのは、
+            # まだ始めていないか、前の流れの会話
+            "talk_days": 1,
+            "turns_per_day": None,
+            "days_done": 0,
+            "last_talk_on": None,
+            "talk_started_on": None,
+            "ended_reason": None,
+            "proposal_ttl_hours": None,
             "messages": [],
             "judgments": [],
         }
@@ -247,51 +322,113 @@ class FakeBatchRepository(FakeRepository):
                 return s
         return None
 
+    def proposals_of(self, session: dict[str, Any]) -> list[dict[str, Any]]:
+        return [p for p in self.proposals if p["session_id"] == session["id"]]
+
+    def _find(self, session_id: str) -> dict[str, Any]:
+        return next(s for s in self.sessions if s["id"] == session_id)
+
+    def _blocked(self, x: str, y: str) -> bool:
+        return (x, y) in self.blocks or (y, x) in self.blocks
+
+    def _schedule(self) -> TalkSchedule:
+        return TalkSchedule.from_setting(self.settings.get("talk_schedule"))
+
+    def _usage(self, s: dict[str, Any], day: int, outcome: str, usage: dict[str, Any]) -> None:
+        self.talk_usage.append(
+            {
+                "session_id": s["id"],
+                "day": day,
+                "run_date": s["run_date"],
+                "outcome": outcome,
+                "token_usage": dict(usage),
+            }
+        )
+        s["token_usage"] = _sum_usage(s["token_usage"], usage)
+
+    def _record_flags(self, s: dict[str, Any], flags: list[dict[str, Any]]) -> None:
+        for f in flags:
+            if f.get("speaker") in ("a", "b") and f.get("category") in CONCERN_CATEGORIES:
+                user = s["user_a"] if f["speaker"] == "a" else s["user_b"]
+                self.flags.append({**f, "session_id": s["id"], "flagged_user_id": user})
+
     # ---- Repository の日次バッチ用メソッド
 
     def expire_proposals(self) -> int:
-        return self.expired
+        expired = 0
+        for p in self.proposals:
+            talking = self._find(p["session_id"])["status"] in ("running", "talking")
+            if p["status"] == "pending" and p["expires_at"] < self.now and not talking:
+                p["status"] = "expired"
+                expired += 1
+        return expired
 
     def purge_stale_locations(self) -> int:
         self.location_purges += 1
         return self.purged_locations
 
+    def _awaiting(self, user_id: str) -> int:
+        """返事を待っている AIマッチングの数（まだ本人に見えていないものも数える。DB と同じ）。"""
+        return sum(
+            1
+            for p in self.proposals
+            if p["user_id"] == user_id and p["status"] == "pending" and p["expires_at"] > self.now
+        )
+
     def list_matching_candidates(self) -> list[dict[str, Any]]:
-        return [dict(row) for row in self.candidates]
+        return [
+            {**row, "pending_proposals": row.get("pending_proposals", 0) + self._awaiting(uid)}
+            for row in self.candidates
+            if (uid := row["user_id"]) not in self.unavailable
+        ]
 
     def list_test_matching_candidates(self) -> list[dict[str, Any]]:
-        return [dict(row) for row in self.test_candidates]
+        return [
+            {**row, "pending_proposals": row.get("pending_proposals", 0) + self._awaiting(uid)}
+            for row in self.test_candidates
+            if (uid := row["user_id"]) not in self.unavailable
+        ]
 
     def list_test_agent_pending_proposals(self) -> list[dict[str, Any]]:
         return [
             {"proposal_id": p["proposal_id"], "user_id": p["user_id"]}
             for p in self.proposals
-            if p["user_id"] in self.test_agents and p.get("status", "pending") == "pending"
+            if p["user_id"] in self.test_agents
+            and p["status"] == "pending"
+            and p["expires_at"] > self.now
+            and (p["opens_at"] is None or p["opens_at"] <= self.now)
+            and (p["likes_from"] is None or p["likes_from"] <= self.now)
         ]
 
     def respond_to_proposal(
         self, proposal_id: str, user_id: str, accept: bool, likeness_rating: int
     ) -> dict[str, Any] | None:
-        """DB の respond_to_proposal と同じ決まり（双方がいいねなら本マッチング）。"""
+        """DB の respond_to_proposal と同じ決まり（いいねは受け付け始めてから。双方がいいねなら
+        本マッチングになり、AI どうしの会話を止める）。"""
         row = next(p for p in self.proposals if p["proposal_id"] == proposal_id)
         assert row["user_id"] == user_id
         assert 1 <= likeness_rating <= 5
+        if row["opens_at"] is not None and row["opens_at"] > self.now:
+            raise LookupError("proposal not found")
+        assert row["status"] == "pending", "proposal already answered"
+        session = self._find(row["session_id"])
+        if row["expires_at"] < self.now and session["status"] not in ("running", "talking"):
+            row["status"] = "expired"
+            return {"status": "expired", "match_id": None, "counterpart_id": row["counterpart_id"]}
+        if accept and row["likes_from"] is not None and row["likes_from"] > self.now:
+            raise PermissionError("likes are not open yet")
         row.update(status="accepted" if accept else "declined", likeness_rating=likeness_rating)
         match_id = None
         if accept:
             other = next(
-                (
-                    p
-                    for p in self.proposals
-                    if p["user_id"] == row["counterpart_id"]
-                    and p["counterpart_id"] == user_id
-                    and p.get("status") == "accepted"
-                ),
-                None,
+                p
+                for p in self.proposals
+                if p["session_id"] == row["session_id"] and p["user_id"] == row["counterpart_id"]
             )
-            if other is not None:
+            if other["status"] == "accepted" and not self._blocked(user_id, row["counterpart_id"]):
                 self.matches.append((user_id, row["counterpart_id"]))
                 match_id = f"match-{len(self.matches)}"
+                self._end_talk(session["id"], "matched", expire=False)
         return {
             "status": row["status"],
             "match_id": match_id,
@@ -310,11 +447,13 @@ class FakeBatchRepository(FakeRepository):
         return self.stale_personas[:limit]
 
     def list_session_load(self, run_date: Any) -> list[dict[str, Any]]:
+        """今日の毎晩の枠に数える会話（まだ始めていない会話と、今日作った会話。続きの晩は数えない）。"""
         day = run_date.isoformat()
         return [
             {"id": s["id"], "user_a": s["user_a"], "user_b": s["user_b"]}
             for s in self.sessions
-            if s["run_date"] == day or s["status"] == "queued"
+            if s["status"] == "queued"
+            or (s["run_date"] == day and s["talk_started_on"] in (None, day))
         ]
 
     def create_agent_sessions(self, rows: list[dict[str, Any]]) -> int:
@@ -352,8 +491,7 @@ class FakeBatchRepository(FakeRepository):
     def schedule_picks(self, rows: list[dict[str, Any]]) -> int:
         created = 0
         for row in rows:
-            pair = {row["user_a"], row["user_b"]}
-            blocked = any(set(b) == pair for b in self.blocks)
+            blocked = self._blocked(row["user_a"], row["user_b"])
             session = None
             if not blocked and not self.session_between(row["user_a"], row["user_b"]):
                 session = self.add_session(
@@ -394,18 +532,66 @@ class FakeBatchRepository(FakeRepository):
         )
         return [dict(s) for s in queued[:limit]]
 
-    def _find(self, session_id: str) -> dict[str, Any]:
-        return next(s for s in self.sessions if s["id"] == session_id)
+    def delete_queued_sessions(self, session_ids: Any) -> None:
+        ids = set(session_ids)
+        self.sessions = [
+            s for s in self.sessions if not (s["id"] in ids and s["status"] == "queued")
+        ]
 
-    def claim_session(
+    def reset_stale_sessions(self, started_before: datetime, max_attempts: int) -> int:
+        count = 0
+        for s in self.sessions:
+            if s["status"] != "running" or not s["started_at"] or s["started_at"] >= started_before:
+                continue
+            count += 1
+            s["error"] = "stale"
+            if s["days_done"] == 0:
+                s["status"] = "failed" if s["attempt"] >= max_attempts else "queued"
+            elif s["attempt"] >= max_attempts:
+                self._end_talk(s["id"], "failed", expire=False)
+            else:
+                s["status"] = "talking"
+        return count
+
+    def _participant(self, user_id: str, persona_id: str | None) -> dict[str, Any] | None:
+        person = self.people.get(user_id)
+        if person is None or user_id in self.unavailable:
+            return None
+        return {**{k: person[k] for k in PARTICIPANT_KEYS}, "persona_id": persona_id}
+
+    def list_talks_to_continue(self, run_date: date, limit: int = 5000) -> list[dict[str, Any]]:
+        day = run_date.isoformat()
+        talks = sorted(
+            (s for s in self.sessions if s["status"] == "talking" and s["last_talk_on"] < day),
+            key=lambda s: (s["last_talk_on"], s["created_at"]),
+        )
+        return [
+            {
+                "session_id": s["id"],
+                "user_a": s["user_a"],
+                "user_b": s["user_b"],
+                "attempt": s["attempt"],
+                "days_done": s["days_done"],
+                "talk_days": s["talk_days"],
+                "turns_per_day": s["turns_per_day"],
+                "last_talk_on": s["last_talk_on"],
+                "a": self._participant(s["user_a"], s["persona_a_id"]),
+                "b": self._participant(s["user_b"], s["persona_b_id"]),
+            }
+            for s in talks[:limit]
+        ]
+
+    def claim_new_talk(
         self,
         session_id: str,
         attempt: int,
-        run_date: Any,
+        run_date: date,
         persona_a_id: str,
         persona_b_id: str,
         engine_name: str,
         engine_version: str,
+        talk_days: int,
+        turns_per_day: int,
     ) -> bool:
         s = self._find(session_id)
         if s["status"] != "queued":
@@ -418,111 +604,261 @@ class FakeBatchRepository(FakeRepository):
             persona_b_id=persona_b_id,
             engine_name=engine_name,
             engine_version=engine_version,
-            started_at=datetime.now(UTC),
+            talk_days=talk_days,
+            turns_per_day=turns_per_day,
+            started_at=self.now,
+            finished_at=None,
             error=None,
         )
         return True
 
-    def release_session(
-        self,
-        session_id: str,
-        status: str,
-        error: str,
-        token_usage: dict[str, Any] | None = None,
-        attempt: int | None = None,
-    ) -> None:
+    def claim_talk_night(
+        self, session_id: str, attempt: int, run_date: date, engine_name: str, engine_version: str
+    ) -> bool:
         s = self._find(session_id)
-        if s["status"] != "running":
-            return
-        s.update(status=status, error=error)
-        if attempt is not None:
-            s["attempt"] = attempt
-        if token_usage:
-            s["token_usage"] = token_usage
+        if s["status"] != "talking" or s["last_talk_on"] >= run_date.isoformat():
+            return False
+        s.update(
+            status="running",
+            attempt=attempt,
+            run_date=run_date.isoformat(),
+            engine_name=engine_name,
+            engine_version=engine_version,
+            started_at=self.now,
+            error=None,
+        )
+        return True
 
-    def delete_queued_sessions(self, session_ids: Any) -> None:
-        ids = set(session_ids)
-        self.sessions = [
-            s for s in self.sessions if not (s["id"] in ids and s["status"] == "queued")
+    def list_talk_messages(self, session_id: str) -> list[dict[str, Any]]:
+        return [
+            {
+                "turn": m["turn"],
+                "speaker": m["speaker"],
+                "content": m["content"],
+                "visible_at": m["visible_at"].isoformat() if m["visible_at"] else None,
+            }
+            for m in sorted(self._find(session_id)["messages"], key=lambda m: m["turn"])
         ]
 
-    def reset_stale_sessions(self, started_before: datetime, max_attempts: int) -> int:
-        count = 0
-        for s in self.sessions:
-            if s["status"] == "running" and s["started_at"] and s["started_at"] < started_before:
-                s.update(
-                    status="failed" if s["attempt"] >= max_attempts else "queued", error="stale"
-                )
-                count += 1
-        return count
-
-    def complete_agent_session(
+    def save_talk_day(
         self,
         session_id: str,
+        day: int,
         messages: list[dict[str, Any]],
-        judgments: list[dict[str, Any]],
         token_usage: dict[str, Any],
-        create_proposals: bool,
         ttl_hours: int,
-    ) -> list[dict[str, Any]]:
-        if session_id in self.fail_complete:
+        flags: list[dict[str, Any]],
+        judgments: list[dict[str, Any]] | None,
+    ) -> dict[str, Any]:
+        if session_id in self.fail_save:
             raise RuntimeError("database is unavailable")
+        if not 1 <= day <= 14 or ttl_hours <= 0 or not messages:
+            raise ValueError("invalid night")
+        if _has_blocking(flags, judgments):
+            raise ValueError("conversations with blocking flags must be withheld")
         s = self._find(session_id)
-        if s["status"] == "done":
-            raise RuntimeError("session already completed")
-        s.update(status="done", messages=messages, judgments=judgments, token_usage=token_usage)
-        blocked = (s["user_a"], s["user_b"]) in self.blocks or (
-            s["user_b"],
-            s["user_a"],
-        ) in self.blocks
-        if not create_proposals or blocked:
-            return []
-        rows = []
-        for user, other in ((s["user_a"], s["user_b"]), (s["user_b"], s["user_a"])):
-            row = {
-                "proposal_id": str(uuid.uuid4()),
-                "user_id": user,
-                "counterpart_id": other,
-                "ttl_hours": ttl_hours,
-                "status": "pending",
+        if s["status"] != "running" or s["turns_per_day"] is None or s["days_done"] != day - 1:
+            self._usage(s, day, "skipped", token_usage)
+            return {"saved": False, "status": s["status"]}
+        if day == 1 and self._blocked(s["user_a"], s["user_b"]):
+            self._usage(s, day, "skipped", token_usage)
+            s.update(status="done", ended_reason="blocked", finished_at=self.now)
+            return {"saved": False, "status": "done"}
+
+        # 発言の順に見える時刻が進み、前の晩の発言より後に続く
+        if any(not m.get("visible_at") for m in messages):
+            raise ValueError("visible_at must follow the turn order")
+        times = [datetime.fromisoformat(m["visible_at"]) for m in sorted(messages, key=_turn)]
+        if times != sorted(times):
+            raise ValueError("visible_at must follow the turn order")
+        shown = [m["visible_at"] for m in s["messages"] if m["visible_at"]]
+        last_turn = max((m["turn"] for m in s["messages"]), default=-1)
+        if (shown and times[0] < max(shown)) or min(_turn(m) for m in messages) <= last_turn:
+            raise ValueError("messages must follow the previous nights")
+
+        s["messages"] += [
+            {
+                "turn": m["turn"],
+                "speaker": m["speaker"],
+                "content": m["content"],
+                "day": day,
+                "visible_at": _at(m["visible_at"]),
             }
-            self.proposals.append(row)
-            rows.append({k: row[k] for k in ("proposal_id", "user_id", "counterpart_id")})
-        return rows
+            for m in messages
+        ]
+        self._record_flags(s, flags)
+        final = day >= s["talk_days"]
+        run_date = date.fromisoformat(s["run_date"])
+        s.update(
+            days_done=day,
+            last_talk_on=s["run_date"],
+            talk_started_on=s["talk_started_on"] or s["run_date"],
+            proposal_ttl_hours=ttl_hours,
+            attempt=0,
+            error=None,
+            status="done" if final else "talking",
+            ended_reason="completed" if final else None,
+            finished_at=self.now if final else None,
+        )
+        self._usage(s, day, "saved", token_usage)
+
+        schedule = self._schedule()
+        expires = _jst_at(
+            run_date + timedelta(days=s["talk_days"] - day + 1), schedule.quiet_start_hour
+        ) + timedelta(hours=ttl_hours)
+        if day == 1:
+            likes_from = _jst_at(
+                run_date + timedelta(days=schedule.likes_open_day - 1), schedule.quiet_end_hour
+            )
+            for user, other in ((s["user_a"], s["user_b"]), (s["user_b"], s["user_a"])):
+                self.proposals.append(
+                    {
+                        "proposal_id": str(uuid.uuid4()),
+                        "session_id": s["id"],
+                        "user_id": user,
+                        "counterpart_id": other,
+                        "status": "pending",
+                        "expires_at": expires,
+                        "opens_at": times[0],
+                        "likes_from": likes_from,
+                        "talk_ends_at": None,
+                        "compatibility": None,
+                    }
+                )
+        elif not final:
+            for p in self.proposals_of(s):
+                if p["status"] == "pending":
+                    p["expires_at"] = max(p["expires_at"], expires)
+
+        if final:
+            end = max(m["visible_at"] for m in s["messages"] if m["visible_at"])
+            compatibility = None
+            if judgments:
+                s["judgments"] = [{**j, "visible_at": end} for j in judgments]
+                for j in judgments:
+                    other = "b" if j["side"] == "a" else "a"
+                    self._record_flags(s, [{**c, "speaker": other} for c in j["concerns"]])
+                compatibility = round(sum(j["score"] for j in judgments) / len(judgments), 3)
+            for p in self.proposals_of(s):
+                p.update(talk_ends_at=end, compatibility=compatibility)
+                if p["status"] == "pending":
+                    p["expires_at"] = end + timedelta(hours=ttl_hours)
+        return {"saved": True, "status": "done" if final else "talking"}
+
+    def withhold_talk_day(
+        self,
+        session_id: str,
+        day: int,
+        messages: list[dict[str, Any]],
+        token_usage: dict[str, Any],
+        flags: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        if not 1 <= day <= 14 or not messages:
+            raise ValueError("invalid night")
+        if not _has_blocking(flags, None):
+            raise ValueError("flags must include a blocking category")
+        s = self._find(session_id)
+        if s["status"] != "running" or s["turns_per_day"] is None or s["days_done"] != day - 1:
+            self._usage(s, day, "skipped", token_usage)
+            return {"withheld": False, "status": s["status"]}
+        last_turn = max((m["turn"] for m in s["messages"]), default=-1)
+        if min(m["turn"] for m in messages) <= last_turn:
+            raise ValueError("messages must follow the previous nights")
+        s["messages"] += [
+            {
+                "turn": m["turn"],
+                "speaker": m["speaker"],
+                "content": m["content"],
+                "day": day,
+                "visible_at": None,
+            }
+            for m in messages
+        ]
+        self._record_flags(s, flags)
+        s.update(
+            days_done=day,
+            last_talk_on=s["run_date"],
+            talk_started_on=s["talk_started_on"] or s["run_date"],
+            attempt=0,
+            error=None,
+        )
+        self._usage(s, day, "withheld", token_usage)
+        self._end_talk(session_id, "flagged", expire=True)
+        return {"withheld": True, "status": "done"}
+
+    def release_talk(
+        self,
+        session_id: str,
+        error: str,
+        token_usage: dict[str, Any] | None = None,
+        give_up: bool = False,
+        attempt: int | None = None,
+    ) -> str:
+        s = self._find(session_id)
+        self._usage(
+            s, min(s["days_done"] + 1, 14), "failed" if give_up else "retry", token_usage or {}
+        )
+        if s["status"] != "running":
+            return s["status"]
+        s["error"] = error[:500]
+        if attempt is not None:
+            s["attempt"] = attempt
+        if s["days_done"] == 0:
+            s["status"] = "failed" if give_up else "queued"
+            if give_up:
+                s["finished_at"] = self.now
+        elif give_up:
+            self._end_talk(session_id, "failed", expire=False)
+        else:
+            s["status"] = "talking"
+        return s["status"]
+
+    def end_talk(self, session_id: str, reason: str) -> bool:
+        if reason not in ("unavailable", "failed"):
+            raise ValueError("reason must be unavailable or failed")
+        return self._end_talk(session_id, reason, expire=reason == "unavailable")
+
+    def _end_talk(self, session_id: str, reason: str, expire: bool) -> bool:
+        """DB の private.end_talk：まだ見えていない発言と AIの感想を消し、
+        見えている所までで終える。"""
+        s = self._find(session_id)
+        if s["turns_per_day"] is None:
+            return False
+        future = [m for m in s["messages"] if m["visible_at"] and m["visible_at"] > self.now]
+        if s["status"] not in ("running", "talking") and not (s["status"] == "done" and future):
+            return False
+        s["messages"] = [m for m in s["messages"] if m not in future]
+        s["judgments"] = [j for j in s["judgments"] if j["visible_at"] <= self.now]
+        shown = [m["visible_at"] for m in s["messages"] if m["visible_at"]]
+        s.update(status="done", ended_reason=reason, finished_at=self.now)
+        if not shown:
+            self.proposals = [p for p in self.proposals if p["session_id"] != session_id]
+            return True
+        end = max(shown)
+        for p in self.proposals_of(s):
+            p["talk_ends_at"] = end
+            if not s["judgments"]:
+                p["compatibility"] = None
+            if p["status"] == "pending":
+                if expire:
+                    p["status"] = "expired"
+                else:
+                    p["expires_at"] = end + timedelta(hours=s["proposal_ttl_hours"] or 72)
+        return True
 
     def tokens_used_on(self, run_date: Any) -> int:
         day = run_date.isoformat()
-        return sum(
+        legacy = sum(
             int(s["token_usage"].get("total_tokens") or 0)
             for s in self.sessions
-            if s["run_date"] == day
+            if s["run_date"] == day and s["turns_per_day"] is None
         )
-
-    def get_notification_targets(self, user_ids: Any) -> list[Any]:
-        from sakini_worker.repository import NotificationTarget
-
-        names = {c["user_id"]: c["display_name"] for c in self.candidates}
-        return [
-            NotificationTarget(user_id=u, email=self.emails[u], display_name=names.get(u, ""))
-            for u in sorted(set(user_ids))
-            if u in self.emails and u not in self.notifications_off
-        ]
-
-    def list_push_targets(self, user_ids: Any) -> list[tuple[str, str]]:
-        """プッシュ通知の宛先（push_tokens に入れた人の分。設定をオフにした人は除く）。"""
-        return [
-            (u, token)
-            for u in sorted(set(user_ids))
-            if u not in self.push_off
-            for token in self.push_tokens.get(u, [])
-        ]
-
-    def delete_push_tokens(self, tokens: Any) -> int:
-        gone = set(tokens)
-        self.deleted_push_tokens += sorted(gone)
-        for u, owned in self.push_tokens.items():
-            self.push_tokens[u] = [t for t in owned if t not in gone]
-        return len(gone)
+        nights = sum(
+            int(u["token_usage"].get("total_tokens") or 0)
+            for u in self.talk_usage
+            if u["run_date"] == day
+        )
+        return legacy + nights
 
 
 # ---------------------------------------------------------------------------- 運営のモニタリング用

@@ -55,14 +55,15 @@ class Settings(BaseSettings):
 
     # 日次バッチ
     batch_concurrency: int = Field(default=4)  # 同時に走らせる会話の数
-    batch_max_attempts: int = Field(default=3)  # 失敗した会話を翌日以降に試す回数の上限
+    batch_max_attempts: int = Field(default=3)  # 失敗した晩を翌日以降に試す回数の上限
     # Claude API が使えない失敗がこの回数続いたら、残りの会話を始めずに翌日へ回す（設計判断 86）
     batch_api_failure_limit: int = Field(default=3)
     # Claude API の1回の呼び出しの待ち時間（秒）と、自動のやり直しの回数（SDK の既定は10分と2回）
     anthropic_timeout_seconds: float = Field(default=60.0)
     anthropic_max_retries: int = Field(default=2)
-    # 実行中の会話1回に見込むトークン数（日次上限の手前で止めるために使う。設計書の試算は約3万）
-    batch_session_token_estimate: int = Field(default=32000)
+    # 実行中の会話の1晩分に見込むトークン数（日次上限の手前で止めるために使う。1晩の6発言と
+    # 安全の確かめ、最後の晩は2人の AI の判定を含む。設計判断 197）
+    batch_night_token_estimate: int = Field(default=30000)
     # この時間を過ぎても running のままの会話は、前回のバッチが途中で止まったものとして戻す
     batch_stale_minutes: int = Field(default=60)
     # 質問票を直したのに、あなたのAIがまだ古い人を、会話の前に作り直す人数の上限（1晩）
