@@ -1,0 +1,10 @@
+# マイグレーションのコンテナ（infra/migrate/Dockerfile）に送るものだけを残す。
+# この名前のファイルがあると、docker build -f infra/migrate/Dockerfile は根の .dockerignore の代わりにこれを使う
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!supabase/config.toml
+!supabase/templates/
+!supabase/migrations/
+!infra/migrate/migrate.sh

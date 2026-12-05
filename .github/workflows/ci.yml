@@ -219,6 +219,33 @@ jobs:
         run: |
           pnpm db:types
           git diff --exit-code packages/shared/src/database.types.ts
+      # デプロイの前に本番の DB へマイグレーションを当てるコンテナ（infra/migrate。設計判断 199）を作り、
+      # マイグレーションを全部当てたこの DB に向けて、本番と同じく読み取り専用で動かす
+      - name: マイグレーションのコンテナ（デプロイの前に当てる）を作って動かす
+        run: |
+          set -euo pipefail
+          docker build -f infra/migrate/Dockerfile --build-arg DEPLOYMENT_VERSION=ci -t sakini-migrate:ci .
+          # root で動かない
+          test "$(docker run --rm --entrypoint id sakini-migrate:ci -u)" != "0"
+          # 接続先がなければ、何もせずに止まる（終了コード 2）
+          code=0
+          docker run --rm --read-only sakini-migrate:ci || code=$?
+          test "$code" = 2
+          # DB は supabase start が動かしたもの（名前は supabase/config.toml の project_id から）
+          db=supabase_db_sakini
+          network=$(docker inspect -f '{{range $name, $value := .NetworkSettings.Networks}}{{$name}}{{end}}' "$db")
+          url="postgresql://postgres:postgres@$db:5432/postgres"
+          # 既定（PGSSLMODE=require）では、暗号化できない DB（このローカルの DB）につながずに止まる
+          if docker run --rm --read-only --network "$network" -e DATABASE_URL="$url" sakini-migrate:ci >"$RUNNER_TEMP/migrate-tls.log" 2>&1; then
+            cat "$RUNNER_TEMP/migrate-tls.log"
+            echo "暗号化なしで DB につながってしまいます" >&2
+            exit 1
+          fi
+          grep -i 'ssl' "$RUNNER_TEMP/migrate-tls.log"
+          # 暗号化なしを許すと、マイグレーションは全部当ててあるので、当てるものはないと言って終わる
+          # （イメージの中のマイグレーションが、リポジトリのものと同じであることも分かる）
+          docker run --rm --read-only --network "$network" -e DATABASE_URL="$url" -e PGSSLMODE=disable sakini-migrate:ci | tee "$RUNNER_TEMP/migrate.log"
+          grep -q '^Remote database is up to date' "$RUNNER_TEMP/migrate.log"
 
   e2e:
     name: E2E（Playwright）

@@ -1,10 +1,19 @@
-# AWS（ECS）へのデプロイ。手で動かす（Actions → Deploy to AWS → Run workflow）。
+# AWS（ECS）へのデプロイ（設計判断 68・199）。
+#   - 自動：このリポジトリの main への push の CI（ci.yml）が通ったら、そのコミットを出す。リポジトリの変数 AUTO_DEPLOY が
+#     "true" のときだけ（止めるときは "false" にする）。CI が終わったときに main に新しいコミットが入っていたら、出さない
+#     （新しいコミットの CI が通ったら、そちらを出す）
+#   - 手で：Actions → Deploy to AWS → Run workflow（今の main を出す・マイグレーションだけを当てる・前のコミットに戻す）
 # main ブランチだけ。AWS の鍵は置かず、OIDC で一時的なロール（Terraform の github_deploy_role_arn）を使う。
-# できるのは、イメージを ECR に載せることと、ECS のサービスを入れ替えることだけ（構成は Terraform で変える）。
-#   - 画面とワーカーのイメージを作り、コミットのタグと main のタグで ECR に載せる
-#   - ECS の画面とワーカーのサービスを、新しい main のイメージで入れ替える（日次バッチは次の実行から使う）
-#   - rollback_to にコミットを入れると、そのコミットのイメージを main に戻して入れ替える（作り直さない）
-#   - 今の main を出すときは、そのコミットの CI（ci.yml）が通っていることを確かめてから進む（設計判断 68）
+# できるのは、イメージを ECR に載せること、マイグレーションのタスクを動かして結果を読むこと、ECS のサービスを入れ替えることだけ
+# （構成は Terraform で変える。DB の接続先の秘密は読めない）。順番は次のとおり：
+#   1. 画面・ワーカー・マイグレーションのイメージを作り、コミットのタグで ECR に載せる
+#   2. マイグレーションのタスク（infra/migrate。Terraform の migrate.tf）で、まだ当てていないマイグレーションを本番の DB に当てる。
+#      失敗したらここで止まり、画面とワーカーは前の版のまま（main のタグも付け替えないので、日次バッチも前の版で動く）
+#   3. 画面とワーカーのイメージに main のタグを付け、ECS のサービスを入れ替える（日次バッチは次の実行から使う）。
+#      入れ替えに失敗して ECS が前の版に戻したら（deployment circuit breaker）、失敗にする
+#   - 今の main を出すときは、そのコミットの CI が通っていることを確かめてから進む（設計判断 68）
+#   - rollback_to にコミットを入れると、そのコミットのイメージを main に戻して入れ替える（作り直さない）。
+#     マイグレーションは戻さないので、マイグレーションは前の版のコードとも動くように書く（docs/deployment.md）
 # 使う変数（Settings → Secrets and variables → Actions → Variables。秘密ではない値だけ）は docs/deployment.md
 name: Deploy to AWS
 
@@ -12,76 +21,187 @@ on:
   workflow_dispatch:
     inputs:
       target:
-        description: 入れ替えるもの
+        description: 入れ替えるもの（migrate はマイグレーションを当てるだけ）
         type: choice
-        options: [all, web, worker]
+        options: [all, web, worker, migrate]
         default: all
       rollback_to:
         description: 戻す先のコミット（40桁。空なら今の main を作って出す）
         type: string
         default: ""
+  # main の CI が終わったとき（自動のデプロイ。出すかどうかは prepare が決める）
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
 
 permissions:
   contents: read
-  actions: read # このコミットの CI の結果を読む
-  id-token: write # GitHub の OIDC トークンを取り、AWS の一時的な権限に換える
-
-concurrency:
-  group: deploy-aws
-  cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: デプロイ（${{ inputs.target }}）
-    if: github.ref == 'refs/heads/main'
+  prepare:
+    name: 出すコミットを決める
+    # 手では main からだけ。自動は、このリポジトリの main への push の CI が通ったときだけ
+    # （pull request やフォークの CI では動かさない。AUTO_DEPLOY は次の手順で見る）
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_run' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 5
+    permissions:
+      contents: read # main の今のコミットを読む
+      actions: read # このコミットの CI の結果を読む
+    outputs:
+      deploy: ${{ steps.decide.outputs.deploy }}
+      commit: ${{ steps.decide.outputs.commit }}
+      migrate: ${{ steps.decide.outputs.migrate }}
     env:
       AWS_REGION: ${{ vars.AWS_REGION }}
       AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
       ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
       ECR_WEB_REPOSITORY: ${{ vars.ECR_WEB_REPOSITORY }}
       ECR_WORKER_REPOSITORY: ${{ vars.ECR_WORKER_REPOSITORY }}
-      TARGET: ${{ inputs.target }}
+      MIGRATE_TASK: ${{ vars.MIGRATE_TASK }}
+      AUTO_DEPLOY: ${{ vars.AUTO_DEPLOY }}
+      EVENT_NAME: ${{ github.event_name }}
+      CI_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+      TARGET: ${{ inputs.target || 'all' }}
       ROLLBACK_TO: ${{ inputs.rollback_to }}
-      IMAGE_TAG: main
     steps:
-      - uses: actions/checkout@v7
-
-      - name: 入力と変数を確かめる
+      - name: 入力と変数を確かめ、出すコミットを決める
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          skip() {
+            echo "::notice::$1"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+
+          if [ "$EVENT_NAME" = "workflow_run" ] && [ "$AUTO_DEPLOY" != "true" ]; then
+            skip "自動のデプロイは止めています（リポジトリの変数 AUTO_DEPLOY が \"true\" ではない）"
+          fi
+
           for name in AWS_REGION AWS_DEPLOY_ROLE_ARN ECS_CLUSTER ECR_WEB_REPOSITORY ECR_WORKER_REPOSITORY; do
-            if [ -z "${!name}" ]; then echo "リポジトリの変数 $name がありません（docs/deployment.md）" >&2; exit 2; fi
+            if [ -z "${!name:-}" ]; then echo "リポジトリの変数 $name がありません（docs/deployment.md）" >&2; exit 2; fi
           done
           if [ -n "$ROLLBACK_TO" ] && ! [[ "$ROLLBACK_TO" =~ ^[0-9a-f]{40}$ ]]; then
             echo "rollback_to は40桁のコミットにしてください" >&2
             exit 2
           fi
 
-      # 戻すとき（rollback_to）は、前に出して動いていたイメージなので確かめない（急いで戻せるように）
-      - name: このコミットの CI が通っているかを確かめる
-        if: inputs.rollback_to == ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=1" \
-            --jq '.workflow_runs[0] // {} | "\(.status // "none") \(.conclusion // "none") \(.html_url // "")"')
-          read -r status conclusion url <<<"$run"
-          if [ "$status" = "none" ]; then
-            echo "このコミット（$GITHUB_SHA）の CI が見つかりません。main に入ったときの CI が通ってから出してください" >&2
+          # マイグレーション（設計判断 199）。戻すときは当てない（当てたマイグレーションは戻せない）
+          migrate=false
+          if [ -n "$ROLLBACK_TO" ]; then
+            if [ "$TARGET" = "migrate" ]; then
+              echo "マイグレーションは戻せません。rollback_to を空にするか、入れ替えるものを all・web・worker にしてください" >&2
+              exit 2
+            fi
+          elif [ -n "$MIGRATE_TASK" ]; then
+            if ! jq -e '
+              ([.repository, .cluster, .task_definition, .container, .log_group, .log_stream_prefix]
+                | all(type == "string" and length > 0))
+              and (.network_configuration.awsvpcConfiguration.subnets | type == "array" and length > 0)
+            ' <<<"$MIGRATE_TASK" >/dev/null 2>&1; then
+              echo "リポジトリの変数 MIGRATE_TASK の形が違います（terraform output -raw migrate_task の値を、そのまま入れてください）" >&2
+              exit 2
+            fi
+            if [ "$(jq -r .cluster <<<"$MIGRATE_TASK")" != "$ECS_CLUSTER" ]; then
+              echo "MIGRATE_TASK のクラスターが、ECS_CLUSTER と違います" >&2
+              exit 2
+            fi
+            repository=$(jq -r .repository <<<"$MIGRATE_TASK")
+            if [ "${repository%%/*}" != "${ECR_WEB_REPOSITORY%%/*}" ]; then
+              echo "MIGRATE_TASK のイメージの置き場が、ECR_WEB_REPOSITORY と別のレジストリにあります" >&2
+              exit 2
+            fi
+            migrate=true
+          elif [ "$EVENT_NAME" = "workflow_run" ] || [ "$TARGET" = "migrate" ]; then
+            echo "リポジトリの変数 MIGRATE_TASK がありません。自動のデプロイとマイグレーションだけのときは、先にマイグレーションのタスクを用意してください（docs/deployment.md）" >&2
             exit 2
+          else
+            echo "::warning::リポジトリの変数 MIGRATE_TASK がないので、マイグレーションを当てずに出します（先に本番の DB に当ててください。docs/deployment.md）"
           fi
-          if [ "$status" != "completed" ]; then
-            echo "このコミットの CI はまだ動いています（$status）。終わってからもう一度動かしてください：$url" >&2
-            exit 2
+
+          if [ "$EVENT_NAME" = "workflow_run" ]; then
+            commit="$CI_HEAD_SHA"
+            if ! [[ "$commit" =~ ^[0-9a-f]{40}$ ]]; then echo "CI のコミットが読めません" >&2; exit 2; fi
+            # CI が終わるまでに main に新しいコミットが入っていたら、出さない（新しいコミットの CI が通ったら、そちらを出す）
+            head=$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq .commit.sha)
+            if [ "$head" != "$commit" ]; then
+              skip "main に新しいコミット（$head）が入っているので、$commit は出しません（新しいコミットの CI が通ったら、そちらを出します）"
+            fi
+          else
+            commit="${ROLLBACK_TO:-$GITHUB_SHA}"
+            # 戻すとき（rollback_to）は、前に出して動いていたイメージなので確かめない（急いで戻せるように）。
+            # 自動のときは、通った CI から始まっているので確かめ直さない
+            if [ -z "$ROLLBACK_TO" ]; then
+              run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$commit&event=push&per_page=1" \
+                --jq '.workflow_runs[0] // {} | "\(.status // "none") \(.conclusion // "none") \(.html_url // "")"')
+              read -r status conclusion url <<<"$run"
+              if [ "$status" = "none" ]; then
+                echo "このコミット（$commit）の CI が見つかりません。main に入ったときの CI が通ってから出してください" >&2
+                exit 2
+              fi
+              if [ "$status" != "completed" ]; then
+                echo "このコミットの CI はまだ動いています（$status）。終わってからもう一度動かしてください：$url" >&2
+                exit 2
+              fi
+              if [ "$conclusion" != "success" ]; then
+                echo "このコミットの CI が通っていません（$conclusion）。直してから出してください：$url" >&2
+                exit 2
+              fi
+              echo "CI は通っています：$url"
+            fi
           fi
-          if [ "$conclusion" != "success" ]; then
-            echo "このコミットの CI が通っていません（$conclusion）。直してから出してください：$url" >&2
-            exit 2
-          fi
-          echo "CI は通っています：$url"
+
+          {
+            echo "deploy=true"
+            echo "commit=$commit"
+            echo "migrate=$migrate"
+          } >> "$GITHUB_OUTPUT"
+          echo "出すコミット：$commit（入れ替えるもの：$TARGET、マイグレーション：$migrate）"
+
+  deploy:
+    name: デプロイ（${{ inputs.target || 'all' }}${{ github.event_name == 'workflow_run' && '・自動' || '' }}）
+    needs: prepare
+    if: needs.prepare.outputs.deploy == 'true'
+    runs-on: ubuntu-24.04
+    # AWS の一時的な権限（1時間）が切れる前に終える
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      id-token: write # GitHub の OIDC トークンを取り、AWS の一時的な権限に換える
+    # デプロイは1つずつ。待っている間に新しいデプロイが来たら、待っていた方はやめて新しい方を出す（動いている方は止めない）。
+    # 戻すとき（rollback_to）は、新しいデプロイに押し出されないよう、先に AUTO_DEPLOY を "false" にする（docs/deployment.md）
+    concurrency:
+      group: deploy-aws
+      cancel-in-progress: false
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      AWS_DEPLOY_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+      ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+      ECR_WEB_REPOSITORY: ${{ vars.ECR_WEB_REPOSITORY }}
+      ECR_WORKER_REPOSITORY: ${{ vars.ECR_WORKER_REPOSITORY }}
+      MIGRATE_TASK: ${{ vars.MIGRATE_TASK }}
+      TARGET: ${{ inputs.target || 'all' }}
+      ROLLBACK_TO: ${{ inputs.rollback_to }}
+      COMMIT: ${{ needs.prepare.outputs.commit }}
+      MIGRATE: ${{ needs.prepare.outputs.migrate }}
+      IMAGE_TAG: main
+    steps:
+      # 戻すときは作り直さないので、取り出さない
+      - uses: actions/checkout@v7
+        if: env.ROLLBACK_TO == ''
+        with:
+          ref: ${{ needs.prepare.outputs.commit }}
+          persist-credentials: false
 
       - name: AWS に OIDC で入る（鍵を置かない）
         run: |
@@ -105,8 +225,31 @@ jobs:
           set -euo pipefail
           registry="${ECR_WEB_REPOSITORY%%/*}"
           aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$registry"
+          # 後の手順で使う関数（コミットのタグのイメージがあるか・そのイメージに main のタグを付ける）
+          cat > "$RUNNER_TEMP/ecr.sh" <<'EOF'
+          # $1 はイメージの置き場（URL）
+          image_exists() {
+            aws ecr describe-images --region "$AWS_REGION" --repository-name "${1#*/}" \
+              --image-ids imageTag="$COMMIT" >/dev/null 2>&1
+          }
+          retag() {
+            local name=${1#*/} manifest media
+            manifest=$(aws ecr batch-get-image --region "$AWS_REGION" --repository-name "$name" \
+              --image-ids imageTag="$COMMIT" --query 'images[0].imageManifest' --output text)
+            media=$(aws ecr batch-get-image --region "$AWS_REGION" --repository-name "$name" \
+              --image-ids imageTag="$COMMIT" --query 'images[0].imageManifestMediaType' --output text)
+            if [ "$manifest" = "None" ] || [ -z "$manifest" ]; then
+              echo "$name に $COMMIT のイメージがありません" >&2
+              return 1
+            fi
+            aws ecr put-image --region "$AWS_REGION" --repository-name "$name" --image-tag "$IMAGE_TAG" \
+              --image-manifest "$manifest" --image-manifest-media-type "$media" >/dev/null 2>"$RUNNER_TEMP/put-image.err" \
+              || grep -q ImageAlreadyExistsException "$RUNNER_TEMP/put-image.err"
+          }
+          EOF
 
-      - name: イメージを作って載せる（戻すときは、そのコミットのイメージを main にする）
+      - name: イメージを作って、コミットのタグで載せる
+        if: env.ROLLBACK_TO == ''
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
@@ -124,33 +267,11 @@ jobs:
           NEXT_PUBLIC_APP_ANALYTICS_ENABLED: ${{ vars.NEXT_PUBLIC_APP_ANALYTICS_ENABLED || 'false' }}
         run: |
           set -euo pipefail
-          commit="${ROLLBACK_TO:-$GITHUB_SHA}"
-
-          # repository の commit のイメージに、main のタグを付け直す
-          retag() {
-            local repo_url=$1 name=${1#*/} manifest media
-            manifest=$(aws ecr batch-get-image --region "$AWS_REGION" --repository-name "$name" \
-              --image-ids imageTag="$commit" --query 'images[0].imageManifest' --output text)
-            media=$(aws ecr batch-get-image --region "$AWS_REGION" --repository-name "$name" \
-              --image-ids imageTag="$commit" --query 'images[0].imageManifestMediaType' --output text)
-            if [ "$manifest" = "None" ] || [ -z "$manifest" ]; then
-              echo "$name に $commit のイメージがありません" >&2
-              return 1
-            fi
-            aws ecr put-image --region "$AWS_REGION" --repository-name "$name" --image-tag "$IMAGE_TAG" \
-              --image-manifest "$manifest" --image-manifest-media-type "$media" >/dev/null 2>"$RUNNER_TEMP/put-image.err" \
-              || grep -q ImageAlreadyExistsException "$RUNNER_TEMP/put-image.err"
-          }
-
-          exists() {
-            local name=${1#*/}
-            aws ecr describe-images --region "$AWS_REGION" --repository-name "$name" \
-              --image-ids imageTag="$commit" >/dev/null 2>&1
-          }
+          source "$RUNNER_TEMP/ecr.sh"
 
           build_web() {
             for name in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY NEXT_PUBLIC_SITE_URL; do
-              if [ -z "${!name}" ]; then echo "リポジトリの変数 $name がありません" >&2; exit 2; fi
+              if [ -z "${!name:-}" ]; then echo "リポジトリの変数 $name がありません" >&2; exit 2; fi
             done
             docker build -f apps/web/Dockerfile \
               --build-arg NEXT_PUBLIC_SUPABASE_URL \
@@ -164,38 +285,168 @@ jobs:
               --build-arg NEXT_PUBLIC_GOOGLE_PLAY_PACKAGE \
               --build-arg NEXT_PUBLIC_APP_ANALYTICS_ENABLED \
               --build-arg NEXT_PUBLIC_SENTRY_ENVIRONMENT=production \
-              --build-arg DEPLOYMENT_VERSION="$commit" \
-              -t "$ECR_WEB_REPOSITORY:$commit" .
-            docker push "$ECR_WEB_REPOSITORY:$commit"
+              --build-arg DEPLOYMENT_VERSION="$COMMIT" \
+              -t "$1:$COMMIT" .
           }
-
           build_worker() {
-            docker build -t "$ECR_WORKER_REPOSITORY:$commit" apps/worker
-            docker push "$ECR_WORKER_REPOSITORY:$commit"
+            docker build -t "$1:$COMMIT" apps/worker
+          }
+          # マイグレーションのイメージ（infra/migrate）。リポジトリの根で作り、送るものは専用の dockerignore で絞る
+          build_migrate() {
+            docker build -f infra/migrate/Dockerfile --build-arg DEPLOYMENT_VERSION="$COMMIT" -t "$1:$COMMIT" .
           }
 
+          apps=()
+          for app in web worker; do
+            if [ "$TARGET" = "all" ] || [ "$TARGET" = "$app" ]; then apps+=("$app"); fi
+          done
+          if [ "$MIGRATE" = "true" ]; then apps+=(migrate); fi
+          for app in "${apps[@]}"; do
+            case "$app" in
+              web) repo="$ECR_WEB_REPOSITORY" ;;
+              worker) repo="$ECR_WORKER_REPOSITORY" ;;
+              migrate) repo=$(jq -r .repository <<<"$MIGRATE_TASK") ;;
+            esac
+            if image_exists "$repo"; then
+              echo "$app：$COMMIT のイメージはもうあります（作り直しません）"
+            else
+              "build_$app" "$repo"
+              docker push "$repo:$COMMIT"
+              echo "$app：$COMMIT のイメージを載せました"
+            fi
+          done
+
+      # 失敗したら、ここで止まる（画面とワーカーは入れ替えず、main のタグも付け替えない）
+      - name: マイグレーションを当てる
+        if: env.MIGRATE == 'true'
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/ecr.sh"
+          setting() { jq -r ".$1" <<<"$MIGRATE_TASK"; }
+          repo=$(setting repository)
+          cluster=$(setting cluster)
+          container=$(setting container)
+          log_group=$(setting log_group)
+
+          # タスクはイメージの main のタグで動くので、このコミットのイメージに main を付けてから始める
+          retag "$repo"
+          started=$(aws ecs run-task --region "$AWS_REGION" --cluster "$cluster" \
+            --task-definition "$(setting task_definition)" --launch-type FARGATE --count 1 \
+            --network-configuration "$(jq -c .network_configuration <<<"$MIGRATE_TASK")" \
+            --started-by "github-deploy-$GITHUB_RUN_ID" --output json)
+          if [ "$(jq '.failures | length' <<<"$started")" != "0" ] || [ "$(jq '.tasks | length' <<<"$started")" != "1" ]; then
+            echo "マイグレーションのタスクを始められませんでした：$(jq -c .failures <<<"$started")" >&2
+            exit 1
+          fi
+          task=$(jq -r '.tasks[0].taskArn' <<<"$started")
+          echo "マイグレーションのタスクを始めました（${task##*/}）。終わるまで待ちます"
+
+          # 15分を超えたら止めて、失敗にする（当てている途中のマイグレーションは、当てる前に戻る）
+          deadline=$((SECONDS + 900))
+          stopping=false
+          while :; do
+            sleep 10
+            described=$(aws ecs describe-tasks --region "$AWS_REGION" --cluster "$cluster" --tasks "$task" --output json)
+            status=$(jq -r '.tasks[0].lastStatus // "MISSING"' <<<"$described")
+            if [ "$status" = "STOPPED" ]; then break; fi
+            if [ "$status" = "MISSING" ]; then
+              echo "マイグレーションのタスクが見つかりません：$(jq -c .failures <<<"$described")" >&2
+              exit 1
+            fi
+            if [ "$stopping" = "false" ] && [ "$SECONDS" -ge "$deadline" ]; then
+              echo "15分を超えたので、マイグレーションのタスクを止めます" >&2
+              aws ecs stop-task --region "$AWS_REGION" --cluster "$cluster" --task "$task" \
+                --reason "Timed out in the GitHub Actions deploy" >/dev/null
+              stopping=true
+            fi
+          done
+
+          # タスクのログ（Supabase CLI の出力）を、ここに写す。ストリームは「<ストリームの頭>/<コンテナの名前>/<タスクの ID>」
+          stream="$(setting log_stream_prefix)/$container/${task##*/}"
+          echo "---- マイグレーションのログ（CloudWatch Logs の $log_group）----"
+          : > "$RUNNER_TEMP/migrate.log"
+          token=""
+          for _ in $(seq 1 50); do
+            args=(--region "$AWS_REGION" --log-group-name "$log_group" --log-stream-name "$stream" --start-from-head --output json)
+            if [ -n "$token" ]; then args+=(--next-token "$token"); fi
+            if ! page=$(aws logs get-log-events "${args[@]}" 2>/dev/null); then
+              echo "（ログを読めませんでした。コンテナが始まらなかったときは、ログがありません）"
+              break
+            fi
+            jq -r '.events[].message' <<<"$page" | tee -a "$RUNNER_TEMP/migrate.log"
+            next=$(jq -r .nextForwardToken <<<"$page")
+            if [ "$next" = "$token" ]; then break; fi
+            token="$next"
+          done
+          echo "----"
+
+          exit_code=$(jq -r --arg name "$container" '[.tasks[0].containers[] | select(.name == $name) | .exitCode][0] // "なし"' <<<"$described")
+          if [ "$exit_code" != "0" ]; then
+            reason=$(jq -r '.tasks[0].stoppedReason // "不明"' <<<"$described")
+            echo "マイグレーションが失敗しました（終了コード：$exit_code、理由：$reason）。画面とワーカーは入れ替えません" >&2
+            exit 1
+          fi
+          applied=$(grep -c '^Applying migration ' "$RUNNER_TEMP/migrate.log" || true)
+          echo "マイグレーションが終わりました（当てた数：$applied）"
+          {
+            echo "### マイグレーション"
+            echo "コミット \`$COMMIT\` のマイグレーションを当てました（当てた数：$applied）"
+            grep '^Applying migration ' "$RUNNER_TEMP/migrate.log" | sed 's/^/- /' || true
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 画面とワーカーのイメージに main のタグを付ける（戻すときは、そのコミットのイメージ）
+        if: env.TARGET != 'migrate'
+        run: |
+          set -euo pipefail
+          source "$RUNNER_TEMP/ecr.sh"
           for app in web worker; do
             if [ "$TARGET" != "all" ] && [ "$TARGET" != "$app" ]; then continue; fi
             repo_var="ECR_$(tr '[:lower:]' '[:upper:]' <<<"$app")_REPOSITORY"
-            repo="${!repo_var}"
-            if [ -z "$ROLLBACK_TO" ] && ! exists "$repo"; then
-              "build_$app"
-            fi
-            retag "$repo"
-            echo "$app：$commit を $IMAGE_TAG にしました"
+            retag "${!repo_var}"
+            echo "$app：$COMMIT を $IMAGE_TAG にしました"
           done
 
       - name: ECS のサービスを入れ替える
+        if: env.TARGET != 'migrate'
         run: |
           set -euo pipefail
           services=()
           for app in web worker; do
             if [ "$TARGET" = "all" ] || [ "$TARGET" = "$app" ]; then services+=("$app"); fi
           done
+          declare -A deployment
           for service in "${services[@]}"; do
-            aws ecs update-service --region "$AWS_REGION" --cluster "$ECS_CLUSTER" --service "$service" \
-              --force-new-deployment --query 'service.deployments[0].id' --output text
+            deployment[$service]=$(aws ecs update-service --region "$AWS_REGION" --cluster "$ECS_CLUSTER" --service "$service" \
+              --force-new-deployment --query 'service.deployments[?status==`PRIMARY`] | [0].id' --output text)
+            echo "$service：入れ替えを始めました（${deployment[$service]}）"
           done
-          # 失敗したら、ECS が前の版に自動で戻す（deployment circuit breaker）
-          aws ecs wait services-stable --region "$AWS_REGION" --cluster "$ECS_CLUSTER" --services "${services[@]}"
+
+          # 新しい版が落ち着き（rolloutState が COMPLETED）、前の版が止まるまで待つ。新しい版が落ち着かなければ、
+          # ECS が前の版に自動で戻す（deployment circuit breaker）ので、失敗にする
+          deadline=$((SECONDS + 1200))
+          while :; do
+            sleep 15
+            finished=0
+            for service in "${services[@]}"; do
+              state=$(aws ecs describe-services --region "$AWS_REGION" --cluster "$ECS_CLUSTER" --services "$service" \
+                --query "services[0].[length(deployments), deployments[?id=='${deployment[$service]}'] | [0].rolloutState]" \
+                --output text)
+              read -r count rollout <<<"$state"
+              case "$rollout" in
+                COMPLETED) if [ "$count" = "1" ]; then finished=$((finished + 1)); fi ;;
+                IN_PROGRESS) ;;
+                *)
+                  echo "$service の入れ替えが失敗しました（${rollout}）。ECS が前の版に戻します。ECS のサービスのイベントと CloudWatch Logs を見てください" >&2
+                  exit 1
+                  ;;
+              esac
+            done
+            if [ "$finished" -eq "${#services[@]}" ]; then break; fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "20分たっても入れ替えが終わりません（ECS のサービスのイベントを見てください）" >&2
+              exit 1
+            fi
+          done
           echo "入れ替えが終わりました：${services[*]}"
+          echo "### 入れ替え" >> "$GITHUB_STEP_SUMMARY"
+          echo "${services[*]} を \`$COMMIT\` にしました" >> "$GITHUB_STEP_SUMMARY"

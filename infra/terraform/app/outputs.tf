@@ -9,7 +9,7 @@ output "load_balancer_dns_name" {
 }
 
 output "ecr_repositories" {
-  description = "イメージを載せる場所（GitHub の変数 ECR_WEB_REPOSITORY・ECR_WORKER_REPOSITORY）"
+  description = "イメージを載せる場所（GitHub の変数 ECR_WEB_REPOSITORY・ECR_WORKER_REPOSITORY。migrate は MIGRATE_TASK に入る）"
   value       = { for key, repo in aws_ecr_repository.app : key => repo.repository_url }
 }
 
@@ -44,6 +44,25 @@ output "backup" {
     subnets         = aws_subnet.private[*].id
     security_groups = [aws_security_group.backup[0].id]
   } : null
+}
+
+output "migrate_task" {
+  description = "デプロイの前にマイグレーションを当てるタスク（設計判断 199）。terraform output -raw migrate_task の値を、そのまま GitHub の変数 MIGRATE_TASK に入れる"
+  value = jsonencode({
+    repository        = aws_ecr_repository.app["migrate"].repository_url
+    cluster           = aws_ecs_cluster.main.name
+    task_definition   = aws_ecs_task_definition.migrate.family
+    container         = local.migrate_container
+    log_group         = aws_cloudwatch_log_group.app["migrate"].name
+    log_stream_prefix = local.migrate_log_stream_prefix
+    network_configuration = {
+      awsvpcConfiguration = {
+        subnets        = aws_subnet.private[*].id
+        securityGroups = [aws_security_group.migrate.id]
+        assignPublicIp = "DISABLED"
+      }
+    }
+  })
 }
 
 output "github_deploy_role_arn" {
