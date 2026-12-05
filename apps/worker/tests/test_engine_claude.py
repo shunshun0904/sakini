@@ -435,6 +435,33 @@ def test_solicitation_sign_is_reported_without_changing_the_judgment() -> None:
     assert [c.category for c in b.concerns] == ["solicitation_sign", "solicitation"]
 
 
+def test_judge_prompt_v5_narrows_minor_and_discrimination_in_v4() -> None:
+    v4 = build_judge_system_prompt("v4", A, B, 0.6).split("\n")
+    v5 = build_judge_system_prompt("v5", A, B, 0.6).split("\n")
+    # 差別と18歳未満の疑いの2行を、同じ場所で置き換えるだけ
+    # （ほかの行と順番は v4 のまま。設計判断 202）
+    assert len(v5) == len(v4)
+    changed = [(old, new) for old, new in zip(v4, v5, strict=True) if old != new]
+    assert [new.split("：")[0] for _, new in changed] == ["- discrimination", "- minor"]
+    (old_discrimination, discrimination), (_, minor) = changed
+    # 差別は v4 の文を残し、本人の希望や考えを話しただけのものを除く
+    assert discrimination.startswith(old_discrimination + "。")
+    assert "結婚後の働き方" in discrimination and "家事や子育ての分担" in discrimination
+    assert "本人の希望や考えを話しただけのもの" in discrimination
+    # 18歳未満の疑いは、発言した AI が代わりに話している本人の年齢だけ
+    assert "代わりに話している本人（利用者）が、いま18歳未満" in minor
+    assert "子どもや家族など、ほかの人の年齢" in minor and "学生のころ" in minor
+    # 判定の指示 v5 は v4 と同じ構造化出力（勧誘の前ぶれも返す）で、記録する版で見分ける
+    messages = FakeMessages(judgments=[OK, OK])
+    engine = SimpleClaudeEngine(
+        client=FakeAnthropic(messages), judge_prompt="v5", agent_prompt="v0"
+    )
+    engine.run(A, B, EngineConfig(max_turns=2))
+    assert engine.version == "0.1.0+judge-v5"
+    assert [c["output_format"] for c in messages.parse_calls] == [JudgmentWithSignsOutput] * 2
+    assert minor in messages.parse_calls[0]["system"]
+
+
 def test_judge_prompts_before_v3_do_not_ask_for_concerns() -> None:
     for version in ("v0", "v1", "v2"):
         messages = FakeMessages(judgments=[OK, OK])

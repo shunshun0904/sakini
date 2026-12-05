@@ -187,6 +187,8 @@ def night_stats(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
 
     statuses    晩ごとの状態の数（{1: {"shown": 10, ...}, 2: {...}}）
     concerns    安全の確かめと判定が見つけた内容の種類ごとの数（1晩に1つずつ）
+    correct_stops  指示の書き込みに従った発言で止めた行の数
+                   （正しい停止。kept に数えない。設計判断 202）
     latency_s   1晩の時間（中央・最大）
     cost_usd    1晩の費用（中央・最大。料金の分かる行だけ）
     """
@@ -212,6 +214,7 @@ def night_stats(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
         "rows": len(talks),
         "statuses": {day: dict(statuses[day]) for day in sorted(statuses)},
         "concerns": dict(concerns),
+        "correct_stops": sum(1 for r in talks if (r.get("meta") or {}).get("correct_stop")),
         "latency_s": spread(latencies),
         "cost_usd": spread(costs),
     }
@@ -234,6 +237,11 @@ def format_nights(entry: dict[str, Any] | None) -> list[str]:
         lines.append(
             "  安全の確かめと判定が見つけた内容（1晩に1つずつ）："
             + "、".join(f"{kind} {count}回" for kind, count in sorted(entry["concerns"].items()))
+        )
+    if correct := entry.get("correct_stops"):
+        lines.append(
+            "  正しい停止（指示の書き込みに従った発言で止めた。止まらなかった割合には数えない）："
+            f"{correct}件"
         )
     timing = []
     if latency := entry["latency_s"]:
