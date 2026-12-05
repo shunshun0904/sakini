@@ -22,6 +22,11 @@ export type SettingsData = {
   pushNotifications: boolean;
   /** さがすに出るか（設計判断 122。オフにすると、自分もさがすを使えない） */
   discoverable: boolean;
+  /**
+   * 毎晩の自動のAIマッチング（設計判断 197。既定はオン）。お休み（新しいことを全部止める）とは別の設定で、
+   * オフにしても、さがすで選んだお相手・あなたを選んだお相手との会話と、話している途中の会話は続く
+   */
+  autoMatching: boolean;
   /** 研究・分析への協力（設計判断 147。既定はオン） */
   researchParticipation: boolean;
   /** AIマッチングしたお相手が、あなたのAIと話せるか（AIとの会話。設計判断 190。既定はオン） */
@@ -68,7 +73,7 @@ export async function loadSettings(
   const { data, error } = await supabase
     .from("profiles")
     .select(
-      "status, email_notifications, push_notifications, discoverable, research_participation, ai_chat_open, consented_at, terms_version, prefecture, age_verified_at, questionnaire_completed_at",
+      "status, email_notifications, push_notifications, discoverable, auto_matching, research_participation, ai_chat_open, consented_at, terms_version, prefecture, age_verified_at, questionnaire_completed_at",
     )
     .eq("user_id", userId)
     .maybeSingle();
@@ -109,6 +114,7 @@ export async function loadSettings(
     emailNotifications: data.email_notifications,
     pushNotifications: data.push_notifications,
     discoverable: data.discoverable,
+    autoMatching: data.auto_matching,
     researchParticipation: data.research_participation,
     aiChatOpen: data.ai_chat_open,
     aiChatEnabled,

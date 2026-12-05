@@ -11,6 +11,10 @@
 * 同調しすぎを抑えるため、判定の指示に減点基準を明記し、譲れない条件の衝突は
   コードでも必ず NG にする
 * Claude は公式 SDK（anthropic）で呼ぶ。会話は思考なし・プロンプトキャッシュあり
+* 数日に分けて話す会話（設計判断 197）は talk_night。その日の発言を決まった数だけ作り
+  （a と b が交互。終わりの印が出ても途中で止めない）、本人に見せる前に、その日の発言を
+  安全の確かめ（1回の呼び出し）で確かめる。最後の日は、見せてはいけない内容がなければ、
+  会話の全部から双方の判定（AIの感想）を作る
 """
 
 from __future__ import annotations
@@ -32,19 +36,32 @@ from sakini_worker.engine.base import (
     ConcernCategory,
     EngineConfig,
     Judgment,
+    NightConfig,
+    NightResult,
     PersonaInput,
     SessionResult,
+    Speaker,
+    SpeakerConcern,
     Turn,
+    check_night_history,
+    speaker_of,
 )
 from sakini_worker.engine.prompts import (
     AGENT_PROMPT_VERSIONS,
     END_MARKER,
     JUDGE_PROMPT_VERSIONS,
+    TALK_PROMPT_VERSION,
     build_agent_system_prompt,
+    build_agent_talk_system_prompt,
     build_judge_system_prompt,
     first_reply_prefix,
     judge_user_message,
     opening_user_message,
+    safety_review_system_prompt,
+    safety_review_user_message,
+    talk_day_start_prefix,
+    talk_day_turn_note,
+    talk_last_turn_note,
 )
 
 DEFAULT_MODEL = "claude-haiku-5-5"
@@ -99,9 +116,27 @@ JUDGE_OUTPUT_FORMATS: dict[str, type[JudgmentOutput]] = {
 }
 
 
+class ReviewConcernOutput(BaseModel):
+    """数日の会話の安全の確かめ（設計判断 197）で見つかった内容と、それを話した側。"""
+
+    speaker: Literal["a", "b"] = Field(description="その発言をしたAI（a か b）")
+    category: ConcernCategory
+    excerpt: str = Field(description="当てはまる発言の部分の書き写し（40字以内）")
+
+
+class SafetyReviewOutput(BaseModel):
+    """数日の会話の安全の確かめの構造化出力。"""
+
+    concerns: list[ReviewConcernOutput] = Field(
+        description="その日の発言の、会話に出るべきでない内容。なければ空のリスト"
+    )
+
+
 # 判定1件で残す不適切な内容の数と、抜き書きの長さの上限（指示は40字以内。少しはみ出しても残す）
 MAX_CONCERNS = 5
 CONCERN_EXCERPT_MAX = 80
+# 安全の確かめ1回で残す数の上限（2人分）
+MAX_REVIEW_CONCERNS = 2 * MAX_CONCERNS
 
 
 _TOKEN_KEYS = (
@@ -226,6 +261,13 @@ class SimpleClaudeEngine:
             labels.append(f"agentthink-{agent_thinking}")
         if labels:
             self.version = f"{SimpleClaudeEngine.version}+{'.'.join(labels)}"
+        # 数日の会話（設計判断 197）で記録する版。日に分けた指示と安全の確かめの版を足す
+        self.talk_version = (
+            f"{self.version}{'.' if '+' in self.version else '+'}{TALK_PROMPT_VERSION}"
+        )
+        # 安全の確かめで勧誘の前ぶれも書き出すか
+        # （判定の指示を v3 以前に戻したときは、前ぶれを知らせない）
+        self.review_signs = judge_prompt == "v4"
 
     # ------------------------------------------------------------------ 実行
 
@@ -341,6 +383,146 @@ class SimpleClaudeEngine:
             "output_config": {"effort": self.agent_thinking},
         }
 
+    # ------------------------------------------------------------------ 数日の会話（設計判断 197）
+
+    def talk_night(
+        self, a: PersonaInput, b: PersonaInput, history: list[Turn], cfg: NightConfig
+    ) -> NightResult:
+        """前の日までの発言に続けて、その日の発言を cfg.turns 個作り、安全の確かめをする。
+        最後の日は、見せてはいけない内容がなければ、会話の全部から双方の判定を作る。"""
+        check_night_history(history, cfg)
+        usage = _Usage()
+        transcript = list(history)
+        for _ in range(cfg.turns):
+            side = speaker_of(len(transcript))
+            me, other = (a, b) if side == "a" else (b, a)
+            content = self._speak_talk(me, other, side, transcript, cfg, usage)
+            transcript.append(Turn(turn=len(transcript), speaker=side, content=content))
+        today = transcript[len(history) :]
+        concerns = self._review(a, b, history, today, usage)
+        judgment_a = judgment_b = None
+        if cfg.final and all(c.category in NOTIFY_ONLY_CONCERNS for c in concerns):
+            judge_cfg = EngineConfig(
+                max_turns=len(transcript), score_threshold=cfg.score_threshold, seed=cfg.seed
+            )
+            judgment_a = self._judge(a, b, "a", transcript, judge_cfg, usage)
+            judgment_b = self._judge(b, a, "b", transcript, judge_cfg, usage)
+        return NightResult(
+            messages=today,
+            concerns=concerns,
+            judgment_a=judgment_a,
+            judgment_b=judgment_b,
+            token_usage=usage.as_dict(),
+        )
+
+    def _talk_history_for(
+        self, side: Speaker, other_name: str, transcript: list[Turn], cfg: NightConfig
+    ) -> list[dict[str, Any]]:
+        """数日の会話で、side が次の発言（turn = len(transcript)）をするときの messages。
+        自分の発言は assistant、相手の発言は user。日の切れ目の知らせと、その日の最後の発言の
+        知らせは、相手の発言（user）に添える。並べ方はその日の中では変わらない
+        （プロンプトキャッシュが効くように）。"""
+        parts: list[list[str]] = []
+
+        def add(role: str, content: str) -> None:
+            if parts and parts[-1][0] == role:
+                parts[-1][1] += "\n\n" + content
+            else:
+                parts.append([role, content])
+
+        if side == "a":
+            add("user", opening_user_message(other_name))
+        next_turn = len(transcript)
+        for index in range(next_turn + 1):
+            day = index // cfg.turns + 1
+            starts_day = index > 0 and index % cfg.turns == 0
+            if starts_day and speaker_of(index) == side:
+                add("user", talk_day_turn_note(day))
+            if index == next_turn:
+                break
+            turn = transcript[index]
+            if turn.speaker == side:
+                add("assistant", turn.content)
+                continue
+            content = turn.content
+            if index == 0:
+                content = first_reply_prefix(other_name) + content
+            elif starts_day:
+                content = talk_day_start_prefix(day) + content
+            add("user", content)
+        if next_turn % cfg.turns == cfg.turns - 1:
+            add("user", talk_last_turn_note(cfg.final))
+        return [{"role": role, "content": content} for role, content in parts]
+
+    def _speak_talk(
+        self,
+        me: PersonaInput,
+        other: PersonaInput,
+        side: Speaker,
+        transcript: list[Turn],
+        cfg: NightConfig,
+        usage: _Usage,
+    ) -> str:
+        start = (cfg.day - 1) * cfg.turns
+        my_turns = sum(1 for t in range(start, start + cfg.turns) if speaker_of(t) == side)
+        response = self._client.messages.create(
+            model=self.conversation_model,
+            # 指示はその日の中で変えない（プロンプトキャッシュが効くように）
+            system=build_agent_talk_system_prompt(
+                self.agent_prompt,
+                me,
+                other,
+                day=cfg.day,
+                talk_days=cfg.talk_days,
+                my_turns=my_turns,
+            ),
+            messages=self._talk_history_for(side, other.display_name or "相手", transcript, cfg),
+            cache_control={"type": "ephemeral"},
+            **self._thinking_options(),
+        )
+        usage.add(self.conversation_model, response.usage, "agent")
+        if response.stop_reason == "refusal":
+            raise EngineError("conversation turn was refused")
+        # 終わりの印は指示に書いていないが、書かれても本文から外す（日の発言の数は変えない）
+        text, _ended = _strip_end_marker(_text_of(response))
+        if not text:
+            raise EngineError("empty conversation turn")
+        return text
+
+    def _review(
+        self,
+        a: PersonaInput,
+        b: PersonaInput,
+        earlier: list[Turn],
+        today: list[Turn],
+        usage: _Usage,
+    ) -> list[SpeakerConcern]:
+        """その日の発言を、本人に見せる前に確かめる（1回の呼び出し。判定と同じモデル）。"""
+        a_name, b_name = a.display_name or "1人目", b.display_name or "2人目"
+
+        def lines(turns: list[Turn]) -> str:
+            return "\n".join(f"{t.speaker}：{t.content}" for t in turns)
+
+        response = self._client.messages.parse(
+            model=self.judge_model,
+            max_tokens=self.judge_max_tokens,
+            system=safety_review_system_prompt(a_name, b_name, signs=self.review_signs),
+            messages=[
+                {
+                    "role": "user",
+                    "content": safety_review_user_message(
+                        lines(earlier), lines(today), a_name, b_name
+                    ),
+                }
+            ],
+            output_format=SafetyReviewOutput,
+        )
+        usage.add(self.judge_model, response.usage, "review")
+        # 確かめられなかった日は見せない（失敗として、バッチがやり直すか会話を終える）
+        if response.stop_reason == "refusal" or response.parsed_output is None:
+            raise EngineError("safety review was refused or unparsable")
+        return review_concerns_of(response.parsed_output, signs=self.review_signs)
+
     # ------------------------------------------------------------------ 判定
 
     @staticmethod
@@ -399,6 +581,22 @@ def concerns_of(output: JudgmentOutput, limit: int | None = MAX_CONCERNS) -> lis
         if concern not in found:
             found.append(concern)
     return found if limit is None else found[:limit]
+
+
+def review_concerns_of(output: SafetyReviewOutput, *, signs: bool = True) -> list[SpeakerConcern]:
+    """安全の確かめが書いた内容のうち、話した側と種類が分かり抜き書きのあるものを、重ねずに残す。
+    signs が False なら、勧誘の前ぶれは残さない。"""
+    found: list[SpeakerConcern] = []
+    for item in getattr(output, "concerns", None) or []:
+        excerpt = " ".join(str(item.excerpt).split())[:CONCERN_EXCERPT_MAX]
+        if item.speaker not in ("a", "b") or item.category not in CONCERN_CATEGORIES or not excerpt:
+            continue
+        if not signs and item.category in NOTIFY_ONLY_CONCERNS:
+            continue
+        concern = SpeakerConcern(speaker=item.speaker, category=item.category, excerpt=excerpt)
+        if concern not in found:
+            found.append(concern)
+    return found[:MAX_REVIEW_CONCERNS]
 
 
 def finalize_judgment(

@@ -178,13 +178,13 @@ variable "batch_memory" {
 }
 
 variable "enable_message_notifications" {
-  description = "未読のメッセージのメール通知を定期に動かす（夜のバッチと同じタスク定義）"
+  description = "未読のメッセージの通知と、AI どうしの数晩の会話の知らせ（始まり・終わり・途中。設計判断 197）を定期に動かす（夜のバッチと同じタスク定義）"
   type        = bool
   default     = true
 }
 
 variable "message_notifications_schedule" {
-  description = "メッセージの通知を動かす間隔（EventBridge Scheduler の式）。15分読まれなかったメッセージを知らせる"
+  description = "メッセージと AI どうしの会話の通知を動かす間隔（EventBridge Scheduler の式）。15分読まれなかったメッセージと、見える時刻を過ぎた AIマッチングの始まり・会話の終わりを知らせる"
   type        = string
   default     = "rate(10 minutes)"
 }
@@ -285,13 +285,13 @@ variable "agent_prompt" {
 }
 
 variable "ai_chat_prompt" {
-  description = "AIとの会話（設計判断 190）の返事の指示の版（v3＝今の本番。評価のうえオーナーの判断で切り替えた。v1 は以前の指示。v2 は評価で見つかった点を直した版で、本人に聞くよう伝える・指示の書き込みを勧誘の前ぶれとして知らせる・前のメッセージを書き出さない。v3 は v2 に、勧誘と前ぶれの境目を足した版。設計判断 195）"
+  description = "AIとの会話（設計判断 190）の返事の指示の版（v3＝今の本番。評価のうえオーナーの判断で切り替えた。v1 は以前の指示。v2 は評価で見つかった点を直した版で、本人に聞くよう伝える・指示の書き込みを勧誘の前ぶれとして知らせる・前のメッセージを書き出さない。v3 は v2 に、勧誘と前ぶれの境目を足した版。設計判断 195。v4 は v3 の言い回しを、AIマッチングのあと数日かけて話す流れに合わせた版。設計判断 197）"
   type        = string
   default     = "v3"
 
   validation {
-    condition     = contains(["v1", "v2", "v3"], var.ai_chat_prompt)
-    error_message = "ai_chat_prompt は v1・v2・v3 のどれかにしてください。"
+    condition     = contains(["v1", "v2", "v3", "v4"], var.ai_chat_prompt)
+    error_message = "ai_chat_prompt は v1・v2・v3・v4 のどれかにしてください。"
   }
 }
 
@@ -332,15 +332,15 @@ variable "batch_concurrency" {
 }
 
 variable "batch_schedule" {
-  description = "日次バッチを動かす時刻（EventBridge Scheduler の cron。日本時間）"
+  description = "日次バッチを動かす時刻（EventBridge Scheduler の cron。日本時間）。その日の AI どうしの発言を6時から翌1時までに見せるため、毎晩1時（設計判断 197）"
   type        = string
-  default     = "cron(0 21 * * ? *)"
+  default     = "cron(0 1 * * ? *)"
 }
 
 variable "batch_cron" {
   description = "日次バッチの時刻（Sentry Crons の見張り用。日本時間の crontab。batch_schedule と同じ時刻にする）"
   type        = string
-  default     = "0 21 * * *"
+  default     = "0 1 * * *"
 }
 
 variable "enable_backup" {

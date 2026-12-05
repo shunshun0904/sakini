@@ -6,12 +6,16 @@
 1. 手元の DB（pnpm db:start）に、架空の利用者を --users 人入れる
    （メールは loadtest-*@example.invalid）
 2. 日次バッチ（DailyMatchingBatch）を、本物の DB の読み書き（SupabaseRepository）と、
-   時間のかかる仮の会話エンジンで動かす。仮のエンジンは --session-seconds 秒待ってから、
-   仮の会話・判定と、--tokens-per-session のトークン数を返す
-3. 段階ごとの時間・会話の数・トークン数と、本番の会話の時間（--real-session-seconds）での
+   時間のかかる仮の会話エンジンで動かす。仮のエンジンは --night-seconds 秒待ってから、
+   仮の1晩分の発言（最後の晩は判定も）と、--tokens-per-night のトークン数を返す
+3. 段階ごとの時間・話した晩の数・トークン数と、本番の1晩の時間（--real-night-seconds）での
    所要時間の見込みを出す
-4. --nights で、続けて何晩か動かす（2晩目からは、前の晩に会話した組を除いて選ぶ）
+4. --nights で、続けて何晩か動かす（AI どうしは数晩かけて話す。2晩目からは、前の晩に始めた
+   会話の続きを先に話し、新しい組の会話も始める。設計判断 197）
 5. 入れた利用者を消す（--keep で残す。次の実行の前にも、残っていれば消す）
+
+サービスの段階（service_phase）は、この実行のあいだだけ live にする（事前登録の間は、日次バッチが
+AIマッチングを作らないため。--token-limit の日次のトークン上限と同じく、終わったら戻す）。
 
 手元の DB にある、ほかの利用者（E2E のデータなど）は、候補にも会話にも入れない。
 本番や手元以外の DB では動かない（URL が 127.0.0.1 か localhost でなければ止まる）。
@@ -29,7 +33,7 @@ import threading
 import time
 from collections import Counter
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
@@ -37,7 +41,7 @@ from zoneinfo import ZoneInfo
 from sakini_worker import batch as batch_module
 from sakini_worker.batch import BatchReport, DailyMatchingBatch
 from sakini_worker.config import Settings
-from sakini_worker.engine import EngineConfig, PersonaInput, SessionResult
+from sakini_worker.engine import NightConfig, NightResult, PersonaInput, Turn
 from sakini_worker.engine.mock import MockEngine
 from sakini_worker.repository import SupabaseRepository
 
@@ -92,6 +96,36 @@ def _psql(db_url: str, sql: str) -> str:
         return done.stdout.strip()
     finally:
         os.unlink(path)
+
+
+def override_settings(db_url: str, values: dict[str, str]) -> dict[str, str]:
+    """この実行のあいだだけ、運営の設定（service_settings）を変える。値は JSON で渡す。
+
+    変える前の値を返す（restore_settings で戻す）。ない設定は変えない。
+    """
+    saved: dict[str, str] = {}
+    for key, value in values.items():
+        assert "'" not in key + value
+        before = _psql(
+            db_url, f"select value::text from public.service_settings where key = '{key}';"
+        )
+        if not before:
+            continue
+        saved[key] = before
+        _psql(
+            db_url,
+            f"update public.service_settings set value = '{value}'::jsonb where key = '{key}';",
+        )
+    return saved
+
+
+def restore_settings(db_url: str, saved: dict[str, str]) -> None:
+    for key, value in saved.items():
+        assert "'" not in key + value
+        _psql(
+            db_url,
+            f"update public.service_settings set value = '{value}'::jsonb where key = '{key}';",
+        )
 
 
 # ---------------------------------------------------------------------------- 利用者を入れる
@@ -187,20 +221,23 @@ select string_agg(id::text, ',' order by id) from auth.users where email like '{
 
 
 class SlowEngine:
-    """待ってから、仮の会話と判定を返す（本物の会話の時間とトークン数の代わり）。"""
+    """待ってから、仮の1晩分の発言と判定を返す（本物の会話の時間とトークン数の代わり）。"""
 
     name = "loadtest"
     version = "0"
+    talk_version = "0+talk-v1"
 
     def __init__(self, seconds: float, tokens: int) -> None:
         self._inner = MockEngine()
         self._seconds = seconds
         self._tokens = tokens
 
-    def run(self, a: PersonaInput, b: PersonaInput, cfg: EngineConfig) -> SessionResult:
+    def talk_night(
+        self, a: PersonaInput, b: PersonaInput, history: list[Turn], cfg: NightConfig
+    ) -> NightResult:
         time.sleep(self._seconds)
-        result = self._inner.run(a, b, cfg)
-        # 評価の記録の内訳（1件 約 3.5万トークン）に近い割合で分ける
+        result = self._inner.talk_night(a, b, history, cfg)
+        # 評価の記録の内訳（会話1件 約 3.5万トークン）と同じ割合で分ける
         usage = {
             "input_tokens": round(self._tokens * 0.25),
             "output_tokens": round(self._tokens * 0.09),
@@ -277,23 +314,39 @@ class ScopedRepository(SupabaseRepository):
         self._timed("未実行の会話の読み込み", t)
         return rows
 
-    def claim_session(self, *args: Any, **kwargs: Any) -> bool:
+    def list_talks_to_continue(self, run_date: date, limit: int = 5000) -> list[dict[str, Any]]:
         t = time.perf_counter()
-        claimed = super().claim_session(*args, **kwargs)
-        self._timed("会話ごと：取り出す", t)
-        return claimed
-
-    def complete_agent_session(self, *args: Any, **kwargs: Any) -> list[dict[str, Any]]:
-        t = time.perf_counter()
-        rows = super().complete_agent_session(*args, **kwargs)
-        self._timed("会話ごと：保存と提案", t)
+        rows = [
+            r
+            for r in super().list_talks_to_continue(run_date, limit)
+            if r["user_a"] in self._people and r["user_b"] in self._people
+        ]
+        self._timed("続きを話す会話の読み込み", t)
         return rows
 
-    def get_notification_targets(self, user_ids: Any) -> Any:
+    def claim_new_talk(self, *args: Any, **kwargs: Any) -> bool:
         t = time.perf_counter()
-        targets = super().get_notification_targets(user_ids)
-        self._timed("通知の宛先の読み込み", t)
-        return targets
+        claimed = super().claim_new_talk(*args, **kwargs)
+        self._timed("晩ごと：1晩目を取り出す", t)
+        return claimed
+
+    def claim_talk_night(self, *args: Any, **kwargs: Any) -> bool:
+        t = time.perf_counter()
+        claimed = super().claim_talk_night(*args, **kwargs)
+        self._timed("晩ごと：続きの晩を取り出す", t)
+        return claimed
+
+    def list_talk_messages(self, session_id: str) -> list[dict[str, Any]]:
+        t = time.perf_counter()
+        rows = super().list_talk_messages(session_id)
+        self._timed("晩ごと：前の晩までの発言の読み込み", t)
+        return rows
+
+    def save_talk_day(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        t = time.perf_counter()
+        done = super().save_talk_day(*args, **kwargs)
+        self._timed("晩ごと：保存（1晩目は提案、最後の晩は判定も）", t)
+        return done
 
 
 # ---------------------------------------------------------------------------- 実行と報告
@@ -312,17 +365,10 @@ def run(args: argparse.Namespace) -> None:
     ids = seed_people(args.db_url, people)
     print(f"架空の利用者 {len(ids)}人を入れました（{time.perf_counter() - t:.1f}秒）")
 
-    limit_before = None
+    overrides = {"service_phase": '"live"'}
     if args.token_limit is not None:
-        limit_before = _psql(
-            args.db_url,
-            "select value::text from public.service_settings where key = 'daily_token_limit';",
-        )
-        _psql(
-            args.db_url,
-            "update public.service_settings set value = to_jsonb("
-            f"{int(args.token_limit)}::bigint) where key = 'daily_token_limit';",
-        )
+        overrides["daily_token_limit"] = str(int(args.token_limit))
+    saved_settings = override_settings(args.db_url, overrides)
 
     repo = ScopedRepository(settings.supabase_url, settings.supabase_secret_key, set(ids))
     notifier = CountingNotifier()
@@ -340,7 +386,7 @@ def run(args: argparse.Namespace) -> None:
     batch_module.select_pairs = timed_select
     start = datetime.now(JST)
     try:
-        engine = SlowEngine(args.session_seconds, args.tokens_per_session)
+        engine = SlowEngine(args.night_seconds, args.tokens_per_night)
         for night in range(args.nights):
             when = start + timedelta(days=night)
             job = DailyMatchingBatch(repo, engine, notifier, settings, now=lambda w=when: w)
@@ -355,12 +401,7 @@ def run(args: argparse.Namespace) -> None:
     finally:
         batch_module.select_pairs = original_select
         repo.close()
-        if limit_before is not None:
-            _psql(
-                args.db_url,
-                f"update public.service_settings set value = '{limit_before}'::jsonb "
-                "where key = 'daily_token_limit';",
-            )
+        restore_settings(args.db_url, saved_settings)
         if not args.keep:
             print(f"入れた利用者 {remove_people(args.db_url)}人を消しました")
 
@@ -374,38 +415,47 @@ def _print_report(
     repo: ScopedRepository,
     notifier: CountingNotifier,
 ) -> None:
-    ran = report.completed + report.discarded + report.retry_later + report.failed
-    waiting = ran * args.session_seconds / args.concurrency
+    # 会話エンジンを呼んだ晩（残せなかった晩も、エンジンの時間はかかっている）
+    ran = (
+        report.saved_nights
+        + report.withheld_talks
+        + report.stopped_talks
+        + report.discarded
+        + report.retry_later
+        + report.failed
+    )
+    waiting = ran * args.night_seconds / args.concurrency
     overhead = max(0.0, total - waiting)
     print()
     loose = "、条件を広く" if args.loose else ""
     print(f"## 日次バッチの負荷試験（{args.users}人{loose}、{night}晩目）")
     print()
-    print(f"- 候補 {report.candidates}人、作った会話 {report.created_sessions}件、")
     print(
-        f"  実行 {ran}件（完了 {report.completed}・双方 OK {report.matched_pairs}・破棄 "
-        f"{report.discarded}・失敗 {report.failed + report.retry_later}）、"
+        f"- 候補 {report.candidates}人、新しく作った会話 {report.created_sessions}件"
+        f"（さがす {report.picked_sessions}件）、続きを話す会話 {report.talks_to_continue}件"
+    )
+    print(
+        f"- 話した晩 {ran}件（残した {report.saved_nights}・うち1晩目 {report.started_talks}・"
+        f"最後の晩 {report.finished_talks}、見せずに終えた {report.withheld_talks}、"
+        f"破棄 {report.discarded}、失敗 {report.failed + report.retry_later}）、"
         f"トークン上限で翌日へ {report.deferred}件"
     )
     print(
         f"- トークン {report.tokens_used:,}（上限 {report.token_limit or 0:,}）、"
-        f"通知したメール {notifier.sent}通"
+        f"運営へのメール {notifier.sent}通"
     )
     print(
-        f"- かかった時間 {total:.1f}秒（並列 {args.concurrency}、会話1件 {args.session_seconds}秒の"
+        f"- かかった時間 {total:.1f}秒（並列 {args.concurrency}、1晩 {args.night_seconds}秒の"
         f"仮のエンジン）。うち候補ペアの選定 {select_seconds:.1f}秒"
     )
-    print("- DB の読み書き（合計の秒数。会話ごとのものは並列で重なる）：")
+    print("- DB の読み書き（合計の秒数。晩ごとのものは並列で重なる）：")
     for name, seconds in sorted(repo.seconds.items(), key=lambda kv: -kv[1]):
         calls = repo.calls[name]
         print(f"  - {name}：{seconds:.2f}秒（{calls}回、1回 {seconds / calls * 1000:.0f}ミリ秒）")
     print()
-    print(
-        f"本番の見込み（会話1件 {args.real_session_seconds:.0f}秒、"
-        "会話以外の時間はこの実行と同じ）："
-    )
+    print(f"本番の見込み（1晩 {args.real_night_seconds:.0f}秒、会話以外の時間はこの実行と同じ）：")
     for concurrency in sorted({4, 8, 16, args.concurrency}):
-        hours = (overhead + ran * args.real_session_seconds / concurrency) / 3600
+        hours = (overhead + ran * args.real_night_seconds / concurrency) / 3600
         print(f"- 並列 {concurrency}：約 {hours:.1f}時間")
 
 
@@ -413,18 +463,21 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--users", type=int, default=1000, help="入れる利用者の数")
     parser.add_argument("--concurrency", type=int, default=4, help="BATCH_CONCURRENCY")
-    parser.add_argument("--session-seconds", type=float, default=0.05, help="仮の会話1件の秒数")
+    parser.add_argument("--night-seconds", type=float, default=0.05, help="仮の1晩の秒数")
     parser.add_argument(
-        "--real-session-seconds",
+        "--real-night-seconds",
         type=float,
-        default=23.0,
-        help="本番の会話1件の秒数（見込みに使う。評価の1件の時間の中央値）",
+        default=15.0,
+        help=(
+            "本番の1晩の秒数（見込みに使う。測った値ではなく、評価の会話1件（12発言と判定）の"
+            "時間の中央値 23秒から、6発言と安全の確かめ1回として見積もった値）"
+        ),
     )
     parser.add_argument(
-        "--tokens-per-session",
+        "--tokens-per-night",
         type=int,
-        default=35000,
-        help="会話1件のトークン数（キャッシュを含む。評価の記録の1件あたり）",
+        default=30000,
+        help="1晩のトークン数（キャッシュを含む。BATCH_NIGHT_TOKEN_ESTIMATE の既定と同じ）",
     )
     parser.add_argument(
         "--token-limit",

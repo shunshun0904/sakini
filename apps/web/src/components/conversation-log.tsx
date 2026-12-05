@@ -1,8 +1,19 @@
-type LogMessage = { turn: number; speaker: "a" | "b"; content: string };
+import { TALK_TEXT, groupMessagesByDay } from "@sakini/shared";
+
+type LogMessage = {
+  turn: number;
+  speaker: "a" | "b";
+  content: string;
+  day?: number | null;
+  /** 発言の下に小さく出す一言（運営の画面で、まだ見せていない・見せない発言の印に使う） */
+  note?: string | null;
+};
 
 /**
  * AIどうしの会話ログ。mySide の発言を右側に出す（運営の画面では null で左右を a / b に固定）。
  * collapseAfter を渡すと、最初の何件かだけを見せ、残りは「続きを読む」で開く。
+ * byDay を付けると、数晩の会話を「1日目」「2日目」…の見出しで区切る（畳まない。設計判断 197）。
+ * more を渡すと、最後の発言の下に出す（会話の途中の「続きは、このあと届きます。」など）。
  * animated を付けると、発言が順に浮かび上がる（お相手のプロフィール。設計判断 116）
  */
 export function ConversationLog({
@@ -11,27 +22,27 @@ export function ConversationLog({
   labels,
   collapseAfter,
   animated = false,
+  byDay = false,
+  more,
 }: {
   messages: LogMessage[];
   mySide: "a" | "b" | null;
   labels: { a: string; b: string };
   collapseAfter?: number;
   animated?: boolean;
+  byDay?: boolean;
+  more?: string;
 }) {
   if (messages.length === 0) {
     return <p className="text-sm text-muted">会話の記録はありません。</p>;
   }
   const rightSide = mySide ?? "b";
-  // 残りが少ないときは畳まない（1〜2件のために開かせない）
-  const visibleCount =
-    collapseAfter !== undefined && messages.length > collapseAfter + 2
-      ? collapseAfter
-      : messages.length;
-  const visible = messages.slice(0, visibleCount);
-  const rest = messages.slice(visibleCount);
+  // 浮かび上がる順（発言の順）
+  const order = new Map([...messages].sort((x, y) => x.turn - y.turn).map((m, i) => [m.turn, i]));
 
-  const item = (m: LogMessage, index: number) => {
+  const item = (m: LogMessage) => {
     const right = m.speaker === rightSide;
+    const index = order.get(m.turn) ?? 0;
     return (
       <li
         key={m.turn}
@@ -47,10 +58,43 @@ export function ConversationLog({
           >
             {m.content}
           </p>
+          {m.note ? <p className="text-[11px] font-bold text-warn">{m.note}</p> : null}
         </div>
       </li>
     );
   };
+  const moreNote = more ? <p className="text-center text-xs text-muted">{more}</p> : null;
+
+  if (byDay) {
+    return (
+      <div className="space-y-5">
+        {groupMessagesByDay(messages).map((group) => (
+          <section key={group.day} className="space-y-3">
+            <h3 className="flex items-center gap-3 text-xs font-bold text-muted">
+              <span aria-hidden="true" className="h-px flex-1 bg-line" />
+              {TALK_TEXT.dayLabel(group.day)}
+              <span aria-hidden="true" className="h-px flex-1 bg-line" />
+            </h3>
+            <ol
+              className="space-y-3"
+              aria-label={`AIどうしの会話（${TALK_TEXT.dayLabel(group.day)}）`}
+            >
+              {group.messages.map(item)}
+            </ol>
+          </section>
+        ))}
+        {moreNote}
+      </div>
+    );
+  }
+
+  // 残りが少ないときは畳まない（1〜2件のために開かせない）
+  const visibleCount =
+    collapseAfter !== undefined && messages.length > collapseAfter + 2
+      ? collapseAfter
+      : messages.length;
+  const visible = messages.slice(0, visibleCount);
+  const rest = messages.slice(visibleCount);
 
   return (
     <div className="space-y-3">
@@ -68,6 +112,7 @@ export function ConversationLog({
           </ol>
         </details>
       ) : null}
+      {moreNote}
     </div>
   );
 }

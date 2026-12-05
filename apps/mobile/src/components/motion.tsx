@@ -396,6 +396,45 @@ export function Burst() {
   );
 }
 
+/**
+ * 「いま AI どうしが話している」を表す、脈打つ点（Web の LiveDot。設計判断 197）。
+ * 飾りなので読み上げない（すぐ隣に文字で書く）。動きを減らす設定では脈打たない
+ */
+export function LiveDot() {
+  const colors = useColors();
+  const reduced = useReducedMotion();
+  const [progress] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (reduced) return;
+    const animation = Animated.loop(
+      Animated.timing(progress, {
+        toValue: 1,
+        duration: 1000,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [reduced, progress]);
+  const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [1, 2] });
+  const opacity = progress.interpolate({ inputRange: [0, 1], outputRange: [0.6, 0] });
+  return (
+    <View {...HIDDEN} style={styles.liveDot}>
+      {reduced ? null : (
+        <Animated.View
+          style={[
+            styles.liveDotCore,
+            StyleSheet.absoluteFill,
+            { backgroundColor: colors.brand, opacity, transform: [{ scale }] },
+          ]}
+        />
+      )}
+      <View style={[styles.liveDotCore, { backgroundColor: colors.brand }]} />
+    </View>
+  );
+}
+
 /** 広がって消える光の輪（ハートのまわり。Web の .ring-wave）。親と同じ大きさで重ねる */
 export function RingWave({ color, delay = 0 }: { color: string; delay?: number }) {
   const reduced = useReducedMotion();
@@ -429,6 +468,8 @@ export function RingWave({ color, delay = 0 }: { color: string; delay?: number }
 }
 
 const styles = StyleSheet.create({
+  liveDot: { width: 10, height: 10 },
+  liveDotCore: { width: 10, height: 10, borderRadius: 5 },
   orbBox: { alignSelf: "center", alignItems: "center", justifyContent: "center" },
   orbit: {
     position: "absolute",

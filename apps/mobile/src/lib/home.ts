@@ -5,6 +5,7 @@ import {
   proposalView,
   shouldSuggestQuestionnaireReview,
   toServicePhase,
+  toTalkStatus,
   type Database,
   type ServicePhase,
 } from "@sakini/shared";
@@ -16,8 +17,10 @@ export type ProposalRow = Functions["list_my_proposals"]["Returns"][number];
 export type MatchRow = Functions["list_my_matches"]["Returns"][number];
 
 export type HomeSummary = {
-  /** あなたの返事を待っている AIマッチング */
+  /** あなたの返事を待っている AIマッチング（AI どうしが話している途中も含む） */
   awaitingYou: number;
+  /** 返事を待っているお相手のうち、AI どうしが話している途中の人がいるか（見出しに使う。設計判断 197） */
+  talking: boolean;
   /** まだメッセージのない本マッチング */
   newMatches: number;
   /** メッセージのやり取りがある本マッチング */
@@ -32,20 +35,24 @@ export function summarizeHome(
   matches: MatchRow[],
   now: Date = new Date(),
 ): HomeSummary {
-  const awaitingYou = proposals.filter(
-    (p) =>
-      proposalView(
-        {
-          status: p.status,
-          expiresAt: p.expires_at,
-          matchId: p.match_id,
-          matchStatus: p.match_status,
-        },
-        now,
-      ) === "awaiting_you",
-  ).length;
+  // 会話の途中は、期限の見込みを過ぎていても期限切れにしない（設計判断 197）
+  const awaiting = proposals.flatMap((p) => {
+    const talk = toTalkStatus(p.talk_status);
+    const view = proposalView(
+      {
+        status: p.status,
+        expiresAt: p.expires_at,
+        matchId: p.match_id,
+        matchStatus: p.match_status,
+        talking: talk === "talking",
+      },
+      now,
+    );
+    return view === "awaiting_you" ? [talk] : [];
+  });
   return {
-    awaitingYou,
+    awaitingYou: awaiting.length,
+    talking: awaiting.includes("talking"),
     newMatches: matches.filter((m) => m.status === "active" && !m.last_message_at).length,
     talks: matches.filter((m) => m.last_message_at).length,
     unread: matches.reduce((sum, m) => sum + (m.unread_count ?? 0), 0),
@@ -59,13 +66,18 @@ export type HomeData = {
   step: NextStep;
   phase: ServicePhase;
   paused: boolean;
+  /**
+   * 毎晩の自動のAIマッチングを使っているか（設計判断 197）。止めていれば、ホームで案内する
+   * （さがすで選んだお相手・あなたを選んだお相手との会話と、話している途中の会話は続く）
+   */
+  autoMatching: boolean;
   /** 登録が済んでいるときだけ */
   summary: HomeSummary | null;
   /** 本人らしさの評価が低いので、質問票の見直しを勧める（設計判断 92。Web のホームと同じ判定） */
   suggestReview: boolean;
   /**
-   * 返事待ちの上限（設計判断 124）。返事をしていないAIマッチングがこの数に達すると、毎晩のAIの会話を
-   * 止めるので、ホームで案内する。登録が済んでいないとき・読めないときは null
+   * 返事待ちの上限（設計判断 124）。返事をしていないAIマッチングがこの数に達すると、毎晩の自動の
+   * AIマッチングを止めるので、ホームで案内する。登録が済んでいないとき・読めないときは null
    */
   pendingLimit: number | null;
   /**
@@ -141,6 +153,8 @@ export async function loadHome(
     step,
     phase,
     paused,
+    // 読めないとき（列を足す前のサーバーなど）は、既定のオンとして扱う
+    autoMatching: state.profileRow.auto_matching !== false,
     summary,
     suggestReview,
     pendingLimit,

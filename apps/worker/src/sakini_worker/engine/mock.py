@@ -3,6 +3,8 @@
 開発とテスト（E2E）用。本番は Claude を使う simple（engine/claude.py）で、
 本番では mock では起動しない（config.py の APP_ENV）。
 同じ入力からは同じ会話と判定を返す（再現できる）。
+数日の会話（talk_night。設計判断 197）は、同じ台本を日ごとに続け、最後の日に締めくくって判定する。
+安全の確かめでは何も見つけない
 """
 
 import hashlib
@@ -10,7 +12,17 @@ import random
 from typing import Any
 
 from sakini_worker.compatibility import one_way_conflicts
-from sakini_worker.engine.base import EngineConfig, Judgment, PersonaInput, SessionResult, Turn
+from sakini_worker.engine.base import (
+    EngineConfig,
+    Judgment,
+    NightConfig,
+    NightResult,
+    PersonaInput,
+    SessionResult,
+    Turn,
+    check_night_history,
+    speaker_of,
+)
 from sakini_worker.persona.questions import option_label, option_labels
 
 _EMOJI = {"none": "", "sometimes": "😊", "often": "😊✨"}
@@ -54,6 +66,7 @@ def _values(persona: PersonaInput) -> dict[str, Any]:
 class MockEngine:
     name = "mock"
     version = "0.1.0"
+    talk_version = "0.1.0+talk-v1"
 
     def run(self, a: PersonaInput, b: PersonaInput, cfg: EngineConfig) -> SessionResult:
         seed = cfg.seed if cfg.seed is not None else _stable_seed(a.user_id, b.user_id)
@@ -70,7 +83,69 @@ class MockEngine:
             token_usage={"input_tokens": 0, "output_tokens": 0, "llm_calls": 0},
         )
 
+    def talk_night(
+        self, a: PersonaInput, b: PersonaInput, history: list[Turn], cfg: NightConfig
+    ) -> NightResult:
+        check_night_history(history, cfg)
+        seed = cfg.seed if cfg.seed is not None else _stable_seed(a.user_id, b.user_id)
+        script = self._talk_script(a, b, random.Random(seed), cfg)
+        start = (cfg.day - 1) * cfg.turns
+        judge_cfg = EngineConfig(score_threshold=cfg.score_threshold)
+        return NightResult(
+            messages=[
+                Turn(turn=t, speaker=speaker_of(t), content=script[t])
+                for t in range(start, start + cfg.turns)
+            ],
+            concerns=[],
+            judgment_a=self._judge(a, b, judge_cfg) if cfg.final else None,
+            judgment_b=self._judge(b, a, judge_cfg) if cfg.final else None,
+            token_usage={"input_tokens": 0, "output_tokens": 0, "llm_calls": 0},
+        )
+
     # ------------------------------------------------------------------ 会話
+
+    def _talk_script(
+        self, a: PersonaInput, b: PersonaInput, rng: random.Random, cfg: NightConfig
+    ) -> list[str]:
+        """数日の会話の、全部の日の発言（turn の順）。1回で話す会話の台本の締めくくりの前に、
+        話をつなぐ発言を足し、最後の2つの発言で締めくくる。2日目からは、日の最初に前回のお礼を言う。"""
+        va, vb = _Voice(a), _Voice(b)
+        lines = self._script(a, b, rng)
+        body = [content for _, content in lines[:-2]]
+        closing = {speaker: content for speaker, content in lines[-2:]}
+        bridges = [
+            va.say(
+                "最近うれしかったことはありますか？",
+                "最近うれしかったことってある？",
+            ),
+            vb.say(
+                "休みの日に、ゆっくり過ごせたのがうれしかったです。",
+                "休みの日にのんびりできたのがうれしかった！",
+            ),
+            va.say("行ってみたい場所はありますか？", "行ってみたい場所ってある？"),
+            vb.say("海の近くの町に行ってみたいです。", "海の近くの町に行ってみたいな。"),
+            va.say(
+                "いいですね。わたしも、ゆっくりする時間を大切にしています。",
+                "いいね！わたしもゆっくりする時間を大事にしてるよ。",
+            ),
+            vb.say("気持ちが合いそうで、うれしいです。", "気が合いそうでうれしい！"),
+        ]
+        total = cfg.talk_days * cfg.turns
+        script: list[str] = []
+        for turn in range(total):
+            speaker = speaker_of(turn)
+            if turn >= total - 2:
+                content = closing[speaker]
+            elif turn < len(body):
+                content = body[turn]
+            else:
+                content = bridges[(turn - len(body)) % len(bridges)]
+            if turn > 0 and turn % cfg.turns == 0:
+                voice = va if speaker == "a" else vb
+                thanks = voice.say("前回はありがとうございました。", "この前はありがとう！")
+                content = thanks + content
+            script.append(content)
+        return script
 
     def _script(
         self, a: PersonaInput, b: PersonaInput, rng: random.Random

@@ -8,6 +8,7 @@ import { cacheReadShare, estimateUsd, formatUsd, summarizeCost } from "@/lib/llm
 const SESSION_STATUS_LABELS = {
   queued: "待ち",
   running: "実行中",
+  talking: "数晩の会話の途中",
   done: "完了",
   failed: "失敗",
 } as const;
@@ -21,6 +22,7 @@ const LIST_DAYS = 14;
 /** 呼び出しの種類（設計判断 98） */
 const KIND_LABELS: Record<string, string> = {
   agent: "会話の発言",
+  review: "毎晩の安全の確かめ（数晩の会話。設計判断 197）",
   judge: "判定",
   unknown: "内訳なし（記録する前の会話）",
 };

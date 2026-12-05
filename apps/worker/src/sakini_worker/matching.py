@@ -46,6 +46,9 @@ class Candidate:
     # 返事をしていないAIマッチング（期限内の返事待ち）の数。
     # 上限に達したら、毎晩の会話を作らない（設計判断 124）
     pending_proposals: int = 0
+    # 毎晩の自動のAIマッチングを受けるか（本人が設定で止められる。止めた人も、さがすの会話と
+    # 途中の会話は続く。設計判断 197）
+    auto_matching: bool = True
 
     @classmethod
     def from_row(cls, row: Mapping[str, Any]) -> Candidate:
@@ -64,6 +67,7 @@ class Candidate:
             location=_cell(row.get("cell_lat"), row.get("cell_lng")),
             max_distance_km=_int_or_none(row.get("max_distance_km")),
             pending_proposals=int(row.get("pending_proposals") or 0),
+            auto_matching=row.get("auto_matching") is not False,
         )
 
     def within_distance(self, other: Candidate) -> bool:

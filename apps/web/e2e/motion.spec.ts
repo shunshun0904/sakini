@@ -7,17 +7,17 @@ import { adminClient, completeMember, loginWithEmail, uniqueEmail } from "./help
  */
 const FIRST_LINE = "休日はカフェ巡りが好きなんです☕";
 const LAST_LINE = "いいですね。ゆっくり話せそうです";
-const VERDICT = "お互いのAIが「相性がよさそう」と判断";
+const VERDICT = "会話を読んで、決めるのはあなた";
 
 test.describe("動きあり", () => {
   test.use({ reducedMotion: "no-preference" });
 
-  test("トップの会話の見本が進んで AIマッチングになり、画面を切り替えても操作できる", async ({
+  test("トップの会話の見本が進んで「いいね」まで行き、画面を切り替えても操作できる", async ({
     page,
   }) => {
     await page.goto("/");
     await expect(page.getByText(FIRST_LINE)).toBeVisible();
-    // 入力中 → 発言 → …… → 相性の判定 → AIマッチング（ひと回りは 12 秒ほど）
+    // 入力中 → 発言 → ……（1日目・2日目）→ 会話は続く → 読んで「いいね」（ひと回りは 12 秒ほど）
     await expect(page.getByText(LAST_LINE)).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText(VERDICT, { exact: true })).toBeVisible({ timeout: 20_000 });
 
@@ -58,7 +58,7 @@ test.describe("動きあり", () => {
       await tabs.getByRole("link", { name: "ホーム" }).click();
       await expect(page).toHaveURL(/\/home$/);
       await expect(
-        page.getByRole("heading", { level: 1, name: /今夜もAIがお相手と話します/ }),
+        page.getByRole("heading", { level: 1, name: /今夜もAIがお相手を選びます/ }),
       ).toBeVisible();
     } finally {
       // 後の日次バッチのお相手に混ざらないよう、お休みにする

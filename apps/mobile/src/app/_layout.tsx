@@ -79,7 +79,7 @@ function RootStack() {
   const signedIn = session !== null;
   // 開いた画面の名前（番号を入れない決まった名前）を送る（設計判断 134）
   useScreenTracking(analytics, useSegments());
-  // 開いたことを記録する（しばらく開いていない人には、毎晩のAIの会話を作らないため。設計判断 124）
+  // 開いたことを記録する（しばらく開いていない人は、毎晩の新しいAIマッチングの相手にしないため。設計判断 124・197）
   useActivityHeartbeat(supabase, signedIn);
   // ログインしている間は、起動のたびに端末の識別子を送る（不正な複数アカウントの検出。設計判断 100）
   useEffect(() => {

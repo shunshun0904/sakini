@@ -21,8 +21,8 @@ onlyBuiltDependencies:
 # 使い方が大きく違う古い版（glob 7・minimatch 3）を使うものは変えない。上の側が直った版を使うようになったら外す
 overrides:
   "glob@>=9.0.0 <14.0.2": ^14.0.2 # GHSA-3g3m-2fjr-6pw4
-  "minimatch@>=7.0.0 <11.0.1": ^11.0.1 # GHSA-g3hv-75wg-m249
+  "minimatch@>=7.0.0 <11.0.10": ^11.0.10 # GHSA-g3hv-75wg-m249・GHSA-3924-r96c-gp9w
   # Firebase の JS SDK（@react-native-firebase/app が Web 用に同梱。アプリは使わない）の Firestore が使う gRPC
   "@grpc/grpc-js@<1.13.6": ~1.13.7 # GHSA-m9gg-hp2v-232j・GHSA-f596-whhp-79r4
   # 同じく Firebase の JS SDK の Realtime Database が使う WebSocket（faye-websocket の中。アプリは使わない）
-  "websocket-driver@<0.8.2": 0.8.2 # GHSA-j7r2-xppq-m353
+  "websocket-driver@<0.8.3": 0.8.3 # GHSA-j7r2-xppq-m353・GHSA-mxfr-rg9v-vp3c・GHSA-pgmr-8h6h-x8vv

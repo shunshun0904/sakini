@@ -354,7 +354,7 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await waitForMail(email, "年齢確認が完了しました");
     await page.goto("/onboarding");
     await expect(page).toHaveURL(/\/home$/);
-    await expect(page.getByRole("heading", { name: "今夜もAIがお相手と話します" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "今夜もAIがお相手を選びます" })).toBeVisible();
     // プロフィールの充実度：1枚目の写真は確認中なので、次は写真をあと2枚と勧める
     const completeness = page.getByRole("region", { name: "プロフィールの充実度" });
     await expect(completeness.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "0");

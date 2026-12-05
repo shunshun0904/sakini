@@ -20,13 +20,6 @@ class RepositoryError(RuntimeError):
 
 
 @dataclass(frozen=True)
-class NotificationTarget:
-    user_id: str
-    email: str
-    display_name: str
-
-
-@dataclass(frozen=True)
 class RenewalReminder:
     """3・6・12か月のプランの更新の前のお知らせ1通（設計判断 133）。
 
@@ -54,6 +47,42 @@ class MessageNotification:
     # メールを送ってよいか（メールの通知を止めた人には送らない）と、アプリのプッシュ通知の宛先
     # （プッシュ通知を使うときだけ。設計判断 102）
     email_enabled: bool = True
+    push_tokens: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class TalkNotification:
+    """AIマッチングの始まり（start）か、AI どうしの会話の終わり（end）の知らせ1件（設計判断 197）。
+
+    DB 関数 claim_talk_notifications の1行（提案ごと）。
+    """
+
+    kind: str  # start・end
+    proposal_id: str
+    recipient_id: str
+    email: str
+    recipient_name: str
+    likes_from: str | None  # いいねを受け付け始める時刻
+    expires_at: str | None  # 返事の期限（始まりのときは見込み）
+    notified_at: str
+    # メールを送ってよいかと、アプリのプッシュ通知の宛先（プッシュ通知を使うときだけ）
+    email_enabled: bool = True
+    push_tokens: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class TalkProgressPush:
+    """AI どうしの会話の途中を知らせるプッシュ通知1通（1人1日1通まで。設計判断 197）。
+
+    DB 関数 claim_talk_progress_pushes の1行。proposal_id は、いちばん新しく発言が見えた会話の提案。
+    talks は、その日に発言が見えた会話の数。
+    """
+
+    recipient_id: str
+    day: str
+    proposal_id: str
+    talks: int
+    pushed_at: str
     push_tokens: tuple[str, ...] = ()
 
 
@@ -141,7 +170,14 @@ class Repository(Protocol):
 
     def list_queued_sessions(self, limit: int = 5000) -> list[dict[str, Any]]: ...
 
-    def claim_session(
+    def delete_queued_sessions(self, session_ids: Sequence[str]) -> None: ...
+
+    def reset_stale_sessions(self, started_before: datetime, max_attempts: int) -> int: ...
+
+    # AI どうしの数晩の会話（設計判断 197）
+    def list_talks_to_continue(self, run_date: date, limit: int = 5000) -> list[dict[str, Any]]: ...
+
+    def claim_new_talk(
         self,
         session_id: str,
         attempt: int,
@@ -150,36 +186,48 @@ class Repository(Protocol):
         persona_b_id: str,
         engine_name: str,
         engine_version: str,
+        talk_days: int,
+        turns_per_day: int,
     ) -> bool: ...
 
-    def release_session(
+    def claim_talk_night(
+        self, session_id: str, attempt: int, run_date: date, engine_name: str, engine_version: str
+    ) -> bool: ...
+
+    def list_talk_messages(self, session_id: str) -> list[dict[str, Any]]: ...
+
+    def save_talk_day(
         self,
         session_id: str,
-        status: str,
+        day: int,
+        messages: list[dict[str, Any]],
+        token_usage: dict[str, Any],
+        ttl_hours: int,
+        flags: list[dict[str, Any]],
+        judgments: list[dict[str, Any]] | None,
+    ) -> dict[str, Any]: ...
+
+    def withhold_talk_day(
+        self,
+        session_id: str,
+        day: int,
+        messages: list[dict[str, Any]],
+        token_usage: dict[str, Any],
+        flags: list[dict[str, Any]],
+    ) -> dict[str, Any]: ...
+
+    def release_talk(
+        self,
+        session_id: str,
         error: str,
         token_usage: dict[str, Any] | None = None,
+        give_up: bool = False,
         attempt: int | None = None,
-    ) -> None: ...
+    ) -> str: ...
 
-    def delete_queued_sessions(self, session_ids: Sequence[str]) -> None: ...
-
-    def reset_stale_sessions(self, started_before: datetime, max_attempts: int) -> int: ...
-
-    def complete_agent_session(
-        self,
-        session_id: str,
-        messages: list[dict[str, Any]],
-        judgments: list[dict[str, Any]],
-        token_usage: dict[str, Any],
-        create_proposals: bool,
-        ttl_hours: int,
-    ) -> list[dict[str, Any]]: ...
+    def end_talk(self, session_id: str, reason: str) -> bool: ...
 
     def tokens_used_on(self, run_date: date) -> int: ...
-
-    def get_notification_targets(self, user_ids: Sequence[str]) -> list[NotificationTarget]: ...
-
-    def list_push_targets(self, user_ids: Sequence[str]) -> list[tuple[str, str]]: ...
 
     def delete_push_tokens(self, tokens: Sequence[str]) -> int: ...
 
@@ -415,12 +463,19 @@ class SupabaseRepository:
         return [(row["user_x"], row["user_y"]) for row in rows]
 
     def list_session_load(self, run_date: date) -> list[dict[str, Any]]:
-        """その日に作った会話と、まだ実行していない会話（1人あたりの件数を数えるため）。"""
+        """その日に始めた会話と、まだ始めていない会話（1人あたりの、1晩に始める会話の数を数えるため）。
+
+        数晩の会話の続きの晩（1晩目を前の日に話した会話）は数えない（設計判断 197）。
+        """
+        day = run_date.isoformat()
         return self._get_all(
             "/agent_sessions",
             {
                 "select": "id,user_a,user_b",
-                "or": f"(run_date.eq.{run_date.isoformat()},status.eq.queued)",
+                "or": (
+                    f"(status.eq.queued,and(run_date.eq.{day},"
+                    f"or(talk_started_on.is.null,talk_started_on.eq.{day})))"
+                ),
                 "order": "id.asc",
             },
         )
@@ -506,7 +561,40 @@ class SupabaseRepository:
             limit=limit,
         )
 
-    def claim_session(
+    def delete_queued_sessions(self, session_ids: Sequence[str]) -> None:
+        for chunk in _chunks(list(session_ids)):
+            self._delete(
+                "/agent_sessions", {"id": f"in.({','.join(chunk)})", "status": "eq.queued"}
+            )
+
+    def reset_stale_sessions(self, started_before: datetime, max_attempts: int) -> int:
+        """前回のバッチが途中で止まり running のまま残った会話を戻す（戻した数を返す）。
+
+        まだ何も残していない会話は queued か failed、数晩の会話の途中は talking に戻すか、
+        見えている所までで終える（DB 関数 reset_stale_sessions。設計判断 197）。
+        """
+        return int(
+            self._rpc(
+                "reset_stale_sessions",
+                {"p_started_before": started_before.isoformat(), "p_max_attempts": max_attempts},
+            )
+            or 0
+        )
+
+    # ------------------------------------------------------------------ 数晩の会話（設計判断 197）
+
+    def list_talks_to_continue(self, run_date: date, limit: int = 5000) -> list[dict[str, Any]]:
+        """今夜、続きを話す会話（前の晩までに発言を残した途中の会話。古い順に limit 件まで）。
+
+        a・b は話す人の情報（日次バッチの候補と同じ形）。いま話を続けられない人は None。
+        """
+        return self._rpc_all(
+            "list_talks_to_continue",
+            {"p_run_date": run_date.isoformat(), "p_limit": limit},
+            "last_talk_on.asc,session_id.asc",
+        )
+
+    def claim_new_talk(
         self,
         session_id: str,
         attempt: int,
@@ -515,8 +603,13 @@ class SupabaseRepository:
         persona_b_id: str,
         engine_name: str,
         engine_version: str,
+        talk_days: int,
+        turns_per_day: int,
     ) -> bool:
-        """queued の会話を running にする。ほかの実行が先に取っていたら False。"""
+        """queued の会話を running にし、1晩目を始める（何晩・1晩に何発言話すかを決める）。
+
+        ほかの実行が先に取っていたら False。
+        """
         rows = self._patch(
             "/agent_sessions",
             {"id": f"eq.{session_id}", "status": "eq.queued"},
@@ -528,6 +621,8 @@ class SupabaseRepository:
                 "persona_b_id": persona_b_id,
                 "engine_name": engine_name,
                 "engine_version": engine_version,
+                "talk_days": talk_days,
+                "turns_per_day": turns_per_day,
                 "started_at": datetime.now().astimezone().isoformat(),
                 "finished_at": None,
                 "error": None,
@@ -535,113 +630,135 @@ class SupabaseRepository:
         )
         return bool(rows)
 
-    def release_session(
+    def claim_talk_night(
+        self, session_id: str, attempt: int, run_date: date, engine_name: str, engine_version: str
+    ) -> bool:
+        """途中の会話（talking）を running にし、今夜の続きを話す。
+
+        今夜もう話した・ほかの実行が先に取っていた・会話が止まっていたら False。
+        """
+        rows = self._patch(
+            "/agent_sessions",
+            {
+                "id": f"eq.{session_id}",
+                "status": "eq.talking",
+                "last_talk_on": f"lt.{run_date.isoformat()}",
+            },
+            {
+                "status": "running",
+                "attempt": attempt,
+                "run_date": run_date.isoformat(),
+                "engine_name": engine_name,
+                "engine_version": engine_version,
+                "started_at": datetime.now().astimezone().isoformat(),
+                "error": None,
+            },
+        )
+        return bool(rows)
+
+    def list_talk_messages(self, session_id: str) -> list[dict[str, Any]]:
+        """前の晩までの発言（発言の順。見せる時刻も）。"""
+        return self._get_all(
+            "/agent_messages",
+            {
+                "select": "turn,speaker,content,visible_at",
+                "session_id": f"eq.{session_id}",
+                "order": "turn.asc",
+            },
+        )
+
+    def save_talk_day(
         self,
         session_id: str,
-        status: str,
+        day: int,
+        messages: list[dict[str, Any]],
+        token_usage: dict[str, Any],
+        ttl_hours: int,
+        flags: list[dict[str, Any]],
+        judgments: list[dict[str, Any]] | None,
+    ) -> dict[str, Any]:
+        """その晩の発言を、見せる時刻とともに残す
+        （1晩目は AIマッチングを作り、最後の晩は AIの感想も残す）。
+
+        {"saved": 残したか, "status": 会話の状態} を返す。会話がもう止まっていたら saved は False。
+        """
+        return dict(
+            self._rpc(
+                "save_talk_day",
+                {
+                    "p_session_id": session_id,
+                    "p_day": day,
+                    "p_messages": messages,
+                    "p_token_usage": token_usage,
+                    "p_ttl_hours": ttl_hours,
+                    "p_flags": flags,
+                    "p_judgments": judgments,
+                },
+            )
+            or {}
+        )
+
+    def withhold_talk_day(
+        self,
+        session_id: str,
+        day: int,
+        messages: list[dict[str, Any]],
+        token_usage: dict[str, Any],
+        flags: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        """不適切な内容が見つかった晩の発言を、本人に見せずに残し、会話を終える
+        （設計判断 101・197）。
+
+        {"withheld": 残したか, "status": 会話の状態} を返す。
+        会話がもう止まっていたら withheld は False。
+        """
+        return dict(
+            self._rpc(
+                "withhold_talk_day",
+                {
+                    "p_session_id": session_id,
+                    "p_day": day,
+                    "p_messages": messages,
+                    "p_token_usage": token_usage,
+                    "p_flags": flags,
+                },
+            )
+            or {}
+        )
+
+    def release_talk(
+        self,
+        session_id: str,
         error: str,
         token_usage: dict[str, Any] | None = None,
+        give_up: bool = False,
         attempt: int | None = None,
-    ) -> None:
-        """失敗した会話を queued（次回もう一度）か failed（あきらめる）に戻す。
-        attempt を渡すと、試した回数をその値に戻す（Claude API が使えなかったときは数えない）。"""
-        body: dict[str, Any] = {"status": status, "error": error[:500]}
-        if attempt is not None:
-            body["attempt"] = attempt
-        if status == "failed":
-            body["finished_at"] = datetime.now().astimezone().isoformat()
-        if token_usage:
-            body["token_usage"] = token_usage
-        self._patch("/agent_sessions", {"id": f"eq.{session_id}", "status": "eq.running"}, body)
+    ) -> str:
+        """その晩の発言を作れなかった会話を、やり直すか（queued・talking）、あきらめる。
 
-    def delete_queued_sessions(self, session_ids: Sequence[str]) -> None:
-        for chunk in _chunks(list(session_ids)):
-            self._delete(
-                "/agent_sessions", {"id": f"in.({','.join(chunk)})", "status": "eq.queued"}
+        attempt を渡すと、試した回数をその値に戻す（Claude API が使えなかったときは数えない）。
+        戻した後の会話の状態を返す。
+        """
+        return str(
+            self._rpc(
+                "release_talk",
+                {
+                    "p_session_id": session_id,
+                    "p_error": error[:500],
+                    "p_token_usage": token_usage or {},
+                    "p_give_up": give_up,
+                    "p_attempt": attempt,
+                },
             )
+            or ""
+        )
 
-    def reset_stale_sessions(self, started_before: datetime, max_attempts: int) -> int:
-        """前回のバッチが途中で止まり running のまま残った会話を戻す。"""
-        before = started_before.isoformat()
-        failed = self._patch(
-            "/agent_sessions",
-            {
-                "status": "eq.running",
-                "started_at": f"lt.{before}",
-                "attempt": f"gte.{max_attempts}",
-            },
-            {
-                "status": "failed",
-                "error": "stale",
-                "finished_at": datetime.now().astimezone().isoformat(),
-            },
-        )
-        requeued = self._patch(
-            "/agent_sessions",
-            {"status": "eq.running", "started_at": f"lt.{before}"},
-            {"status": "queued", "error": "stale"},
-        )
-        return len(failed) + len(requeued)
-
-    def complete_agent_session(
-        self,
-        session_id: str,
-        messages: list[dict[str, Any]],
-        judgments: list[dict[str, Any]],
-        token_usage: dict[str, Any],
-        create_proposals: bool,
-        ttl_hours: int,
-    ) -> list[dict[str, Any]]:
-        rows = self._rpc(
-            "complete_agent_session",
-            {
-                "p_session_id": session_id,
-                "p_messages": messages,
-                "p_judgments": judgments,
-                "p_token_usage": token_usage,
-                "p_create_proposals": create_proposals,
-                "p_ttl_hours": ttl_hours,
-            },
-        )
-        return list(rows or [])
+    def end_talk(self, session_id: str, reason: str) -> bool:
+        """続きを話せなくなった会話を、見えている所までで終える（unavailable・failed）。"""
+        return bool(self._rpc("end_talk", {"p_session_id": session_id, "p_reason": reason}))
 
     def tokens_used_on(self, run_date: date) -> int:
         return int(self._rpc("tokens_used_on", {"p_run_date": run_date.isoformat()}) or 0)
-
-    def get_notification_targets(self, user_ids: Sequence[str]) -> list[NotificationTarget]:
-        """メール通知を受け取る設定の利用者と、そのメールアドレス（100人ずつ読む）。"""
-        targets: list[NotificationTarget] = []
-        for chunk in _chunks(sorted(set(user_ids))):
-            names: dict[str, str] = {}
-            for row in self._get(
-                "/profiles",
-                {
-                    "select": "user_id,display_name",
-                    "user_id": f"in.({','.join(chunk)})",
-                    "email_notifications": "is.true",
-                    "status": "eq.active",
-                },
-            ):
-                names[row["user_id"]] = row.get("display_name") or ""
-            if not names:
-                continue
-            rows = self._rpc("get_user_emails", {"p_user_ids": sorted(names)}) or []
-            targets += [
-                NotificationTarget(
-                    user_id=row["user_id"], email=row["email"], display_name=names[row["user_id"]]
-                )
-                for row in rows
-                if row.get("email") and row["user_id"] in names
-            ]
-        return targets
-
-    def list_push_targets(self, user_ids: Sequence[str]) -> list[tuple[str, str]]:
-        """プッシュ通知を受け取る設定の利用者の、(user_id, 宛先) の並び（100人ずつ読む）。"""
-        targets: list[tuple[str, str]] = []
-        for chunk in _chunks(sorted(set(user_ids))):
-            rows = self._rpc("list_push_targets", {"p_user_ids": chunk}) or []
-            targets += [(row["user_id"], row["token"]) for row in rows if row.get("token")]
-        return targets
 
     def delete_push_tokens(self, tokens: Sequence[str]) -> int:
         """届かなくなったプッシュ通知の宛先を消す。"""
@@ -788,6 +905,72 @@ class SupabaseRepository:
                 "p_recipient_id": item.recipient_id,
                 "p_notified_at": item.notified_at,
             },
+        )
+
+    # ------------------------------------------- AI どうしの会話の知らせ（設計判断 197）
+
+    def claim_talk_notifications(
+        self, limit: int, include_push: bool = False
+    ) -> list[TalkNotification]:
+        """AIマッチングの始まりと会話の終わりを知らせる相手を取り出す
+        （知らせた時刻は DB 関数が記録する）。
+
+        include_push のときは、メールを止めていてもプッシュ通知の宛先がある人を含め、
+        宛先も受け取る。
+        """
+        rows = (
+            self._rpc(
+                "claim_talk_notifications", {"p_limit": limit, "p_include_push": include_push}
+            )
+            or []
+        )
+        return [
+            TalkNotification(
+                kind=row["kind"],
+                proposal_id=row["proposal_id"],
+                recipient_id=row["recipient_id"],
+                email=row.get("email") or "",
+                recipient_name=row.get("recipient_name") or "",
+                likes_from=row.get("likes_from"),
+                expires_at=row.get("expires_at"),
+                notified_at=row["notified_at"],
+                email_enabled=row.get("email_enabled") is True,
+                push_tokens=tuple(row.get("push_tokens") or ()),
+            )
+            for row in rows
+        ]
+
+    def release_talk_notification(self, item: TalkNotification) -> None:
+        """届けられなかった知らせの記録を戻す（次の回にもう一度知らせる）。"""
+        self._rpc(
+            "release_talk_notification",
+            {
+                "p_proposal_id": item.proposal_id,
+                "p_kind": item.kind,
+                "p_notified_at": item.notified_at,
+            },
+        )
+
+    def claim_talk_progress_pushes(self, limit: int) -> list[TalkProgressPush]:
+        """会話の途中をプッシュ通知で知らせる相手を取り出す（送った日は DB 関数が記録する）。"""
+        rows = self._rpc("claim_talk_progress_pushes", {"p_limit": limit}) or []
+        return [
+            TalkProgressPush(
+                recipient_id=row["recipient_id"],
+                day=row["day"],
+                proposal_id=row["proposal_id"],
+                talks=int(row.get("talks") or 1),
+                pushed_at=row["pushed_at"],
+                push_tokens=tuple(row.get("push_tokens") or ()),
+            )
+            for row in rows
+        ]
+
+    def release_talk_progress_push(self, item: TalkProgressPush) -> None:
+        """届けられなかった途中のプッシュ通知の記録を戻す（次の回にもう一度送る）。"""
+        self._rpc(
+            "release_talk_progress_push",
+            {"p_user_id": item.recipient_id, "p_day": item.day, "p_pushed_at": item.pushed_at},
         )
 
     # ------------------------------------------------- 更新の前のお知らせ（設計判断 133）

@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { ViewTransition } from "react";
+import { TALK_TEXT } from "@sakini/shared";
 import { PhotoPlaceholder } from "@/components/avatar";
 import { CompatibilityBadge } from "@/components/compatibility-badge";
-import { SparkleIcon } from "@/components/icons";
-import { formatDateTime } from "@/lib/format";
+import { HeartIcon, SparkleIcon } from "@/components/icons";
+import { LiveDot } from "@/components/live-dot";
 
 /**
  * お相手の写真の名前（View Transitions）。カードとプロフィールの画面で同じ名前にすると、
@@ -15,7 +16,8 @@ export function proposalPhotoName(proposalId: string): string {
 
 /**
  * お相手のカード（写真を大きく見せる）。ホームとお相手の画面で使う。
- * AIが紹介したお相手なので、ふちに回る光を付ける
+ * AIが紹介したお相手なので、ふちに回る光を付ける。AI どうしが話している途中は、何日目かを出す
+ * （判定の理由と相性の目安は、会話が終わってから。設計判断 197）
  */
 export function ProposalCard({
   proposalId,
@@ -26,8 +28,11 @@ export function ProposalCard({
   photoUrl,
   interests,
   highlight,
-  expiresAt,
+  highlightLabel,
+  note,
   compatibility,
+  talking,
+  liked = false,
 }: {
   proposalId: string;
   href: string;
@@ -37,9 +42,16 @@ export function ProposalCard({
   photoUrl: string | undefined;
   interests: string[];
   highlight: string | undefined;
-  expiresAt: string;
+  /** highlight の見出し（前の流れは「AIどうしの会話から」、数晩の会話は「AIの感想」） */
+  highlightLabel: string;
+  /** カードの下の一言（回答期限・いいねを受け付け始める時刻・返事待ちなど） */
+  note: string;
   /** 相性の目安（％。設計判断 90）。null なら出さない */
   compatibility: number | null;
+  /** AI どうしが話している途中なら、見えている所まで何日目か・全部で何日か。途中でなければ null */
+  talking: { day: number | null; days: number | null } | null;
+  /** いいねを送って、お相手の返事を待っている */
+  liked?: boolean;
 }) {
   return (
     <Link
@@ -76,6 +88,12 @@ export function ProposalCard({
           </div>
         </div>
         <div className="space-y-3 p-4">
+          {talking ? (
+            <p className="flex items-center gap-2 text-sm font-bold text-brand-strong">
+              <LiveDot />
+              {TALK_TEXT.progress(talking.day, talking.days)}
+            </p>
+          ) : null}
           {interests.length > 0 ? (
             <ul className="flex flex-wrap gap-1.5" aria-label="趣味">
               {interests.slice(0, 5).map((label) => (
@@ -96,12 +114,17 @@ export function ProposalCard({
               />
               <p className="flex items-center gap-1 text-xs font-bold text-brand-strong">
                 <SparkleIcon width={14} height={14} />
-                AIどうしの会話から
+                {highlightLabel}
               </p>
               <p className="mt-0.5">{highlight}</p>
             </div>
           ) : null}
-          <p className="text-xs text-muted">回答期限：{formatDateTime(expiresAt)}</p>
+          <p className="flex items-center gap-1 text-xs text-muted">
+            {liked ? (
+              <HeartIcon filled width={12} height={12} className="shrink-0 text-heart" />
+            ) : null}
+            {note}
+          </p>
         </div>
       </div>
     </Link>

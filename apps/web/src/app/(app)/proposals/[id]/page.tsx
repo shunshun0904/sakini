@@ -7,10 +7,14 @@ import {
   AI_CHAT_TEXT,
   COMPATIBILITY_TEXT,
   PATHS,
+  TALK_TEXT,
   compatibilityPercent,
   areaWithDistance,
+  formatJstMoment,
+  likesOpen,
   prefectureName,
   proposalView,
+  talkStatus,
   truncateAiReportExcerpt,
 } from "@sakini/shared";
 import { AiChatTurnList } from "@/components/ai-chat-turns";
@@ -19,13 +23,13 @@ import { PhotoPlaceholder } from "@/components/avatar";
 import { CompatibilityBadge } from "@/components/compatibility-badge";
 import { ConversationLog } from "@/components/conversation-log";
 import { CheckIcon, ChevronLeftIcon, HeartIcon, SparkleIcon } from "@/components/icons";
+import { LiveDot } from "@/components/live-dot";
 import { proposalPhotoName } from "@/components/proposal-card";
 import { SafetyActions } from "@/components/safety-actions";
 import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { loadAiChat } from "@/lib/ai-chat";
-import { formatDateTime } from "@/lib/format";
 import { interestLabels, toReasons } from "@/lib/interests";
 import { requirePageAccess } from "@/lib/onboarding";
 import { approvedPhotoUrls, firstPhotoUrls } from "@/lib/photos";
@@ -36,7 +40,9 @@ export const metadata: Metadata = { title: "お相手のプロフィール" };
 
 /**
  * お相手のプロフィール（設計書「画面一覧：提案詳細」）。
- * 写真・自己紹介・AIどうしの会話と、あなたのAIが「相性がよさそう」と思った理由を見て、いいね／見送るを選ぶ。
+ * 写真・自己紹介・AIどうしの会話を見て、いいね／見送るを選ぶ。AIどうしは数日かけて話し、発言は見える時刻から
+ * 1日目・2日目…と届く。いいねは受け付け始める時刻（2日目の朝）から、見送りはいつでも。会話が終わったら
+ * 「AIの感想」（あなたの AI の感想と相性の目安）を出す（設計判断 197）。
  * 返事をする前に、お相手の AI と話せる（AIとの会話。設計判断 190）。お相手が自分の AI と話した会話も、ここで読む
  */
 export default async function ProposalPage(props: PageProps<"/proposals/[id]">) {
@@ -47,7 +53,9 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
   const [proposalResult, counterpartResult] = await Promise.all([
     supabase
       .from("proposals")
-      .select("id, session_id, counterpart_id, status, expires_at, compatibility, distance_band")
+      .select(
+        "id, session_id, counterpart_id, status, expires_at, compatibility, distance_band, opens_at, likes_from, talk_ends_at",
+      )
       .eq("id", id)
       .maybeSingle(),
     supabase.rpc("get_proposal_counterpart", { p_proposal_id: id }),
@@ -67,9 +75,10 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
     myPhotos,
     aiChat,
   ] = await Promise.all([
+    // 本人に見えるのは、見える時刻を過ぎた発言だけ（RLS。設計判断 197）
     supabase
       .from("agent_messages")
-      .select("turn, speaker, content")
+      .select("turn, speaker, content, day")
       .eq("session_id", proposal.session_id)
       .order("turn"),
     supabase
@@ -102,14 +111,27 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
   const name = counterpart.display_name ?? "お相手";
   const myName = state.profileRow.display_name ?? "あなた";
   const matchId = matchResult.data?.id ?? null;
-  const view = proposalView({
-    status: proposal.status,
-    expiresAt: proposal.expires_at,
-    matchId,
-    matchStatus: matchResult.data?.status ?? null,
-  });
-  const reasons = toReasons(judgmentResult.data?.reasons);
-  const compatibility = compatibilityPercent(proposal.compatibility);
+  const now = new Date();
+  // AI どうしの数晩の会話の状態（前の流れ・途中・終わり。設計判断 197）
+  const talk = talkStatus({ opensAt: proposal.opens_at, talkEndsAt: proposal.talk_ends_at }, now);
+  const view = proposalView(
+    {
+      status: proposal.status,
+      expiresAt: proposal.expires_at,
+      matchId,
+      matchStatus: matchResult.data?.status ?? null,
+      talking: talk === "talking",
+    },
+    now,
+  );
+  const messages = messagesResult.data ?? [];
+  // 見えている所まで何日目か・全部で何日話すか（前の流れは出さない）
+  const talkDay = messages.reduce((max, m) => Math.max(max, m.day), 0) || null;
+  const talkDays = counterpart.talk_days ?? null;
+  // AIの感想（あなたの AI の判定の理由と、相性の目安）は会話が終わってから（判定は RLS でも見せない）
+  const reasons = talk === "talking" ? [] : toReasons(judgmentResult.data?.reasons);
+  const compatibility = talk === "talking" ? null : compatibilityPercent(proposal.compatibility);
+  const canLikeNow = likesOpen(proposal.likes_from, now);
   const myStyle = myPersonaResult.data?.style as { interests?: unknown } | null | undefined;
   const myInterests = new Set(
     Array.isArray(myStyle?.interests) ? (myStyle.interests as string[]) : [],
@@ -176,18 +198,11 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
       )}
 
       <section className="space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="glass ai-ring inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold text-brand-strong">
-            <SparkleIcon width={13} height={13} />
-            AIマッチング
-          </span>
-          {compatibility !== null ? (
-            <>
-              <CompatibilityBadge percent={compatibility} />
-              <span className="text-xs text-muted">{COMPATIBILITY_TEXT.note}</span>
-            </>
-          ) : null}
-        </div>
+        {/* 相性の目安は、下の「AIの感想」に、意味の説明と一緒に出す */}
+        <span className="glass ai-ring inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold text-brand-strong">
+          <SparkleIcon width={13} height={13} />
+          AIマッチング
+        </span>
         <h1 className="text-2xl font-extrabold leading-tight">
           {name}
           {counterpart.age !== null ? (
@@ -222,6 +237,32 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
         ) : null}
       </section>
 
+      {/* AI どうしが話している途中（設計判断 197）。返事をしたあとも、会話は続く */}
+      {talk === "talking" && (view === "awaiting_you" || view === "awaiting_partner") ? (
+        <div role="status" className="glass ai-ring space-y-1 rounded-2xl px-4 py-3 text-sm">
+          <p className="flex items-center gap-2 font-bold">
+            <LiveDot />
+            {TALK_TEXT.progress(talkDay, talkDays)}
+          </p>
+          <p>
+            {TALK_TEXT.schedule}
+            {view === "awaiting_you"
+              ? canLikeNow || !proposal.likes_from
+                ? TALK_TEXT.likesOpenDuringTalk
+                : `${TALK_TEXT.likesFrom(proposal.likes_from)}${TALK_TEXT.declineAnytime}`
+              : null}
+            {TALK_TEXT.impressionLater}
+          </p>
+        </div>
+      ) : null}
+      {talk === "ended" && view === "awaiting_you" ? (
+        <Alert title={TALK_TEXT.ended}>
+          {reasons.length > 0 || compatibility !== null
+            ? "会話の全体と「AIの感想」を読んで、本マッチングするか決めましょう。"
+            : "会話の全体を読んで、本マッチングするか決めましょう。"}
+        </Alert>
+      ) : null}
+
       {view === "awaiting_partner" ? (
         <div role="status" className="glass flex animate-pop gap-3 rounded-2xl px-4 py-3 text-sm">
           <span
@@ -233,9 +274,9 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
           <div>
             <p className="font-bold">いいねしました！</p>
             <p className="mt-1">
-              {name}
-              さんの返事を待っています。お互いに「いいね」したら本マッチング。メールとアプリでお知らせします（期限：
-              {formatDateTime(proposal.expires_at)}）。
+              {talk === "talking"
+                ? TALK_TEXT.likedDuringTalk(name)
+                : `${name}さんの返事を待っています。お互いに「いいね」したら本マッチング。メールとアプリでお知らせします（期限：${formatJstMoment(proposal.expires_at)}）。`}
             </p>
           </div>
         </div>
@@ -257,29 +298,38 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
       {view === "declined" ? <Alert title="このお相手は見送りました" /> : null}
       {view === "expired" ? <Alert title="回答の期限が過ぎました" /> : null}
 
-      {reasons.length > 0 ? (
+      {/* AIの感想：会話が終わってから、あなたの AI の感想と相性の目安を出す（設計判断 197）。
+          会話のあとの判定で AIマッチングを止めないので、合わないところを挙げることもある（印は付けない） */}
+      {reasons.length > 0 || compatibility !== null ? (
         <Card className="ai-ring space-y-3 bg-[linear-gradient(135deg,color-mix(in_srgb,var(--color-glow-1)_12%,transparent),color-mix(in_srgb,var(--color-glow-3)_10%,transparent))]">
-          <h2 className="flex items-center gap-1.5 font-bold text-brand-strong">
-            <SparkleIcon width={18} height={18} className="animate-sparkle" />
-            AIどうしの会話から
-          </h2>
-          <ul className="space-y-2.5 text-sm">
-            {reasons.map((r, i) => (
-              <li
-                key={r}
-                className="flex animate-rise gap-2.5"
-                style={{ animationDelay: `${150 + i * 120}ms` }}
-              >
-                <span
-                  aria-hidden="true"
-                  className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-[linear-gradient(135deg,var(--color-brand),var(--color-brand-2))] text-white"
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-1.5 font-bold text-brand-strong">
+              <SparkleIcon width={18} height={18} className="animate-sparkle" />
+              {TALK_TEXT.impressionTitle}
+            </h2>
+            {compatibility !== null ? <CompatibilityBadge percent={compatibility} /> : null}
+          </div>
+          <p className="text-xs text-muted">
+            {TALK_TEXT.impressionLead}
+            {compatibility !== null ? `相性の％は、${COMPATIBILITY_TEXT.note}` : null}
+          </p>
+          {reasons.length > 0 ? (
+            <ul className="space-y-2.5 text-sm">
+              {reasons.map((r, i) => (
+                <li
+                  key={r}
+                  className="flex animate-rise gap-2.5"
+                  style={{ animationDelay: `${150 + i * 120}ms` }}
                 >
-                  <CheckIcon width={12} height={12} strokeWidth={2.8} />
-                </span>
-                {r}
-              </li>
-            ))}
-          </ul>
+                  <span
+                    aria-hidden="true"
+                    className="mt-2 size-2 shrink-0 rounded-full bg-[linear-gradient(135deg,var(--color-brand),var(--color-brand-2))]"
+                  />
+                  {r}
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </Card>
       ) : null}
 
@@ -300,11 +350,14 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
 
       <Card className="space-y-4">
         <h2 className="font-bold">AIどうしの会話</h2>
+        {/* 数晩の会話は日ごとに区切り、畳まない（新しい日の発言を読みに来るため）。前の流れは今のまま畳む */}
         <ConversationLog
-          messages={messagesResult.data ?? []}
+          messages={messages}
           mySide={counterpart.my_side}
           labels={labels}
-          collapseAfter={4}
+          collapseAfter={talk === "legacy" ? 4 : undefined}
+          byDay={talk !== "legacy"}
+          more={talk === "talking" ? TALK_TEXT.more : undefined}
           animated
         />
         <AiReport target={{ source: "conversation", sessionId: proposal.session_id }} />
@@ -352,7 +405,10 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
           counterpartPhotoUrl={photoUrls[0]}
           myName={myName}
           myPhotoUrl={myPhotos.get(user.id)}
-          expiresLabel={formatDateTime(proposal.expires_at)}
+          talk={talk}
+          likesFrom={proposal.likes_from}
+          expiresAt={proposal.expires_at}
+          renderedAt={now.toISOString()}
         />
       ) : null}
     </div>

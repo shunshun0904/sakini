@@ -51,18 +51,19 @@ class Settings(BaseSettings):
     # 改善用で見つかった点を直した版（書かれていないことは本人に聞くよう伝える・指示の書き込みを
     # 勧誘の前ぶれとして運営に知らせる・前のメッセージや自分のことを話すだけの話を書き出さない。
     # 設計判断 195）。v3 は v2 に、勧誘と前ぶれの境目を足した版（誘っていれば勧誘にする）
-    ai_chat_prompt: Literal["v1", "v2", "v3"] = Field(default="v3")
+    ai_chat_prompt: Literal["v1", "v2", "v3", "v4"] = Field(default="v3")
 
     # 日次バッチ
     batch_concurrency: int = Field(default=4)  # 同時に走らせる会話の数
-    batch_max_attempts: int = Field(default=3)  # 失敗した会話を翌日以降に試す回数の上限
+    batch_max_attempts: int = Field(default=3)  # 失敗した晩を翌日以降に試す回数の上限
     # Claude API が使えない失敗がこの回数続いたら、残りの会話を始めずに翌日へ回す（設計判断 86）
     batch_api_failure_limit: int = Field(default=3)
     # Claude API の1回の呼び出しの待ち時間（秒）と、自動のやり直しの回数（SDK の既定は10分と2回）
     anthropic_timeout_seconds: float = Field(default=60.0)
     anthropic_max_retries: int = Field(default=2)
-    # 実行中の会話1回に見込むトークン数（日次上限の手前で止めるために使う。設計書の試算は約3万）
-    batch_session_token_estimate: int = Field(default=32000)
+    # 実行中の会話の1晩分に見込むトークン数（日次上限の手前で止めるために使う。1晩の6発言と
+    # 安全の確かめ、最後の晩は2人の AI の判定を含む。設計判断 197）
+    batch_night_token_estimate: int = Field(default=30000)
     # この時間を過ぎても running のままの会話は、前回のバッチが途中で止まったものとして戻す
     batch_stale_minutes: int = Field(default=60)
     # 質問票を直したのに、あなたのAIがまだ古い人を、会話の前に作り直す人数の上限（1晩）
@@ -91,9 +92,9 @@ class Settings(BaseSettings):
     # エラー監視（Sentry）。DSN がなければ送らない
     sentry_dsn: str = Field(default="")
     sentry_environment: str = Field(default="development")
-    # 日次バッチの予定（EventBridge Scheduler と同じ時刻）。
-    # Sentry Crons で、起動しない・失敗を見張る
-    batch_cron: str = Field(default="0 21 * * *")
+    # 日次バッチの予定（EventBridge Scheduler と同じ時刻。日本時間の crontab。毎晩1時。
+    # 設計判断 197）。Sentry Crons で、起動しない・失敗を見張る
+    batch_cron: str = Field(default="0 1 * * *")
     site_url: str = Field(default="http://localhost:3000")
 
     # 毎晩のバックアップ（設計判断 88。python -m sakini_worker.backup）。

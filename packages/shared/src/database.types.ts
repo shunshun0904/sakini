@@ -164,6 +164,7 @@ export type Database = {
           score: number;
           session_id: string;
           side: Database["public"]["Enums"]["session_side"];
+          visible_at: string;
         };
         ComputedFields: never;
         Insert: {
@@ -173,6 +174,7 @@ export type Database = {
           score: number;
           session_id: string;
           side: Database["public"]["Enums"]["session_side"];
+          visible_at?: string;
         };
         Update: {
           created_at?: string;
@@ -181,6 +183,7 @@ export type Database = {
           score?: number;
           session_id?: string;
           side?: Database["public"]["Enums"]["session_side"];
+          visible_at?: string;
         };
         Relationships: [
           {
@@ -196,27 +199,33 @@ export type Database = {
         Row: {
           content: string;
           created_at: string;
+          day: number;
           id: number;
           session_id: string;
           speaker: Database["public"]["Enums"]["session_side"];
           turn: number;
+          visible_at: string | null;
         };
         ComputedFields: never;
         Insert: {
           content: string;
           created_at?: string;
+          day?: number;
           id?: never;
           session_id: string;
           speaker: Database["public"]["Enums"]["session_side"];
           turn: number;
+          visible_at?: string | null;
         };
         Update: {
           content?: string;
           created_at?: string;
+          day?: number;
           id?: never;
           session_id?: string;
           speaker?: Database["public"]["Enums"]["session_side"];
           turn?: number;
+          visible_at?: string | null;
         };
         Relationships: [
           {
@@ -280,17 +289,24 @@ export type Database = {
         Row: {
           attempt: number;
           created_at: string;
+          days_done: number;
+          ended_reason: string | null;
           engine_name: string;
           engine_version: string;
           error: string | null;
           finished_at: string | null;
           id: string;
+          last_talk_on: string | null;
           persona_a_id: string | null;
           persona_b_id: string | null;
+          proposal_ttl_hours: number | null;
           run_date: string;
           started_at: string | null;
           status: Database["public"]["Enums"]["session_status"];
+          talk_days: number;
+          talk_started_on: string | null;
           token_usage: NonNullable<Json>;
+          turns_per_day: number | null;
           user_a: string;
           user_b: string;
         };
@@ -298,34 +314,48 @@ export type Database = {
         Insert: {
           attempt?: number;
           created_at?: string;
+          days_done?: number;
+          ended_reason?: string | null;
           engine_name: string;
           engine_version: string;
           error?: string | null;
           finished_at?: string | null;
           id?: string;
+          last_talk_on?: string | null;
           persona_a_id?: string | null;
           persona_b_id?: string | null;
+          proposal_ttl_hours?: number | null;
           run_date?: string;
           started_at?: string | null;
           status?: Database["public"]["Enums"]["session_status"];
+          talk_days?: number;
+          talk_started_on?: string | null;
           token_usage?: NonNullable<Json>;
+          turns_per_day?: number | null;
           user_a: string;
           user_b: string;
         };
         Update: {
           attempt?: number;
           created_at?: string;
+          days_done?: number;
+          ended_reason?: string | null;
           engine_name?: string;
           engine_version?: string;
           error?: string | null;
           finished_at?: string | null;
           id?: string;
+          last_talk_on?: string | null;
           persona_a_id?: string | null;
           persona_b_id?: string | null;
+          proposal_ttl_hours?: number | null;
           run_date?: string;
           started_at?: string | null;
           status?: Database["public"]["Enums"]["session_status"];
+          talk_days?: number;
+          talk_started_on?: string | null;
           token_usage?: NonNullable<Json>;
+          turns_per_day?: number | null;
           user_a?: string;
           user_b?: string;
         };
@@ -1327,6 +1357,8 @@ export type Database = {
           max_turns: number;
           plan: string;
           proposal_ttl_hours: number;
+          talk_days: number;
+          turns_per_day: number;
           updated_at: string;
         };
         ComputedFields: never;
@@ -1339,6 +1371,8 @@ export type Database = {
           max_turns: number;
           plan: string;
           proposal_ttl_hours: number;
+          talk_days?: number;
+          turns_per_day?: number;
           updated_at?: string;
         };
         Update: {
@@ -1350,6 +1384,8 @@ export type Database = {
           max_turns?: number;
           plan?: string;
           proposal_ttl_hours?: number;
+          talk_days?: number;
+          turns_per_day?: number;
           updated_at?: string;
         };
         Relationships: [];
@@ -1360,6 +1396,7 @@ export type Database = {
           age_verified_at: string | null;
           ai_chat_open: boolean;
           answers_updated_at: string | null;
+          auto_matching: boolean;
           birth_date: string | null;
           consented_at: string | null;
           created_at: string;
@@ -1388,6 +1425,7 @@ export type Database = {
           age_verified_at?: string | null;
           ai_chat_open?: boolean;
           answers_updated_at?: string | null;
+          auto_matching?: boolean;
           birth_date?: string | null;
           consented_at?: string | null;
           created_at?: string;
@@ -1415,6 +1453,7 @@ export type Database = {
           age_verified_at?: string | null;
           ai_chat_open?: boolean;
           answers_updated_at?: string | null;
+          auto_matching?: boolean;
           birth_date?: string | null;
           consented_at?: string | null;
           created_at?: string;
@@ -1453,12 +1492,17 @@ export type Database = {
           counterpart_id: string;
           created_at: string;
           distance_band: Database["public"]["Enums"]["distance_band"] | null;
+          ended_notified_at: string | null;
           expires_at: string;
           id: string;
           likeness_rating: number | null;
+          likes_from: string | null;
+          opened_notified_at: string | null;
+          opens_at: string | null;
           responded_at: string | null;
           session_id: string;
           status: Database["public"]["Enums"]["proposal_status"];
+          talk_ends_at: string | null;
           user_id: string;
         };
         ComputedFields: never;
@@ -1467,12 +1511,17 @@ export type Database = {
           counterpart_id: string;
           created_at?: string;
           distance_band?: Database["public"]["Enums"]["distance_band"] | null;
+          ended_notified_at?: string | null;
           expires_at: string;
           id?: string;
           likeness_rating?: number | null;
+          likes_from?: string | null;
+          opened_notified_at?: string | null;
+          opens_at?: string | null;
           responded_at?: string | null;
           session_id: string;
           status?: Database["public"]["Enums"]["proposal_status"];
+          talk_ends_at?: string | null;
           user_id: string;
         };
         Update: {
@@ -1480,12 +1529,17 @@ export type Database = {
           counterpart_id?: string;
           created_at?: string;
           distance_band?: Database["public"]["Enums"]["distance_band"] | null;
+          ended_notified_at?: string | null;
           expires_at?: string;
           id?: string;
           likeness_rating?: number | null;
+          likes_from?: string | null;
+          opened_notified_at?: string | null;
+          opens_at?: string | null;
           responded_at?: string | null;
           session_id?: string;
           status?: Database["public"]["Enums"]["proposal_status"];
+          talk_ends_at?: string | null;
           user_id?: string;
         };
         Relationships: [
@@ -2369,6 +2423,34 @@ export type Database = {
           user_id: string;
         }[];
       };
+      claim_talk_notifications: {
+        Args: { p_include_push?: boolean; p_limit?: number };
+        Returns: {
+          counterpart_name: string;
+          email: string;
+          email_enabled: boolean;
+          expires_at: string;
+          kind: string;
+          likes_from: string;
+          notified_at: string;
+          proposal_id: string;
+          push_tokens: string[];
+          recipient_id: string;
+          recipient_name: string;
+        }[];
+      };
+      claim_talk_progress_pushes: {
+        Args: { p_limit?: number };
+        Returns: {
+          counterpart_name: string;
+          day: string;
+          proposal_id: string;
+          push_tokens: string[];
+          pushed_at: string;
+          recipient_id: string;
+          talks: number;
+        }[];
+      };
       cleanup_test_agents: { Args: Record<PropertyKey, never>; Returns: number };
       complete_agent_session: {
         Args: {
@@ -2477,6 +2559,7 @@ export type Database = {
         Returns: Database["public"]["Enums"]["distance_band"];
       };
       end_match: { Args: { p_match_id: string }; Returns: undefined };
+      end_talk: { Args: { p_reason: string; p_session_id: string }; Returns: boolean };
       expire_proposals: { Args: Record<PropertyKey, never>; Returns: number };
       find_user_id_by_email: { Args: { p_email: string }; Returns: string };
       finish_identity_face_deletions: { Args: { p_ids: number[] }; Returns: number };
@@ -2501,6 +2584,7 @@ export type Database = {
           my_side: Database["public"]["Enums"]["session_side"];
           persona_text: string;
           prefecture: string;
+          talk_days: number;
         }[];
       };
       get_service_area_prefectures: { Args: Record<PropertyKey, never>; Returns: string[] };
@@ -2536,6 +2620,7 @@ export type Database = {
       list_matching_candidates: {
         Args: Record<PropertyKey, never>;
         Returns: {
+          auto_matching: boolean;
           birth_date: string;
           cell_lat: number;
           cell_lng: number;
@@ -2608,11 +2693,16 @@ export type Database = {
           created_at: string;
           distance_band: Database["public"]["Enums"]["distance_band"];
           expires_at: string;
+          likes_from: string;
           match_id: string;
           match_status: Database["public"]["Enums"]["match_status"];
           my_reasons: Json;
           proposal_id: string;
           status: Database["public"]["Enums"]["proposal_status"];
+          talk_day: number;
+          talk_days: number;
+          talk_ends_at: string;
+          talk_status: string;
         }[];
       };
       list_push_targets: {
@@ -2638,6 +2728,21 @@ export type Database = {
           user_id: string;
         }[];
       };
+      list_talks_to_continue: {
+        Args: { p_limit?: number; p_run_date: string };
+        Returns: {
+          a: Json;
+          attempt: number;
+          b: Json;
+          days_done: number;
+          last_talk_on: string;
+          session_id: string;
+          talk_days: number;
+          turns_per_day: number;
+          user_a: string;
+          user_b: string;
+        }[];
+      };
       list_test_agent_pending_proposals: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -2648,6 +2753,7 @@ export type Database = {
       list_test_matching_candidates: {
         Args: Record<PropertyKey, never>;
         Returns: {
+          auto_matching: boolean;
           birth_date: string;
           cell_lat: number;
           cell_lng: number;
@@ -2807,6 +2913,28 @@ export type Database = {
         Args: { p_period_end: string; p_user_id: string };
         Returns: undefined;
       };
+      release_talk: {
+        Args: {
+          p_attempt?: number;
+          p_error: string;
+          p_give_up?: boolean;
+          p_session_id: string;
+          p_token_usage?: Json;
+        };
+        Returns: string;
+      };
+      release_talk_notification: {
+        Args: { p_kind: string; p_notified_at: string; p_proposal_id: string };
+        Returns: undefined;
+      };
+      release_talk_progress_push: {
+        Args: { p_day: string; p_pushed_at: string; p_user_id: string };
+        Returns: undefined;
+      };
+      reset_stale_sessions: {
+        Args: { p_max_attempts: number; p_started_before: string };
+        Returns: number;
+      };
       respond_to_proposal: {
         Args: {
           p_accept: boolean;
@@ -2836,6 +2964,18 @@ export type Database = {
         }[];
       };
       save_discover_lists: { Args: { p_rows: Json; p_run_date: string }; Returns: number };
+      save_talk_day: {
+        Args: {
+          p_day: number;
+          p_flags?: Json;
+          p_judgments?: Json;
+          p_messages: Json;
+          p_session_id: string;
+          p_token_usage: Json;
+          p_ttl_hours: number;
+        };
+        Returns: Json;
+      };
       schedule_picks: { Args: { p_rows: Json }; Returns: number };
       search_discover: {
         Args: {
@@ -2874,6 +3014,16 @@ export type Database = {
       unhide_discover_user: { Args: { p_target_id: string }; Returns: undefined };
       unread_message_count: { Args: Record<PropertyKey, never>; Returns: number };
       unregister_push_token: { Args: { p_token: string; p_user_id: string }; Returns: undefined };
+      withhold_talk_day: {
+        Args: {
+          p_day: number;
+          p_flags: Json;
+          p_messages: Json;
+          p_session_id: string;
+          p_token_usage: Json;
+        };
+        Returns: Json;
+      };
     };
     Enums: {
       ai_report_category:
@@ -2895,7 +3045,7 @@ export type Database = {
       report_status: "open" | "resolved" | "dismissed";
       review_status: "pending" | "approved" | "rejected";
       session_side: "a" | "b";
-      session_status: "queued" | "running" | "done" | "failed";
+      session_status: "queued" | "running" | "done" | "failed" | "talking";
     };
     CompositeTypes: {
       [_ in never]: never;
@@ -3038,7 +3188,7 @@ export const Constants = {
       report_status: ["open", "resolved", "dismissed"],
       review_status: ["pending", "approved", "rejected"],
       session_side: ["a", "b"],
-      session_status: ["queued", "running", "done", "failed"],
+      session_status: ["queued", "running", "done", "failed", "talking"],
     },
   },
 } as const;

@@ -43,13 +43,13 @@ describe("紹介の特典", () => {
     expect(REFERRAL_BENEFITS.ai_bonus.title).toContain("60日間");
   });
 
-  it("女性の特典は、60日間、毎晩のAIの会話が2倍（1晩に最大3回→6回。設計判断 164）", () => {
+  it("女性の特典は、60日間、毎晩の自動のAIマッチングが2倍（一晩に2人→4人。設計判断 164・197）", () => {
     expect([REFERRAL_AI_BONUS_DAYS, REFERRAL_AI_BONUS_MULTIPLIER, NIGHTLY_AI_SESSIONS]).toEqual([
-      60, 2, 3,
+      60, 2, 2,
     ]);
-    expect(REFERRAL_BENEFITS.ai_bonus.title).toBe("60日間、毎晩のAIの会話が2倍");
+    expect(REFERRAL_BENEFITS.ai_bonus.title).toBe("60日間、毎晩のAIマッチングが2倍");
     expect(REFERRAL_BENEFITS.ai_bonus.body).toBe(
-      "女性は、60日間、毎晩のAIの会話が2倍（1晩に最大3回→6回）になります。AIマッチングの機会が増えます。",
+      "女性は、60日間、毎晩の自動のAIマッチングが2倍（一晩に2人→4人）になります。AIどうしが話すお相手が増えます。",
     );
   });
 

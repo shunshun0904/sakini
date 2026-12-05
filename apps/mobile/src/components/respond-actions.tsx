@@ -1,8 +1,14 @@
 import { LinearGradient } from "expo-linear-gradient";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Modal, Pressable, StyleSheet, View } from "react-native";
 import { ApiError } from "@sakini/api-client";
-import { LIKENESS_RATING_LABELS, type ProposalRespondResponse } from "@sakini/shared";
+import {
+  LIKENESS_RATING_LABELS,
+  likesOpen,
+  respondNote,
+  type ProposalRespondResponse,
+  type TalkStatus,
+} from "@sakini/shared";
 import { useReducedMotion } from "@/lib/reduced-motion";
 import { useLater } from "@/lib/use-later";
 import {
@@ -28,6 +34,11 @@ export type Decision = "accepted" | "declined";
 export const BURST_MS = 260;
 /** いいねを送ったあと、画面を読み直すまでハートを見せる時間（Web と同じ） */
 export const LIKED_MS = 1100;
+/**
+ * いいねを受け付け始める時刻を待つ間、確かめ直す間隔の上限。長いタイマーは Android で止まったり遅れたり
+ * しやすく、アプリが裏にある間も進まないので、短く区切って確かめ直す（設計判断 197）
+ */
+export const LIKES_RECHECK_MS = 60_000;
 
 function messageOf(e: unknown, fallback: string): string {
   return e instanceof ApiError ? e.message : fallback;
@@ -36,13 +47,17 @@ function messageOf(e: unknown, fallback: string): string {
 /**
  * 画面下の「見送る／いいね」と、送る前の本人らしさの評価（Web の proposals/[id]/respond-actions.tsx と同じ）。
  * 双方が「いいね」したら本マッチング成立の画面を出す。
+ * 数晩の会話（設計判断 197）のいいねは、受け付け始める時刻（likesFrom）から。それまでは押せず、時刻を出す
+ * （画面を開いたまま時刻を過ぎたら、押せるようにする）。見送りはいつでもできる
  */
 export function RespondActions({
   counterpartName,
   counterpartPhotoUrl,
   myName,
   myPhotoUrl,
-  expiresLabel,
+  talk,
+  likesFrom,
+  expiresAt,
   onRespond,
   onDone,
   onOpenChat,
@@ -51,7 +66,12 @@ export function RespondActions({
   counterpartPhotoUrl: string | null;
   myName: string;
   myPhotoUrl: string | null;
-  expiresLabel: string;
+  /** AI どうしの数晩の会話の状態（前の流れ・途中・終わり） */
+  talk: TalkStatus;
+  /** いいねを受け付け始める時刻（前の流れは null で、いつでも） */
+  likesFrom: string | null;
+  /** 回答の期限（会話の途中は見込み） */
+  expiresAt: string;
   onRespond: (decision: Decision, likenessRating: number) => Promise<ProposalRespondResponse>;
   /** 返事を送り終えたとき（画面を読み直す） */
   onDone: () => void;
@@ -73,6 +93,20 @@ export function RespondActions({
   const [error, setError] = useState<string | null>(null);
   /** 本マッチングが成立したら、その id（お祝いの画面を出す） */
   const [matchedId, setMatchedId] = useState<string | null>(null);
+  // いいねを受け付けているか（受け付け始める時刻を過ぎたら、押せるようにする）
+  const [now, setNow] = useState(() => new Date());
+  const canLike = likesOpen(likesFrom, now);
+  const note = respondNote({ talk, likesFrom, expiresAt }, now);
+
+  useEffect(() => {
+    if (canLike || !likesFrom) return;
+    const wait = new Date(likesFrom).getTime() - Date.now();
+    const timer = setTimeout(
+      () => setNow(new Date()),
+      Math.min(Math.max(0, wait) + 1000, LIKES_RECHECK_MS),
+    );
+    return () => clearTimeout(timer);
+  }, [canLike, likesFrom, now]);
 
   function open(next: Decision) {
     setShown(next);
@@ -137,13 +171,20 @@ export function RespondActions({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="いいね"
+                accessibilityHint={note}
+                accessibilityState={{ disabled: !canLike }}
+                disabled={!canLike}
                 onPress={() => {
                   setBursts((n) => n + 1);
                   // 粒が飛び散るのを見せてから、評価を聞く画面を出す
                   if (reduced) open("accepted");
                   else runLater(() => open("accepted"), BURST_MS);
                 }}
-                style={({ pressed }) => [styles.like, pressed && styles.pressed]}
+                style={({ pressed }) => [
+                  styles.like,
+                  !canLike && styles.likeDisabled,
+                  pressed && styles.pressed,
+                ]}
               >
                 {/* 主のボタンと同じ、ティールから水色へのグラデーション */}
                 <LinearGradient
@@ -153,16 +194,20 @@ export function RespondActions({
                   end={{ x: 1, y: 1 }}
                   style={StyleSheet.absoluteFill}
                 />
-                <Heartbeat>
+                {canLike ? (
+                  <Heartbeat>
+                    <HeartIcon color={colors.white} size={20} filled />
+                  </Heartbeat>
+                ) : (
                   <HeartIcon color={colors.white} size={20} filled />
-                </Heartbeat>
+                )}
                 <Text style={styles.likeLabel}>いいね</Text>
               </Pressable>
               {/* 押すたびに、ハートと光の粒がボタンのまわりへ飛び散る（設計判断 117） */}
               {bursts > 0 ? <Burst key={bursts} /> : null}
             </View>
           </View>
-          <Text style={styles.expires}>回答期限：{expiresLabel}</Text>
+          <Text style={styles.expires}>{note}</Text>
         </View>
       </View>
 
@@ -328,6 +373,8 @@ const useStyles = makeStyles((colors) => ({
     overflow: "hidden",
   },
   likeLabel: { color: colors.white, fontSize: font.lead, fontWeight: "700" },
+  // 受け付け始める前（Web の disabled:opacity-45 と同じ）
+  likeDisabled: { opacity: 0.45 },
   pressed: { opacity: 0.7 },
   expires: { color: colors.muted, fontSize: 11, textAlign: "center" },
   overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(44,49,53,0.4)" },

@@ -4,7 +4,15 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
-from sakini_worker.engine import ConversationEngine, EngineConfig, PersonaInput, SessionResult
+from sakini_worker.engine import (
+    ConversationEngine,
+    EngineConfig,
+    NightConfig,
+    NightResult,
+    PersonaInput,
+    SessionResult,
+    Turn,
+)
 from sakini_worker.persona.base import PersonaGenerator, ProfileFacts
 from sakini_worker.persona.questions import missing_required, option_labels
 from sakini_worker.prefectures import prefecture_label
@@ -167,6 +175,23 @@ def run_session_safely(
 ) -> SessionResult:
     """会話を実行し、連絡先や AI への指示の書き込みがあれば破棄する（設計書「安全対策」）。"""
     result = engine.run(a, b, cfg)
+    if kinds := find_unsafe_content_in_messages(m.content for m in result.messages):
+        raise UnsafeConversationError(
+            f"conversation contains unsafe content: {', '.join(kinds)}", result.token_usage
+        )
+    return result
+
+
+def talk_night_safely(
+    engine: ConversationEngine,
+    a: PersonaInput,
+    b: PersonaInput,
+    history: list[Turn],
+    cfg: NightConfig,
+) -> NightResult:
+    """数晩の会話の1晩分を話し、その晩の発言に連絡先や AI への指示の書き込みがあれば破棄する
+    （run_session_safely と同じ検査。設計判断 197）。"""
+    result = engine.talk_night(a, b, history, cfg)
     if kinds := find_unsafe_content_in_messages(m.content for m in result.messages):
         raise UnsafeConversationError(
             f"conversation contains unsafe content: {', '.join(kinds)}", result.token_usage

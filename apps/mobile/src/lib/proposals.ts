@@ -4,12 +4,18 @@ import {
   interestLabels,
   areaWithDistance,
   prefectureName,
+  proposalNote,
+  proposalSection,
   proposalView,
+  talkStatus,
   toReasons,
   toServicePhase,
+  toTalkStatus,
   type Database,
+  type ProposalSection,
   type ProposalView,
   type ServicePhase,
+  type TalkStatus,
 } from "@sakini/shared";
 import { approvedPhotoUrls, firstPhotoUrls } from "./photos";
 import type { AppSupabase } from "./supabase";
@@ -23,12 +29,23 @@ export type ProposalItem = {
   age: number | null;
   area: string | null;
   interests: string[];
-  /** あなたのAIが「相性がよさそう」と思った理由の1つ目 */
+  /**
+   * あなたのAIの判定の理由の1つ目（前の流れは会話から。数晩の会話は、会話が終わってからの「AIの感想」。
+   * 設計判断 197）
+   */
   highlight: string | null;
-  /** 相性の目安（％。設計判断 90）。null なら出さない */
+  /** 相性の目安（％。設計判断 90）。null なら出さない（数晩の会話は、会話が終わってから） */
   compatibility: number | null;
   expiresAt: string;
   view: ProposalView;
+  /** AI どうしの数晩の会話の状態（前の流れ・途中・終わり。設計判断 197） */
+  talk: TalkStatus;
+  /** 会話の途中なら、見えている所まで何日目か・全部で何日話すか。途中でなければ null */
+  talking: { day: number | null; days: number | null } | null;
+  /** 一覧の区分（返事を待っている・AI どうしが話している・これまで） */
+  section: ProposalSection;
+  /** カードの下の一言（回答期限・いいねを受け付け始める時刻・返事待ちなど。Web と同じ） */
+  note: string;
   /** 本マッチングが成立していれば、その id（一覧から押すとやり取りを開く） */
   matchId: string | null;
   photoUrl: string | null;
@@ -36,13 +53,29 @@ export type ProposalItem = {
 
 export type ProposalList = {
   phase: ServicePhase;
-  /** あなたの返事を待っている（新しいAIマッチング） */
-  fresh: ProposalItem[];
-  /** これまでのお相手 */
+  /** 毎晩の自動のAIマッチングを使っているか（お相手がまだいないときの案内に使う。設計判断 197） */
+  autoMatching: boolean;
+  /** 会話が終わって、あなたの返事を待っている（前の流れは、AIマッチングしてすぐ） */
+  waiting: ProposalItem[];
+  /** AI どうしが話している途中（返事の前も、いいねしたあとも。会話の続きを読みに来るため） */
+  talking: ProposalItem[];
+  /** これまでのお相手（本マッチング・見送り・期限切れなど） */
   past: ProposalItem[];
 };
 
 function toItem(row: ProposalRow, photos: Map<string, string>, now: Date): ProposalItem {
+  // 会話の途中は、期限の見込みを過ぎていても期限切れにしない（DB も止めない。設計判断 197）
+  const talk = toTalkStatus(row.talk_status);
+  const view = proposalView(
+    {
+      status: row.status,
+      expiresAt: row.expires_at,
+      matchId: row.match_id,
+      matchStatus: row.match_status,
+      talking: talk === "talking",
+    },
+    now,
+  );
   return {
     id: row.proposal_id,
     name: row.counterpart_name ?? "お相手",
@@ -50,31 +83,32 @@ function toItem(row: ProposalRow, photos: Map<string, string>, now: Date): Propo
     // 住まいと、2人とも位置情報を使っていれば距離の目安（設計判断 118）
     area: areaWithDistance(prefectureName(row.counterpart_prefecture), row.distance_band) ?? null,
     interests: interestLabels(row.counterpart_interests),
+    // 判定の理由と相性の目安は、DB が会話の終わりまで返さない（list_my_proposals）
     highlight: toReasons(row.my_reasons)[0] ?? null,
     compatibility: compatibilityPercent(row.compatibility),
     expiresAt: row.expires_at,
-    view: proposalView(
-      {
-        status: row.status,
-        expiresAt: row.expires_at,
-        matchId: row.match_id,
-        matchStatus: row.match_status,
-      },
-      now,
-    ),
+    view,
+    talk,
+    talking: talk === "talking" ? { day: row.talk_day ?? null, days: row.talk_days ?? null } : null,
+    section: proposalSection(view, talk),
+    note: proposalNote({ view, talk, likesFrom: row.likes_from, expiresAt: row.expires_at }, now),
     matchId: row.match_id ?? null,
     photoUrl: photos.get(row.counterpart_id) ?? null,
   };
 }
 
-/** AIマッチングしたお相手の一覧（新着と、これまでのお相手） */
+/**
+ * AIマッチングしたお相手の一覧（返事を待っている・AI どうしが話している途中・これまでのお相手。設計判断 197）
+ */
 export async function loadProposalList(
   supabase: AppSupabase,
+  userId: string,
   now: Date = new Date(),
 ): Promise<ProposalList> {
-  const [proposals, phaseResult] = await Promise.all([
+  const [proposals, phaseResult, profileResult] = await Promise.all([
     supabase.rpc("list_my_proposals"),
     supabase.rpc("service_phase"),
+    supabase.from("profiles").select("auto_matching").eq("user_id", userId).maybeSingle(),
   ]);
   if (proposals.error) throw proposals.error;
   const rows = proposals.data ?? [];
@@ -86,14 +120,26 @@ export async function loadProposalList(
   return {
     // 読めないときは、Web と同じく「正式公開」として扱う
     phase: phaseResult.error ? "live" : toServicePhase(phaseResult.data),
-    fresh: items.filter((p) => p.view === "awaiting_you"),
-    past: items.filter((p) => p.view !== "awaiting_you"),
+    // 読めないとき（列を足す前のサーバーなど）は、既定のオンとして扱う
+    autoMatching: profileResult.data?.auto_matching !== false,
+    waiting: items.filter((p) => p.section === "waiting"),
+    talking: items.filter((p) => p.section === "talking"),
+    past: items.filter((p) => p.section === "past"),
   };
 }
 
-export type LogMessage = { turn: number; speaker: "a" | "b"; content: string };
+/** 会話の1発言。day は何日目か（数晩の会話。前の流れは 1 か null。設計判断 197） */
+export type LogMessage = {
+  turn: number;
+  speaker: "a" | "b";
+  content: string;
+  day?: number | null;
+};
 
-/** お相手のプロフィール（Web の apps/web/src/app/(app)/proposals/[id]/page.tsx と同じ中身） */
+/**
+ * お相手のプロフィール（Web の apps/web/src/app/(app)/proposals/[id]/page.tsx と同じ中身）。
+ * 判定の理由（AIの感想）と相性の目安は、数晩の会話が終わってから（設計判断 197）
+ */
 export type ProposalDetail = {
   id: string;
   /** AIどうしの会話（AI の内容の報告に使う） */
@@ -112,6 +158,13 @@ export type ProposalDetail = {
   mySide: "a" | "b";
   labels: { a: string; b: string };
   view: ProposalView;
+  /** AI どうしの数晩の会話の状態（前の流れ・途中・終わり。設計判断 197） */
+  talk: TalkStatus;
+  /** いいねを受け付け始める時刻（数晩の会話は2晩目の朝から。前の流れは null で、いつでも） */
+  likesFrom: string | null;
+  /** 見えている所まで何日目か・全部で何日話すか（前の流れは null） */
+  talkDay: number | null;
+  talkDays: number | null;
   expiresAt: string;
   matchId: string | null;
   photoUrls: string[];
@@ -132,7 +185,9 @@ export async function loadProposalDetail(
   const [proposalResult, counterpartResult, profileResult] = await Promise.all([
     supabase
       .from("proposals")
-      .select("id, session_id, counterpart_id, status, expires_at, compatibility, distance_band")
+      .select(
+        "id, session_id, counterpart_id, status, expires_at, compatibility, distance_band, opens_at, likes_from, talk_ends_at",
+      )
       .eq("id", proposalId)
       .maybeSingle(),
     supabase.rpc("get_proposal_counterpart", { p_proposal_id: proposalId }),
@@ -146,9 +201,10 @@ export async function loadProposalDetail(
 
   const [messagesResult, judgmentResult, matchResult, personaResult, photoUrls, myPhotos] =
     await Promise.all([
+      // 本人に見えるのは、見える時刻を過ぎた発言だけ（RLS。設計判断 197）
       supabase
         .from("agent_messages")
-        .select("turn, speaker, content")
+        .select("turn, speaker, content, day")
         .eq("session_id", proposal.session_id)
         .order("turn"),
       supabase
@@ -175,6 +231,9 @@ export async function loadProposalDetail(
 
   const name = counterpart.display_name ?? "お相手";
   const matchId = matchResult.data?.id ?? null;
+  // AI どうしの数晩の会話の状態（前の流れ・途中・終わり。設計判断 197）
+  const talk = talkStatus({ opensAt: proposal.opens_at, talkEndsAt: proposal.talk_ends_at }, now);
+  const messages = messagesResult.data ?? [];
   const style = personaResult.data?.style as { interests?: unknown } | null | undefined;
   const myInterests = new Set(Array.isArray(style?.interests) ? (style.interests as string[]) : []);
   const interests = (counterpart.interests ?? []).flatMap((value) => {
@@ -193,9 +252,10 @@ export async function loadProposalDetail(
       null,
     interests,
     personaText: counterpart.persona_text ?? null,
-    reasons: toReasons(judgmentResult.data?.reasons),
-    compatibility: compatibilityPercent(proposal.compatibility),
-    messages: messagesResult.data ?? [],
+    // AIの感想（あなたの AI の判定の理由と、相性の目安）は、会話が終わってから
+    reasons: talk === "talking" ? [] : toReasons(judgmentResult.data?.reasons),
+    compatibility: talk === "talking" ? null : compatibilityPercent(proposal.compatibility),
+    messages,
     mySide: counterpart.my_side,
     labels:
       counterpart.my_side === "a"
@@ -207,9 +267,16 @@ export async function loadProposalDetail(
         expiresAt: proposal.expires_at,
         matchId,
         matchStatus: matchResult.data?.status ?? null,
+        talking: talk === "talking",
       },
       now,
     ),
+    talk,
+    likesFrom: proposal.likes_from ?? null,
+    // 見えている所まで何日目か（前の流れは出さない）
+    talkDay:
+      talk === "legacy" ? null : messages.reduce((max, m) => Math.max(max, m.day ?? 0), 0) || null,
+    talkDays: talk === "legacy" ? null : (counterpart.talk_days ?? null),
     expiresAt: proposal.expires_at,
     matchId,
     photoUrls,

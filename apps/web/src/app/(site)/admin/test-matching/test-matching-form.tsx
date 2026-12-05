@@ -42,7 +42,7 @@ export function TestMatchingSwitch({ enabled }: { enabled: boolean }) {
       ) : confirming ? (
         <div className="space-y-3 rounded-2xl border border-brand bg-brand-soft p-4">
           <p className="text-sm">
-            今夜21時から、架空の利用者とテスト用アカウントのあいだで AI が話し始め、Claude
+            次の深夜1時から、架空の利用者とテスト用アカウントのあいだで AI が話し始め、Claude
             の費用がかかります。始めますか？
           </p>
           <div className="grid grid-cols-2 gap-2">

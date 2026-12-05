@@ -259,7 +259,7 @@ select throws_ok(
   '42501', null,
   '一般の利用者は service_settings を読めない'
 );
-select is((select daily_sessions from public.plan_limits where plan = 'free'), 3, 'plan_limits（free の K=3）は読める');
+select is((select daily_sessions from public.plan_limits where plan = 'free'), 2, 'plan_limits（free の K=2。設計判断 197）は読める');
 select throws_ok(
   $$ update public.plan_limits set daily_sessions = 100 $$,
   '42501', null,
@@ -283,7 +283,7 @@ select throws_ok(
   '運営者のトークンでも service_settings を書き換えられない（段階は管理画面から set_service_phase で変え、操作を記録する）'
 );
 reset role;
-select is((select count(*) from public.service_settings), 18::bigint, 'service_settings は18個（運営への通知の基準4つ、アプリの最低バージョン、年齢確認の却下の上限、しばらく開いていないとみなす日数、挙動テストの入り切り、AI との会話の4つ（入り切り・1日の往復と人数・1日のトークンの上限）を含む）');
+select is((select count(*) from public.service_settings), 19::bigint, 'service_settings は19個（運営への通知の基準4つ、アプリの最低バージョン、年齢確認の却下の上限、しばらく開いていないとみなす日数、挙動テストの入り切り、AI との会話の4つ（入り切り・1日の往復と人数・1日のトークンの上限）、AI どうしの数晩の会話の時刻の決まり（設計判断 197）を含む）');
 
 -- 二要素認証をしていない（aal1 の）運営者は、運営者として扱わない
 set local role authenticated;

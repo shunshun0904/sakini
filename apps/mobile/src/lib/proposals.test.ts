@@ -1,3 +1,4 @@
+import { PROPOSAL_LIST_TEXT, TALK_TEXT } from "@sakini/shared";
 import { loadProposalDetail, loadProposalList, type ProposalList } from "./proposals";
 import type { AppSupabase } from "./supabase";
 
@@ -61,14 +62,20 @@ function listRow(overrides: Row): Row {
     match_id: null,
     match_status: null,
     created_at: "2026-11-24T00:00:00Z",
+    likes_from: null,
+    talk_ends_at: null,
+    talk_day: null,
+    talk_days: null,
+    talk_status: "legacy",
     ...overrides,
   };
 }
 
 describe("loadProposalList", () => {
-  it("返事待ちを新着に、ほかをこれまでのお相手に分け、承認済みの写真を付ける", async () => {
+  it("前の流れの返事待ちを「返事を待っている」に、ほかをこれまでのお相手に分け、承認済みの写真を付ける", async () => {
     const supabase = fakeSupabase(
       {
+        profiles: [{ user_id: "u1", auto_matching: true }],
         photos: [
           { user_id: "u2", storage_path: "u2/a.jpg", review_status: "approved" },
           { user_id: "u3", storage_path: "u3/pending.jpg", review_status: "pending" },
@@ -90,9 +97,10 @@ describe("loadProposalList", () => {
         ],
       },
     );
-    const list = await loadProposalList(supabase, NOW);
+    const list = await loadProposalList(supabase, "u1", NOW);
     expect(list.phase).toBe("beta");
-    expect(list.fresh).toEqual<ProposalList["fresh"]>([
+    expect(list.autoMatching).toBe(true);
+    expect(list.waiting).toEqual<ProposalList["waiting"]>([
       {
         id: PROPOSAL_ID,
         name: "あやね",
@@ -103,15 +111,72 @@ describe("loadProposalList", () => {
         compatibility: 83,
         expiresAt: "2026-11-27T00:00:00Z",
         view: "awaiting_you",
+        talk: "legacy",
+        talking: null,
+        section: "waiting",
+        note: "回答期限：11月27日（金）9:00",
         matchId: null,
         photoUrl: "https://signed/u2/a.jpg",
       },
     ]);
+    expect(list.talking).toEqual([]);
     expect(list.past.map((p) => [p.id, p.view, p.matchId, p.photoUrl])).toEqual([
       // 審査中の写真は出さない
       ["p-matched", "matched", "m1", null],
       ["p-expired", "expired", null, "https://signed/u2/a.jpg"],
     ]);
+  });
+
+  it("数晩の会話は、話している途中と、会話が終わって返事を待っているに分ける（設計判断 197）", async () => {
+    const talking = {
+      talk_status: "talking",
+      my_reasons: [],
+      compatibility: null,
+      talk_day: 1,
+      talk_days: 3,
+      likes_from: "2026-11-25T21:00:00Z",
+      // 会話の途中の期限は見込みなので、過ぎていても期限切れにしない
+      expires_at: "2026-11-24T11:00:00Z",
+    };
+    const supabase = fakeSupabase(
+      { profiles: [{ user_id: "u1", auto_matching: false }], photos: [] },
+      {
+        service_phase: "live",
+        list_my_proposals: [
+          listRow({ ...talking, proposal_id: "p-talking" }),
+          listRow({
+            ...talking,
+            proposal_id: "p-liked",
+            status: "accepted",
+            talk_day: 2,
+            likes_from: "2026-11-23T21:00:00Z",
+          }),
+          listRow({
+            proposal_id: "p-ended",
+            talk_status: "ended",
+            talk_ends_at: "2026-11-24T10:00:00Z",
+            expires_at: "2026-11-27T00:00:00Z",
+          }),
+        ],
+      },
+    );
+    const list = await loadProposalList(supabase, "u1", NOW);
+    expect(list.autoMatching).toBe(false);
+    expect(list.talking.map((p) => [p.id, p.view, p.talking, p.note, p.highlight])).toEqual([
+      [
+        "p-talking",
+        "awaiting_you",
+        { day: 1, days: 3 },
+        TALK_TEXT.likesFromShort("2026-11-25T21:00:00Z"),
+        null,
+      ],
+      ["p-liked", "awaiting_partner", { day: 2, days: 3 }, PROPOSAL_LIST_TEXT.liked, null],
+    ]);
+    expect(list.talking.map((p) => p.compatibility)).toEqual([null, null]);
+    expect(list.waiting.map((p) => [p.id, p.talk, p.talking, p.note])).toEqual([
+      ["p-ended", "ended", null, "回答期限：11月27日（金）9:00"],
+    ]);
+    expect(list.past).toEqual([]);
   });
 
   it("2人とも位置情報を使っていれば、住まいに距離の目安を添える（設計判断 118）", async () => {
@@ -126,18 +191,18 @@ describe("loadProposalList", () => {
         ],
       },
     );
-    const list = await loadProposalList(supabase, NOW);
-    expect(list.fresh.map((item) => item.area)).toEqual([
+    const list = await loadProposalList(supabase, "u1", NOW);
+    expect(list.waiting.map((item) => item.area)).toEqual([
       "東京都・10km以内",
       "東京都・50kmより遠い",
       "東京都",
     ]);
   });
 
-  it("段階が読めなければ正式公開として扱い、お相手がいなければ空", async () => {
+  it("段階と自動のAIマッチングが読めなければ正式公開・オンとして扱い、お相手がいなければ空", async () => {
     const supabase = fakeSupabase({}, { list_my_proposals: [] });
-    const list = await loadProposalList(supabase, NOW);
-    expect(list).toEqual({ phase: "live", fresh: [], past: [] });
+    const list = await loadProposalList(supabase, "u1", NOW);
+    expect(list).toEqual({ phase: "live", autoMatching: true, waiting: [], talking: [], past: [] });
   });
 });
 
@@ -206,11 +271,68 @@ describe("loadProposalDetail", () => {
       mySide: "b",
       labels: { a: "あやねさんのAI", b: "あなたのAI" },
       view: "awaiting_you",
+      talk: "legacy",
+      likesFrom: null,
+      talkDay: null,
+      talkDays: null,
       expiresAt: "2026-11-27T00:00:00Z",
       matchId: null,
       photoUrls: ["https://signed/u2/1.jpg", "https://signed/u2/2.jpg"],
       myName: "ゆうた",
       myPhotoUrl: "https://signed/u1/me.jpg",
+    });
+  });
+
+  it("数晩の会話の途中は、AIの感想（理由と相性の目安）を出さず、見えている所まで何日目かを出す（設計判断 197）", async () => {
+    const talkingTables: Record<string, Row[]> = {
+      ...tables,
+      proposals: [
+        {
+          ...tables.proposals![0],
+          // 会話の途中の期限は見込みなので、過ぎていても期限切れにしない
+          expires_at: "2026-11-24T11:00:00Z",
+          opens_at: "2026-11-23T10:00:00Z",
+          likes_from: "2026-11-24T21:00:00Z",
+          talk_ends_at: null,
+        },
+      ],
+      agent_messages: [
+        { session_id: "s1", turn: 1, speaker: "a", content: "こんにちは", day: 1 },
+        { session_id: "s1", turn: 7, speaker: "b", content: "昨日の続きです", day: 2 },
+      ],
+    };
+    const supabase = fakeSupabase(talkingTables, {
+      get_proposal_counterpart: [{ ...counterpart, talk_days: 3 }],
+    });
+    expect(await loadProposalDetail(supabase, "u1", PROPOSAL_ID, NOW)).toMatchObject({
+      view: "awaiting_you",
+      talk: "talking",
+      likesFrom: "2026-11-24T21:00:00Z",
+      talkDay: 2,
+      talkDays: 3,
+      reasons: [],
+      compatibility: null,
+    });
+
+    // 会話が終わったら、AIの感想を出す
+    const ended = fakeSupabase(
+      {
+        ...talkingTables,
+        proposals: [
+          {
+            ...talkingTables.proposals![0],
+            expires_at: "2026-11-27T00:00:00Z",
+            talk_ends_at: "2026-11-24T11:00:00Z",
+          },
+        ],
+      },
+      { get_proposal_counterpart: [{ ...counterpart, talk_days: 3 }] },
+    );
+    expect(await loadProposalDetail(ended, "u1", PROPOSAL_ID, NOW)).toMatchObject({
+      view: "awaiting_you",
+      talk: "ended",
+      reasons: ["わたしの側の理由"],
+      compatibility: 75,
     });
   });
 

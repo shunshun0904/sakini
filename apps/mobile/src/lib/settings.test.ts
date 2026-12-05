@@ -40,6 +40,7 @@ const activeProfile = {
   email_notifications: true,
   push_notifications: false,
   discoverable: true,
+  auto_matching: true,
   research_participation: true,
   ai_chat_open: true,
   consented_at: "2026-11-01T00:00:00Z",
@@ -59,6 +60,7 @@ describe("loadSettings", () => {
       emailNotifications: true,
       pushNotifications: false,
       discoverable: true,
+      autoMatching: true,
       researchParticipation: true,
       aiChatOpen: true,
       aiChatEnabled: false,
@@ -70,6 +72,14 @@ describe("loadSettings", () => {
       membership: null,
       refund: null,
     });
+  });
+
+  it("毎晩の自動のAIマッチングを止めていれば、そのとおりに返す（設計判断 197）", async () => {
+    const settings = await loadSettings(
+      fakeSupabase({ ...activeProfile, auto_matching: false }),
+      "u1",
+    );
+    expect(settings).toMatchObject({ autoMatching: false, status: "active" });
   });
 
   it("運営が AIとの会話を使えるようにしている間だけ、切り替えを出す（読めなければ出さない。設計判断 190）", async () => {

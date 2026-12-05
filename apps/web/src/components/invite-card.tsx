@@ -24,7 +24,7 @@ export function InviteCard({
   lead,
 }: {
   summary: ReferralSummary;
-  /** 自分が受け取る特典の種類（女性は AIの会話、それ以外は1か月無料） */
+  /** 自分が受け取る特典の種類（女性は毎晩の自動のAIマッチングが2倍、それ以外は1か月無料） */
   myKind: ReferralRewardKind;
   aiBonusUntilLabel: string | null;
   /** サービスの段階（β版までは特典の使い方の補足を出す） */
@@ -149,7 +149,7 @@ export function InviteCard({
         ) : null}
         {aiBonusUntilLabel ? (
           <div className="flex justify-between gap-3 px-4 py-2.5">
-            <dt className="shrink-0 text-muted">AIの会話が2倍</dt>
+            <dt className="shrink-0 text-muted">AIマッチングが2倍</dt>
             <dd className="text-right font-bold">
               <Phrases
                 text={

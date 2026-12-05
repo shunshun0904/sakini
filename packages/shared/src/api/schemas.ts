@@ -421,6 +421,8 @@ export const settingsUpdateRequestSchema = z
     researchParticipation: z.boolean().optional(),
     /** 提案のお相手が、自分の AI と話せるか（AIとの会話。設計判断 190。既定はオン） */
     aiChatOpen: z.boolean().optional(),
+    /** 毎晩の自動のAIマッチングを受けるか（設計判断 197。既定はオン） */
+    autoMatching: z.boolean().optional(),
   })
   .refine(
     (v) =>
@@ -429,7 +431,8 @@ export const settingsUpdateRequestSchema = z
       v.agentPaused !== undefined ||
       v.discoverable !== undefined ||
       v.researchParticipation !== undefined ||
-      v.aiChatOpen !== undefined,
+      v.aiChatOpen !== undefined ||
+      v.autoMatching !== undefined,
     { error: "変更する項目がありません" },
   );
 export type SettingsUpdateRequest = z.infer<typeof settingsUpdateRequestSchema>;
@@ -440,6 +443,11 @@ export const settingsResponseSchema = z.object({
   discoverable: z.boolean(),
   researchParticipation: z.boolean(),
   aiChatOpen: z.boolean(),
+  /**
+   * 毎晩の自動のAIマッチングを受けるか（設計判断 197）。前の版のサーバーは返さないので、
+   * ないときはオン（既定）として読む（アプリが先に新しくなっても、設定を保存できるように）
+   */
+  autoMatching: z.boolean().default(true),
   status: z.string(),
 });
 export type SettingsResponse = z.infer<typeof settingsResponseSchema>;

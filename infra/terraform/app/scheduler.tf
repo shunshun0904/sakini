@@ -90,12 +90,13 @@ resource "aws_scheduler_schedule" "daily_matching" {
   }
 }
 
-# 未読のメッセージのメール通知（設計判断 64）。夜のバッチと同じタスク定義で、コマンドだけを替えて動かす。
+# 未読のメッセージのメール通知（設計判断 64）と、AI どうしの数晩の会話の知らせ（設計判断 197）。
+# 夜のバッチと同じタスク定義で、コマンドだけを替えて動かす。
 # 失敗したら alerts.tf の「定期のタスクの失敗」で運営に知らせる（次の回でもう一度送るので、やり直しはしない）
 resource "aws_scheduler_schedule" "message_notifications" {
   count                        = var.enable_message_notifications ? 1 : 0
   name                         = "${local.name}-message-notifications"
-  description                  = "Email users about unread messages (python -m sakini_worker.message_notifications)"
+  description                  = "Notify users about unread messages and AI matching talks (python -m sakini_worker.message_notifications)"
   schedule_expression          = var.message_notifications_schedule
   schedule_expression_timezone = "Asia/Tokyo"
 
