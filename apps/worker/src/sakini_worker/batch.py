@@ -20,7 +20,7 @@ AIマッチングの始まりと会話の終わりは、10分ごとのジョブ�
 見える時刻を過ぎてから知らせる（このバッチでは知らせない）。
 
 さがす（設計判断 122）：3. の前に、本人が選んだお相手との会話を作り
-（毎晩の枠とは別。距離の条件は使わない）、3. の後に、翌日の一覧の候補を作り直す
+（毎晩の枠とは別。距離の条件は使わない）、3. の後に、その日（朝から）の一覧の候補を作り直す
 （matching.rank_partners）。
 
 途中で止まっても、同じ晩を二重に話さない（会話の status・days_done・last_talk_on で判定）。
@@ -320,7 +320,7 @@ class DailyMatchingBatch:
         )
         excluded |= {pair_key(p.a.user_id, p.b.user_id) for p in pairs}
 
-        # 翌日のさがすの一覧の候補（今夜会話する組は除く）。会話を始める前に作り、
+        # その日（朝から）のさがすの一覧の候補（今夜会話する組は除く）。会話を始める前に作り、
         # 会話が長引いても朝に間に合わせる
         if not test_only:
             self._refresh_discover_lists(candidates, excluded, run_date, report)
@@ -531,7 +531,7 @@ class DailyMatchingBatch:
         run_date: date,
         report: BatchReport,
     ) -> None:
-        """翌日のさがすの一覧の候補を作り直す。失敗しても、前の晩の一覧を残して会話を続ける。"""
+        """その日（朝から）のさがすの一覧の候補を作り直す。失敗しても、前の晩の一覧を残して会話を続ける。"""
         size = self._settings.batch_discover_size
         if size <= 0:
             return

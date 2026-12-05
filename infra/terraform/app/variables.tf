@@ -178,13 +178,13 @@ variable "batch_memory" {
 }
 
 variable "enable_message_notifications" {
-  description = "未読のメッセージのメール通知を定期に動かす（夜のバッチと同じタスク定義）"
+  description = "未読のメッセージの通知と、AI どうしの数晩の会話の知らせ（始まり・終わり・途中。設計判断 197）を定期に動かす（夜のバッチと同じタスク定義）"
   type        = bool
   default     = true
 }
 
 variable "message_notifications_schedule" {
-  description = "メッセージの通知を動かす間隔（EventBridge Scheduler の式）。15分読まれなかったメッセージを知らせる"
+  description = "メッセージと AI どうしの会話の通知を動かす間隔（EventBridge Scheduler の式）。15分読まれなかったメッセージと、見える時刻を過ぎた AIマッチングの始まり・会話の終わりを知らせる"
   type        = string
   default     = "rate(10 minutes)"
 }
@@ -332,15 +332,15 @@ variable "batch_concurrency" {
 }
 
 variable "batch_schedule" {
-  description = "日次バッチを動かす時刻（EventBridge Scheduler の cron。日本時間）"
+  description = "日次バッチを動かす時刻（EventBridge Scheduler の cron。日本時間）。その日の AI どうしの発言を6時から翌1時までに見せるため、毎晩1時（設計判断 197）"
   type        = string
-  default     = "cron(0 21 * * ? *)"
+  default     = "cron(0 1 * * ? *)"
 }
 
 variable "batch_cron" {
   description = "日次バッチの時刻（Sentry Crons の見張り用。日本時間の crontab。batch_schedule と同じ時刻にする）"
   type        = string
-  default     = "0 21 * * *"
+  default     = "0 1 * * *"
 }
 
 variable "enable_backup" {

@@ -7,10 +7,13 @@ from __future__ import annotations
 
 import itertools
 import random
+import re
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
+from sakini_worker.config import Settings
 from sakini_worker.talk_schedule import JST, TalkSchedule, reveal_times
 
 RUN_DATE = date(2026, 11, 24)
@@ -23,6 +26,21 @@ def at(hour: int, minute: int = 0, day: int = 24) -> datetime:
 
 def gaps(times: list[datetime]) -> list[timedelta]:
     return [later - earlier for earlier, later in itertools.pairwise(times)]
+
+
+def test_daily_batch_runs_when_the_quiet_hours_start() -> None:
+    # 日次バッチは深夜（1時〜6時）の始まりに動き、その日の発言を6時から翌1時までに見せる。
+    # ワーカーの既定（Sentry Crons の見張り）と Terraform の既定（EventBridge Scheduler）をそろえる
+    hour = TalkSchedule().quiet_start_hour
+    assert Settings.model_fields["batch_cron"].default == f"0 {hour} * * *"
+    variables = Path(__file__).resolve().parents[3] / "infra" / "terraform" / "app" / "variables.tf"
+    if not variables.exists():
+        pytest.skip("Terraform の設定がない（ワーカーだけを取り出したとき）")
+    text = variables.read_text(encoding="utf-8")
+    schedule = re.search(r'variable "batch_schedule" \{[^}]*default\s*=\s*"([^"]*)"', text)
+    cron = re.search(r'variable "batch_cron" \{[^}]*default\s*=\s*"([^"]*)"', text)
+    assert schedule and schedule.group(1) == f"cron(0 {hour} * * ? *)"
+    assert cron and cron.group(1) == f"0 {hour} * * *"
 
 
 def test_default_schedule_matches_the_owner_decision() -> None:
