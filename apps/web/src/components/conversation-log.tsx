@@ -1,6 +1,13 @@
 import { TALK_TEXT, groupMessagesByDay } from "@sakini/shared";
 
-type LogMessage = { turn: number; speaker: "a" | "b"; content: string; day?: number | null };
+type LogMessage = {
+  turn: number;
+  speaker: "a" | "b";
+  content: string;
+  day?: number | null;
+  /** 発言の下に小さく出す一言（運営の画面で、まだ見せていない・見せない発言の印に使う） */
+  note?: string | null;
+};
 
 /**
  * AIどうしの会話ログ。mySide の発言を右側に出す（運営の画面では null で左右を a / b に固定）。
@@ -51,6 +58,7 @@ export function ConversationLog({
           >
             {m.content}
           </p>
+          {m.note ? <p className="text-[11px] font-bold text-warn">{m.note}</p> : null}
         </div>
       </li>
     );

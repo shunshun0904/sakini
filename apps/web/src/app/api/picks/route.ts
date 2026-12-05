@@ -36,7 +36,7 @@ export const POST = withErrorHandling(async (request: Request) => {
     if (error.code === "23505") {
       throw new HttpError(
         "conflict",
-        "このお相手は選んであります。毎晩のAIの会話で、AIが話します。",
+        "このお相手は選んであります。次の夜から、AIどうしが話し始めます。",
       );
     }
     if (error.code === "54000") {

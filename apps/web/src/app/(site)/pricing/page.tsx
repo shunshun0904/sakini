@@ -62,7 +62,7 @@ const STAGES: Stage[] = [
     name: "AIマッチング",
     icon: SparkleIcon,
     prices: [{ label: "どなたも無料", free: true }],
-    body: "毎晩、あなたのAIがお相手のAIとおしゃべり。お互いのAIが「相性がよさそう」と判断したら、AIマッチング。会話と一緒にお相手を紹介します。",
+    body: "毎晩、あなたのAIが新しいお相手を選びます（AIマッチング）。AIどうしが数日かけて話し、その会話が毎日少しずつ届きます。",
   },
   {
     step: "STEP 2",
@@ -150,7 +150,7 @@ const FAQ: Faq[] = [
   },
   {
     q: "友だちを紹介すると、特典はありますか？",
-    a: `はい。マイページの招待リンクから友だちが登録し、年齢確認が済むと、あなたと友だちの両方に特典があります。男性・その他の方は有料会員が1か月無料、女性は${REFERRAL_AI_BONUS_DAYS}日間、毎晩のAIの会話が${REFERRAL_AI_BONUS_MULTIPLIER}倍（1晩に最大${NIGHTLY_AI_SESSIONS}回→${NIGHTLY_AI_SESSIONS * REFERRAL_AI_BONUS_MULTIPLIER}回）になります。紹介した人が受け取れる特典は、1か月に${REFERRAL_MONTHLY_LIMIT}人分までです。`,
+    a: `はい。マイページの招待リンクから友だちが登録し、年齢確認が済むと、あなたと友だちの両方に特典があります。男性・その他の方は有料会員が1か月無料、女性は${REFERRAL_AI_BONUS_DAYS}日間、毎晩の自動のAIマッチングが${REFERRAL_AI_BONUS_MULTIPLIER}倍（一晩に${NIGHTLY_AI_SESSIONS}人→${NIGHTLY_AI_SESSIONS * REFERRAL_AI_BONUS_MULTIPLIER}人）になります。紹介した人が受け取れる特典は、1か月に${REFERRAL_MONTHLY_LIMIT}人分までです。`,
   },
   {
     q: "登録したあとで、性別を変えられますか？",

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CONVERSATION_FLAG_LABELS } from "@sakini/shared";
+import { CONVERSATION_FLAG_LABELS, formatJstMoment } from "@sakini/shared";
 import { z } from "zod";
 import { ConversationLog, toReasons } from "@/components/conversation-log";
 import { Card, PageTitle } from "@/components/ui/card";
@@ -10,7 +10,28 @@ import { recordOperatorAction } from "@/lib/audit";
 
 const FLAG_STATUS_LABELS = { open: "未対応", resolved: "対応済み", dismissed: "問題なし" } as const;
 
-/** エージェント同士の会話ログと双方の判定（品質の確認と研究開発のため） */
+/** 数晩の会話を終えた理由（agent_sessions.ended_reason。本人には見せない。設計判断 197） */
+const ENDED_REASON_LABELS: Record<string, string> = {
+  completed: "話し終えた",
+  matched: "本マッチングになった",
+  blocked: "ブロックされた",
+  unavailable: "利用停止・退会など",
+  failed: "発言を作れなかった",
+  flagged: "不適切な内容が見つかった",
+};
+
+/** 本人に見せる時刻の印（見せない発言・まだ見せていない発言・判定だけに付ける） */
+function visibilityNote(visibleAt: string | null, now: Date): string | null {
+  if (visibleAt === null) return "本人には見せない（安全の確かめで止めた晩）";
+  return new Date(visibleAt).getTime() > now.getTime()
+    ? `${formatJstMoment(visibleAt)}から本人に見える`
+    : null;
+}
+
+/**
+ * エージェント同士の会話ログと双方の判定（品質の確認と研究開発のため）。
+ * 数晩の会話（設計判断 197）は日ごとに区切り、本人にまだ見せていない・見せない発言と判定に印を付ける
+ */
 export default async function SessionDetailPage(props: PageProps<"/admin/sessions/[id]">) {
   const { admin, operator } = await requireOperatorPage();
   const { id } = await props.params;
@@ -33,10 +54,13 @@ export default async function SessionDetailPage(props: PageProps<"/admin/session
   const [messagesResult, judgmentsResult, profilesResult, flagsResult] = await Promise.all([
     admin
       .from("agent_messages")
-      .select("turn, speaker, content")
+      .select("turn, speaker, content, day, visible_at")
       .eq("session_id", id)
       .order("turn"),
-    admin.from("agent_judgments").select("side, decision, score, reasons").eq("session_id", id),
+    admin
+      .from("agent_judgments")
+      .select("side, decision, score, reasons, visible_at")
+      .eq("session_id", id),
     admin
       .from("profiles")
       .select("user_id, display_name")
@@ -58,12 +82,26 @@ export default async function SessionDetailPage(props: PageProps<"/admin/session
   );
   const nameA = names.get(session.user_a) ?? "退会した利用者";
   const nameB = names.get(session.user_b) ?? "退会した利用者";
+  // 数晩の会話か（前の流れの会話は、1晩の発言の数を持たない）
+  const multiDay = session.turns_per_day !== null;
+  const now = new Date();
+  const messages = (messagesResult.data ?? []).map((m) => ({
+    ...m,
+    note: multiDay ? visibilityNote(m.visible_at, now) : null,
+  }));
+  const talkLabel = multiDay
+    ? `・${session.days_done}／${session.talk_days}晩${
+        session.ended_reason
+          ? `（${ENDED_REASON_LABELS[session.ended_reason] ?? session.ended_reason}）`
+          : ""
+      }`
+    : "";
 
   return (
     <div className="space-y-6">
       <PageTitle
         title={`${nameA} × ${nameB}`}
-        lead={`${session.run_date}・${session.engine_name} ${session.engine_version}・${session.status}`}
+        lead={`${session.run_date}・${session.engine_name} ${session.engine_version}・${session.status}${talkLabel}`}
       />
 
       <div className="grid gap-3 sm:grid-cols-2">
@@ -81,6 +119,9 @@ export default async function SessionDetailPage(props: PageProps<"/admin/session
                     <li key={r}>{r}</li>
                   ))}
                 </ul>
+              ) : null}
+              {j && multiDay && visibilityNote(j.visible_at, now) ? (
+                <p className="text-xs font-bold text-warn">{visibilityNote(j.visible_at, now)}</p>
               ) : null}
             </Card>
           );
@@ -107,9 +148,10 @@ export default async function SessionDetailPage(props: PageProps<"/admin/session
       <Card className="space-y-4">
         <p className="font-bold">会話ログ</p>
         <ConversationLog
-          messages={messagesResult.data ?? []}
+          messages={messages}
           mySide={null}
           labels={{ a: `${nameA}のエージェント`, b: `${nameB}のエージェント` }}
+          byDay={multiDay}
         />
       </Card>
 

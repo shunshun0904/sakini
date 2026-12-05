@@ -59,8 +59,8 @@ export type DiscoverState = (typeof DISCOVER_STATES)[number];
 /**
  * 選んだお相手の状態（GET /api/picks）
  * - queued：次の毎晩の会話（日次バッチ）で AI が話す
- * - scheduled：会話を作り、AI が話す順番を待っている
- * - talked：AI が話した（AIマッチングしたときは proposalId が入る）
+ * - scheduled：会話を作り、AI が話し始めるのを待っている（1晩目の発言が見えるまで）
+ * - talked：AI が話した（AIマッチングして、最初の発言が見えたら proposalId が入る。設計判断 197）
  * - skipped：今回は AI が話せなかった（理由は出さない）
  */
 export const PICK_STATUSES = ["queued", "scheduled", "talked", "skipped"] as const;
@@ -92,12 +92,12 @@ export function marriageIntentLabel(value: string | null | undefined): string | 
 /** さがすの文言（Web とアプリで共通） */
 export const DISCOVER_TEXT = {
   title: "さがす",
-  lead: "気になる人を選ぶと、毎晩のAIの会話で、あなたのAIがお相手のAIと話します。相性がよさそうなら、AIマッチングとしてお互いに紹介が届きます。選んだことは、お相手には伝わりません。",
+  lead: "気になる人を選ぶと、次の夜から、あなたのAIがお相手のAIと話し始めます（AIマッチング）。AIどうしは数日かけて話し、その会話はお互いに届きます。選んだことは、お相手には伝わりません。",
   photoNote: "写真はぼかしています。AIマッチングすると、はっきり見えます。",
   pick: "この人と話してもらう",
   picked: "AIが話す予定です",
   confirm: (name: string) =>
-    `${name}さんと、毎晩のAIの会話で、あなたのAIが話します。選んだことは、${name}さんには伝わりません。`,
+    `${name}さんと、次の夜から、あなたのAIが話し始めます。選んだことは、${name}さんには伝わりません。`,
   confirmSubmit: "選ぶ",
   cancel: "やめる",
   picksLeft: (left: number, daily: number) =>
@@ -132,7 +132,7 @@ export const DISCOVER_TEXT = {
   picksEmpty: "まだ選んだお相手はいません。",
   pickStatus: {
     queued: "AIが話す予定です",
-    scheduled: "AIが話す順番を待っています",
+    scheduled: "AIが話し始めるのを待っています",
     talked: "AIが話しました",
     skipped: "今回はAIが話せませんでした",
   } satisfies Record<PickStatus, string>,
@@ -146,5 +146,5 @@ export const DISCOVER_TEXT = {
   blocked: (name: string) => `${name}さんをブロックしました。今後この方とはペアになりません。`,
   settingLabel: "さがすに出る",
   settingDescription:
-    "オンにすると、互いの条件に合う人の「さがす」に、ぼかした写真・ニックネーム・年齢・居住地・AIがまとめた紹介文の冒頭などが出ます。オフにすると、あなたもさがすを使えません。毎晩のAIマッチングは続きます。",
+    "オンにすると、互いの条件に合う人の「さがす」に、ぼかした写真・ニックネーム・年齢・居住地・AIがまとめた紹介文の冒頭などが出ます。オフにすると、あなたもさがすを使えません。毎晩の自動のAIマッチングは続きます。",
 } as const;

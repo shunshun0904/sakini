@@ -1,17 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { SparkleIcon } from "@/components/icons";
+import { HeartIcon, SparkleIcon } from "@/components/icons";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 
 type Side = "theirs" | "mine";
 
-/** 見本の会話（実在の利用者の会話ではない） */
-const LINES: { side: Side; text: string }[] = [
-  { side: "theirs", text: "休日はカフェ巡りが好きなんです☕" },
-  { side: "mine", text: "わかります！おすすめのお店、教えてほしいです" },
-  { side: "theirs", text: "駅の近くに、本が読める静かなお店があって" },
-  { side: "mine", text: "いいですね。ゆっくり話せそうです" },
+/** 見本の会話（実在の利用者の会話ではない）。AIどうしは数日かけて話す（設計判断 197） */
+const LINES: { side: Side; text: string; day: number }[] = [
+  { side: "theirs", text: "休日はカフェ巡りが好きなんです☕", day: 1 },
+  { side: "mine", text: "わかります！おすすめのお店、教えてほしいです", day: 1 },
+  { side: "theirs", text: "昨日の話の続きです。駅の近くに、本が読める静かなお店があって", day: 2 },
+  { side: "mine", text: "いいですね。ゆっくり話せそうです", day: 2 },
 ];
 
 type Frame = {
@@ -19,17 +19,19 @@ type Frame = {
   shown: number;
   /** 入力中の印を出す側 */
   typing?: Side;
-  judging?: boolean;
-  matched?: boolean;
+  /** 会話が数日続くことを見せる */
+  continuing?: boolean;
+  /** 会話を読んで「いいね」する */
+  liked?: boolean;
   /** 次の繰り返しの前に、全体を薄くして消す */
   leaving?: boolean;
   ms: number;
 };
 
-/** 判定の結果（動きを減らす設定のときは、全部の発言とこれを止めたまま見せる） */
-const MATCHED: Frame = { shown: 4, matched: true, ms: 2800 };
+/** 終わり（動きを減らす設定のときは、全部の発言とこれを止めたまま見せる） */
+const LIKED: Frame = { shown: 4, liked: true, ms: 2800 };
 
-/** 入力中 → 発言 → …… → 相性の判定 → AIマッチング、を繰り返す */
+/** 入力中 → 発言 → ……（1日目・2日目）→ 会話は続く → 読んで「いいね」、を繰り返す */
 const FRAMES: Frame[] = [
   { shown: 0, typing: "theirs", ms: 800 },
   { shown: 1, ms: 900 },
@@ -39,9 +41,9 @@ const FRAMES: Frame[] = [
   { shown: 3, ms: 1000 },
   { shown: 3, typing: "mine", ms: 800 },
   { shown: 4, ms: 900 },
-  { shown: 4, judging: true, ms: 1500 },
-  MATCHED,
-  { ...MATCHED, leaving: true, ms: 600 },
+  { shown: 4, continuing: true, ms: 1500 },
+  LIKED,
+  { ...LIKED, leaving: true, ms: 600 },
 ];
 /** サーバーで描く形（最初の発言だけ）。JavaScript が動く前も空にしない */
 const FIRST = 1;
@@ -52,7 +54,8 @@ const BUBBLE: Record<Side, string> = {
 };
 
 /**
- * トップの「AIどうしの会話」の見本。あなたのAIとお相手のAIが話して、相性を確かめるまでを繰り返す（設計判断 116）。
+ * トップの「AIどうしの会話」の見本。AIマッチングしたお相手と、あなたのAIが数日かけて話し、その会話を読んで
+ * 「いいね」するまでを繰り返す（設計判断 116・197）。
  * 飾りなので読み上げない（同じ内容は、下の「二段階のマッチング」に文で書いてある）
  */
 export function AiChatDemo() {
@@ -63,12 +66,12 @@ export function AiChatDemo() {
     if (reduced) return;
     const timer = window.setTimeout(
       () => setIndex((i) => (i + 1) % FRAMES.length),
-      FRAMES[index]?.ms ?? MATCHED.ms,
+      FRAMES[index]?.ms ?? LIKED.ms,
     );
     return () => window.clearTimeout(timer);
   }, [index, reduced]);
 
-  const frame = reduced ? MATCHED : (FRAMES[index] ?? MATCHED);
+  const frame = reduced ? LIKED : (FRAMES[index] ?? LIKED);
   // 光の粒は、いま話している側から相手の側へ流れる
   const speaker = frame.typing ?? LINES[frame.shown - 1]?.side ?? "theirs";
 
@@ -87,13 +90,28 @@ export function AiChatDemo() {
         </span>
         <Orb label="あなたのAI" side="mine" active={speaker === "mine"} />
       </div>
+      <p className="flex items-center justify-center gap-1 pb-2 text-[11px] font-bold text-brand-strong">
+        <SparkleIcon width={12} height={12} />
+        AIマッチング
+      </p>
 
       <ol
-        className={`min-h-[15.5rem] space-y-2 transition-opacity duration-500 ${
+        className={`min-h-[19rem] space-y-2 transition-opacity duration-500 ${
           frame.leaving ? "opacity-0" : "opacity-100"
         }`}
       >
-        {LINES.slice(0, frame.shown).map((line) => (
+        {LINES.slice(0, frame.shown).map((line, i) => [
+          // その日の最初の発言の前に、何日目かの区切りを出す
+          line.day !== LINES[i - 1]?.day ? (
+            <li
+              key={`day-${line.day}`}
+              className="flex animate-fade items-center gap-2 text-[11px] font-bold text-muted"
+            >
+              <span className="h-px flex-1 bg-line" />
+              {line.day}日目
+              <span className="h-px flex-1 bg-line" />
+            </li>
+          ) : null,
           <li
             key={line.text}
             className={`flex ${line.side === "mine" ? "justify-end" : "justify-start"}`}
@@ -105,8 +123,8 @@ export function AiChatDemo() {
             >
               {line.text}
             </p>
-          </li>
-        ))}
+          </li>,
+        ])}
         {frame.typing ? (
           <li
             key="typing"
@@ -136,19 +154,19 @@ export function AiChatDemo() {
           frame.leaving ? "opacity-0" : "opacity-100"
         }`}
       >
-        {frame.judging ? (
+        {frame.continuing ? (
           <p className="text-aurora animate-fade text-xs font-bold tracking-wider">
-            お互いのAIが、相性を確かめています…
+            AIどうしの会話は、数日かけて続きます…
           </p>
         ) : null}
-        {frame.matched ? (
+        {frame.liked ? (
           <>
             <p className="inline-flex animate-pop items-center gap-1.5 rounded-full bg-[linear-gradient(110deg,var(--color-brand),var(--color-brand-2))] px-4 py-1 text-sm font-bold text-white shadow-[0_8px_28px_-8px_color-mix(in_srgb,var(--color-glow-1)_90%,transparent)]">
-              <SparkleIcon width={16} height={16} />
-              AIマッチング
+              <HeartIcon filled width={16} height={16} />
+              いいね
             </p>
             <p className="mt-1 animate-fade text-[11px] text-muted">
-              お互いのAIが「相性がよさそう」と判断
+              会話を読んで、決めるのはあなた
             </p>
           </>
         ) : null}

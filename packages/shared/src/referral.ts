@@ -13,12 +13,12 @@ import type { ServicePhase } from "./phase";
 
 /** 紹介した人が特典を受け取れるのは、1か月（日本時間）に何人分まで */
 export const REFERRAL_MONTHLY_LIMIT = 5;
-/** 女性の特典：毎晩のAIの会話が2倍になる日数（設計判断 164。DB の grant_referral_reward()・set_service_phase() と合わせる） */
+/** 女性の特典：毎晩の自動のAIマッチングが2倍になる日数（設計判断 164。DB の grant_referral_reward()・set_service_phase() と合わせる） */
 export const REFERRAL_AI_BONUS_DAYS = 60;
-/** 女性の特典：毎晩のAIの会話を何倍にするか（ワーカーの batch.py の REFERRAL_AI_BONUS_MULTIPLIER と合わせる） */
+/** 女性の特典：毎晩の自動のAIマッチングを何倍にするか（ワーカーの batch.py の REFERRAL_AI_BONUS_MULTIPLIER と合わせる） */
 export const REFERRAL_AI_BONUS_MULTIPLIER = 2;
-/** 毎晩のAIの会話の、1晩の上限（DB の plan_limits.daily_sessions。特典の説明に使う） */
-export const NIGHTLY_AI_SESSIONS = 3;
+/** 毎晩の自動のAIマッチングの、一晩の人数（DB の plan_limits.daily_sessions。設計判断 197。特典の説明に使う） */
+export const NIGHTLY_AI_SESSIONS = 2;
 /** 女性以外の特典：有料会員が無料になる日数（申し込み時の無料期間として使う） */
 export const REFERRAL_FREE_MONTH_DAYS = 30;
 /** 招待リンクを開いたときに、招待コードを覚えておく Cookie */
@@ -42,7 +42,7 @@ export type ReferralClaimResult =
 
 export type ReferralRewardKind = "free_month" | "ai_bonus";
 
-/** 性別ごとの特典の種類（女性は無料なので、AIの会話を増やす） */
+/** 性別ごとの特典の種類（女性は無料なので、毎晩の自動のAIマッチングを増やす） */
 export function referralRewardKind(gender: Gender | null | undefined): ReferralRewardKind {
   return messagingIsFree(gender) ? "ai_bonus" : "free_month";
 }
@@ -54,8 +54,8 @@ export const REFERRAL_BENEFITS: Record<ReferralRewardKind, { title: string; body
     body: `男性・その他の方は、有料会員（${MEMBERSHIP_PRICE_LABEL}）が1か月無料になります。有料会員中なら次の請求から1か月分を値引きし、まだなら申し込むときの1か月目が無料になります。`,
   },
   ai_bonus: {
-    title: `${REFERRAL_AI_BONUS_DAYS}日間、毎晩のAIの会話が${REFERRAL_AI_BONUS_MULTIPLIER}倍`,
-    body: `女性は、${REFERRAL_AI_BONUS_DAYS}日間、毎晩のAIの会話が${REFERRAL_AI_BONUS_MULTIPLIER}倍（1晩に最大${NIGHTLY_AI_SESSIONS}回→${NIGHTLY_AI_SESSIONS * REFERRAL_AI_BONUS_MULTIPLIER}回）になります。AIマッチングの機会が増えます。`,
+    title: `${REFERRAL_AI_BONUS_DAYS}日間、毎晩のAIマッチングが${REFERRAL_AI_BONUS_MULTIPLIER}倍`,
+    body: `女性は、${REFERRAL_AI_BONUS_DAYS}日間、毎晩の自動のAIマッチングが${REFERRAL_AI_BONUS_MULTIPLIER}倍（一晩に${NIGHTLY_AI_SESSIONS}人→${NIGHTLY_AI_SESSIONS * REFERRAL_AI_BONUS_MULTIPLIER}人）になります。AIどうしが話すお相手が増えます。`,
   },
 };
 

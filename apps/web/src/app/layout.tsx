@@ -35,7 +35,7 @@ export const metadata: Metadata = {
     template: "%s | Sakini",
   },
   description:
-    "次世代マッチングアプリ「Sakini」。出会う前に、あなたのAIとお相手のAIが先に話します。お互いのAIが「相性がよさそう」と判断した人とだけ、やり取りが始まります。",
+    "次世代マッチングアプリ「Sakini」。出会う前に、あなたのAIとお相手のAIが数日かけて話します。その会話を読んで、お互いに「いいね」した人とだけ、やり取りが始まります。",
   // 既定は検索に載せない。公開のページだけが、掲載を始めたときに上書きする（lib/indexing.ts。設計判断 120）
   robots: { index: false, follow: false },
 };

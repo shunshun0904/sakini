@@ -120,6 +120,7 @@ export default async function SettingsPage() {
           paused={profile.status === "paused"}
           canPause={canPause}
           discoverable={profile.discoverable}
+          autoMatching={profile.auto_matching}
         />
       </section>
 

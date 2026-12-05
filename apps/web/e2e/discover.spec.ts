@@ -227,9 +227,7 @@ test("さがすの画面：ホームでログインボーナスがたまり、�
 
   // 選ぶ：確かめてから選ぶ。選ぶと、AI が話す予定と出て、今日の残りが減る
   await card.getByRole("button", { name: "この人と話してもらう" }).click();
-  await expect(
-    card.getByText("ひなさんと、毎晩のAIの会話で、あなたのAIが話します。"),
-  ).toBeVisible();
+  await expect(card.getByText("ひなさんと、次の夜から、あなたのAIが話し始めます。")).toBeVisible();
   await card.getByRole("button", { name: "選ぶ", exact: true }).click();
   await expect(card.getByText("AIが話す予定です")).toBeVisible();
   await expect(page.getByText("今日あと2人選べます")).toBeVisible();

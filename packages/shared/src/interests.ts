@@ -10,7 +10,7 @@ export function interestLabels(values: readonly string[] | null | undefined): st
     .filter((label, i) => label !== values[i]);
 }
 
-/** jsonb の理由の配列（相性がよさそうと判定した理由）を文字列の配列にする */
+/** jsonb の理由の配列（あなたの AI の判定の理由。数晩の会話では「AIの感想」）を文字列の配列にする */
 export function toReasons(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 }
