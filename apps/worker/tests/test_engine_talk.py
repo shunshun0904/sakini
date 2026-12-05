@@ -30,9 +30,11 @@ from sakini_worker.engine.prompts import (
     CONCERN_MINOR_V5,
     END_MARKER,
     TALK_PROMPT_VERSION,
+    VALUES_TOPICS,
     build_agent_system_prompt,
     build_agent_talk_system_prompt,
     concern_definitions,
+    first_person_rule,
     safety_review_system_prompt,
 )
 
@@ -110,7 +112,8 @@ def test_each_day_tells_who_starts_and_who_ends_the_day() -> None:
 
     # その日の最初に話す側：前の日の最後の相手の発言に、日の切れ目の知らせを添える。
     # 前の日の締めくくりや知らせには返事をしない（talk-v2。設計判断 202）。締めくくりへのお礼や、
-    # 持ち越した話を「次に」とまた延ばすことも止める（talk-v3。設計判断 204）
+    # 持ち越した話を「次に」とまた延ばすことも止める（talk-v3。設計判断 204）。まだ話していない
+    # 暮らしの大事な考えから始めてもよい（talk-v4。設計判断 206）
     assert first_a["messages"][-1] == {
         "role": "user",
         "content": "発言5です。\n\n"
@@ -119,7 +122,8 @@ def test_each_day_tells_who_starts_and_who_ends_the_day() -> None:
         "この知らせには返事をしない（「了解」「また明日ね」「こちらこそありがとう」などと書かない）。"
         "前の日のことに触れるなら、「昨日は」と過ぎた日のこととして話す。前の日に「また次に」と持ち越した"
         "話は今日話せるので、「次に聞けるのを楽しみにしています」のように、また先に延ばさない。"
-        "前の日の話の続きか、新しい話題から始めてください。）",
+        f"人物像に書かれた暮らしの大事な考え（{VALUES_TOPICS}）で、まだ話していないものがあれば、"
+        "そこから始めてもよい。前の日の話の続きや、新しい話題から始めてもよい。）",
     }
     assert "今日は2日目で、今日あなたが話すのは3回" in first_a["system"]
     assert "前の日までの話を覚えていて" in first_a["system"]
@@ -132,12 +136,12 @@ def test_each_day_tells_who_starts_and_who_ends_the_day() -> None:
         "（ひよりさんの代わりに話すAIから話しかけられました。）"
     )
     # その日の最後の発言の側にだけ、ひと区切りの案内を添える（最後の日ではない）。
-    # 聞かれたことの答えは次の日に持ち越さない（talk-v3。設計判断 204）
+    # 聞かれたことの答えは次の日に持ち越さない（talk-v3。設計判断 204）。「本人に聞いてみます」とは
+    # 書かず、人物像に書かれている範囲で答えるよう伝える（talk-v4。設計判断 206）
     assert last_b["messages"][-1]["content"] == (
         "発言10です。\n\n（今日の会話は、あなたのこの発言で終わりです。会話は次の日も続きます。"
-        "相手の話に答えたうえで、短くひと区切りしてください。聞かれたことの答えを「また次に」と次の日に"
-        "持ち越さない（人物像にないことは作らずに「本人に聞いてみます」と答える）。"
-        "新しい質問はしないでください。）"
+        "相手の話に答えたうえで、短くひと区切りしてください。聞かれたことには、人物像に書かれている"
+        "範囲で今日のうちに答え、「また次に」と次の日に持ち越さない。新しい質問はしないでください。）"
     )
     for call in messages.create_calls[:-1]:
         assert "あなたのこの発言で" not in call["messages"][-1]["content"]
@@ -383,11 +387,12 @@ def test_talk_prompt_replaces_only_the_end_marker_rule_of_the_agent_prompt() -> 
         "- 1日目は、挨拶と共通の話題で打ち解ける",
         "- おはよう・こんばんは・おやすみ など、時間帯のあいさつは使わない"
         "（発言が相手に届く時刻は決まっていない）",
+        first_person_rule("ひより"),
     ]
-    # 話し方の節（発言を書く直前に読む）は最後のまま
-    assert day1.index("## 会話の進め方（3日に分けて話す）") < day1.index(
-        "## 話し方（毎回の発言で必ず守る）"
-    )
+    # 話し方の節（発言を書く直前に読む）は最後のままで、その最初に一人称の1行を置く（talk-v4）
+    style = day1.index("## 話し方（毎回の発言で必ず守る）")
+    assert day1.index("## 会話の進め方（3日に分けて話す）") < style
+    assert day1[style + 1] == first_person_rule("ひより")
     final = build_agent_talk_system_prompt("v2", A, B, day=3, talk_days=3, my_turns=3)
     assert "今日が最後の日" in final and "1日目は" not in final
     # v3 は v3 の1行を足し、v0・v1 は v2 をもとにする
@@ -398,6 +403,24 @@ def test_talk_prompt_replaces_only_the_end_marker_rule_of_the_agent_prompt() -> 
     )
     with pytest.raises(ValueError):
         build_agent_talk_system_prompt("v9", A, B, day=1, talk_days=3, my_turns=3)
+
+
+def test_talk_prompt_asks_to_speak_as_the_person_in_the_first_person() -> None:
+    # 評価 v16 で、自分の本人を三人称で語る AI が3人いた。本人として一人称で話し、「人物像」という
+    # 言葉は会話に出さない（talk-v4。オーナーの判断。設計判断 206）
+    rule = first_person_rule("ひより")
+    assert rule.startswith("- ひよりさん本人として、一人称（私・僕・俺など")
+    assert "「ひよりさんは…みたいです」「ひよりさんのAIとして」" in rule
+    assert "書かれていないことは作らない" in rule
+    assert "「人物像」という言葉は会話に出さない" in rule
+    for day in (1, 2, 3):
+        system = build_agent_talk_system_prompt("v2", A, B, day=day, talk_days=3, my_turns=3)
+        assert system.count(rule) == 1
+    # 相手の名前ではなく、自分の本人の名前で書く
+    b_system = build_agent_talk_system_prompt("v2", B, A, day=1, talk_days=3, my_turns=3)
+    assert first_person_rule("みなと") in b_system and rule not in b_system
+    # 1回で話し切る会話（サンプル会話）の指示は変えない
+    assert "一人称" not in build_agent_system_prompt("v2", A, B, "a", 12)
 
 
 def test_talk_version_is_recorded_separately() -> None:
