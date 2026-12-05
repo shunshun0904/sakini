@@ -1,11 +1,18 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import {
   AGENT_ACTION_TEXT,
+  AGENT_BIRTH_TEXT,
   AGENT_LIMIT_TEXT,
+  PERSONA_TEXT_FOLD,
+  agentGreeting,
   type AgentPreviewResponse,
   type Persona,
 } from "@sakini/shared";
 import { AgentView } from "./agent-view";
+
+// 端末の「動きを減らす」。既定はオン（作っている段で最短の時間を待たない）にし、待つ動きは個別に確かめる
+const mockReduced = jest.fn(() => true);
+jest.mock("@/lib/reduced-motion", () => ({ useReducedMotion: () => mockReduced() }));
 
 const persona: Persona = {
   id: "persona-1",
@@ -30,6 +37,7 @@ const preview: AgentPreviewResponse = {
 function renderAgent(overrides: Partial<Parameters<typeof AgentView>[0]> = {}) {
   const props = {
     initialPersona: persona,
+    avatarSeed: "user-1",
     onboarding: false,
     onGenerate: jest.fn().mockResolvedValue({ ok: true, persona, next: "/onboarding/age" }),
     onPreview: jest.fn().mockResolvedValue({ ok: true, preview }),
@@ -42,12 +50,20 @@ function renderAgent(overrides: Partial<Parameters<typeof AgentView>[0]> = {}) {
 }
 
 describe("AgentView", () => {
+  afterEach(() => {
+    mockReduced.mockReturnValue(true);
+    jest.useRealTimers();
+  });
+
   it("まだなければ作り、作ったらサンプル会話と判定を出す", async () => {
     const { props, view } = renderAgent({ initialPersona: null, onboarding: true });
     await view;
-    expect(screen.getByText(/自己紹介と話し方を作ります/)).toBeTruthy();
+    expect(screen.getByText(/自己紹介と話し方、見た目を作ります/)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "あなたのAIを作る" }));
     expect(props.onGenerate).toHaveBeenCalled();
+    // できあがったら、アバターが出てくる（設計判断 201）
+    expect(await screen.findByText(AGENT_BIRTH_TEXT.born)).toBeTruthy();
+    expect(screen.getByLabelText(AGENT_BIRTH_TEXT.avatarLabel)).toBeTruthy();
     expect(await screen.findByLabelText("あなたのAI：はじめまして！")).toBeTruthy();
     expect(screen.getByLabelText("テスト相手のAI：こんにちは、旅行が好きです。")).toBeTruthy();
     expect(screen.getByText(/相性あり（スコア 0.82）/)).toBeTruthy();
@@ -140,5 +156,93 @@ describe("AgentView", () => {
     expect(await screen.findByText("サンプル会話を作れませんでした。")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "同じ回答でAIを作り直す" }));
     expect(await screen.findByText("AIを作れませんでした。")).toBeTruthy();
+  });
+
+  describe("アバターと、作るときの演出（設計判断 201）", () => {
+    it("アバターを名前付きの画像として出し、話し方に合わせたあいさつを添える", async () => {
+      const { view } = renderAgent();
+      await view;
+      expect(screen.getByLabelText(AGENT_BIRTH_TEXT.avatarLabel)).toBeTruthy();
+      expect(
+        screen.getByLabelText(`あなたのAIのあいさつ：${agentGreeting(persona.style)}`),
+      ).toBeTruthy();
+      // ふだんは「できました」を出さない（作った直後だけ）
+      expect(screen.queryByText(AGENT_BIRTH_TEXT.born)).toBeNull();
+    });
+
+    it("作っている間は段を順に見せ、早くできても最短の時間は待ってから、アバターが出てくる", async () => {
+      mockReduced.mockReturnValue(false);
+      jest.useFakeTimers();
+      const { props, view } = renderAgent();
+      await view;
+      await fireEvent.press(screen.getByRole("button", { name: AGENT_ACTION_TEXT.regenerate }));
+      expect(props.onGenerate).toHaveBeenCalledTimes(1);
+      expect(screen.getByText(AGENT_BIRTH_TEXT.recreating)).toBeTruthy();
+      expect(screen.getByText(AGENT_BIRTH_TEXT.steps[0])).toBeSelected();
+      // 作っている間は、設定のカードの代わりに段を出す
+      expect(screen.queryByText(persona.personaText)).toBeNull();
+
+      // 段は 0.2 秒ごとに経った時間を確かめて進める（区切りを過ぎた次の確かめで切り替わる）
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(AGENT_BIRTH_TEXT.stepMs + 200);
+      });
+      expect(screen.getByText(AGENT_BIRTH_TEXT.steps[0])).not.toBeSelected();
+      expect(screen.getByText(AGENT_BIRTH_TEXT.steps[1])).toBeSelected();
+      // 作り終えていても、最短の時間まではアバターを出さない
+      expect(screen.queryByText(AGENT_BIRTH_TEXT.born)).toBeNull();
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(AGENT_BIRTH_TEXT.minMs);
+      });
+      expect(screen.getByText(AGENT_BIRTH_TEXT.born)).toBeTruthy();
+      expect(screen.getByLabelText(AGENT_BIRTH_TEXT.avatarLabel)).toBeTruthy();
+      expect(screen.queryByText(AGENT_BIRTH_TEXT.recreating)).toBeNull();
+      // 続けてサンプル会話も作る
+      expect(props.onPreview).toHaveBeenCalledTimes(1);
+    });
+
+    it("作れなかったときは、最短の時間を待たずに段を閉じて理由を出す", async () => {
+      mockReduced.mockReturnValue(false);
+      jest.useFakeTimers();
+      const { view } = renderAgent({
+        onGenerate: jest.fn().mockResolvedValue({ ok: false, message: "AIを作れませんでした。" }),
+      });
+      await view;
+      await fireEvent.press(screen.getByRole("button", { name: AGENT_ACTION_TEXT.regenerate }));
+      expect(screen.getByText("AIを作れませんでした。")).toBeTruthy();
+      expect(screen.queryByText(AGENT_BIRTH_TEXT.recreating)).toBeNull();
+      // 前の設定とアバターに戻る
+      expect(screen.getByText(persona.personaText)).toBeTruthy();
+      expect(screen.getByLabelText(AGENT_BIRTH_TEXT.avatarLabel)).toBeTruthy();
+    });
+
+    it("設定の文章が長ければ、はじめは3行だけ見せ、「続きを読む」で開いて「閉じる」で戻す", async () => {
+      const long = {
+        ...persona,
+        personaText:
+          "ゆうたさんの代わりに話すAIです。\n・会社員／未婚／子ども：いない\n・趣味：旅行、カフェ巡り、映画\n・休日は友人と出かけることが多く、新しいお店を探すのが好きです。",
+      };
+      const { view } = renderAgent({ initialPersona: long });
+      await view;
+      const text = screen.getByText(long.personaText);
+      expect(text.props.numberOfLines).toBe(PERSONA_TEXT_FOLD.lines);
+      const more = screen.getByRole("button", { name: PERSONA_TEXT_FOLD.more });
+      expect(more).not.toBeExpanded();
+
+      await fireEvent.press(more);
+      expect(screen.getByText(long.personaText).props.numberOfLines).toBeUndefined();
+      const less = screen.getByRole("button", { name: PERSONA_TEXT_FOLD.less });
+      expect(less).toBeExpanded();
+
+      await fireEvent.press(less);
+      expect(screen.getByText(long.personaText).props.numberOfLines).toBe(PERSONA_TEXT_FOLD.lines);
+    });
+
+    it("設定の文章が短ければ、畳まずに全部見せる", async () => {
+      const { view } = renderAgent();
+      await view;
+      expect(screen.getByText(persona.personaText).props.numberOfLines).toBeUndefined();
+      expect(screen.queryByRole("button", { name: PERSONA_TEXT_FOLD.more })).toBeNull();
+    });
   });
 });

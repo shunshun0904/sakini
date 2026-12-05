@@ -24,6 +24,7 @@ const base: HomeData = {
   pendingLimit: 5,
   conversations: 12,
   aiChatTalkers: 3,
+  avatar: null,
 };
 
 // RNTL 14 では render と fireEvent が非同期（await する）
@@ -35,6 +36,7 @@ async function renderHome(data: HomeData) {
   const onContinue = jest.fn();
   const onReviewQuestionnaire = jest.fn();
   const onOpenFeedback = jest.fn();
+  const onOpenAgent = jest.fn();
   const onSignOut = jest.fn();
   await render(
     <HomeView
@@ -46,6 +48,7 @@ async function renderHome(data: HomeData) {
       onContinue={onContinue}
       onReviewQuestionnaire={onReviewQuestionnaire}
       onOpenFeedback={onOpenFeedback}
+      onOpenAgent={onOpenAgent}
       onSignOut={onSignOut}
     />,
   );
@@ -57,6 +60,7 @@ async function renderHome(data: HomeData) {
     onContinue,
     onReviewQuestionnaire,
     onOpenFeedback,
+    onOpenAgent,
     onSignOut,
   };
 }
@@ -104,6 +108,23 @@ describe("HomeView", () => {
     // ログイン後の Web は開かない（有料会員の申し込みへ進めてしまうため。設計判断 70）
     expect(screen.queryByText("Web で見る")).toBeNull();
     expect(onOpenPage).not.toHaveBeenCalled();
+  });
+
+  it("あなたのAIを作っていれば、見出しの横にアバターを出し、押すと、あなたのAIの画面を開く（設計判断 201）", async () => {
+    const { onOpenAgent } = await renderHome({
+      ...base,
+      avatar: { seed: "u1", style: { tone: "casual" } },
+    });
+    await fireEvent.press(screen.getByRole("button", { name: "あなたのAIを見る" }));
+    expect(onOpenAgent).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("あなたのAI")).toBeTruthy();
+  });
+
+  it("あなたのAIの話し方を読めないときは、アバターを出さない", async () => {
+    await renderHome(base);
+    expect(screen.queryByRole("button", { name: "あなたのAIを見る" })).toBeNull();
+    // 見出しはそのまま
+    expect(screen.getByRole("header", { name: "AIが先に話しておきました" })).toBeTruthy();
   });
 
   it("AIが話した人数を読めなかったときは、その行だけ出さない", async () => {

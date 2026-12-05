@@ -22,6 +22,7 @@ import {
   shouldSuggestQuestionnaireReview,
   toTalkStatus,
 } from "@sakini/shared";
+import { AgentAvatar } from "@/components/agent-avatar";
 import { AiOrb } from "@/components/ai-orb";
 import { LocationAutoRefresh } from "@/components/location-auto-refresh";
 import { LoginBonus } from "@/components/login-bonus";
@@ -56,6 +57,7 @@ export default async function HomePage() {
     limitsResult,
     conversationResult,
     talkersResult,
+    personaResult,
   ] = await Promise.all([
     supabase.rpc("list_my_proposals"),
     supabase.rpc("list_my_matches"),
@@ -74,6 +76,13 @@ export default async function HomePage() {
     supabase.rpc("my_conversation_count"),
     // この1週間で、あなたのAIと話した人の数（設計判断 193。読めなくてもホームは出す）
     supabase.rpc("my_ai_chat_talker_count", { p_days: AI_CHAT_TALKERS_TEXT.days }),
+    // あなたのAIの話し方（見出しの横のアバターの表情に使う。設計判断 201。読めなくてもホームは出す）
+    supabase
+      .from("agent_personas")
+      .select("style")
+      .eq("user_id", user.id)
+      .eq("is_active", true)
+      .maybeSingle(),
   ]);
   if (proposalsResult.error) throw proposalsResult.error;
   if (matchesResult.error) throw matchesResult.error;
@@ -108,6 +117,9 @@ export default async function HomePage() {
   const name = state.profileRow.display_name ?? "あなた";
   const conversations = conversationResult.error ? null : (conversationResult.data ?? 0);
   const talkers = talkersResult.error ? null : (talkersResult.data ?? 0);
+  const agentStyle = personaResult.error
+    ? null
+    : ((personaResult.data?.style ?? null) as Record<string, unknown> | null);
   // 事前登録の間は、AIマッチングはまだ始まらない（β版の公開から）
   const prelaunch = phase === "prelaunch";
   // 事前登録の間は、友だちの招待をホームに出す（設計判断 143。読めなければ出さない）
@@ -158,35 +170,49 @@ export default async function HomePage() {
       {locationResult.data ? (
         <LocationAutoRefresh updatedAt={locationResult.data.updated_at} />
       ) : null}
-      <header>
-        <p className="text-sm text-muted">
-          {greetingFor()}、{name}さん
-        </p>
-        <h1 className="mt-0.5 animate-rise text-2xl font-extrabold leading-snug">
-          <GlowAi
-            text={HOME_MATCHING_TEXT.headline({
-              awaitingYou: fresh.length,
-              talking: fresh.some((p) => p.talk === "talking"),
-              prelaunch,
-              autoMatching: !autoOff,
-            })}
-          />
-        </h1>
-        {/* これまでにあなたのAIが話したお相手の人数（設計書の画面一覧。設計判断 126）。まだ話していなければ出さない */}
-        {!prelaunch && conversations !== null && conversations > 0 ? (
-          <p className="mt-2 text-sm text-muted">
-            {CONVERSATION_COUNT_TEXT.note}：
-            <span className="font-bold text-ink">
-              {CONVERSATION_COUNT_TEXT.value(conversations)}
-            </span>
+      <header className="flex items-start gap-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-sm text-muted">
+            {greetingFor()}、{name}さん
           </p>
-        ) : null}
-        {/* この1週間で、あなたのAIと話した人の数（前向きな数だけ。設計判断 193）。0人なら出さない */}
-        {!prelaunch && talkers !== null && talkers > 0 ? (
-          <p className="mt-1 text-sm text-muted">
-            {AI_CHAT_TALKERS_TEXT.note}：
-            <span className="font-bold text-ink">{AI_CHAT_TALKERS_TEXT.value(talkers)}</span>
-          </p>
+          {/* 横にアバターが並ぶので、言葉の区切りで改行する（設計判断 186・201） */}
+          <h1 className="mt-0.5 animate-rise text-balance text-2xl font-extrabold leading-snug [word-break:auto-phrase]">
+            <GlowAi
+              text={HOME_MATCHING_TEXT.headline({
+                awaitingYou: fresh.length,
+                talking: fresh.some((p) => p.talk === "talking"),
+                prelaunch,
+                autoMatching: !autoOff,
+              })}
+            />
+          </h1>
+          {/* これまでにあなたのAIが話したお相手の人数（設計書の画面一覧。設計判断 126）。まだ話していなければ出さない */}
+          {!prelaunch && conversations !== null && conversations > 0 ? (
+            <p className="mt-2 text-sm text-muted">
+              {CONVERSATION_COUNT_TEXT.note}：
+              <span className="font-bold text-ink">
+                {CONVERSATION_COUNT_TEXT.value(conversations)}
+              </span>
+            </p>
+          ) : null}
+          {/* この1週間で、あなたのAIと話した人の数（前向きな数だけ。設計判断 193）。0人なら出さない */}
+          {!prelaunch && talkers !== null && talkers > 0 ? (
+            <p className="mt-1 text-sm text-muted">
+              {AI_CHAT_TALKERS_TEXT.note}：
+              <span className="font-bold text-ink">{AI_CHAT_TALKERS_TEXT.value(talkers)}</span>
+            </p>
+          ) : null}
+        </div>
+        {/* あなたのAIのアバター（本人にだけ見せる。押すと、あなたのAIの画面へ。設計判断 201） */}
+        {agentStyle ? (
+          <Link
+            href={PATHS.agent}
+            aria-label="あなたのAIを見る"
+            className="flex shrink-0 animate-pop flex-col items-center gap-0.5 rounded-2xl p-1 text-[11px] font-bold text-muted transition-transform hover:scale-105"
+          >
+            <AgentAvatar seed={user.id} style={agentStyle} size={60} />
+            あなたのAI
+          </Link>
         ) : null}
       </header>
 

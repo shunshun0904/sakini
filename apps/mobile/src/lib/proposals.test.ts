@@ -280,6 +280,8 @@ describe("loadProposalDetail", () => {
       photoUrls: ["https://signed/u2/1.jpg", "https://signed/u2/2.jpg"],
       myName: "ゆうた",
       myPhotoUrl: "https://signed/u1/me.jpg",
+      // あなたのAIのアバター（本人の利用者 ID と話し方。設計判断 201）
+      myAvatar: { seed: "u1", style: { interests: ["travel"] } },
     });
   });
 

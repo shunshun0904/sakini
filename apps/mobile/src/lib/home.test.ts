@@ -134,7 +134,7 @@ describe("loadHome", () => {
       {
         profiles: readyProfile,
         age_verifications: { status: "approved" },
-        agent_personas: { id: "persona-1" },
+        agent_personas: { id: "persona-1", style: { tone: "casual" } },
         plan_limits: { max_pending_proposals: 5 },
       },
       {
@@ -158,7 +158,24 @@ describe("loadHome", () => {
       pendingLimit: 5,
       conversations: 7,
       aiChatTalkers: 3,
+      // 見出しの横のアバター（本人の利用者 ID とあなたのAIの話し方。設計判断 201）
+      avatar: { seed: "u1", style: { tone: "casual" } },
     });
+  });
+
+  it("あなたのAIの話し方を読めないときは、アバターを出さない（ホームは出す。設計判断 201）", async () => {
+    const supabase = fakeSupabase(
+      {
+        profiles: readyProfile,
+        age_verifications: { status: "approved" },
+        // 話し方がない（読めなかったときと同じ）
+        agent_personas: { id: "persona-1" },
+      },
+      { service_phase: "beta", list_my_proposals: [], list_my_matches: [] },
+    );
+    const home = await loadHome(supabase, "u1", { now: NOW });
+    expect(home?.step).toEqual({ kind: "home" });
+    expect(home?.avatar).toBeNull();
   });
 
   it("毎晩の自動のAIマッチングを止めていれば、そのことを返す（設計判断 197）", async () => {
@@ -255,6 +272,7 @@ describe("loadHome", () => {
     );
     const home = await loadHome(supabase, "u1", { now: NOW });
     expect(home?.summary).toBeNull();
+    expect(home?.avatar).toBeNull();
     expect(home?.phase).toBe("prelaunch");
     expect(home?.step).toMatchObject({ kind: "continue", path: "/onboarding/consent" });
   });

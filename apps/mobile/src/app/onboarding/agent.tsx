@@ -43,6 +43,7 @@ export default function AgentScreen() {
       {(data) => (
         <AgentView
           initialPersona={data.persona}
+          avatarSeed={data.avatarSeed}
           onboarding={data.onboarding}
           ageVerified={data.ageVerified}
           onGenerate={generate}

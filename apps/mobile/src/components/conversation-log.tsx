@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { TALK_TEXT, groupMessagesByDay } from "@sakini/shared";
 import type { LogMessage } from "@/lib/proposals";
@@ -9,7 +9,8 @@ import { Text } from "./text";
  * AIどうしの会話ログ（Web の components/conversation-log.tsx と同じ）。自分の側の発言を右に出す。
  * collapseAfter を渡すと最初の何件かだけを見せ、残りは「続きを読む」で開く（残りが1〜2件なら畳まない）。
  * byDay を付けると、数晩の会話を「1日目」「2日目」…の見出しで区切る（畳まない。設計判断 197）。
- * more を渡すと、最後の発言の下に出す（会話の途中の「続きは、このあと届きます。」など）
+ * more を渡すと、最後の発言の下に出す（会話の途中の「続きは、このあと届きます。」など）。
+ * myAvatar を渡すと、自分の側の発言の名前の横に出す（あなたのAIのアバター。本人の画面だけ。設計判断 201）
  */
 export function ConversationLog({
   messages,
@@ -18,6 +19,7 @@ export function ConversationLog({
   collapseAfter,
   byDay = false,
   more,
+  myAvatar,
 }: {
   messages: LogMessage[];
   mySide: "a" | "b";
@@ -25,6 +27,7 @@ export function ConversationLog({
   collapseAfter?: number;
   byDay?: boolean;
   more?: string;
+  myAvatar?: ReactNode;
 }) {
   const styles = useStyles();
   const [open, setOpen] = useState(false);
@@ -36,7 +39,14 @@ export function ConversationLog({
     const mine = m.speaker === mySide;
     return (
       <View key={m.turn} style={[styles.item, mine ? styles.right : styles.left]}>
-        <Text style={[styles.speaker, mine && styles.speakerRight]}>{labels[m.speaker]}</Text>
+        {mine && myAvatar ? (
+          <View style={styles.speakerRow}>
+            {myAvatar}
+            <Text style={styles.speaker}>{labels[m.speaker]}</Text>
+          </View>
+        ) : (
+          <Text style={[styles.speaker, mine && styles.speakerRight]}>{labels[m.speaker]}</Text>
+        )}
         <Text style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
           {m.content}
         </Text>
@@ -106,6 +116,12 @@ const useStyles = makeStyles((colors) => ({
   right: { alignSelf: "flex-end" },
   speaker: { color: colors.muted, fontSize: 12 },
   speakerRight: { textAlign: "right" },
+  speakerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: space.xs,
+  },
   bubble: {
     fontSize: font.small,
     lineHeight: 21,

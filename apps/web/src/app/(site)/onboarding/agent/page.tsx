@@ -38,6 +38,7 @@ export default async function AgentPage() {
       <PageTitle title="あなたのAI" lead={AGENT_ACTION_TEXT.lead} />
       <AgentPanel
         initialPersona={persona}
+        avatarSeed={user.id}
         nickname={state.profileRow.display_name}
         ageVerified={state.profile.age_verified_at !== null}
       />

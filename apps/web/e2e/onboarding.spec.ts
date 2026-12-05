@@ -2,12 +2,14 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import {
   AGENT_ACTION_TEXT,
+  AGENT_BIRTH_TEXT,
   ALL_AGREEMENTS,
   BACKDROPS,
   BACKDROP_BUBBLES,
   BACKDROP_NOTE,
   ID_DOCUMENT_TEXT,
   MEANINGLESS_ANSWER_TEXT,
+  PERSONA_TEXT_FOLD,
   PERSON_NAME_TEXT,
   PREFECTURE_CODES,
   QUESTIONNAIRE_INTRO,
@@ -236,6 +238,16 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await expect(page).toHaveURL(/\/onboarding\/agent$/);
     await page.getByRole("button", { name: "あなたのAIを作る" }).click();
     await expect(page.getByText("ひよりさんの代わりに話すAIです。")).toBeVisible();
+    // できあがると、アバターとひとことのあいさつが出る（設計判断 201）
+    await expect(page.getByText(AGENT_BIRTH_TEXT.born)).toBeVisible();
+    await expect(page.getByRole("img", { name: AGENT_BIRTH_TEXT.avatarLabel })).toBeVisible();
+    await expect(page.getByText(/あなたのAIのあいさつ：/)).toBeVisible();
+    // 設定の文章は長いので、はじめは3行だけ。「続きを読む」で全部を開き、「閉じる」で戻す
+    await page.getByRole("button", { name: PERSONA_TEXT_FOLD.more, expanded: false }).click();
+    await page.getByRole("button", { name: PERSONA_TEXT_FOLD.less, expanded: true }).click();
+    await expect(
+      page.getByRole("button", { name: PERSONA_TEXT_FOLD.more, expanded: false }),
+    ).toBeVisible();
     await expect(page.getByText("テスト相手：ミナト")).toBeVisible();
     await expect(page.getByText(/あなたのAIの判定：/)).toBeVisible();
     // 直すのは回答か、同じ回答のまま AI だけを作り直すのかを、名前と説明で分ける（設計判断 170）

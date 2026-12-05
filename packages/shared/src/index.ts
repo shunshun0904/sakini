@@ -1,4 +1,5 @@
 export * from "./age";
+export * from "./agent-avatar";
 export * from "./ai-chat";
 export * from "./ai-report";
 export * from "./app-links";

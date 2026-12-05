@@ -9,6 +9,7 @@ import {
   type Database,
   type ServicePhase,
 } from "@sakini/shared";
+import { myAvatar, type MyAvatar } from "./agent";
 import { describeNextStep, loadOnboardingState, type NextStep } from "./onboarding";
 import type { AppSupabase } from "./supabase";
 
@@ -90,6 +91,12 @@ export type HomeData = {
    * 登録が済んでいないとき・読めないときは null。画面には1人以上のときだけ出す
    */
   aiChatTalkers: number | null;
+  /**
+   * あなたのAIのアバター（見出しの横に出し、押すと、あなたのAIの画面へ。本人にだけ見せる。Web のホームと同じ。
+   * 設計判断 201）。seed は本人の利用者 ID（色と形）、style はあなたのAIの話し方（表情）。
+   * 登録が済んでいないとき・まだ作っていないとき・読めないときは null
+   */
+  avatar: MyAvatar | null;
 };
 
 /**
@@ -117,8 +124,9 @@ export async function loadHome(
   let pendingLimit: number | null = null;
   let conversations: number | null = null;
   let aiChatTalkers: number | null = null;
+  let avatar: MyAvatar | null = null;
   if (step.kind === "home") {
-    const [proposals, matches, likeness, limits, conversationCount, talkerCount] =
+    const [proposals, matches, likeness, limits, conversationCount, talkerCount, persona] =
       await Promise.all([
         supabase.rpc("list_my_proposals"),
         supabase.rpc("list_my_matches"),
@@ -130,6 +138,13 @@ export async function loadHome(
           .maybeSingle(),
         supabase.rpc("my_conversation_count"),
         supabase.rpc("my_ai_chat_talker_count", { p_days: AI_CHAT_TALKERS_TEXT.days }),
+        // あなたのAIの話し方（見出しの横のアバターの表情に使う。Web のホームと同じ。設計判断 201）
+        supabase
+          .from("agent_personas")
+          .select("style")
+          .eq("user_id", userId)
+          .eq("is_active", true)
+          .maybeSingle(),
       ]);
     if (proposals.error) throw proposals.error;
     if (matches.error) throw matches.error;
@@ -145,6 +160,8 @@ export async function loadHome(
     conversations = conversationCount.error ? null : (conversationCount.data ?? 0);
     // AIと話した人の数も、読めなければ出さないだけ
     aiChatTalkers = talkerCount.error ? null : (talkerCount.data ?? 0);
+    // アバターも、読めなければ出さないだけ
+    avatar = myAvatar(userId, persona.error ? null : persona.data?.style);
   }
 
   return {
@@ -160,5 +177,6 @@ export async function loadHome(
     pendingLimit,
     conversations,
     aiChatTalkers,
+    avatar,
   };
 }

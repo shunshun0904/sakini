@@ -48,6 +48,7 @@ const base: ProposalDetail = {
   photoUrls: [],
   myName: "ゆうた",
   myPhotoUrl: null,
+  myAvatar: null,
 };
 
 /** いまの時刻（日本時間 11月24日 21:00） */
@@ -152,6 +153,30 @@ describe("ProposalDetailView", () => {
     await fireEvent.press(screen.getByText("続きを読む（残り4件）"));
     expect(screen.getByText("発言8")).toBeTruthy();
     expect(screen.getByText("会話の続きを閉じる")).toBeTruthy();
+  });
+
+  it("あなたのAIを作っていれば、AIの感想の見出しと、会話のあなたのAIの名前の横に、アバターを出す（設計判断 201）", async () => {
+    await renderDetail({
+      ...talking,
+      talk: "ended",
+      reasons: ["話のテンポが合う"],
+      compatibility: 72,
+      myAvatar: { seed: "u1", style: { tone: "casual" } },
+    });
+    // 見出しの光の印の代わりに、アバター
+    expect(screen.getByRole("header", { name: TALK_TEXT.impressionTitle })).toBeTruthy();
+    expect(screen.queryByRole("header", { name: `✦ ${TALK_TEXT.impressionTitle}` })).toBeNull();
+    // 見出しに1つと、あなたのAIの発言（発言2・発言8）の名前の横に1つずつ（飾りなので読み上げない）
+    expect(screen.getAllByTestId("agent-avatar", { includeHiddenElements: true })).toHaveLength(3);
+    expect(screen.queryAllByTestId("agent-avatar")).toHaveLength(0);
+  });
+
+  it("あなたのAIの話し方を読めないときは、アバターを出さず、今までの光の印にする", async () => {
+    await renderDetail(base);
+    expect(screen.getByRole("header", { name: `✦ ${TALK_TEXT.impressionTitle}` })).toBeTruthy();
+    expect(screen.queryAllByTestId("agent-avatar", { includeHiddenElements: true })).toHaveLength(
+      0,
+    );
   });
 
   it("いいねした後は、相手の返事を待っていることだけを伝える（見送られたかは出さない）", async () => {
