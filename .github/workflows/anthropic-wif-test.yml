@@ -306,14 +306,15 @@ jobs:
           REPS: ${{ inputs.reps }}
           VARIANT: ${{ inputs.variant }}
           SPLIT: ${{ inputs.split }}
-          JUDGE_PROMPT: ${{ inputs.judge_prompt }}
+          # JUDGE_PROMPT の名前にしない（本番の設定と同じ名前で、基準の版が入れ替わる。設計判断 202）
+          COMPARE_VERSION: ${{ inputs.judge_prompt }}
         run: |
           if ! [[ "$REPS" =~ ^[1-5]$ ]]; then
             echo "reps は 1〜5 にしてください（$REPS）" >&2
             exit 2
           fi
           # 本番の既定の版を基準として必ず入れ、judge_prompt の版と並べる（同じ版なら1つだけ）
-          args=(--reps "$REPS" --variant "$VARIANT" --versions "$JUDGE_PROMPT")
+          args=(--reps "$REPS" --variant "$VARIANT" --versions "$COMPARE_VERSION")
           if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
           if [ "$SPLIT" != "all" ]; then args+=(--split "$SPLIT"); fi
           uv run python evals/safety/run.py "${args[@]}"

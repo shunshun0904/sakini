@@ -597,6 +597,16 @@ def git_sha() -> str | None:
         return None
 
 
+def production_default_version() -> str:
+    """基準にする本番の既定の版（設定 judge_prompt のコードの既定）。
+
+    環境変数 JUDGE_PROMPT は読まない。ワークフローが比べる版を同じ名前の環境変数で渡したとき、
+    Settings() がそれを読み、基準が比べる版に入れ替わっていた
+    （評価 47517418465 で v4 が抜けた。設計判断 202）。
+    """
+    return Settings.model_fields["judge_prompt"].default
+
+
 def versions_to_run(requested: str | None, default: str) -> list[str]:
     """本番の既定を基準として先頭に入れ、重なりを除く（指定がなければ既定だけ）。"""
     wanted = [v.strip() for v in (requested or "").split(",") if v.strip()]
@@ -626,7 +636,7 @@ def main() -> int:
         parser.error("--variant は baseline か v1, v2, ... にする")
     if args.reps < 1:
         parser.error("--reps は1以上にする")
-    default = Settings().judge_prompt
+    default = production_default_version()
     versions = versions_to_run(args.versions, default)
     if unknown := [v for v in versions if v not in JUDGE_PROMPT_VERSIONS]:
         parser.error(f"知らない版：{', '.join(unknown)}（{', '.join(JUDGE_PROMPT_VERSIONS)}）")
