@@ -29,6 +29,18 @@ module.exports = defineConfig([
   {
     ignores: ["dist/*", ".expo/*", "expo-env.d.ts"],
   },
+  // 手元と CI で動かす Node.js のスクリプト（ネイティブの部分の見張り。設計判断 200）と、そのテスト
+  {
+    files: ["scripts/**/*.js"],
+    languageOptions: {
+      sourceType: "commonjs",
+      globals: { __dirname: "readonly", console: "readonly", process: "readonly" },
+    },
+  },
+  {
+    files: ["scripts/**/*.test.js"],
+    languageOptions: { globals: { describe: "readonly", expect: "readonly", it: "readonly" } },
+  },
   // Web を開く部品は、決めたファイルだけが読み込める。
   // expo-web-browser は web.ts（openWebPage）と、それを確かめるテストだけ。
   // react-native-webview は CAPTCHA（Turnstile）の確認の画面だけを開く captcha.tsx と、そのテストだけ（設計判断 109）

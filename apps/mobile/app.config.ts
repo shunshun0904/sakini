@@ -7,10 +7,13 @@ import type { ConfigContext, ExpoConfig } from "expo/config";
  *   EXPO_PUBLIC_WEB_URL     Web の URL。https で、アプリの ID もあるときだけ、そのドメインの招待リンクや
  *                           メールのリンクをアプリで開く（Android の App Links・iOS のユニバーサルリンク）
  *   EAS_PROJECT_ID          EAS のプロジェクト ID。あるときだけ、アプリのプッシュ通知の宛先（Expo の push token）を
- *                           作ってサーバーに登録する（extra.eas.projectId。設計判断 102）
+ *                           作ってサーバーに登録し（extra.eas.projectId。設計判断 102）、アプリの更新（EAS Update）を
+ *                           受け取る（updates.url。届くのは同じ version のビルドだけ。設計判断 200）
  *   GOOGLE_SERVICES_JSON    Firebase の Android の設定ファイル（google-services.json）の場所。EAS では、ファイルの
- *                           環境変数として入れる。あるときだけ、Google アナリティクス（Firebase）を入れる
- *                           （extra.firebaseAnalytics。設計判断 134。送るものの決まりは firebase.json と src/lib/analytics.ts）
+ *                           環境変数として入れる。あるときだけ、Firebase のネイティブの設定を入れる。アプリは、Firebase が
+ *                           始まっているかで Google アナリティクスを使うかを決める（設計判断 134・200。extra で渡さないのは、
+ *                           更新が届くと extra が更新を出した時の値に替わるため。送るものの決まりは firebase.json と
+ *                           src/lib/analytics.ts）
  * アプリで開く道のりは packages/shared/src/app-links.ts と同じにする（テストで確かめる）。
  * Web は /.well-known/assetlinks.json と apple-app-site-association で、このアプリを認める
  */
@@ -29,6 +32,14 @@ export default function appConfig({ config }: ConfigContext): ExpoConfig {
   const iosBundle = process.env.SAKINI_IOS_BUNDLE_ID?.trim() || undefined;
   const easProjectId = process.env.EAS_PROJECT_ID?.trim() || undefined;
   const googleServicesFile = process.env.GOOGLE_SERVICES_JSON?.trim() || undefined;
+  // EAS Build（EAS_BUILD が "true"）では、プロジェクト ID がないと、更新を受け取れず通知も届かないアプリが
+  // 黙ってできるので止める。ビルドは GitHub の値を使わず、EAS の環境の値だけで作るため（設計判断 200）
+  if (process.env.EAS_BUILD === "true" && !easProjectId) {
+    throw new Error(
+      "EAS の環境（production）に EAS_PROJECT_ID がありません。EAS のプロジェクトの ID を入れてから、" +
+        "作り直してください（docs/deployment.md の 3.15）。",
+    );
+  }
   return {
     ...config,
     name: config.name ?? "Sakini",
@@ -36,9 +47,11 @@ export default function appConfig({ config }: ConfigContext): ExpoConfig {
     extra: {
       ...config.extra,
       ...(easProjectId ? { eas: { ...config.extra?.eas, projectId: easProjectId } } : {}),
-      // アプリは、これが true のときだけ Google アナリティクスを使う（設定ファイルのないビルドでは送らない）
-      firebaseAnalytics: googleServicesFile !== undefined,
     },
+    // アプリの更新（EAS Update）の受け取り先。EAS の CLI は、この形（末尾の / なし）でないと受け付けない（設計判断 200）
+    ...(easProjectId
+      ? { updates: { ...config.updates, url: `https://u.expo.dev/${easProjectId}` } }
+      : {}),
     // Firebase の設定ファイルを入れるときだけ、Firebase のネイティブの設定を足す（ファイルがないとビルドが止まるため）
     ...(googleServicesFile
       ? { plugins: [...(config.plugins ?? []), "@react-native-firebase/app"] }

@@ -99,6 +99,9 @@ jobs:
           node-version-file: .nvmrc
       - run: npm install -g pnpm@${{ env.PNPM_VERSION }}
       - run: pnpm install --frozen-lockfile
+      # アプリの更新（EAS Update）は同じ version のビルドにだけ届く。ネイティブの部分を変えたら version を上げる（設計判断 200）
+      - name: ネイティブの部分を変えたときに、version を上げて記録を書き直したかを確かめる
+        run: pnpm --filter @sakini/mobile native:check
       - name: Metro で iOS と Android のバンドルを作る（公開してよい仮の値だけを入れる）
         env:
           EXPO_PUBLIC_SUPABASE_URL: https://example.supabase.co

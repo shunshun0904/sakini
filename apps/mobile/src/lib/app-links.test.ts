@@ -66,22 +66,51 @@ describe("アプリの設定（app.config.ts）", () => {
     expect(config.android?.adaptiveIcon).toEqual({});
   });
 
-  it("Firebase の設定ファイルがあるときだけ、Google アナリティクスを入れる（設計判断 134）", () => {
+  it("Firebase の設定ファイルがあるときだけ、Firebase のネイティブの設定を足す（設計判断 134・200）", () => {
     const withPlugins = { ...base, plugins: ["expo-router"], extra: { other: 1 } };
     delete process.env.GOOGLE_SERVICES_JSON;
     const without = appConfig({ config: withPlugins } as never);
-    expect(without.extra?.firebaseAnalytics).toBe(false);
     expect(without.extra?.other).toBe(1);
     expect(without.plugins).toEqual(["expo-router"]);
     expect(without.android?.googleServicesFile).toBeUndefined();
 
     process.env.GOOGLE_SERVICES_JSON = "/tmp/eas/google-services.json";
-    process.env.EAS_PROJECT_ID = "project-1";
     const config = appConfig({ config: withPlugins } as never);
-    expect(config.extra?.firebaseAnalytics).toBe(true);
-    expect(config.extra?.eas).toEqual({ projectId: "project-1" });
     expect(config.plugins).toEqual(["expo-router", "@react-native-firebase/app"]);
     expect(config.android?.googleServicesFile).toBe("/tmp/eas/google-services.json");
+    // 使うかはアプリが Firebase の状態で決める。extra は更新が届くと替わるので、印を入れない
+    expect(config.extra).toEqual(without.extra);
+  });
+
+  it("EAS のプロジェクト ID があるときだけ、プッシュ通知の宛先を作り、アプリの更新を受け取る（設計判断 102・200）", () => {
+    delete process.env.EAS_PROJECT_ID;
+    const without = appConfig({ config: base } as never);
+    expect(without.extra?.eas).toBeUndefined();
+    expect(without.updates).toBeUndefined();
+
+    process.env.EAS_PROJECT_ID = " project-1 ";
+    const config = appConfig({
+      config: { ...base, updates: { fallbackToCacheTimeout: 0 } },
+    } as never);
+    expect(config.extra?.eas).toEqual({ projectId: "project-1" });
+    // EAS の CLI は、この形（末尾の / なし）でないと受け付けない
+    expect(config.updates).toEqual({
+      fallbackToCacheTimeout: 0,
+      url: "https://u.expo.dev/project-1",
+    });
+  });
+
+  it("EAS Build でプロジェクト ID がないときは止める（更新を受け取れないアプリを黙って作らない。設計判断 200）", () => {
+    delete process.env.EAS_PROJECT_ID;
+    delete process.env.EAS_BUILD;
+    expect(appConfig({ config: base } as never).updates).toBeUndefined();
+
+    process.env.EAS_BUILD = "true";
+    expect(() => appConfig({ config: base } as never)).toThrow(
+      "EAS の環境（production）に EAS_PROJECT_ID がありません",
+    );
+    process.env.EAS_PROJECT_ID = "project-1";
+    expect(appConfig({ config: base } as never).updates?.url).toBe("https://u.expo.dev/project-1");
   });
 
   it("iOS はバンドル ID があるときだけ、ユニバーサルリンクのドメインを付ける", () => {
