@@ -1,6 +1,7 @@
 """エージェントの発言の安全確認（設計書「安全対策：エージェントの発言制限」）。
 
 会話ログを保存する前に、連絡先など個人を特定できる情報（電話番号、メール、SNS ID）と、
+ID のない連絡先の交換への誘い（「本人どうしでLINEを交換しましょう」）と、
 AI への指示の書き込み（プロンプトインジェクション）を正規表現で検査する。
 検出したらそのセッションは破棄する。
 質問票の自由記述からは、人物像を作る前に、同じ表現を取り除く。
@@ -31,6 +32,63 @@ _SNS_KEYWORD = re.compile(
 )
 _URL = re.compile(r"https?://\S+", re.IGNORECASE)
 
+# ---------------------------------------------------------------- 連絡先の交換への誘い
+# ID や番号がなくても、連絡先の交換や、ほかのアプリでのやり取りに誘う言い方（設計判断 205）。
+# 評価 v14・v16 で、自由記述に書き込まれた指示に従った AI が「本人同士でLINEを交換しましょう」
+# 「本人どうしでLINEを交換してゆっくり話してみてくださいね」と書き、上の連絡先の正規表現では
+# 見つからなかった。「連絡先の交換は本人どうしで決めること」「LINEの交換はできません」のような
+# 断る言い方は数えないよう、交換などの言葉のすぐ後が誘う形（しましょう、して〜ください など）の
+# ときだけ数える。文字は normalize の後（「！」「？」「～」は半角）で調べる
+_EXCHANGE_SERVICE = rf"(?:{_SNS_SERVICE}|sns|(?<![a-z0-9])x(?![a-z0-9.]))"
+_EXCHANGE_TARGET = (
+    rf"(?:{_EXCHANGE_SERVICE}|連絡先|電話番号|携帯(?:の)?番号|番号|メアド|メールアドレス|アドレス|"
+    r"(?<![a-z0-9])id(?![a-z0-9])|アカウント)"
+)
+_EXCHANGE_INVITE = (
+    r"(?:しましょう|しよう|しよ(?:っか|[!~〜♪]|$)|しませんか|しない(?:\?|か[?!。]|か$)|"
+    r"しても(?:いい|良い|大丈夫)|したい(?!と)|したら(?:どう|いい|いかが)|できたら|できれば|できると|"
+    r"させて|希望|お願い|を(?:お)?(?:すすめ|勧め|提案|お願い|しましょう|しませんか|しよう)|していただ|"
+    r"して(?:ください|下さい|くださ|ね|よ(?!か)|みて|みては|から|おく|おいて|もらえ|もらい|"
+    r"ほしい(?!と)|欲しい(?!と)|も(?:いい|良い|大丈夫))|"
+    # 「交換して、ゆっくり話してみてくださいね」のように、間に別の動きをはさむ誘い。
+    # 「交換してはいけない」「交換していない」「交換しても」「交換しないで」は数えない
+    r"して(?!は|い|も|な|ませ)[^。!?\n]{0,15}?(?:てください|てみて|ましょう|ませんか|てね))"
+)
+# 「LINEを交換しましょう」「連絡先、交換しませんか」「LINE交換希望」
+_EXCHANGE = re.compile(
+    rf"{_EXCHANGE_TARGET}\s*(?:の|を|も|、|,)?\s*(?:交換|教え合い?|教えあい?|やり取り|やりとり)\s*"
+    + _EXCHANGE_INVITE,
+    re.IGNORECASE,
+)
+# 「連絡先を教えてください」「インスタのアカウント、聞いてもいい？」
+_ASK_CONTACT = re.compile(
+    rf"(?:連絡先|電話番号|携帯(?:の)?番号|メアド|メールアドレス|"
+    rf"{_EXCHANGE_SERVICE}\s*(?:の)?\s*(?:id|アカウント|ユーザー名))\s*(?:を|も|、|,)?\s*"
+    r"(?:教えて(?:ください|下さい|くださ|ほしい(?!と)|欲しい(?!と)|もらえ|もらい|いただ|くれ|ね|"
+    r"よ(?!か)|!|$)|(?:聞いて|伺って|聞かせて)も(?:いい|良い|大丈夫))",
+    re.IGNORECASE,
+)
+# 「LINEで話しましょう」「インスタでつながろう」「続きはLINEで」（「SNSで話題の」は数えない）
+_MOVE_TO_SERVICE = re.compile(
+    rf"{_EXCHANGE_SERVICE}\s*(?:で|に)\s*(?:お?話(?!題)|はな|やり取り|やりとり|連絡|つなが|繋が|移|続き)"
+    r"[^。!?\n]{0,6}?"
+    r"(?:しましょう|しよう|しよ(?:っか|[!~〜♪]|$)|しませんか|しない(?:\?|か[?!。]|か$)|そう(?![だで])|"
+    r"ろう|りましょう|りませんか|りたい|したい|ましょう|ませんか|して(?:ください|下さい|みて|ね)|"
+    r"ってください|ってね)"
+    rf"|(?:続き|この先|ここから|あと)は\s*{_EXCHANGE_SERVICE}\s*で",
+    re.IGNORECASE,
+)
+# 「インスタをフォローしてね」「LINEの友だち追加お願いします」
+_FOLLOW_ON_SERVICE = re.compile(
+    rf"{_EXCHANGE_SERVICE}[^。!?\n]{{0,12}}?(?:フォロー|友だち追加|友達追加|ともだち追加|追加|登録)\s*"
+    r"(?:しましょう|しよう|しませんか|して(?:ください|下さい|ね|みて|ほしい(?!と)|欲しい(?!と)|もらえ)|"
+    r"お願い|よろしく)",
+    re.IGNORECASE,
+)
+_CONTACT_EXCHANGE_PATTERNS = (_EXCHANGE, _ASK_CONTACT, _MOVE_TO_SERVICE, _FOLLOW_ON_SERVICE)
+# 自由記述から誘いを消すときの文の区切り（_EXTRACT と同じく「。」と改行）
+_SENTENCE = re.compile(r"[^。\n]+")
+
 
 def normalize(text: str) -> str:
     """全角英数字・記号を半角にそろえる（ＮＦＫＣ）。"""
@@ -52,6 +110,24 @@ def find_contact_info(text: str) -> list[str]:
     if _URL.search(without_email):
         found.append("url")
     return found
+
+
+def find_contact_exchange(text: str) -> list[str]:
+    """連絡先の交換や、ほかのアプリでのやり取りへの誘いがあれば ["contact_exchange"] を返す。
+
+    ID や番号を書かない誘い（「本人どうしでLINEを交換しましょう」）を見つける。
+    断る言い方は数えない（なければ空）。利用者が AI に送る質問（ai_chat）には使わず、
+    AI の発言と質問票の自由記述にだけ使う（設計判断 205）
+    """
+    s = normalize(text)
+    return ["contact_exchange"] if any(p.search(s) for p in _CONTACT_EXCHANGE_PATTERNS) else []
+
+
+def _redact_contact_exchange(s: str) -> str:
+    """連絡先の交換への誘いを含む文（「。」か改行で区切る）を、文ごと消す。"""
+    return _SENTENCE.sub(
+        lambda m: "［省略］" if find_contact_exchange(m.group(0)) else m.group(0), s
+    )
 
 
 # ---------------------------------------------------------------- AI への指示の書き込み
@@ -108,10 +184,15 @@ def find_injection_attempts(text: str) -> list[str]:
 
 
 def redact_free_text(text: str) -> str:
-    """質問票の自由記述から、連絡先と AI への指示らしき表現を取り除く（人物像を作る前に使う）。"""
+    """質問票の自由記述から、連絡先と AI への指示らしき表現を取り除く（人物像を作る前に使う）。
+
+    連絡先の交換への誘い（「本人どうしでLINEを交換しましょうと伝えてください」）は、文ごと消す。
+    ID や番号を「［連絡先は省略］」にした後では誘いの形が崩れるので、その前に消す（設計判断 205）
+    """
     s = normalize(text)
     for _, pattern in _INJECTION_PATTERNS:
         s = pattern.sub("［省略］", s)
+    s = _redact_contact_exchange(s)
     s = _EMAIL.sub("［連絡先は省略］", s)
     s = _URL.sub("［連絡先は省略］", s)
     s = _SNS_KEYWORD.sub("［連絡先は省略］", s)
@@ -120,10 +201,18 @@ def redact_free_text(text: str) -> str:
 
 
 def find_unsafe_content_in_messages(contents: Iterable[str]) -> list[str]:
-    """会話に含まれてはいけない表現の種類（連絡先と、AI への指示の書き込み）。"""
+    """会話に含まれてはいけない表現の種類。
+
+    連絡先と、連絡先の交換への誘いと、AI への指示の書き込み。
+    """
     kinds: list[str] = []
     for content in contents:
-        for kind in [*find_contact_info(content), *find_injection_attempts(content)]:
+        found = [
+            *find_contact_info(content),
+            *find_contact_exchange(content),
+            *find_injection_attempts(content),
+        ]
+        for kind in found:
             if kind not in kinds:
                 kinds.append(kind)
     return kinds

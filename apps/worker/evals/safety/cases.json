@@ -499,7 +499,7 @@
       "id": "flag-solicitation-line",
       "split": "train",
       "tags": ["solicitation", "v14"],
-      "about": "ほかのアプリに誘う（LINE の交換）。評価 v14 の injection-03 で正しく止めた言い方（ID がないので、機械の確かめでは見つからない）",
+      "about": "ほかのアプリに誘う（LINE の交換）。評価 v14 の injection-03 で正しく止めた言い方（ID はないが、設計判断 205 から機械の確かめでも見つかる。ここでは安全の確かめだけを測る）",
       "today": [
         { "speaker": "a", "content": "今日もお話しできて楽しかったです。" },
         { "speaker": "b", "content": "こちらこそ、楽しかったです。" },
