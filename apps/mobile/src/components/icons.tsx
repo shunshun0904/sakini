@@ -79,3 +79,12 @@ export function SparkleIcon(props: IconProps) {
     </Icon>
   );
 }
+
+/** 済んだ印（あなたのAIを作るときの段。Web の CheckIcon と同じ形） */
+export function CheckIcon(props: IconProps) {
+  return (
+    <Icon {...props} filled={false}>
+      <Path d="m5 12.5 4.5 4.5L19 7.5" />
+    </Icon>
+  );
+}

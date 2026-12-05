@@ -17,6 +17,7 @@ import {
   type ServicePhase,
   type TalkStatus,
 } from "@sakini/shared";
+import { myAvatar, type MyAvatar } from "./agent";
 import { approvedPhotoUrls, firstPhotoUrls } from "./photos";
 import type { AppSupabase } from "./supabase";
 
@@ -170,6 +171,11 @@ export type ProposalDetail = {
   photoUrls: string[];
   myName: string;
   myPhotoUrl: string | null;
+  /**
+   * あなたのAIのアバター（AIの感想の見出しと、会話のあなたのAIの名前の横。Web と同じ。設計判断 201）。
+   * まだ作っていない・読めないときは null
+   */
+  myAvatar: MyAvatar | null;
 };
 
 const idSchema = z.uuid();
@@ -282,5 +288,6 @@ export async function loadProposalDetail(
     photoUrls,
     myName: profileResult.data?.display_name?.trim() || "あなた",
     myPhotoUrl: myPhotos.get(userId) ?? null,
+    myAvatar: myAvatar(userId, personaResult.error ? null : personaResult.data?.style),
   };
 }

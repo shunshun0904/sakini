@@ -58,11 +58,18 @@ describe("loadAgentData", () => {
       onboarding: false,
       next: PATHS.home,
       ageVerified: true,
+      avatarSeed: "u1",
     });
   });
 
   it("まだ作っていなければ null。登録の途中なら手順を出し、次はあなたのAI", async () => {
     const data = await loadAgentData(fakeSupabase(null), "u1", state("onboarding", false));
-    expect(data).toEqual({ persona: null, onboarding: true, next: PATHS.agent, ageVerified: true });
+    expect(data).toEqual({
+      persona: null,
+      onboarding: true,
+      next: PATHS.agent,
+      ageVerified: true,
+      avatarSeed: "u1",
+    });
   });
 });

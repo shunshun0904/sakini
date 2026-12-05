@@ -11,6 +11,7 @@ import {
 } from "@sakini/shared";
 import type { ProposalDetail } from "@/lib/proposals";
 import { font, makeStyles, radius, SCREEN_MAX_WIDTH, space } from "@/theme";
+import { AgentAvatar } from "./agent-avatar";
 import { AiChatTalk, type AiChatActions } from "./ai-chat-talk";
 import { AiChatTurnList } from "./ai-chat-turns";
 import { AiReportAction } from "./ai-report";
@@ -123,9 +124,19 @@ export function ProposalDetailView({
       {impression ? (
         <Card>
           <View style={styles.impressionHeader}>
-            <Text style={styles.cardTitleBrand} accessibilityRole="header">
-              ✦ {TALK_TEXT.impressionTitle}
-            </Text>
+            {/* あなたのAIのアバター（Web と同じ。設計判断 201）。まだ作っていなければ、今までの光の印 */}
+            {data.myAvatar ? (
+              <View style={styles.impressionTitle}>
+                <AgentAvatar seed={data.myAvatar.seed} style={data.myAvatar.style} size={30} />
+                <Text style={styles.cardTitleBrand} accessibilityRole="header">
+                  {TALK_TEXT.impressionTitle}
+                </Text>
+              </View>
+            ) : (
+              <Text style={styles.cardTitleBrand} accessibilityRole="header">
+                ✦ {TALK_TEXT.impressionTitle}
+              </Text>
+            )}
             {data.compatibility !== null ? (
               <Text style={styles.compatibility}>
                 {COMPATIBILITY_TEXT.label(data.compatibility)}
@@ -171,6 +182,11 @@ export function ProposalDetailView({
           collapseAfter={data.talk === "legacy" ? 4 : undefined}
           byDay={data.talk !== "legacy"}
           more={data.talk === "talking" ? TALK_TEXT.more : undefined}
+          myAvatar={
+            data.myAvatar ? (
+              <AgentAvatar seed={data.myAvatar.seed} style={data.myAvatar.style} size={22} />
+            ) : undefined
+          }
         />
         <AiReportAction
           target={{ source: "conversation", sessionId: data.sessionId }}
@@ -322,6 +338,7 @@ const useStyles = makeStyles((colors) => ({
     justifyContent: "space-between",
     gap: space.sm,
   },
+  impressionTitle: { flexDirection: "row", alignItems: "center", gap: space.sm },
   compatibility: {
     color: colors.surface,
     backgroundColor: colors.brand,

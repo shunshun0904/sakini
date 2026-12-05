@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { TALK_TEXT, groupMessagesByDay } from "@sakini/shared";
 
 type LogMessage = {
@@ -14,7 +15,8 @@ type LogMessage = {
  * collapseAfter を渡すと、最初の何件かだけを見せ、残りは「続きを読む」で開く。
  * byDay を付けると、数晩の会話を「1日目」「2日目」…の見出しで区切る（畳まない。設計判断 197）。
  * more を渡すと、最後の発言の下に出す（会話の途中の「続きは、このあと届きます。」など）。
- * animated を付けると、発言が順に浮かび上がる（お相手のプロフィール。設計判断 116）
+ * animated を付けると、発言が順に浮かび上がる（お相手のプロフィール。設計判断 116）。
+ * myAvatar を渡すと、mySide の発言の名前の横に出す（あなたのAIのアバター。本人の画面だけ。設計判断 201）
  */
 export function ConversationLog({
   messages,
@@ -24,6 +26,7 @@ export function ConversationLog({
   animated = false,
   byDay = false,
   more,
+  myAvatar,
 }: {
   messages: LogMessage[];
   mySide: "a" | "b" | null;
@@ -32,6 +35,7 @@ export function ConversationLog({
   animated?: boolean;
   byDay?: boolean;
   more?: string;
+  myAvatar?: ReactNode;
 }) {
   if (messages.length === 0) {
     return <p className="text-sm text-muted">会話の記録はありません。</p>;
@@ -50,7 +54,14 @@ export function ConversationLog({
         style={animated ? { animationDelay: `${200 + Math.min(index, 6) * 110}ms` } : undefined}
       >
         <div className={`max-w-[85%] space-y-1 ${right ? "text-right" : "text-left"}`}>
-          <p className="text-xs text-muted">{labels[m.speaker]}</p>
+          {myAvatar && m.speaker === mySide ? (
+            <p className="flex items-center justify-end gap-1 text-xs text-muted">
+              {myAvatar}
+              {labels[m.speaker]}
+            </p>
+          ) : (
+            <p className="text-xs text-muted">{labels[m.speaker]}</p>
+          )}
           <p
             className={`whitespace-pre-line rounded-2xl px-4 py-2 text-left text-sm leading-relaxed ${
               right ? "rounded-br-md bg-brand-soft" : "rounded-bl-md border border-line bg-surface"

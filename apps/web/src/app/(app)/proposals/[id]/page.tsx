@@ -17,6 +17,7 @@ import {
   talkStatus,
   truncateAiReportExcerpt,
 } from "@sakini/shared";
+import { AgentAvatar } from "@/components/agent-avatar";
 import { AiChatTurnList } from "@/components/ai-chat-turns";
 import { AiReport } from "@/components/ai-report";
 import { PhotoPlaceholder } from "@/components/avatar";
@@ -132,7 +133,8 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
   const reasons = talk === "talking" ? [] : toReasons(judgmentResult.data?.reasons);
   const compatibility = talk === "talking" ? null : compatibilityPercent(proposal.compatibility);
   const canLikeNow = likesOpen(proposal.likes_from, now);
-  const myStyle = myPersonaResult.data?.style as { interests?: unknown } | null | undefined;
+  const myStyle = myPersonaResult.data?.style as
+    ({ interests?: unknown } & Record<string, unknown>) | null | undefined;
   const myInterests = new Set(
     Array.isArray(myStyle?.interests) ? (myStyle.interests as string[]) : [],
   );
@@ -304,7 +306,12 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
         <Card className="ai-ring space-y-3 bg-[linear-gradient(135deg,color-mix(in_srgb,var(--color-glow-1)_12%,transparent),color-mix(in_srgb,var(--color-glow-3)_10%,transparent))]">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-1.5 font-bold text-brand-strong">
-              <SparkleIcon width={18} height={18} className="animate-sparkle" />
+              {/* あなたのAIのアバター（設計判断 201）。まだ作っていなければ、今までの光の印 */}
+              {myStyle ? (
+                <AgentAvatar seed={user.id} style={myStyle} size={30} />
+              ) : (
+                <SparkleIcon width={18} height={18} className="animate-sparkle" />
+              )}
               {TALK_TEXT.impressionTitle}
             </h2>
             {compatibility !== null ? <CompatibilityBadge percent={compatibility} /> : null}
@@ -358,6 +365,7 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
           collapseAfter={talk === "legacy" ? 4 : undefined}
           byDay={talk !== "legacy"}
           more={talk === "talking" ? TALK_TEXT.more : undefined}
+          myAvatar={myStyle ? <AgentAvatar seed={user.id} style={myStyle} size={22} /> : undefined}
           animated
         />
         <AiReport target={{ source: "conversation", sessionId: proposal.session_id }} />

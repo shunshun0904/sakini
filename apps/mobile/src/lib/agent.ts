@@ -12,7 +12,22 @@ export type AgentData = {
   next: AppPath;
   /** 年齢確認が済んでいるか（まだなら、次は年齢確認だと伝える。設計判断 135） */
   ageVerified: boolean;
+  /** アバターの色と形を決める値（本人の利用者 ID。本人にだけ見せる。設計判断 201） */
+  avatarSeed: string;
 };
+
+/**
+ * 本人の画面（ホーム・提案の画面）に出す、あなたのAIのアバター（設計判断 201）。
+ * seed は本人の利用者 ID（色と形）、style はあなたのAIの話し方（表情）。本人にだけ見せる
+ */
+export type MyAvatar = { seed: string; style: Readonly<Record<string, unknown>> };
+
+/** 読んだ話し方から、アバターを作る。まだ作っていない・読めない（形が違う）ときは null（アバターを出さない） */
+export function myAvatar(userId: string, style: unknown): MyAvatar | null {
+  return typeof style === "object" && style !== null && !Array.isArray(style)
+    ? { seed: userId, style: style as Record<string, unknown> }
+    : null;
+}
 
 export async function loadAgentData(
   supabase: AppSupabase,
@@ -41,5 +56,6 @@ export async function loadAgentData(
     onboarding: state.profile.status === "onboarding",
     next: resolveNextPath(state),
     ageVerified: state.profile.age_verified_at !== null,
+    avatarSeed: userId,
   };
 }

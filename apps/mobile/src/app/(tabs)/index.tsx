@@ -146,6 +146,7 @@ export default function HomeScreen() {
               router.push({ pathname: "/onboarding/profile", params: { step } })
             }
             onOpenFeedback={() => router.push("/feedback")}
+            onOpenAgent={() => router.push("/onboarding/agent")}
             onSignOut={() => void signOut()}
           />
         ) : null}

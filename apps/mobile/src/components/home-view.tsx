@@ -10,13 +10,14 @@ import {
   pendingLimitReached,
   type AppWebPage,
 } from "@sakini/shared";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import type { HomeData } from "@/lib/home";
 import type { RegistrationScreen } from "@/lib/onboarding";
-import { font, makeStyles, space } from "@/theme";
-import { AiOrb, RiseIn } from "./motion";
+import { font, makeStyles, radius, space } from "@/theme";
+import { AgentAvatar } from "./agent-avatar";
+import { AiOrb, PopIn, RiseIn } from "./motion";
 import { Button, Card, Muted, Notice, Stat } from "./ui";
-import { Text } from "./text";
+import { PhraseText, Text } from "./text";
 
 type Props = {
   data: HomeData;
@@ -31,6 +32,8 @@ type Props = {
   onReviewQuestionnaire: (step: string) => void;
   /** ご意見を送る画面を開く（β版の声。設計判断 94） */
   onOpenFeedback: () => void;
+  /** あなたのAIの画面を開く（見出しの横のアバターから。設計判断 201） */
+  onOpenAgent: () => void;
   onSignOut: () => void;
 };
 
@@ -48,6 +51,7 @@ export function HomeView({
   onContinue,
   onReviewQuestionnaire,
   onOpenFeedback,
+  onOpenAgent,
   onSignOut,
 }: Props) {
   const styles = useStyles();
@@ -58,14 +62,32 @@ export function HomeView({
 
   return (
     <View style={styles.stack}>
-      <RiseIn style={styles.header}>
-        <Text style={styles.greeting}>
-          {data.name ? `${data.greeting}、${data.name}さん` : data.greeting}
-        </Text>
-        <Text style={styles.headline} accessibilityRole="header">
-          {headline(data)}
-        </Text>
-      </RiseIn>
+      <View style={styles.headerRow}>
+        <RiseIn style={styles.header}>
+          <Text style={styles.greeting}>
+            {data.name ? `${data.greeting}、${data.name}さん` : data.greeting}
+          </Text>
+          {/* 横にアバターが並ぶので、言葉の区切りで改行する（設計判断 186・201） */}
+          <PhraseText style={styles.headline} accessibilityRole="header">
+            {headline(data)}
+          </PhraseText>
+        </RiseIn>
+        {/* あなたのAIのアバター（本人にだけ見せる。押すと、あなたのAIの画面へ。Web のホームと同じ。設計判断 201） */}
+        {data.avatar ? (
+          <PopIn delay={160}>
+            <Pressable
+              onPress={onOpenAgent}
+              accessibilityRole="button"
+              accessibilityLabel="あなたのAIを見る"
+              hitSlop={6}
+              style={({ pressed }) => [styles.avatarLink, pressed && styles.avatarPressed]}
+            >
+              <AgentAvatar seed={data.avatar.seed} style={data.avatar.style} size={60} />
+              <Text style={styles.avatarCaption}>あなたのAI</Text>
+            </Pressable>
+          </PopIn>
+        ) : null}
+      </View>
 
       {step.kind === "continue" ? (
         <Card>
@@ -287,7 +309,11 @@ function headline(data: HomeData): string {
 
 const useStyles = makeStyles((colors) => ({
   stack: { gap: space.lg },
-  header: { gap: space.xs },
+  headerRow: { flexDirection: "row", alignItems: "flex-start", gap: space.md },
+  header: { flex: 1, minWidth: 0, gap: space.xs },
+  avatarLink: { alignItems: "center", gap: 2, padding: space.xs, borderRadius: radius.lg },
+  avatarPressed: { opacity: 0.7, transform: [{ scale: 0.96 }] },
+  avatarCaption: { color: colors.muted, fontSize: 11, fontWeight: "700" },
   greeting: { color: colors.muted, fontSize: font.small },
   headline: { color: colors.ink, fontSize: font.title, fontWeight: "800", lineHeight: 32 },
   cardTitle: { color: colors.ink, fontSize: font.lead, fontWeight: "800" },

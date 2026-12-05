@@ -1,5 +1,12 @@
 import { expect, test } from "@playwright/test";
-import { adminClient, completeMember, loginWithEmail, uniqueEmail } from "./helpers";
+import { AGENT_ACTION_TEXT, AGENT_BIRTH_TEXT } from "@sakini/shared";
+import {
+  SAMPLE_ANSWERS,
+  adminClient,
+  completeMember,
+  loginWithEmail,
+  uniqueEmail,
+} from "./helpers";
 
 /**
  * 動き（設計判断 116）。ほかの E2E は動きを減らす設定で流すので、ここでは動きありの画面も確かめる。
@@ -60,6 +67,60 @@ test.describe("動きあり", () => {
       await expect(
         page.getByRole("heading", { level: 1, name: /今夜もAIがお相手を選びます/ }),
       ).toBeVisible();
+    } finally {
+      // 後の日次バッチのお相手に混ざらないよう、お休みにする
+      await admin.from("profiles").update({ status: "paused" }).eq("user_id", data.user.id);
+    }
+  });
+});
+
+test.describe("動きあり（あなたのAI）", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("あなたのAIを作り直すと、作っている段を見せてから、アバターが出てくる。ホームのアバターから戻れる（設計判断 201）", async ({
+    page,
+  }) => {
+    const admin = adminClient();
+    const email = uniqueEmail("e2e-motion-agent");
+    const { data, error } = await admin.auth.admin.createUser({ email, email_confirm: true });
+    if (error) throw error;
+    try {
+      await completeMember(data.user.id, "みお", "female");
+      // 作り直しには質問票の回答が要る（ワーカーが回答から作る）
+      const { error: answerError } = await admin.from("questionnaire_answers").upsert(
+        Object.entries({
+          ...SAMPLE_ANSWERS,
+          display_name: "みお",
+          gender: "female",
+          seeking_gender: "male",
+        }).map(([question_id, answer]) => ({ user_id: data.user.id, question_id, answer })),
+      );
+      if (answerError) throw answerError;
+      await loginWithEmail(page, email);
+      await page.goto("/onboarding/agent");
+      const avatar = page.getByRole("img", { name: AGENT_BIRTH_TEXT.avatarLabel });
+      await expect(avatar).toBeVisible();
+
+      await page.getByRole("button", { name: AGENT_ACTION_TEXT.regenerate }).click();
+      const pressedAt = Date.now();
+      await expect(
+        page.getByRole("status").filter({ hasText: AGENT_BIRTH_TEXT.recreating }),
+      ).toBeVisible();
+      // 段が順に進む（回答を読んでいます → 話し方を決めています → …）
+      const current = page.locator('[aria-current="step"]');
+      await expect(current).toHaveText(AGENT_BIRTH_TEXT.steps[0]);
+      await expect(current).toHaveText(AGENT_BIRTH_TEXT.steps[1]);
+      // 早くできても、最短の時間は作っている様子を見せてから、アバターが出てくる
+      await expect(page.getByText(AGENT_BIRTH_TEXT.born)).toBeVisible({ timeout: 20_000 });
+      expect(Date.now() - pressedAt).toBeGreaterThanOrEqual(AGENT_BIRTH_TEXT.minMs - 1_000);
+      await expect(avatar).toBeVisible();
+      await expect(current).toHaveCount(0);
+
+      // ホームの見出しの横のアバターから、あなたのAIの画面へ
+      await page.goto("/home");
+      await page.getByRole("link", { name: "あなたのAIを見る" }).click();
+      await expect(page).toHaveURL(/\/onboarding\/agent$/);
+      await expect(avatar).toBeVisible();
     } finally {
       // 後の日次バッチのお相手に混ざらないよう、お休みにする
       await admin.from("profiles").update({ status: "paused" }).eq("user_id", data.user.id);

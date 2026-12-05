@@ -148,6 +148,30 @@ export function Heartbeat({ children }: { children: ReactNode }) {
   return <Animated.View style={{ transform: [{ scale }] }}>{children}</Animated.View>;
 }
 
+/** ゆっくり上下に浮かぶ（あなたのAIのアバター。Web の animate-float：7秒で 8 だけ上がって戻る。設計判断 201） */
+export function Float({ children }: { children: ReactNode }) {
+  const reduced = useReducedMotion();
+  const [lift] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (reduced) {
+      lift.setValue(0);
+      return;
+    }
+    const half = (to: number) =>
+      Animated.timing(lift, {
+        toValue: to,
+        duration: 3500,
+        easing: Easing.inOut(Easing.sin),
+        useNativeDriver: true,
+      });
+    const animation = Animated.loop(Animated.sequence([half(1), half(0)]));
+    animation.start();
+    return () => animation.stop();
+  }, [reduced, lift]);
+  const translateY = lift.interpolate({ inputRange: [0, 1], outputRange: [0, -8] });
+  return <Animated.View style={{ transform: [{ translateY }] }}>{children}</Animated.View>;
+}
+
 /**
  * あなたのAIの光の玉（Web の AiOrb）。光の粒がまわりを回り、玉がゆっくり息をする。
  * AIが話す前の待ち時間に、AIが動いていることを見せる
@@ -342,18 +366,36 @@ export function Confetti({ count = 26 }: { count?: number }) {
   );
 }
 
+type BurstPiece = { dx: number; dy: number; mark: "heart" | "sparkle" | "dot" };
+
 /** いいねで飛び散る粒の向き（Web の BURST と同じ。偶数番はハート、奇数番は光の粒） */
-const BURST = Array.from({ length: 8 }, (_, i) => {
+const BURST: readonly BurstPiece[] = Array.from({ length: 8 }, (_, i) => {
   const angle = (i / 8) * Math.PI * 2;
   return {
     dx: Math.round(Math.cos(angle) * 64),
     dy: Math.round(Math.sin(angle) * 40),
-    heart: i % 2 === 0,
+    mark: i % 2 === 0 ? "heart" : "dot",
   };
 });
 
-/** いいねで、ハートと光の粒がボタンのまわりへ飛び散る（押すたびに key を変えて描き直す） */
-export function Burst() {
+/**
+ * あなたのAIができたときに、アバターのまわりへ飛ぶ粒（Web の BIRTH_BURST と同じ。真上から回り、
+ * 偶数番はきらめき、奇数番は光の粒。設計判断 201）
+ */
+const BIRTH_BURST: readonly BurstPiece[] = Array.from({ length: 10 }, (_, i) => {
+  const angle = (i / 10) * Math.PI * 2 - Math.PI / 2;
+  return {
+    dx: Math.round(Math.cos(angle) * 92),
+    dy: Math.round(Math.sin(angle) * 80),
+    mark: i % 2 === 0 ? "sparkle" : "dot",
+  };
+});
+
+/**
+ * いいねで、ハートと光の粒がボタンのまわりへ飛び散る（押すたびに key を変えて描き直す）。
+ * kind="birth" は、あなたのAIができたときに、きらめきと光の粒がアバターのまわりへ飛ぶ（設計判断 201）
+ */
+export function Burst({ kind = "like", delay = 0 }: { kind?: "like" | "birth"; delay?: number }) {
   const colors = useColors();
   const reduced = useReducedMotion();
   const [progress] = useState(() => new Animated.Value(0));
@@ -362,18 +404,19 @@ export function Burst() {
     const animation = Animated.timing(progress, {
       toValue: 1,
       duration: 720,
+      delay,
       easing: Easing.out(Easing.exp),
       useNativeDriver: true,
     });
     animation.start();
     return () => animation.stop();
-  }, [reduced, progress]);
+  }, [reduced, delay, progress]);
   if (reduced) return null;
   const opacity = progress.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
   const scale = progress.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] });
   return (
     <View {...HIDDEN} pointerEvents="none" style={styles.burst}>
-      {BURST.map((piece, i) => {
+      {(kind === "birth" ? BIRTH_BURST : BURST).map((piece, i) => {
         const translateX = progress.interpolate({ inputRange: [0, 1], outputRange: [0, piece.dx] });
         const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [0, piece.dy] });
         return (
@@ -384,8 +427,10 @@ export function Burst() {
               { opacity, transform: [{ translateX }, { translateY }, { scale }] },
             ]}
           >
-            {piece.heart ? (
+            {piece.mark === "heart" ? (
               <HeartIcon color={colors.heart} size={14} filled />
+            ) : piece.mark === "sparkle" ? (
+              <SparkleIcon color={colors.glow2} size={14} />
             ) : (
               <View style={[styles.burstDot, { backgroundColor: colors.glow1 }]} />
             )}
