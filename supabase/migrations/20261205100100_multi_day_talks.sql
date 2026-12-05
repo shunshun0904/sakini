@@ -1265,8 +1265,10 @@ comment on function public.list_my_proposals() is
 revoke all on function public.list_my_proposals() from public, anon;
 grant execute on function public.list_my_proposals() to authenticated, service_role;
 
--- 自分宛ての提案の相手（前の版は 20261123160000_matching_ui.sql）：最初の発言が見えた提案だけ
-create or replace function public.get_proposal_counterpart(p_proposal_id uuid)
+-- 自分宛ての提案の相手（前の版は 20261123160000_matching_ui.sql）：最初の発言が見えた提案だけ。
+-- 後ろに、何晩話すか（talk_days。前の流れは null）を足した（本人は会話の行の talk_days を読めないため）
+drop function public.get_proposal_counterpart(uuid);
+create function public.get_proposal_counterpart(p_proposal_id uuid)
 returns table (
   counterpart_id uuid,
   display_name text,
@@ -1274,7 +1276,8 @@ returns table (
   prefecture text,
   persona_text text,
   my_side public.session_side,
-  interests text[]
+  interests text[],
+  talk_days integer
 )
 language sql
 stable
@@ -1295,7 +1298,8 @@ as $$
          case when s.user_a = p.user_id then 'a'::public.session_side else 'b'::public.session_side end,
          public.persona_interests(
            case when s.user_a = p.counterpart_id then s.persona_a_id else s.persona_b_id end,
-           p.counterpart_id)
+           p.counterpart_id),
+         case when p.opens_at is not null then s.talk_days::int end
   from public.proposals p
   join public.agent_sessions s on s.id = p.session_id
   join public.profiles cp on cp.user_id = p.counterpart_id
@@ -1303,6 +1307,10 @@ as $$
     and p.user_id = (select auth.uid())
     and (p.opens_at is null or p.opens_at <= now());
 $$;
+comment on function public.get_proposal_counterpart(uuid) is
+  '自分宛ての提案の相手（名前・年齢・住まい・紹介文・趣味）と、自分の側・何晩話すか。数晩の会話は、最初の発言が見えてから（設計判断 197）';
+revoke all on function public.get_proposal_counterpart(uuid) from public, anon;
+grant execute on function public.get_proposal_counterpart(uuid) to authenticated, service_role;
 
 -- 自分が選んだお相手（前の版は 20261126110000_discover.sql）。数晩の会話は、自分宛ての AIマッチングが
 -- 見えてから talked（話している・話した）にし、提案へのリンク（proposal_id）を返す。見えるまでは scheduled

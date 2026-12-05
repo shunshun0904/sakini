@@ -12,6 +12,8 @@ import {
   givenNameSchema,
   emptyAgreements,
   proposalRespondRequestSchema,
+  settingsResponseSchema,
+  settingsUpdateRequestSchema,
   termsVersionResponseSchema,
 } from "../src";
 
@@ -176,6 +178,23 @@ describe("M3 のリクエスト", () => {
     expect(
       proposalRespondRequestSchema.safeParse({ decision: "maybe", likenessRating: 3 }).success,
     ).toBe(false);
+  });
+
+  it("設定で、毎晩の自動のAIマッチングを切り替えられる（設計判断 197）", () => {
+    expect(settingsUpdateRequestSchema.safeParse({ autoMatching: false }).success).toBe(true);
+    expect(settingsUpdateRequestSchema.safeParse({ autoMatching: "no" }).success).toBe(false);
+    expect(settingsUpdateRequestSchema.safeParse({}).success).toBe(false);
+    const base = {
+      emailNotifications: true,
+      pushNotifications: true,
+      discoverable: true,
+      researchParticipation: true,
+      aiChatOpen: true,
+      status: "active",
+    };
+    // 前の版のサーバーが返さないときは、オン（既定）として読む
+    expect(settingsResponseSchema.parse(base).autoMatching).toBe(true);
+    expect(settingsResponseSchema.parse({ ...base, autoMatching: false }).autoMatching).toBe(false);
   });
 
   it("問題なしとして閉じる通報では、利用停止にできない", () => {

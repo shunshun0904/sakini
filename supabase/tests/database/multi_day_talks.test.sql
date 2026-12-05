@@ -279,6 +279,12 @@ select is(
   '一覧には、会話の途中（何晩目まで見えたか・何晩話すか）と、いいねを受け付け始める時刻を出す。AIの感想と相性の目安はまだ出さない'
 );
 select is(
+  pg_temp.as_user('a', format($$ select row(my_side, talk_days)::text from public.get_proposal_counterpart(%L) $$,
+                              pg_temp.pid('a', 'b', 'a'))),
+  '(a,3)',
+  'お相手の画面に、何晩話すかを返す（本人は会話の行の talk_days を読めないため）'
+);
+select is(
   pg_temp.as_user('a', $$ select count(*)::text from public.agent_sessions where persona_a_id is not null $$),
   '1',
   '本人は、自分の会話の人物像などの列は読める（自分側の判定のポリシーと本人らしさの評価に使う）'

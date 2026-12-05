@@ -2584,6 +2584,7 @@ export type Database = {
           my_side: Database["public"]["Enums"]["session_side"];
           persona_text: string;
           prefecture: string;
+          talk_days: number;
         }[];
       };
       get_service_area_prefectures: { Args: Record<PropertyKey, never>; Returns: string[] };

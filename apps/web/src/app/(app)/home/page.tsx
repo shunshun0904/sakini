@@ -2,20 +2,25 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   AI_CHAT_TALKERS_TEXT,
+  AUTO_MATCHING_TEXT,
   CONVERSATION_COUNT_TEXT,
+  HOME_MATCHING_TEXT,
   LIKENESS_REVIEW,
   PATHS,
   PENDING_LIMIT_TEXT,
   PRELAUNCH_INVITE_LEAD,
+  PROPOSAL_LIST_TEXT,
   QUESTIONNAIRE_REVIEW_TEXT,
   compatibilityPercent,
   greetingFor,
   areaWithDistance,
   pendingLimitReached,
   prefectureName,
+  proposalNote,
   proposalView,
   referralRewardKind,
   shouldSuggestQuestionnaireReview,
+  toTalkStatus,
 } from "@sakini/shared";
 import { AiOrb } from "@/components/ai-orb";
 import { LocationAutoRefresh } from "@/components/location-auto-refresh";
@@ -73,15 +78,24 @@ export default async function HomePage() {
   if (proposalsResult.error) throw proposalsResult.error;
   if (matchesResult.error) throw matchesResult.error;
 
-  const fresh = (proposalsResult.data ?? []).filter(
-    (p) =>
-      proposalView({
-        status: p.status,
-        expiresAt: p.expires_at,
-        matchId: p.match_id,
-        matchStatus: p.match_status,
-      }) === "awaiting_you",
-  );
+  const now = new Date();
+  // あなたの返事を待っているお相手（AI どうしが話している途中も含む。途中は期限切れにしない。設計判断 197）
+  const fresh = (proposalsResult.data ?? [])
+    .map((p) => {
+      const talk = toTalkStatus(p.talk_status);
+      const view = proposalView(
+        {
+          status: p.status,
+          expiresAt: p.expires_at,
+          matchId: p.match_id,
+          matchStatus: p.match_status,
+          talking: talk === "talking",
+        },
+        now,
+      );
+      return { ...p, talk, view };
+    })
+    .filter((p) => p.view === "awaiting_you");
   const matches = matchesResult.data ?? [];
   const newMatches = matches.filter((m) => m.status === "active" && !m.last_message_at);
   const talks = matches.filter((m) => m.last_message_at).slice(0, 3);
@@ -103,11 +117,15 @@ export default async function HomePage() {
         return null;
       })
     : null;
-  // 返事待ちが上限に達したら、毎晩のAIの会話を止めているので案内する（設計判断 124）
+  // 毎晩の自動のAIマッチングを止めているか（設計判断 197。さがすの会話と、途中の会話は続く）
+  const autoOff = !prelaunch && !paused && !state.profileRow.auto_matching;
+  // 返事待ちが上限に達したら、毎晩の自動のAIマッチングを止めているので案内する（設計判断 124）。
+  // 自分で止めているときは、そちらを案内する
   const pendingLimit = limitsResult.data?.max_pending_proposals ?? null;
   const atPendingLimit =
     !prelaunch &&
     !paused &&
+    !autoOff &&
     pendingLimit !== null &&
     pendingLimitReached(fresh.length, pendingLimit);
 
@@ -146,13 +164,12 @@ export default async function HomePage() {
         </p>
         <h1 className="mt-0.5 animate-rise text-2xl font-extrabold leading-snug">
           <GlowAi
-            text={
-              fresh.length > 0
-                ? "AIが先に話しておきました"
-                : prelaunch
-                  ? "事前登録ありがとうございます"
-                  : "今夜もAIがお相手と話します"
-            }
+            text={HOME_MATCHING_TEXT.headline({
+              awaitingYou: fresh.length,
+              talking: fresh.some((p) => p.talk === "talking"),
+              prelaunch,
+              autoMatching: !autoOff,
+            })}
           />
         </h1>
         {/* これまでにあなたのAIが話したお相手の人数（設計書の画面一覧。設計判断 126）。まだ話していなければ出さない */}
@@ -175,6 +192,16 @@ export default async function HomePage() {
 
       {atPendingLimit && pendingLimit !== null ? (
         <Alert title={PENDING_LIMIT_TEXT.title}>{PENDING_LIMIT_TEXT.body(pendingLimit)}</Alert>
+      ) : null}
+
+      {autoOff ? (
+        <Alert title={AUTO_MATCHING_TEXT.homeTitle}>
+          {AUTO_MATCHING_TEXT.homeBody}
+          <Link href={PATHS.settings} className="underline">
+            設定
+          </Link>
+          から、また始められます。
+        </Alert>
       ) : null}
 
       {/* その日に初めて開くと、さがすで選べる人数が1人分たまる（設計判断 123。付いたときだけ出す） */}
@@ -201,9 +228,7 @@ export default async function HomePage() {
             <h2 id="ai-matched" className="text-lg font-bold">
               AIマッチングしたお相手
             </h2>
-            <p className="mt-1 text-sm text-muted">
-              あなたのAIが話してみて、相性がよさそうだったお相手です。会話を読んで、気になったら「いいね」。お互いに「いいね」で本マッチングです。
-            </p>
+            <p className="mt-1 text-sm text-muted">{HOME_MATCHING_TEXT.sectionLead}</p>
           </div>
           <ul className="space-y-5">
             {fresh.map((p, i) => (
@@ -221,8 +246,22 @@ export default async function HomePage() {
                   photoUrl={photos.get(p.counterpart_id)}
                   interests={interestLabels(p.counterpart_interests)}
                   highlight={toReasons(p.my_reasons)[0]}
-                  expiresAt={p.expires_at}
+                  highlightLabel={PROPOSAL_LIST_TEXT.highlight(p.talk)}
+                  note={proposalNote(
+                    {
+                      view: p.view,
+                      talk: p.talk,
+                      likesFrom: p.likes_from,
+                      expiresAt: p.expires_at,
+                    },
+                    now,
+                  )}
                   compatibility={compatibilityPercent(p.compatibility)}
+                  talking={
+                    p.talk === "talking"
+                      ? { day: p.talk_day ?? null, days: p.talk_days ?? null }
+                      : null
+                  }
                 />
               </li>
             ))}
@@ -241,12 +280,14 @@ export default async function HomePage() {
             />
           ) : null}
         </>
-      ) : paused ? null : (
+      ) : paused || autoOff ? null : (
         <section className="glass ai-ring animate-rise overflow-hidden rounded-[var(--radius-card)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--color-glow-1)_14%,transparent),color-mix(in_srgb,var(--color-glow-3)_10%,transparent))] px-6 pb-6 pt-9 text-center">
           <AiOrb />
-          <p className="mt-7 font-bold">あなたのAIが、毎晩お相手と話してみます</p>
-          <p className="mt-1 text-sm text-muted">
-            AIマッチングしたら、こことメールでお知らせします。あなたは待っているだけで大丈夫です。
+          <p className="mt-7 text-balance font-bold [word-break:auto-phrase]">
+            {HOME_MATCHING_TEXT.waitingTitle}
+          </p>
+          <p className="mt-1 text-balance text-sm text-muted [word-break:auto-phrase]">
+            {HOME_MATCHING_TEXT.waitingBody}
           </p>
         </section>
       )}

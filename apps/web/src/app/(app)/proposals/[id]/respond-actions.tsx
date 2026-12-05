@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { LIKENESS_RATING_LABELS } from "@sakini/shared";
+import { LIKENESS_RATING_LABELS, likesOpen, respondNote, type TalkStatus } from "@sakini/shared";
 import { ApiError } from "@sakini/api-client";
 import { HeartIcon } from "@/components/icons";
 import { MatchCelebration } from "@/components/match-celebration";
@@ -29,10 +29,14 @@ const BURST = Array.from({ length: 8 }, (_, i) => {
 const BURST_MS = 260;
 /** いいねを送ったあと、画面が切り替わるまでハートを見せる時間 */
 const LIKED_MS = 1100;
+/** setTimeout で待てる最長（これより先の解禁は、開き直したときに反映する） */
+const MAX_TIMEOUT_MS = 2_147_483_647;
 
 /**
  * 画面下の「見送る／いいね」と、送る前の本人らしさの評価（あなたのAIの改善に使う指標）。
  * 双方が「いいね」したら本マッチング成立の画面を出す。
+ * 数晩の会話（設計判断 197）のいいねは、受け付け始める時刻（likesFrom）から。それまでは押せず、時刻を出す
+ * （画面を開いたまま時刻を過ぎたら、押せるようにする）。見送りはいつでもできる
  */
 export function RespondActions({
   proposalId,
@@ -40,14 +44,21 @@ export function RespondActions({
   counterpartPhotoUrl,
   myName,
   myPhotoUrl,
-  expiresLabel,
+  talk,
+  likesFrom,
+  expiresAt,
+  renderedAt,
 }: {
   proposalId: string;
   counterpartName: string;
   counterpartPhotoUrl: string | undefined;
   myName: string;
   myPhotoUrl: string | undefined;
-  expiresLabel: string;
+  talk: TalkStatus;
+  likesFrom: string | null;
+  expiresAt: string;
+  /** サーバーで画面を作った時刻（はじめの表示をサーバーとそろえる） */
+  renderedAt: string;
 }) {
   const router = useRouter();
   const [decision, setDecision] = useState<Decision | null>(null);
@@ -60,6 +71,18 @@ export function RespondActions({
   const [liked, setLiked] = useState(false);
   const reduced = useReducedMotion();
   const sheetRef = useRef<HTMLDivElement>(null);
+  // いいねを受け付けているか（はじめはサーバーと同じ時刻で決め、受け付け始める時刻に切り替える）
+  const [now, setNow] = useState(() => new Date(renderedAt));
+  const canLike = likesOpen(likesFrom, now);
+  const note = respondNote({ talk, likesFrom, expiresAt }, now);
+
+  useEffect(() => {
+    if (canLike || !likesFrom) return;
+    const wait = new Date(likesFrom).getTime() - Date.now();
+    if (wait > MAX_TIMEOUT_MS) return;
+    const timer = window.setTimeout(() => setNow(new Date()), Math.max(0, wait) + 1000);
+    return () => window.clearTimeout(timer);
+  }, [canLike, likesFrom]);
 
   useEffect(() => {
     if (!decision) return;
@@ -130,14 +153,21 @@ export function RespondActions({
             <div className="relative flex-[1.6]">
               <button
                 type="button"
+                disabled={!canLike}
+                aria-describedby="respond-note"
                 onClick={() => {
                   setBursts((n) => n + 1);
                   if (reduced) setDecision("accepted");
                   else window.setTimeout(() => setDecision("accepted"), BURST_MS);
                 }}
-                className="sheen flex h-14 w-full items-center justify-center gap-2 rounded-full bg-[linear-gradient(110deg,var(--color-brand),var(--color-brand-2))] font-bold text-white shadow-[0_10px_30px_-10px_color-mix(in_srgb,var(--color-glow-1)_85%,transparent)] transition-transform active:scale-[0.97]"
+                className="sheen flex h-14 w-full items-center justify-center gap-2 rounded-full bg-[linear-gradient(110deg,var(--color-brand),var(--color-brand-2))] font-bold text-white shadow-[0_10px_30px_-10px_color-mix(in_srgb,var(--color-glow-1)_85%,transparent)] transition-transform active:scale-[0.97] disabled:opacity-45 disabled:shadow-none disabled:active:scale-100"
               >
-                <HeartIcon filled width={20} height={20} className="animate-heartbeat" />
+                <HeartIcon
+                  filled
+                  width={20}
+                  height={20}
+                  className={canLike ? "animate-heartbeat" : undefined}
+                />
                 いいね
               </button>
               {/* 押すたびに、ハートと光の粒がボタンのまわりへ飛び散る（ボタンの外まで飛ぶので、ボタンの外に置く） */}
@@ -160,7 +190,9 @@ export function RespondActions({
               ) : null}
             </div>
           </div>
-          <p className="mt-1.5 text-center text-[11px] text-muted">回答期限：{expiresLabel}</p>
+          <p id="respond-note" className="mt-1.5 text-center text-[11px] text-muted">
+            {note}
+          </p>
         </div>
       </div>
 

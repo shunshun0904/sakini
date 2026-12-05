@@ -24,9 +24,25 @@ export function pendingLimitReached(pending: number, limit: number | null | unde
   return typeof limit === "number" && limit > 0 && pending >= limit;
 }
 
-/** ホームの案内（返事待ちが上限に達して、毎晩のAIの会話を止めているとき） */
+/**
+ * ホームの案内（返事待ちが上限に達して、新しいAIマッチングを止めているとき）。
+ * 話している途中の数晩の会話は続く（設計判断 197）
+ */
 export const PENDING_LIMIT_TEXT = {
   title: "返事を待っているお相手がいます",
   body: (limit: number) =>
-    `返事を待っているAIマッチングが${limit}人に達したので、新しいAIの会話をお休みしています。返事をすると、また毎晩AIがお相手と話します。`,
+    `返事を待っているAIマッチングが${limit}人に達したので、新しいAIマッチングをお休みしています（話している途中の会話は続きます）。返事をすると、また毎晩AIが新しいお相手を選びます。`,
+} as const;
+
+/**
+ * 毎晩の自動のAIマッチング（profiles.auto_matching。設計判断 197）。本人が設定で止められる。
+ * 止めると、毎晩の自動のAIマッチングで選ぶ側にも選ばれる側にもならない。さがすで選んだ・選ばれた会話と、
+ * 話している途中の会話は続く。お休み（新しいことを全部止める）とは別
+ */
+export const AUTO_MATCHING_TEXT = {
+  settingLabel: "毎晩の自動のAIマッチング",
+  settingDescription:
+    "オンにすると、毎晩、あなたのAIが新しいお相手を選んで話し始めます。オフにしても、さがすで選んだお相手・あなたを選んだお相手との会話と、話している途中の会話は続きます。",
+  homeTitle: "毎晩の自動のAIマッチングを止めています",
+  homeBody: "さがすで選んだお相手・あなたを選んだお相手とは、AIが話します。",
 } as const;

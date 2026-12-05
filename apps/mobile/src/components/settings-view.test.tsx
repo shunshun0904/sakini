@@ -43,6 +43,7 @@ async function renderSettings(
         discoverable?: boolean;
         researchParticipation?: boolean;
         aiChatOpen?: boolean;
+        autoMatching?: boolean;
       }) =>
         ({
           emailNotifications: body.emailNotifications ?? data.emailNotifications,
@@ -50,6 +51,7 @@ async function renderSettings(
           discoverable: body.discoverable ?? data.discoverable,
           researchParticipation: body.researchParticipation ?? data.researchParticipation,
           aiChatOpen: body.aiChatOpen ?? data.aiChatOpen,
+          autoMatching: body.autoMatching ?? true,
           status:
             body.agentPaused === undefined ? data.status : body.agentPaused ? "paused" : "active",
         }) satisfies SettingsResponse,

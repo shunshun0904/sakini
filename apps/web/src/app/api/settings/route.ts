@@ -6,8 +6,9 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 /**
  * PATCH /api/settings：通知設定（メール・アプリのプッシュ通知）、お相手探しのお休み、さがすに出るか、
- * 研究・分析への協力、提案のお相手が自分の AI と話せるか（設計書「画面一覧：設定」。さがすは設計判断 122、
- * 研究・分析は設計判断 147、AIとの会話は設計判断 190）。
+ * 研究・分析への協力、提案のお相手が自分の AI と話せるか、毎晩の自動のAIマッチングを受けるか
+ * （設計書「画面一覧：設定」。さがすは設計判断 122、研究・分析は設計判断 147、AIとの会話は設計判断 190、
+ * 毎晩の自動のAIマッチングは設計判断 197）。
  * status は運営（サーバー）だけが変えられるため、一時停止はこの API で行う。
  */
 export const PATCH = withErrorHandling(async (request: Request) => {
@@ -17,8 +18,9 @@ export const PATCH = withErrorHandling(async (request: Request) => {
 
   // 列を名指ししない：さがすの列（discoverable。20261126110000_discover.sql）や研究・分析への協力の列
   // （research_participation。20261128130000_research_participation.sql）、AIとの会話の列（ai_chat_open。
-  // 20261204170000_ai_chats.sql）を本番の DB に足す前にこの版を出しても、通知の設定やお休みを変えられるようにする
-  // （足す前は、どれも既定のオンとして返す）
+  // 20261204170000_ai_chats.sql）、毎晩の自動のAIマッチングの列（auto_matching。
+  // 20261205100100_multi_day_talks.sql）を本番の DB に足す前にこの版を出しても、通知の設定やお休みを
+  // 変えられるようにする（足す前は、どれも既定のオンとして返す）
   const { data: profile, error: loadError } = await supabase
     .from("profiles")
     .select("*")
@@ -31,7 +33,8 @@ export const PATCH = withErrorHandling(async (request: Request) => {
     body.pushNotifications !== undefined ||
     body.discoverable !== undefined ||
     body.researchParticipation !== undefined ||
-    body.aiChatOpen !== undefined
+    body.aiChatOpen !== undefined ||
+    body.autoMatching !== undefined
   ) {
     const { error } = await supabase
       .from("profiles")
@@ -47,6 +50,7 @@ export const PATCH = withErrorHandling(async (request: Request) => {
           ? { research_participation: body.researchParticipation }
           : {}),
         ...(body.aiChatOpen !== undefined ? { ai_chat_open: body.aiChatOpen } : {}),
+        ...(body.autoMatching !== undefined ? { auto_matching: body.autoMatching } : {}),
       })
       .eq("user_id", user.id);
     if (error) throw error;
@@ -77,6 +81,7 @@ export const PATCH = withErrorHandling(async (request: Request) => {
     researchParticipation:
       body.researchParticipation ?? (profile.research_participation as boolean | undefined) ?? true,
     aiChatOpen: body.aiChatOpen ?? (profile.ai_chat_open as boolean | undefined) ?? true,
+    autoMatching: body.autoMatching ?? (profile.auto_matching as boolean | undefined) ?? true,
     status,
   });
 });

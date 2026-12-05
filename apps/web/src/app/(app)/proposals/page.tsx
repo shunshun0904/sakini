@@ -2,11 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   PATHS,
+  PROPOSAL_LIST_TEXT,
   PROPOSAL_VIEW_LABELS,
   compatibilityPercent,
   areaWithDistance,
   prefectureName,
+  proposalNote,
+  proposalSection,
   proposalView,
+  toTalkStatus,
   type ProposalView,
 } from "@sakini/shared";
 import { PhotoPlaceholder } from "@/components/avatar";
@@ -29,26 +33,39 @@ const PILL: Record<ProposalView, string> = {
   expired: "bg-canvas text-muted",
 };
 
-/** AIマッチングしたお相手の一覧（新着と、これまでのお相手） */
+/**
+ * AIマッチングしたお相手の一覧。会話が終わって返事を待っているお相手・AI どうしが話している途中のお相手・
+ * これまでのお相手に分ける（設計判断 197）
+ */
 export default async function ProposalsPage() {
-  const { supabase } = await requirePageAccess(PATHS.proposals);
+  const { supabase, state } = await requirePageAccess(PATHS.proposals);
   const [{ data, error }, phase] = await Promise.all([
     supabase.rpc("list_my_proposals"),
     getServicePhase(),
   ]);
   if (error) throw error;
 
-  const proposals = (data ?? []).map((p) => ({
-    ...p,
-    view: proposalView({
-      status: p.status,
-      expiresAt: p.expires_at,
-      matchId: p.match_id,
-      matchStatus: p.match_status,
-    }),
+  const now = new Date();
+  const proposals = (data ?? []).map((p) => {
+    // 会話の途中は、期限の見込みを過ぎていても期限切れにしない（DB も止めない）
+    const talk = toTalkStatus(p.talk_status);
+    const view = proposalView(
+      {
+        status: p.status,
+        expiresAt: p.expires_at,
+        matchId: p.match_id,
+        matchStatus: p.match_status,
+        talking: talk === "talking",
+      },
+      now,
+    );
+    return { ...p, talk, view, section: proposalSection(view, talk) };
+  });
+  const sections = (["waiting", "talking"] as const).map((key) => ({
+    key,
+    items: proposals.filter((p) => p.section === key),
   }));
-  const fresh = proposals.filter((p) => p.view === "awaiting_you");
-  const past = proposals.filter((p) => p.view !== "awaiting_you");
+  const past = proposals.filter((p) => p.section === "past");
   const photos = await firstPhotoUrls(
     supabase,
     proposals.map((p) => p.counterpart_id),
@@ -56,52 +73,70 @@ export default async function ProposalsPage() {
 
   return (
     <div className="space-y-8">
-      <PageTitle
-        title="お相手"
-        lead="AIマッチングしたお相手です。お互いに「いいね」すると本マッチングです。"
-      />
+      <PageTitle title="お相手" lead={PROPOSAL_LIST_TEXT.lead} />
 
       {proposals.length === 0 ? (
         <p className="glass rounded-[var(--radius-card)] p-6 text-center text-sm text-muted">
-          まだAIマッチングしたお相手はいません。
-          {phase === "prelaunch"
-            ? "β版の公開から、あなたのAIがお相手と話し始めます。"
-            : "毎晩、あなたのAIがお相手と話してみます。"}
+          {PROPOSAL_LIST_TEXT.empty}
+          {PROPOSAL_LIST_TEXT.emptyNext({
+            prelaunch: phase === "prelaunch",
+            autoMatching: state.profileRow.auto_matching,
+          })}
         </p>
       ) : null}
 
-      {fresh.length > 0 ? (
-        <section className="space-y-3">
-          <h2 className="text-lg font-bold">新しいAIマッチング</h2>
-          <ul className="space-y-5">
-            {fresh.map((p, i) => (
-              // カードは順に浮かび上がる
-              <li
-                key={p.proposal_id}
-                className="animate-rise"
-                style={{ animationDelay: `${Math.min(i, 5) * 90}ms` }}
-              >
-                <ProposalCard
-                  proposalId={p.proposal_id}
-                  href={`${PATHS.proposals}/${p.proposal_id}`}
-                  name={p.counterpart_name ?? "お相手"}
-                  age={p.counterpart_age}
-                  area={areaWithDistance(prefectureName(p.counterpart_prefecture), p.distance_band)}
-                  photoUrl={photos.get(p.counterpart_id)}
-                  interests={interestLabels(p.counterpart_interests)}
-                  highlight={toReasons(p.my_reasons)[0]}
-                  expiresAt={p.expires_at}
-                  compatibility={compatibilityPercent(p.compatibility)}
-                />
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
+      {sections.map(({ key, items }) =>
+        items.length > 0 ? (
+          <section key={key} className="space-y-3">
+            <h2 className="text-lg font-bold">{PROPOSAL_LIST_TEXT.sections[key]}</h2>
+            <ul className="space-y-5">
+              {items.map((p, i) => (
+                // カードは順に浮かび上がる
+                <li
+                  key={p.proposal_id}
+                  className="animate-rise"
+                  style={{ animationDelay: `${Math.min(i, 5) * 90}ms` }}
+                >
+                  <ProposalCard
+                    proposalId={p.proposal_id}
+                    href={`${PATHS.proposals}/${p.proposal_id}`}
+                    name={p.counterpart_name ?? "お相手"}
+                    age={p.counterpart_age}
+                    area={areaWithDistance(
+                      prefectureName(p.counterpart_prefecture),
+                      p.distance_band,
+                    )}
+                    photoUrl={photos.get(p.counterpart_id)}
+                    interests={interestLabels(p.counterpart_interests)}
+                    highlight={toReasons(p.my_reasons)[0]}
+                    highlightLabel={PROPOSAL_LIST_TEXT.highlight(p.talk)}
+                    note={proposalNote(
+                      {
+                        view: p.view,
+                        talk: p.talk,
+                        likesFrom: p.likes_from,
+                        expiresAt: p.expires_at,
+                      },
+                      now,
+                    )}
+                    compatibility={compatibilityPercent(p.compatibility)}
+                    talking={
+                      p.talk === "talking"
+                        ? { day: p.talk_day ?? null, days: p.talk_days ?? null }
+                        : null
+                    }
+                    liked={p.view === "awaiting_partner"}
+                  />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null,
+      )}
 
       {past.length > 0 ? (
         <section className="space-y-3">
-          <h2 className="text-lg font-bold">これまでのお相手</h2>
+          <h2 className="text-lg font-bold">{PROPOSAL_LIST_TEXT.sections.past}</h2>
           <ul className="grid grid-cols-2 gap-3">
             {past.map((p, i) => {
               const name = p.counterpart_name ?? "お相手";
