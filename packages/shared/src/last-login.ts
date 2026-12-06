@@ -9,7 +9,7 @@ import { OAUTH_LOGIN_PROVIDERS, type OAuthLoginProvider } from "./login";
  *   前回の方法でログインし直すよう注意を出す
  * - 覚えるのは方法の名前だけ（メールアドレスなどは覚えない）。サーバーの DB には残さず、その端末だけに残す
  *   （Web はブラウザの Cookie、アプリは端末の安全な保存場所）
- * - いまは有効にしていない方法（設定で止めたサービス）は出さない。電話番号（SMS）は、作るときに足す
+ * - いまは有効にしていない方法（設定で止めたサービス）は出さない。電話番号（SMS）のログインは作らない（設計判断 217）
  */
 export const LOGIN_METHODS = ["email", ...OAUTH_LOGIN_PROVIDERS] as const;
 
