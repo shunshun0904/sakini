@@ -28,7 +28,7 @@ export const POST = withErrorHandling(async (request: Request) => {
   await enforceRateLimit(supabase, "ageVerification");
   const body = await parseJsonBody(request, ageVerificationRequestSchema);
 
-  const state = await loadOnboardingState(supabase, user.id);
+  const state = await loadOnboardingState(supabase, user);
   if (!state) throw new HttpError("not_found");
   if (!isInServiceFlow(state.profile)) {
     throw new HttpError("precondition_failed", "提供エリア内の居住地の登録が必要です。");
@@ -120,7 +120,7 @@ export const POST = withErrorHandling(async (request: Request) => {
     throw insertError;
   }
 
-  const after = await loadOnboardingState(supabase, user.id);
+  const after = await loadOnboardingState(supabase, user);
   return jsonResponse<AgeVerificationResponse>(
     {
       id: inserted.id,

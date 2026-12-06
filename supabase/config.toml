@@ -267,10 +267,12 @@ content_path = "./supabase/templates/magic_link.html"
 subject = "【Sakini】ログイン用のリンク"
 content_path = "./supabase/templates/magic_link.html"
 
-# メールアドレスの変更（設計判断 82）。確認は新しいメールアドレスだけに送る（double_confirm_changes = false。
-# 本番の「Secure email change」もオフ）。変わったら、前のメールアドレスにお知らせを送る
+# メールアドレスの変更（設計判断 82）と、LINE・X などでログインした、メールアドレスのない人の登録（設計判断 211）。
+# 確認は新しいメールアドレスだけに送る（double_confirm_changes = false。本番の「Secure email change」もオフ）。
+# 件名は同じにし、本文は {{ if .Email }}（いまのメールアドレスがあるか）で分ける。
+# 変わったら、前のメールアドレスにお知らせを送る（登録では前のメールアドレスがないので送られない）
 [auth.email.template.email_change]
-subject = "【Sakini】メールアドレスの変更の確認"
+subject = "【Sakini】メールアドレスの確認"
 content_path = "./supabase/templates/email_change.html"
 
 [auth.email.notification.email_changed]

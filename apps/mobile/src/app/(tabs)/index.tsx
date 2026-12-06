@@ -8,6 +8,7 @@ import { PhaseFrame } from "@/components/phase-badge";
 import { Brand, Button, Notice, Screen } from "@/components/ui";
 import type { AppApi } from "@/lib/api";
 import { loadHome, type HomeData } from "@/lib/home";
+import type { OnboardingUser } from "@/lib/onboarding";
 import { refreshLocationIfDue } from "@/lib/location";
 import { registerForPush } from "@/lib/push";
 import { setTabState } from "@/lib/tab-state";
@@ -20,10 +21,14 @@ import { useColors } from "@/theme";
 
 type Result = { status: "ready"; data: HomeData } | { status: "missing" } | { status: "error" };
 
-async function fetchHome(supabase: AppSupabase, api: AppApi, userId: string): Promise<Result> {
+async function fetchHome(
+  supabase: AppSupabase,
+  api: AppApi,
+  user: OnboardingUser,
+): Promise<Result> {
   try {
     // 同意済みかは、サーバーのいまの規約の版で判定する（設計判断 175）
-    const data = await loadHome(supabase, userId, { termsVersion: currentTermsVersion(api) });
+    const data = await loadHome(supabase, user, { termsVersion: currentTermsVersion(api) });
     return data ? { status: "ready", data } : { status: "missing" };
   } catch {
     return { status: "error" };
@@ -37,6 +42,8 @@ export default function HomeScreen() {
   const { supabase, config, api } = useServices();
   const { session } = useSession();
   const userId = session?.user.id ?? null;
+  // メールアドレスのない人には、登録を案内する（設計判断 211。登録してログインの状態を新しくしたら読み直す）
+  const email = session?.user.email ?? null;
   const [result, setResult] = useState<Result | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const pushAsked = useRef(false);
@@ -65,13 +72,13 @@ export default function HomeScreen() {
     useCallback(() => {
       if (!userId) return;
       let active = true;
-      void fetchHome(supabase, api, userId).then((next) => {
+      void fetchHome(supabase, api, { id: userId, email }).then((next) => {
         if (active) setResult(next);
       });
       return () => {
         active = false;
       };
-    }, [supabase, api, userId]),
+    }, [supabase, api, userId, email]),
   );
 
   // 登録の手続きが済んだ人がホームを開いたら、ログインボーナスを受け取る（付くかは DB が決める）
@@ -92,7 +99,7 @@ export default function HomeScreen() {
   async function refresh() {
     if (!userId) return;
     setRefreshing(true);
-    setResult(await fetchHome(supabase, api, userId));
+    setResult(await fetchHome(supabase, api, { id: userId, email }));
     setRefreshing(false);
   }
 

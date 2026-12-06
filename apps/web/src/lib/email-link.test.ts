@@ -1,10 +1,16 @@
 import { AuthApiError, AuthRetryableFetchError } from "@supabase/supabase-js";
 import { PATHS } from "@sakini/shared";
 import { describe, expect, it, vi } from "vitest";
-import { confirmEmailLink, invalidEmailLinkPath, parseEmailLink } from "./email-link";
+import {
+  confirmEmailLink,
+  invalidEmailLinkPath,
+  isRegistrationLink,
+  parseEmailLink,
+} from "./email-link";
 
-const login = { type: "email" as const, tokenHash: "t", next: "/onboarding" };
-const change = { type: "email_change" as const, tokenHash: "t", next: "/onboarding" };
+const login = { type: "email" as const, tokenHash: "t", next: "/onboarding", registration: false };
+const change = { ...login, type: "email_change" as const };
+const register = { ...change, registration: true };
 
 function ok(user: Record<string, unknown> | null, session: Record<string, unknown> | null = {}) {
   return vi.fn(async () => ({ data: { user, session }, error: null }) as never);
@@ -20,10 +26,24 @@ describe("メールのリンクの問い合わせを読む（設計判断 183）
       type: "email",
       tokenHash: "t",
       next: "/home",
+      registration: false,
     });
     expect(
       parseEmailLink({ token_hash: "t", type: "email", next: "https://evil.example" }),
-    ).toEqual({ type: "email", tokenHash: "t", next: "/onboarding" });
+    ).toEqual({ type: "email", tokenHash: "t", next: "/onboarding", registration: false });
+  });
+
+  it("メールアドレスの登録のリンクは、email_change に purpose=register が付いたものだけ（設計判断 211）", () => {
+    expect(
+      parseEmailLink({ token_hash: "t", type: "email_change", purpose: "register" }),
+    ).toMatchObject({ type: "email_change", registration: true });
+    expect(parseEmailLink({ token_hash: "t", type: "email_change" })).toMatchObject({
+      registration: false,
+    });
+    expect(parseEmailLink({ token_hash: "t", type: "email", purpose: "register" })).toMatchObject({
+      registration: false,
+    });
+    expect(isRegistrationLink("email_change", { purpose: ["register", "x"] })).toBe(false);
   });
 
   it("形が違えば読まない（確かめずに無効として扱う）", () => {
@@ -37,6 +57,10 @@ describe("メールのリンクの問い合わせを読む（設計判断 183）
     expect(invalidEmailLinkPath("email")).toBe("/login?error=link_invalid");
     expect(invalidEmailLinkPath(null)).toBe("/login?error=link_invalid");
     expect(invalidEmailLinkPath("email_change")).toBe(`${PATHS.emailChanged}?status=invalid`);
+    expect(invalidEmailLinkPath("email_change", true)).toBe(
+      `${PATHS.emailChanged}?status=invalid&purpose=register`,
+    );
+    expect(invalidEmailLinkPath("email", true)).toBe("/login?error=link_invalid");
   });
 });
 
@@ -61,6 +85,12 @@ describe("ボタンを押したときの確かめ（設計判断 183）", () => 
     await expect(
       confirmEmailLink(change, { verify: failed(expired), syncBillingEmail }),
     ).resolves.toEqual({ status: "redirect", path: `${PATHS.emailChanged}?status=invalid` });
+    await expect(
+      confirmEmailLink(register, { verify: failed(expired), syncBillingEmail }),
+    ).resolves.toEqual({
+      status: "redirect",
+      path: `${PATHS.emailChanged}?status=invalid&purpose=register`,
+    });
 
     const limited = new AuthApiError("Too many requests", 429, "over_request_rate_limit");
     await expect(
@@ -112,5 +142,14 @@ describe("ボタンを押したときの確かめ（設計判断 183）", () => 
       }),
     ).resolves.toEqual({ status: "redirect", path: `${PATHS.emailChanged}?status=pending` });
     expect(syncBillingEmail).not.toHaveBeenCalled();
+  });
+
+  it("メールアドレスの登録（設計判断 211）は、1回の確かめで済み、登録が済んだ案内へ移す", async () => {
+    const syncBillingEmail = vi.fn(async () => undefined);
+    const done = { id: "u1", email: "new@example.com", new_email: null };
+    await expect(
+      confirmEmailLink(register, { verify: ok(done), syncBillingEmail }),
+    ).resolves.toEqual({ status: "redirect", path: `${PATHS.emailChanged}?status=registered` });
+    expect(syncBillingEmail).toHaveBeenCalledTimes(1);
   });
 });

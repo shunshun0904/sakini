@@ -49,6 +49,10 @@ export const LOGIN_LINK_TEXT = {
   emailChangeTitle: "メールアドレスの変更",
   emailChangeLead: "下のボタンを押すと、メールアドレスの変更が完了します。",
   emailChangeButton: "メールアドレスを変更する",
+  /** メールアドレスのない人の登録（設計判断 211。メールのリンクに purpose=register が付く） */
+  emailRegisterTitle: "メールアドレスの登録",
+  emailRegisterLead: "下のボタンを押すと、メールアドレスの登録が完了します。",
+  emailRegisterButton: "メールアドレスを登録する",
   /** 通信が切れた・Supabase が応えないなど（リンクはまだ使えるかもしれないので、同じ画面でやり直せる） */
   failed: "確認できませんでした。通信の状態を確かめて、もう一度お試しください。",
 } as const;

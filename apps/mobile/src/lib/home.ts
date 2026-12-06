@@ -10,7 +10,12 @@ import {
   type ServicePhase,
 } from "@sakini/shared";
 import { myAvatar, type MyAvatar } from "./agent";
-import { describeNextStep, loadOnboardingState, type NextStep } from "./onboarding";
+import {
+  describeNextStep,
+  loadOnboardingState,
+  type NextStep,
+  type OnboardingUser,
+} from "./onboarding";
 import type { AppSupabase } from "./supabase";
 
 type Functions = Database["public"]["Functions"];
@@ -105,11 +110,12 @@ export type HomeData = {
  */
 export async function loadHome(
   supabase: AppSupabase,
-  userId: string,
+  user: OnboardingUser,
   { termsVersion, now = new Date() }: { termsVersion?: Promise<string>; now?: Date } = {},
 ): Promise<HomeData | null> {
+  const userId = user.id;
   const [state, phaseResult] = await Promise.all([
-    loadOnboardingState(supabase, userId, termsVersion),
+    loadOnboardingState(supabase, user, termsVersion),
     supabase.rpc("service_phase"),
   ]);
   if (!state) return null;

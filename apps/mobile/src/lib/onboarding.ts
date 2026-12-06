@@ -1,4 +1,5 @@
 import {
+  EMAIL_REGISTRATION_TEXT,
   PATHS,
   TERMS_VERSION,
   parseDuplicateAccount,
@@ -15,16 +16,24 @@ type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 export type LoadedState = OnboardingState & { profileRow: Profile; termsVersion: string };
 
 /**
+ * 状態を読むのに使う、ログインした利用者（端末のログインの状態の session.user）。
+ * メールアドレスを登録した直後は、ログインの状態を新しくする（refreshSession）まで email が空のまま
+ */
+export type OnboardingUser = { id: string; email?: string | null };
+
+/**
  * 利用者のオンボーディング状態を読む（Web の apps/web/src/lib/onboarding.ts と同じ読み方）。
  * termsVersion には、サーバーから読んだいまの規約の版を渡す（lib/terms-version の currentTermsVersion）。
  * 渡さなければ、アプリに組み込んだ版で判定する。
- * 同じメールの受信箱の前のアカウント（設計判断 185）も、本人の分だけ DB の関数で確かめる
+ * 同じメールの受信箱の前のアカウント（設計判断 185）も、本人の分だけ DB の関数で確かめる。
+ * メールアドレスがあるか（設計判断 211）は、ログインした利用者から読む（LINE・X などのログインでは空）
  */
 export async function loadOnboardingState(
   supabase: AppSupabase,
-  userId: string,
+  user: OnboardingUser,
   termsVersion: Promise<string> | string = TERMS_VERSION,
 ): Promise<LoadedState | null> {
+  const userId = user.id;
   const [profileResult, verificationResult, personaResult, duplicateResult, current] =
     await Promise.all([
       supabase.from("profiles").select("*").eq("user_id", userId).maybeSingle(),
@@ -58,12 +67,20 @@ export async function loadOnboardingState(
     latestAgeVerificationStatus: verificationResult.data?.status ?? null,
     hasActivePersona: personaResult.data !== null,
     duplicateAccount: parseDuplicateAccount(duplicateResult.data),
+    hasEmail: Boolean(user.email),
     termsVersion: current,
   };
 }
 
 /** アプリに作ってある登録の画面（パスは Web と同じ） */
-const APP_SCREENS = [PATHS.consent, PATHS.area, PATHS.age, PATHS.profile, PATHS.agent] as const;
+const APP_SCREENS = [
+  PATHS.email,
+  PATHS.consent,
+  PATHS.area,
+  PATHS.age,
+  PATHS.profile,
+  PATHS.agent,
+] as const;
 
 export type RegistrationScreen = (typeof APP_SCREENS)[number];
 
@@ -102,6 +119,11 @@ export type NextStep =
   | { kind: "continue_on_web"; path: AppPath; title: string; description: string };
 
 const STEPS: Partial<Record<AppPath, { title: string; description: string }>> = {
+  // LINE・X など、メールアドレスを受け取れないログインで入った人（設計判断 211）
+  [PATHS.email]: {
+    title: EMAIL_REGISTRATION_TEXT.title,
+    description: "お知らせを受け取るメールアドレスを登録してください。",
+  },
   [PATHS.consent]: {
     title: "利用規約への同意",
     description: "利用規約とプライバシーポリシーを確かめて、同意してください。",

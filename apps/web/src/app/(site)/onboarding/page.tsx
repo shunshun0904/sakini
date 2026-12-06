@@ -9,7 +9,7 @@ export default async function OnboardingIndex() {
   const { data } = await supabase.auth.getUser();
   if (!data.user) redirect(PATHS.login);
 
-  const state = await loadOnboardingState(supabase, data.user.id);
+  const state = await loadOnboardingState(supabase, data.user);
   if (!state) redirect(PATHS.login);
   redirect(resolveNextPath(state));
 }

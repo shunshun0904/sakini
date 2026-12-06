@@ -8,6 +8,7 @@ import {
   AUTO_MATCHING_TEXT,
   DISCOVER_TEXT,
   EMAIL_CHANGE_TEXT,
+  EMAIL_REGISTRATION_TEXT,
   PATHS,
   PROFILE_STATUS_LABELS,
   RESEARCH_TEXT,
@@ -61,6 +62,11 @@ type Props = {
   /** メールアドレスの変更の確認のメールを送る（設計判断 82）。送れなかったら理由の文言の例外を投げる */
   onChangeEmail: (email: string) => Promise<void>;
   /**
+   * メールアドレスの登録の画面を開く（設計判断 211）。LINE・X などのログインで、メールアドレスがまだない人に出す。
+   * 渡さなければ欄を出さない
+   */
+  onRegisterEmail?: (() => void) | null;
+  /**
    * Google Play の定期購入の管理の画面を開く（設計判断 106）。この端末の Google アカウントで定期購入を
    * 持っているときだけ渡す
    */
@@ -109,6 +115,7 @@ export function SettingsView({
   onDelete,
   onRecordChoice,
   onChangeEmail,
+  onRegisterEmail = null,
   onManageSubscription = null,
   location = null,
   onOpenBlocks = null,
@@ -191,7 +198,7 @@ export function SettingsView({
       <Card>
         <View style={styles.item}>
           <Muted>ログイン中のメールアドレス</Muted>
-          <Text style={styles.value}>{data.email ?? "—"}</Text>
+          <Text style={styles.value}>{data.email ?? "未登録"}</Text>
         </View>
         <View style={styles.item}>
           <Muted>状態</Muted>
@@ -199,7 +206,7 @@ export function SettingsView({
         </View>
       </Card>
 
-      {data.blocked ? null : (
+      {data.blocked ? null : data.email ? (
         <View style={styles.section}>
           <SectionTitle>{EMAIL_CHANGE_TEXT.title}</SectionTitle>
           <EmailChange
@@ -208,7 +215,16 @@ export function SettingsView({
             onChange={onChangeEmail}
           />
         </View>
-      )}
+      ) : onRegisterEmail ? (
+        // LINE・X などのログインで、メールアドレスがまだない人（設計判断 211）
+        <View style={styles.section}>
+          <SectionTitle>{EMAIL_REGISTRATION_TEXT.title}</SectionTitle>
+          <Muted>お知らせを受け取るメールアドレスを登録してください。</Muted>
+          <Button variant="secondary" onPress={onRegisterEmail}>
+            メールアドレスの登録へ
+          </Button>
+        </View>
+      ) : null}
 
       {data.location && location && !data.blocked ? (
         <View style={styles.section}>

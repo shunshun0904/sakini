@@ -25,6 +25,11 @@ export type EmailLink = {
   tokenHash: string;
   /** ログインのあとに移る、サイトの中のパス */
   next: string;
+  /**
+   * メールアドレスのない人の登録（設計判断 211）。確かめ方はメールアドレスの変更（email_change）と同じで、
+   * メールの文面とリンクの purpose=register だけが違う（文言と、済んだあとの案内を分ける）
+   */
+  registration: boolean;
 };
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -41,17 +46,26 @@ export function parseEmailLink(searchParams: SearchParams): EmailLink | null {
   const tokenHash = single(searchParams.token_hash);
   const type = single(searchParams.type) as EmailOtpType | null;
   if (!tokenHash || !type || !OTP_TYPES.includes(type)) return null;
-  return { type, tokenHash, next: safeNextPath(single(searchParams.next)) };
+  return {
+    type,
+    tokenHash,
+    next: safeNextPath(single(searchParams.next)),
+    registration: isRegistrationLink(type, searchParams),
+  };
+}
+
+/** メールアドレスの登録のリンクか（設計判断 211。メールの文面が付ける purpose=register） */
+export function isRegistrationLink(type: string | null, searchParams: SearchParams): boolean {
+  return type === "email_change" && single(searchParams.purpose) === "register";
 }
 
 /**
- * リンクが無効・期限切れのときに移る先。メールアドレスの変更は、ログインが要らない結果のページ
- * （アプリの人も、メールのリンクからブラウザで開く。設計判断 82）
+ * リンクが無効・期限切れのときに移る先。メールアドレスの変更と登録は、ログインが要らない結果のページ
+ * （アプリの人も、メールのリンクからブラウザで開く。設計判断 82・211）
  */
-export function invalidEmailLinkPath(type: string | null): string {
-  return type === "email_change"
-    ? `${PATHS.emailChanged}?status=invalid`
-    : `${PATHS.login}?error=link_invalid`;
+export function invalidEmailLinkPath(type: string | null, registration = false): string {
+  if (type !== "email_change") return `${PATHS.login}?error=link_invalid`;
+  return `${PATHS.emailChanged}?status=invalid${registration ? "&purpose=register" : ""}`;
 }
 
 type VerifyResult = {
@@ -88,19 +102,24 @@ export async function confirmEmailLink(
     if (error.status === 429) return { status: "rate_limited" };
     // 状態の番号がない（通信の失敗）・500 番台（Supabase の側の失敗）は、リンクの無効とは限らない
     if (!error.status || error.status >= 500) return { status: "failed" };
-    return { status: "redirect", path: invalidEmailLinkPath(link.type) };
+    return { status: "redirect", path: invalidEmailLinkPath(link.type, link.registration) };
   }
 
   if (link.type === "email_change") {
     // 新しいメールアドレスで確かめたら変わる。前のメールアドレスでも確かめる設定（Secure email change）の
-    // ときは、片方だけでは変わらない（user.new_email が残るか、ログインの状態が返らない）
+    // ときは、片方だけでは変わらない（user.new_email が残るか、ログインの状態が返らない）。
+    // メールアドレスのない人の登録（設計判断 211）は、前のメールアドレスがないので、1回で済む
     const user = data.user;
     const done = Boolean(user?.email) && !user?.new_email && data.session !== null;
     if (done) {
       // そろえられなくても、変更そのものは済んでいるので止めない（失敗はサーバーが記録に残す）
       await deps.syncBillingEmail().catch(() => undefined);
     }
-    return { status: "redirect", path: `${PATHS.emailChanged}${done ? "" : "?status=pending"}` };
+    const status = !done ? "pending" : link.registration ? "registered" : null;
+    return {
+      status: "redirect",
+      path: status ? `${PATHS.emailChanged}?status=${status}` : PATHS.emailChanged,
+    };
   }
 
   return { status: "redirect", path: link.next };

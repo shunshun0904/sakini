@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -82,6 +83,41 @@ export async function loginWithEmail(page: Page, email: string): Promise<void> {
   await page.goto(extractLoginLink(mail.html));
   await page.getByRole("button", { name: LOGIN_LINK_TEXT.loginButton }).click();
   await page.waitForURL((url) => url.pathname !== "/auth/confirm");
+}
+
+/** ローカルの Supabase の DB（scripts/db-test.sh と同じ）と、そのコンテナ（config.toml の project_id が sakini） */
+const DB_URL = process.env.DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const DB_CONTAINER = process.env.SUPABASE_DB_CONTAINER ?? "supabase_db_sakini";
+
+/**
+ * ローカルの Supabase の DB で SQL を流す（Auth の利用者など、API では変えられないものをテストの準備で変える）。
+ * 手元に psql がなければ、DB のコンテナの中の psql を使う
+ */
+export function runSql(sql: string): string {
+  const args = ["-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-c", sql];
+  try {
+    return execFileSync("psql", [DB_URL, ...args], { encoding: "utf8" });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+    return execFileSync(
+      "docker",
+      ["exec", DB_CONTAINER, "psql", "-U", "postgres", "-d", "postgres", ...args],
+      { encoding: "utf8" },
+    );
+  }
+}
+
+/**
+ * LINE・X などのログインで入った人と同じ、メールアドレスのない利用者にする（設計判断 211）。
+ * ローカルでは LINE・X のログインを使えないので、メールでログインしたあとに、Auth の利用者からメールアドレスと
+ * メールのログインの紐づけを外す。ログインの状態（Cookie）はそのまま使える
+ */
+export function dropEmail(userId: string): void {
+  if (!/^[0-9a-f-]{36}$/.test(userId)) throw new Error(`invalid user id: ${userId}`);
+  runSql(
+    `update auth.users set email = null, email_confirmed_at = null where id = '${userId}';` +
+      ` delete from auth.identities where user_id = '${userId}' and provider = 'email';`,
+  );
 }
 
 /** service role の Supabase クライアント（テストの確認用） */

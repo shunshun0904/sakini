@@ -22,7 +22,7 @@ import { callWorker } from "@/lib/worker";
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
 
-  const state = await loadOnboardingState(supabase, user.id);
+  const state = await loadOnboardingState(supabase, user);
   if (!state) throw new HttpError("not_found");
   if (!isInServiceFlow(state.profile) || state.profile.questionnaire_completed_at === null) {
     throw new HttpError("precondition_failed", "先に質問票の回答を終えてください。");
@@ -55,7 +55,7 @@ export const POST = withErrorHandling(async (request: Request) => {
     if (error) throw error;
   }
 
-  const after = await loadOnboardingState(supabase, user.id);
+  const after = await loadOnboardingState(supabase, user);
   return jsonResponse<AgentGenerateResponse>({
     persona: result.persona,
     next: after ? resolveNextPath(after) : "/onboarding",

@@ -108,7 +108,8 @@ export async function loadSettings(
     .maybeSingle();
   if (subscriptionError) throw subscriptionError;
   return {
-    email: auth.user?.email ?? null,
+    // LINE・X などのログインでメールアドレスがまだない人は、空の文字列（設計判断 211）
+    email: auth.user?.email || null,
     pendingEmail: auth.user?.new_email ?? null,
     status: data.status,
     emailNotifications: data.email_notifications,

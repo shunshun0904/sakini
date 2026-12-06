@@ -21,7 +21,7 @@ export const POST = withErrorHandling(async (request: Request) => {
   const body = await parseJsonBody(request, areaRequestSchema);
   await enforceRateLimit(supabase, "area");
 
-  const before = await loadOnboardingState(supabase, user.id);
+  const before = await loadOnboardingState(supabase, user);
   if (!before) throw new HttpError("not_found");
   if (isBlockedStatus(before.profile.status)) throw new HttpError("forbidden");
   if (!hasCurrentConsent(before.profile)) {
@@ -42,7 +42,7 @@ export const POST = withErrorHandling(async (request: Request) => {
     .eq("user_id", user.id);
   if (error) throw error;
 
-  const after = await loadOnboardingState(supabase, user.id);
+  const after = await loadOnboardingState(supabase, user);
   if (!after) throw new HttpError("not_found");
 
   return jsonResponse<AreaResponse>({

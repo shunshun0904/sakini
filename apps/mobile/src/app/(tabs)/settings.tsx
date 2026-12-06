@@ -62,10 +62,10 @@ export default function SettingsScreen() {
     };
   }, [fetchSettings]);
 
-  // 変わったメールアドレスを、端末に残ったログインの状態にも写す
+  // 変わった（登録した。設計判断 211）メールアドレスを、端末に残ったログインの状態にも写す
   const loadedEmail = result?.status === "ready" ? result.data.email : null;
   useEffect(() => {
-    if (loadedEmail && sessionEmail && loadedEmail !== sessionEmail) {
+    if (loadedEmail && loadedEmail !== sessionEmail) {
       void supabase.auth.refreshSession();
     }
   }, [supabase, loadedEmail, sessionEmail]);
@@ -130,6 +130,7 @@ export default function SettingsScreen() {
             const { error } = await supabase.auth.updateUser({ email });
             if (error) throw new Error(emailChangeErrorText(error));
           }}
+          onRegisterEmail={() => router.push("/onboarding/email")}
           onManageSubscription={manageSubscription ? () => void manageSubscription() : null}
           onOpenBlocks={() => router.push("/blocks")}
           onOpenAcquaintances={() => router.push("/acquaintances")}

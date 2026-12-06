@@ -3,6 +3,8 @@ import { loadHome, summarizeHome, type MatchRow, type ProposalRow } from "./home
 import type { AppSupabase } from "./supabase";
 
 const NOW = new Date("2026-11-24T12:00:00Z"); // 日本時間 21:00
+/** ログインした利用者（メールアドレスあり） */
+const USER = { id: "u1", email: "u1@example.com" };
 
 function proposal(overrides: Partial<ProposalRow>): ProposalRow {
   return {
@@ -145,7 +147,7 @@ describe("loadHome", () => {
         my_ai_chat_talker_count: 3,
       },
     );
-    const home = await loadHome(supabase, "u1", { now: NOW });
+    const home = await loadHome(supabase, USER, { now: NOW });
     expect(home).toEqual({
       greeting: "こんばんは",
       name: "ゆうた",
@@ -173,7 +175,7 @@ describe("loadHome", () => {
       },
       { service_phase: "beta", list_my_proposals: [], list_my_matches: [] },
     );
-    const home = await loadHome(supabase, "u1", { now: NOW });
+    const home = await loadHome(supabase, USER, { now: NOW });
     expect(home?.step).toEqual({ kind: "home" });
     expect(home?.avatar).toBeNull();
   });
@@ -187,7 +189,7 @@ describe("loadHome", () => {
       },
       { service_phase: "beta", list_my_proposals: [], list_my_matches: [] },
     );
-    const home = await loadHome(supabase, "u1", { now: NOW });
+    const home = await loadHome(supabase, USER, { now: NOW });
     expect(home?.autoMatching).toBe(false);
   });
 
@@ -201,7 +203,7 @@ describe("loadHome", () => {
       { service_phase: "beta", list_my_proposals: [], list_my_matches: [] },
       ["my_conversation_count"],
     );
-    const home = await loadHome(supabase, "u1", { now: NOW });
+    const home = await loadHome(supabase, USER, { now: NOW });
     expect(home?.summary).toEqual({
       awaitingYou: 0,
       talking: false,
@@ -227,7 +229,7 @@ describe("loadHome", () => {
       },
       ["my_ai_chat_talker_count"],
     );
-    const home = await loadHome(supabase, "u1", { now: NOW });
+    const home = await loadHome(supabase, USER, { now: NOW });
     expect(home?.conversations).toBe(2);
     expect(home?.aiChatTalkers).toBeNull();
   });
@@ -247,12 +249,12 @@ describe("loadHome", () => {
         { likeness_rating: 3, responded_at: "2026-11-23T10:00:00Z" },
       ],
     };
-    expect((await loadHome(fakeSupabase(tables, rpcs), "u1", { now: NOW }))?.suggestReview).toBe(
+    expect((await loadHome(fakeSupabase(tables, rpcs), USER, { now: NOW }))?.suggestReview).toBe(
       true,
     );
 
     const paused = { ...tables, profiles: { ...readyProfile, status: "paused" } };
-    expect((await loadHome(fakeSupabase(paused, rpcs), "u1", { now: NOW }))?.suggestReview).toBe(
+    expect((await loadHome(fakeSupabase(paused, rpcs), USER, { now: NOW }))?.suggestReview).toBe(
       false,
     );
 
@@ -260,7 +262,7 @@ describe("loadHome", () => {
       ...rpcs,
       my_recent_likeness_ratings: [{ likeness_rating: 4, responded_at: "2026-11-24T10:00:00Z" }],
     };
-    expect((await loadHome(fakeSupabase(tables, good), "u1", { now: NOW }))?.suggestReview).toBe(
+    expect((await loadHome(fakeSupabase(tables, good), USER, { now: NOW }))?.suggestReview).toBe(
       false,
     );
   });
@@ -270,7 +272,7 @@ describe("loadHome", () => {
       { profiles: { ...readyProfile, consented_at: null } },
       { service_phase: "prelaunch" },
     );
-    const home = await loadHome(supabase, "u1", { now: NOW });
+    const home = await loadHome(supabase, USER, { now: NOW });
     expect(home?.summary).toBeNull();
     expect(home?.avatar).toBeNull();
     expect(home?.phase).toBe("prelaunch");
@@ -286,7 +288,7 @@ describe("loadHome", () => {
       },
       { service_phase: "live", my_duplicate_account: "registered" },
     );
-    const home = await loadHome(supabase, "u1", { now: NOW });
+    const home = await loadHome(supabase, USER, { now: NOW });
     expect(home?.summary).toBeNull();
     expect(home?.step).toEqual({ kind: "alreadyRegistered" });
   });
@@ -298,21 +300,34 @@ describe("loadHome", () => {
       agent_personas: { id: "persona-1" },
     };
     // サーバーで改定されていたら、同意をやり直す
-    const renewed = await loadHome(fakeSupabase(tables, { service_phase: "live" }), "u1", {
+    const renewed = await loadHome(fakeSupabase(tables, { service_phase: "live" }), USER, {
       now: NOW,
       termsVersion: Promise.resolve("2026-12-10"),
     });
     expect(renewed?.step).toMatchObject({ kind: "continue", path: "/onboarding/consent" });
     // アプリに組み込んだ版のほうが新しくても、サーバーの版に同意済みならホーム
-    const current = await loadHome(fakeSupabase(tables, { service_phase: "live" }), "u1", {
+    const current = await loadHome(fakeSupabase(tables, { service_phase: "live" }), USER, {
       now: NOW,
       termsVersion: Promise.resolve("2026-11-30"),
     });
     expect(current?.step).toEqual({ kind: "home" });
   });
 
+  it("メールアドレスのない人（LINE・X などのログイン）は、メールアドレスの登録を案内する（設計判断 211）", async () => {
+    const supabase = fakeSupabase(
+      { profiles: { ...readyProfile, consented_at: null, terms_version: null } },
+      { service_phase: "live" },
+    );
+    const home = await loadHome(supabase, { id: "u1", email: "" }, { now: NOW });
+    expect(home?.step).toMatchObject({
+      kind: "continue",
+      path: "/onboarding/email",
+      title: "メールアドレスの登録",
+    });
+  });
+
   it("プロフィールがなければ null", async () => {
     const supabase = fakeSupabase({}, { service_phase: "live" });
-    expect(await loadHome(supabase, "u1", { now: NOW })).toBeNull();
+    expect(await loadHome(supabase, USER, { now: NOW })).toBeNull();
   });
 });

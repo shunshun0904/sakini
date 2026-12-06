@@ -56,9 +56,11 @@ test("設定から新しいメールアドレスで確かめて変えると、�
 
   // 届いたメールのボタンで開き、開いた画面のボタンを押す（アプリの人のように、ログインしていない別のブラウザで
   // 開いても変わる）。開いただけでは変わらない（メールの安全確認の仕組みが先に開いても、リンクは残る。設計判断 183）
-  const mail = await waitForMail(newEmail, "メールアドレスの変更の確認");
+  const mail = await waitForMail(newEmail, "メールアドレスの確認");
   const link = extractLoginLink(mail.html);
   expect(link).toContain("type=email_change");
+  // メールアドレスのある人の変更なので、登録（設計判断 211）のリンクではない
+  expect(link).not.toContain("purpose=register");
   const otherContext = await browser.newContext();
   const other = await otherContext.newPage();
   await other.goto(link);
