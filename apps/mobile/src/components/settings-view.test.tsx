@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { ApiError } from "@sakini/api-client";
 import {
+  ACQUAINTANCE_TEXT,
   AI_CHAT_TEXT,
   AUTO_MATCHING_TEXT,
   BLOCK_LIST_TEXT,
@@ -63,6 +64,7 @@ async function renderSettings(
     onRecordChoice = jest.fn(async () => undefined),
     onManageSubscription = null,
     onOpenBlocks = jest.fn(),
+    onOpenAcquaintances = jest.fn(),
   }: {
     onUpdate?: jest.Mock;
     onDelete?: jest.Mock;
@@ -70,6 +72,7 @@ async function renderSettings(
     onRecordChoice?: jest.Mock;
     onManageSubscription?: jest.Mock | null;
     onOpenBlocks?: jest.Mock | null;
+    onOpenAcquaintances?: jest.Mock | null;
   } = {},
 ) {
   const onOpenPage = jest.fn();
@@ -87,10 +90,12 @@ async function renderSettings(
       onChangeEmail={onChangeEmail}
       onManageSubscription={onManageSubscription}
       onOpenBlocks={onOpenBlocks}
+      onOpenAcquaintances={onOpenAcquaintances}
     />,
   );
   return {
     onOpenBlocks,
+    onOpenAcquaintances,
     onUpdate,
     onOpenPage,
     onOpenProfile,
@@ -299,6 +304,22 @@ describe("SettingsView", () => {
     expect(screen.queryByRole("link", { name: BLOCK_LIST_TEXT.title })).toBeNull();
     await renderSettings({ ...active, status: "banned", canPause: false, blocked: true });
     expect(screen.queryByRole("link", { name: BLOCK_LIST_TEXT.title })).toBeNull();
+  });
+
+  it("知り合いを避けるの画面を開ける（設計判断 207）。登録の途中や待機中でも出し、利用できない人には出さない", async () => {
+    const { onOpenAcquaintances } = await renderSettings(active);
+    expect(screen.getByText(ACQUAINTANCE_TEXT.settingsDescription)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("link", { name: ACQUAINTANCE_TEXT.settingsLink }));
+    expect(onOpenAcquaintances).toHaveBeenCalled();
+
+    await renderSettings({ ...active, status: "onboarding", canPause: false, inService: false });
+    expect(screen.getByRole("link", { name: ACQUAINTANCE_TEXT.settingsLink })).toBeTruthy();
+    await renderSettings({ ...active, status: "waitlisted", canPause: false, inService: false });
+    expect(screen.getByRole("link", { name: ACQUAINTANCE_TEXT.settingsLink })).toBeTruthy();
+    await renderSettings({ ...active, status: "banned", canPause: false, blocked: true });
+    expect(screen.queryByRole("link", { name: ACQUAINTANCE_TEXT.settingsLink })).toBeNull();
+    await renderSettings(active, { onOpenAcquaintances: null });
+    expect(screen.queryByText(ACQUAINTANCE_TEXT.settingsDescription)).toBeNull();
   });
 
   it("登録の途中は、お休みを切り替えられず、プロフィールの案内も出さない", async () => {

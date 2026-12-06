@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { ApiError } from "@sakini/api-client";
 import {
+  ACQUAINTANCE_TEXT,
   AI_CHAT_TEXT,
   BLOCK_LIST_TEXT,
   AUTO_MATCHING_TEXT,
@@ -68,6 +69,8 @@ type Props = {
   location?: LocationActions | null;
   /** 「ブロック・非表示にした人」の画面を開く（設計判断 182）。渡さなければ欄を出さない */
   onOpenBlocks?: (() => void) | null;
+  /** 「知り合いを避ける」の画面を開く（設計判断 207）。渡さなければ欄を出さない */
+  onOpenAcquaintances?: (() => void) | null;
 };
 
 /** 保存できなかったときの文言を出す節 */
@@ -109,6 +112,7 @@ export function SettingsView({
   onManageSubscription = null,
   location = null,
   onOpenBlocks = null,
+  onOpenAcquaintances = null,
 }: Props) {
   const styles = useStyles();
   const [notify, setNotify] = useState(data.emailNotifications);
@@ -276,6 +280,18 @@ export function SettingsView({
             />
           </Card>
           {error?.section === "aiChat" ? <Notice tone="danger">{error.message}</Notice> : null}
+        </View>
+      ) : null}
+
+      {onOpenAcquaintances && !data.blocked ? (
+        // 知り合いを避ける（設計判断 207）。審査待ちなど、使い始める前から登録できるよう、
+        // お休みできるかどうかによらず出す（Web の設定と同じ）
+        <View style={styles.section}>
+          <SectionTitle>{ACQUAINTANCE_TEXT.title}</SectionTitle>
+          <Card>
+            <LinkRow label={ACQUAINTANCE_TEXT.settingsLink} onPress={onOpenAcquaintances} />
+          </Card>
+          <Muted>{ACQUAINTANCE_TEXT.settingsDescription}</Muted>
         </View>
       ) : null}
 

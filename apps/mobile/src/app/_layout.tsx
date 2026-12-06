@@ -122,6 +122,7 @@ function RootStack() {
           <Stack.Screen name="messages/[matchId]" />
           <Stack.Screen name="feedback" />
           <Stack.Screen name="blocks" />
+          <Stack.Screen name="acquaintances" />
           <Stack.Screen name="onboarding/consent" />
           <Stack.Screen name="onboarding/area" />
           <Stack.Screen name="onboarding/age" />

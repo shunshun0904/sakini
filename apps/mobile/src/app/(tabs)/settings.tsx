@@ -132,6 +132,7 @@ export default function SettingsScreen() {
           }}
           onManageSubscription={manageSubscription ? () => void manageSubscription() : null}
           onOpenBlocks={() => router.push("/blocks")}
+          onOpenAcquaintances={() => router.push("/acquaintances")}
           location={{
             // 説明に同意したあとに、はじめて端末の許可を求める（設計判断 118）
             start: async () =>
