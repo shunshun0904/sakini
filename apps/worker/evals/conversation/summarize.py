@@ -221,6 +221,39 @@ def night_stats(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
     }
 
 
+def describe_failure(row: dict[str, Any]) -> str:
+    """途中で止まった行の、止まった理由（止まっていなければ空）。
+
+    エンジンのエラーの文（run.py の meta.failure）に、数晩の会話なら、止まった晩に最後に記録した
+    呼び出し（failed_call）の止まり方・断った分類・応答のブロック・出力のトークン数を添える。
+    """
+    failure = (row.get("meta") or {}).get("failure")
+    if not failure:
+        return ""
+    call = next((n["failed_call"] for n in row.get("nights") or [] if n.get("failed_call")), None)
+    if not call:
+        return str(failure)
+    parts = [f"{call['kind']} の stop_reason {call['stop_reason']}"]
+    if category := (call.get("stop_details") or {}).get("category"):
+        parts.append(f"分類 {category}")
+    parts.append(f"応答のブロック {'・'.join(call.get('blocks') or []) or 'なし'}")
+    parts.append(f"出力 {call.get('output_tokens', 0)} トークン")
+    return f"{failure}（最後の呼び出し：{'、'.join(parts)}）"
+
+
+def failure_reasons(rows: list[dict[str, Any]]) -> dict[str, int]:
+    """途中で止まった行の、理由ごとの数（エラーの文と、断った分類があればその分類）。"""
+    reasons: Counter[str] = Counter()
+    for r in rows:
+        failure = (r.get("meta") or {}).get("failure")
+        if not failure:
+            continue
+        call = next((n["failed_call"] for n in r.get("nights") or [] if n.get("failed_call")), {})
+        category = (call.get("stop_details") or {}).get("category")
+        reasons[f"{failure}（{category}）" if category else str(failure)] += 1
+    return dict(reasons)
+
+
 def format_nights(entry: dict[str, Any] | None) -> list[str]:
     """数晩の会話の、晩ごとの数の行（集計用）。前の流れだけなら何も出さない。"""
     if not entry:
@@ -340,6 +373,8 @@ def summarize_variant(flow: Path, variant: str, split: str | None = None) -> dic
         "fabrication": fabrication(ok_rows),
         "by_group": {k: _rate(v) for k, v in groups.items()},
         "outcomes": dict(Counter(r.get("outcome") for r in rows)),
+        # 途中で止まった行の理由ごとの数（応答の拒否・空の発言など）
+        "failure_reasons": failure_reasons(rows),
         # 会話の流れ（once＝前の流れ、nights＝数晩の会話）ごとの行の数と、数晩の会話の晩ごとの数
         "talks": dict(Counter(r.get("talk", "once") for r in rows)),
         "nights": night_stats(rows),
@@ -412,6 +447,11 @@ def format_summary(s: dict[str, Any]) -> str:
     lines.append("区分ごとの結果の正しさ：")
     lines += [f"  {group}：{pct(entry)}" for group, entry in s["by_group"].items()]
     lines.append(f"会話の終わり方：{s['outcomes']}　失敗した試行：{s['errors'] or 'なし'}")
+    if reasons := s.get("failure_reasons"):
+        lines.append(
+            "途中で止まった理由："
+            + "、".join(f"{reason} {count}件" for reason, count in sorted(reasons.items()))
+        )
     lines += format_nights(s.get("nights"))
     if s["cost_usd_total"] is not None:
         per = s["cost_usd_per_case"]

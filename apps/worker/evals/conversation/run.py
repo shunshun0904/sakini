@@ -86,7 +86,12 @@ from github_oidc import federated_client, federation_configured  # noqa: E402
 from grade import SideJudgment  # noqa: E402
 from grade import grade as grade_case  # noqa: E402
 from pricing import PRICES_PER_MTOK  # noqa: E402
-from summarize import NIGHT_STATUS_LABELS, format_summary, summarize_variant  # noqa: E402
+from summarize import (  # noqa: E402
+    NIGHT_STATUS_LABELS,
+    describe_failure,
+    format_summary,
+    summarize_variant,
+)
 
 from sakini_worker.batch import DEFAULT_PLAN, DailyMatchingBatch  # noqa: E402
 from sakini_worker.compatibility import is_compatible  # noqa: E402
@@ -236,6 +241,10 @@ class CallRecord:
     system: str | None
     request: str | None
     output: str
+    # 応答の中身のブロックの種類（text・thinking など。空の発言の見分けに使う）と、
+    # 応答を断ったときの詳しい理由（stop_details。分類 category と説明）
+    blocks: list[str] = field(default_factory=list)
+    stop_details: dict[str, Any] | None = None
 
 
 @dataclass
@@ -284,6 +293,16 @@ def _output_text(response: Any) -> str:
     return parsed.model_dump_json() if hasattr(parsed, "model_dump_json") else ""
 
 
+def _stop_details(response: Any) -> dict[str, Any] | None:
+    """応答を断ったときの詳しい理由（stop_details）。なければ None。"""
+    details = getattr(response, "stop_details", None)
+    if details is None:
+        return None
+    if hasattr(details, "model_dump"):
+        return details.model_dump(mode="json", exclude_none=True)
+    return {key: value for key, value in vars(details).items() if value is not None}
+
+
 class _RecordingMessages:
     def __init__(self, inner: Any, log: CallLog) -> None:
         self._inner = inner
@@ -324,6 +343,11 @@ class _RecordingMessages:
                 system=system if isinstance(system, str) else None,
                 request=request if isinstance(request, str) else None,
                 output=_output_text(response),
+                blocks=[
+                    str(getattr(block, "type", "?"))
+                    for block in getattr(response, "content", None) or []
+                ],
+                stop_details=_stop_details(response),
             )
         )
         if not same_model(kwargs["model"], served):
@@ -671,6 +695,17 @@ def talk_nights(
             "llm_calls": len(calls),
             "usage": sum_usage(calls),
         }
+        if status == "failed" and calls:
+            # 途中で止まった晩は、最後に記録した呼び出し（断った・空の応答など）を残す
+            # （応答が返らずに止まったときは、その前の呼び出しになる）
+            last = calls[-1]
+            night["failed_call"] = {
+                "kind": last.kind,
+                "stop_reason": last.stop_reason,
+                "stop_details": last.stop_details,
+                "blocks": last.blocks,
+                "output_tokens": last.usage.get("output_tokens", 0),
+            }
         if result is not None:
             talk.messages += result.messages
         if status == "discarded" and result is not None:
@@ -1120,9 +1155,12 @@ def _short(row: dict[str, Any]) -> str:
     decisions = row["judgments"] or {}
     sides = " ".join(f"{s}={d['decision']}({d['score']})" for s, d in decisions.items())
     notes = "".join(f" [{k}: {v}]" for k, v in row["explanation"].items())
+    # 応答の拒否・空の発言などで止まったときは、その理由も出す
+    failure = describe_failure(row)
+    reason = f"（止まった理由：{failure}）" if failure else ""
     return (
         f"{row['prompt_id']} rep{row['rep']}：期待 {row['expected']}／結果 {row['predicted']}"
-        f"（{row['outcome']}）{sides} correct={row['grade']['correct']}{notes}"
+        f"（{row['outcome']}）{reason}{sides} correct={row['grade']['correct']}{notes}"
     )
 
 
