@@ -237,6 +237,8 @@ export const ACQUAINTANCE_KIND_LABELS: Record<AcquaintanceKind, string> = {
 /** 設定の「知り合いを避ける」の文言（Web の /settings/acquaintances とアプリの画面で共通） */
 export const ACQUAINTANCE_TEXT = {
   title: "知り合いを避ける",
+  /** 設定の画面からのリンク（節の見出しは title） */
+  settingsLink: "会社や学校の名前を登録する",
   /** 設定の画面からのリンクの説明 */
   settingsDescription:
     "勤務先や学校の名前を登録すると、同じ名前を登録した人とはお相手になりません。",

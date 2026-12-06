@@ -25,6 +25,8 @@ export const PATHS = {
   settings: "/settings",
   /** ブロック・非表示にした人（解除と、表示に戻す。設計判断 182） */
   blocks: "/settings/blocks",
+  /** 知り合いを避ける（会社・団体と学校の名前を登録する。設計判断 207） */
+  acquaintances: "/settings/acquaintances",
   terms: "/terms",
   privacy: "/privacy",
   about: "/about",
@@ -313,6 +315,8 @@ export function canAccess(path: AppPath, state: OnboardingState): boolean {
       );
     case PATHS.settings:
     case PATHS.blocks:
+    // 知り合いを避ける（設計判断 207）は、審査待ちなど使い始める前から登録できるようにする
+    case PATHS.acquaintances:
       return true;
     case PATHS.alreadyRegistered:
       return false;
