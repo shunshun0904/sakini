@@ -19,6 +19,7 @@ describe("parseConfig", () => {
         lineAuthEnabled: false,
         xAuthEnabled: false,
         facebookAuthEnabled: false,
+        appleAuthEnabled: false,
       },
     });
   });
@@ -56,6 +57,13 @@ describe("parseConfig", () => {
     const off = parseConfig({ ...valid, facebookAuthEnabled: "1" }, { requireHttps: true });
     expect(on.ok && on.config.facebookAuthEnabled).toBe(true);
     expect(off.ok && off.config.facebookAuthEnabled).toBe(false);
+  });
+
+  it("Apple のボタンは EXPO_PUBLIC_AUTH_APPLE_ENABLED が true のときだけ出す（設計判断 215）", () => {
+    const on = parseConfig({ ...valid, appleAuthEnabled: "true" }, { requireHttps: true });
+    const off = parseConfig({ ...valid, appleAuthEnabled: "TRUE" }, { requireHttps: true });
+    expect(on.ok && on.config.appleAuthEnabled).toBe(true);
+    expect(off.ok && off.config.appleAuthEnabled).toBe(false);
   });
 
   it("入っていない値を名前で知らせる", () => {

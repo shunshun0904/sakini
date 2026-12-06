@@ -5,8 +5,9 @@ import { redirectToPath } from "@/lib/redirect-response";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 /**
- * ほかのサービスのアカウントでのログイン（Google・LINE・X・Facebook。OAuth、PKCE）から戻ってきたときにセッションを確立する
- * （設計判断 210・212・213・214）。via は、ログインの画面が戻り先に付けた、押したボタンのサービスの名前（失敗の文言に使う）
+ * ほかのサービスのアカウントでのログイン（Google・LINE・X・Facebook・Apple。OAuth、PKCE）から戻ってきたときにセッションを
+ * 確立する（設計判断 210・212・213・214・215）。via は、ログインの画面が戻り先に付けた、押したボタンのサービスの名前（失敗の文言に使う）。
+ * Apple は、結果を Supabase へフォームで送る（form_post）が、Supabase からここへは、ほかと同じく GET で戻る
  */
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;

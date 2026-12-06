@@ -62,6 +62,10 @@ describe("/auth/callback（Google・LINE・X・Facebook のログインの戻り
     const facebook = await callback(new NextRequest(`${INSIDE}/auth/callback?code=c&via=facebook`));
     expect(location(facebook)).toBe("/login?error=oauth_failed&via=facebook");
 
+    // Apple（設計判断 215）
+    const apple = await callback(new NextRequest(`${INSIDE}/auth/callback?code=c&via=apple`));
+    expect(location(apple)).toBe("/login?error=oauth_failed&via=apple");
+
     const unknown = await callback(
       new NextRequest(`${INSIDE}/auth/callback?code=c&via=${encodeURIComponent("x&error=1")}`),
     );
@@ -71,7 +75,7 @@ describe("/auth/callback（Google・LINE・X・Facebook のログインの戻り
     expect(location(twitter)).toBe("/login?error=oauth_failed");
   });
 
-  it("相手の画面でキャンセルしたときは、エラーを出さずにログインの画面へ戻す（設計判断 210・212・213・214）", async () => {
+  it("相手の画面でキャンセルしたときは、エラーを出さずにログインの画面へ戻す（設計判断 210・212・213・214・215）", async () => {
     const cancelled = await callback(
       new NextRequest(
         `${INSIDE}/auth/callback?next=/home&via=google&error=access_denied&error_description=denied`,
@@ -98,6 +102,14 @@ describe("/auth/callback（Google・LINE・X・Facebook のログインの戻り
       ),
     );
     expect(location(facebookCancelled)).toBe(`/login?next=${encodeURIComponent("/home")}`);
+
+    // Apple の画面でキャンセルを押したとき（Apple の資料では user_cancelled_authorize。設計判断 215）
+    const appleCancelled = await callback(
+      new NextRequest(
+        `${INSIDE}/auth/callback?next=/home&via=apple&error=user_cancelled_authorize`,
+      ),
+    );
+    expect(location(appleCancelled)).toBe(`/login?next=${encodeURIComponent("/home")}`);
 
     // 利用停止など、Supabase が断ったとき（error_code が付く）は失敗として知らせる
     const banned = await callback(

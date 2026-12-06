@@ -104,7 +104,7 @@ export function LoginForm({
     router.refresh();
   }
 
-  /** Google・LINE・X・Facebook のログインの画面へ移る（Supabase の入口を通る。PKCE の鍵はブラウザの Cookie に置かれる。設計判断 210・212・213・214） */
+  /** Google・LINE・X・Facebook・Apple のログインの画面へ移る（Supabase の入口を通る。PKCE の鍵はブラウザの Cookie に置かれる。設計判断 210・212・213・214・215） */
   async function signInWithOAuth(provider: OAuthLoginProvider) {
     setError(null);
     const supabase = getSupabaseBrowserClient();

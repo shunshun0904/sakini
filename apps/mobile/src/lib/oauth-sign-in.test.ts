@@ -63,33 +63,50 @@ afterAll(() => {
   globalThis.fetch = originalFetch;
 });
 
-describe("どのボタンを出すか（設計判断 210・212・213・214）", () => {
+describe("どのボタンを出すか（設計判断 210・212・213・214・215）", () => {
   const all = {
     lineAuthEnabled: true,
+    appleAuthEnabled: true,
     googleAuthEnabled: true,
     xAuthEnabled: true,
     facebookAuthEnabled: true,
   };
 
-  it("設定が有効なものを LINE・Google・X・Facebook の順に、Android のときだけ出す", () => {
-    expect(oauthSignInProviders(all, "android")).toEqual(["line", "google", "x", "facebook"]);
+  it("設定が有効なものを LINE・Apple・Google・X・Facebook の順に、Android のときだけ出す", () => {
+    expect(oauthSignInProviders(all, "android")).toEqual([
+      "line",
+      "apple",
+      "google",
+      "x",
+      "facebook",
+    ]);
     expect(oauthSignInProviders({ ...all, lineAuthEnabled: false }, "android")).toEqual([
+      "apple",
+      "google",
+      "x",
+      "facebook",
+    ]);
+    expect(oauthSignInProviders({ ...all, appleAuthEnabled: false }, "android")).toEqual([
+      "line",
       "google",
       "x",
       "facebook",
     ]);
     expect(oauthSignInProviders({ ...all, googleAuthEnabled: false }, "android")).toEqual([
       "line",
+      "apple",
       "x",
       "facebook",
     ]);
     expect(oauthSignInProviders({ ...all, xAuthEnabled: false }, "android")).toEqual([
       "line",
+      "apple",
       "google",
       "facebook",
     ]);
     expect(oauthSignInProviders({ ...all, facebookAuthEnabled: false }, "android")).toEqual([
       "line",
+      "apple",
       "google",
       "x",
     ]);
@@ -97,6 +114,7 @@ describe("どのボタンを出すか（設計判断 210・212・213・214）", 
       oauthSignInProviders(
         {
           lineAuthEnabled: false,
+          appleAuthEnabled: false,
           googleAuthEnabled: false,
           xAuthEnabled: false,
           facebookAuthEnabled: false,
@@ -106,7 +124,7 @@ describe("どのボタンを出すか（設計判断 210・212・213・214）", 
     ).toEqual([]);
   });
 
-  it("iOS では出さない（審査ガイドライン 4.8 の条件を満たすまで）", () => {
+  it("iOS では出さない（審査ガイドライン 4.8 の条件を満たすまで。Apple も、端末の仕組みで作るまで出さない）", () => {
     expect(oauthSignInProviders(all, "ios")).toEqual([]);
     expect(oauthSignInProviders(all, "web")).toEqual([]);
   });
@@ -170,6 +188,18 @@ describe("Supabase のログインの入口の URL", () => {
       code_challenge_method: "s256",
     });
   });
+
+  it("Apple は組み込みの apple にし、ほかのパラメーターは付けない（form_post などは Supabase が付ける。設計判断 215）", () => {
+    const url = oauthAuthorizeUrl(CONFIG.supabaseUrl, "apple", REDIRECT, RFC_CHALLENGE);
+    expect(url.startsWith("https://abcdefgh.supabase.co/auth/v1/authorize?")).toBe(true);
+    const params = new URLSearchParams(url.split("?")[1]);
+    expect(Object.fromEntries(params)).toEqual({
+      provider: "apple",
+      redirect_to: REDIRECT,
+      code_challenge: RFC_CHALLENGE,
+      code_challenge_method: "s256",
+    });
+  });
 });
 
 describe("戻ってきた URL を読む", () => {
@@ -200,7 +230,7 @@ describe("戻ってきた URL を読む", () => {
   });
 });
 
-describe("Google・LINE・X・Facebook でログインする", () => {
+describe("Google・LINE・X・Facebook・Apple でログインする", () => {
   it("ブラウザで Supabase の入口を開き、戻った code と鍵をログインの鍵に替えて、クライアントに渡す", async () => {
     openAuthSession.mockResolvedValue({ type: "success", url: `${REDIRECT}?code=code-1` });
     const { supabase, setSession } = fakeSupabase();
@@ -292,6 +322,26 @@ describe("Google・LINE・X・Facebook でログインする", () => {
     expect(setSession).toHaveBeenCalledTimes(1);
   });
 
+  it("Apple も同じ流れで、入口だけが apple になる（Apple から Supabase へはフォームで送られ、アプリへは code で戻る。設計判断 215）", async () => {
+    openAuthSession.mockResolvedValue({ type: "success", url: `${REDIRECT}?code=code-5` });
+    const { supabase, setSession } = fakeSupabase();
+
+    await expect(signInWithOAuthProvider(supabase, CONFIG, "apple")).resolves.toEqual({
+      status: "signed-in",
+    });
+
+    expect(openAuthSession).toHaveBeenCalledWith(
+      oauthAuthorizeUrl(CONFIG.supabaseUrl, "apple", REDIRECT, RFC_CHALLENGE),
+      REDIRECT,
+    );
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({
+      auth_code: "code-5",
+      code_verifier: RFC_VERIFIER,
+    });
+    expect(setSession).toHaveBeenCalledTimes(1);
+  });
+
   it("ブラウザを閉じたときは、何も替えずに「やめた」を返す", async () => {
     const { supabase, setSession } = fakeSupabase();
     for (const type of ["cancel", "dismiss"]) {
@@ -304,7 +354,7 @@ describe("Google・LINE・X・Facebook でログインする", () => {
     expect(setSession).not.toHaveBeenCalled();
   });
 
-  it("相手の画面でキャンセルした（access_denied だけ）は「やめた」、利用停止などは失敗", async () => {
+  it("相手の画面でキャンセルした（access_denied・Apple の user_cancelled_authorize だけ）は「やめた」、利用停止などは失敗", async () => {
     const { supabase } = fakeSupabase();
     openAuthSession.mockResolvedValueOnce({
       type: "success",
@@ -338,6 +388,15 @@ describe("Google・LINE・X・Facebook でログインする", () => {
       url: `${REDIRECT}?error=access_denied&error_description=Permissions+error#error=access_denied&error_description=Permissions+error&sb=`,
     });
     await expect(signInWithOAuthProvider(supabase, CONFIG, "facebook")).resolves.toEqual({
+      status: "cancelled",
+    });
+
+    // Apple の画面でキャンセルを押したとき（Apple の資料では user_cancelled_authorize。設計判断 215）
+    openAuthSession.mockResolvedValueOnce({
+      type: "success",
+      url: `${REDIRECT}?error=user_cancelled_authorize#error=user_cancelled_authorize&sb=`,
+    });
+    await expect(signInWithOAuthProvider(supabase, CONFIG, "apple")).resolves.toEqual({
       status: "cancelled",
     });
 

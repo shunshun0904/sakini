@@ -406,6 +406,12 @@ skip_nonce_check = false
 # 「Allow users without an email」を有効にする
 email_optional = true
 
+# Apple でサインイン（設計判断 215）。組み込みの apple。
+# ローカルでは使わない（enabled = false のまま）。Supabase の apple は url を見ず、行き先を本物の Apple
+# （https://appleid.apple.com）から差し替えられないので、偽の Apple につなげず E2E も作れない。本物の Apple には
+# Apple Developer Program（有料）の登録と、Services ID・鍵の設定が要る。本番はダッシュボードの「Apple」で有効にする
+# （docs/deployment.md の「Apple でサインイン」）。画面は NEXT_PUBLIC_AUTH_APPLE_ENABLED、アプリは
+# EXPO_PUBLIC_AUTH_APPLE_ENABLED（いまは Android だけ）が true のときだけボタンを出す。
 [auth.external.apple]
 enabled = false
 client_id = ""
@@ -418,8 +424,9 @@ redirect_uri = ""
 url = ""
 # If enabled, the nonce check will be skipped. Required for local sign in with Google auth.
 skip_nonce_check = false
-# If enabled, it will allow the user to successfully authenticate when the provider does not return an email address.
-email_optional = false
+# Apple からメールアドレスを受け取れないときもログインでき、ログインのあとでメールアドレスを登録してもらう
+# （設計判断 211）。本番のダッシュボードでも「Allow users without an email」を有効にする
+email_optional = true
 
 # Allow Solana wallet holders to sign in to your project via the Sign in with Solana (SIWS) standard.
 # You can configure "web3" rate limit in the [auth.rate_limit] section and set up [auth.captcha] if self-hosting.

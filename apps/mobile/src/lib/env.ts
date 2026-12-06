@@ -37,6 +37,12 @@ export type AppConfig = {
    * sakini://auth/callback を許可してから true にする
    */
   facebookAuthEnabled: boolean;
+  /**
+   * ログインの画面に「Appleでサインイン」を出すか（設計判断 215）。
+   * Apple Developer Program で Services ID と鍵を作り、Supabase の Apple を有効にし、戻り先に
+   * sakini://auth/callback を許可してから true にする
+   */
+  appleAuthEnabled: boolean;
 };
 
 export type ConfigResult = { ok: true; config: AppConfig } | { ok: false; problems: string[] };
@@ -58,6 +64,8 @@ type RawConfig = Record<keyof typeof NAMES, string | undefined> & {
   xAuthEnabled?: string;
   /** EXPO_PUBLIC_AUTH_FACEBOOK_ENABLED。"true" のときだけ Facebook のボタンを出す */
   facebookAuthEnabled?: string;
+  /** EXPO_PUBLIC_AUTH_APPLE_ENABLED。"true" のときだけ Apple のボタンを出す */
+  appleAuthEnabled?: string;
 };
 
 export function parseConfig(raw: RawConfig, options: { requireHttps: boolean }): ConfigResult {
@@ -80,6 +88,7 @@ export function parseConfig(raw: RawConfig, options: { requireHttps: boolean }):
         lineAuthEnabled: raw.lineAuthEnabled === "true",
         xAuthEnabled: raw.xAuthEnabled === "true",
         facebookAuthEnabled: raw.facebookAuthEnabled === "true",
+        appleAuthEnabled: raw.appleAuthEnabled === "true",
       },
     };
   }
@@ -110,6 +119,7 @@ export function readConfig(): ConfigResult {
       lineAuthEnabled: process.env.EXPO_PUBLIC_AUTH_LINE_ENABLED,
       xAuthEnabled: process.env.EXPO_PUBLIC_AUTH_X_ENABLED,
       facebookAuthEnabled: process.env.EXPO_PUBLIC_AUTH_FACEBOOK_ENABLED,
+      appleAuthEnabled: process.env.EXPO_PUBLIC_AUTH_APPLE_ENABLED,
     },
     { requireHttps: !__DEV__ },
   );

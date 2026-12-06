@@ -27,7 +27,7 @@ const emailSchema = z.email();
 
 /**
  * 登録・ログイン：メールアドレスに確認コードを送る（パスワードは使わない）。
- * 設定が有効なら、LINE・Google・X・Facebook のアカウントでも続けられる（いまは Android だけ。設計判断 210・212・213・214）。
+ * 設定が有効なら、LINE・Apple・Google・X・Facebook のアカウントでも続けられる（いまは Android だけ。設計判断 210・212・213・214・215）。
  * 下の「審査用のログイン」は、Google Play の審査用アカウントだけが使う（設計判断 76）
  */
 export default function LoginScreen() {
@@ -35,7 +35,7 @@ export default function LoginScreen() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  // LINE・Google・X・Facebook でログインしている間は、メールの確認コードを送らない（ブラウザから戻るまで）
+  // LINE・Apple・Google・X・Facebook でログインしている間は、メールの確認コードを送らない（ブラウザから戻るまで）
   const [oauthPending, setOAuthPending] = useState(false);
   // ロボットによる操作でないことの確認（設計判断 109）。画面を開いたら確かめ始める
   const captcha = useCaptcha(config.captchaEnabled, config.webUrl);

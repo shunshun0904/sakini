@@ -58,11 +58,13 @@ export const LOGIN_LINK_TEXT = {
 } as const;
 
 /**
- * ほかのサービスのアカウントでのログイン（Web とアプリで同じ。設計判断 210・212・213・214）。
+ * ほかのサービスのアカウントでのログイン（Web とアプリで同じ。設計判断 210・212・213・214・215）。
  * 画面には、メールの欄の下に「または」と、この順でボタンを並べる（設定で有効にしたものだけ）。
+ * Apple は2番目に置く（Apple のヒューマンインターフェイスガイドラインは、Apple でサインインのボタンを、ほかのログインの
+ * ボタンより目立たなくしないよう求めている。スクロールしなくても見える位置にする）。
  * 相手の画面でキャンセルして戻ったときは、何も知らせない（isOAuthCancel）
  */
-export const OAUTH_LOGIN_PROVIDERS = ["line", "google", "x", "facebook"] as const;
+export const OAUTH_LOGIN_PROVIDERS = ["line", "apple", "google", "x", "facebook"] as const;
 
 export type OAuthLoginProvider = (typeof OAUTH_LOGIN_PROVIDERS)[number];
 
@@ -112,8 +114,20 @@ export const FACEBOOK_LOGIN_TEXT = {
   failed: "Facebookでのログインに失敗しました。もう一度お試しください。",
 } as const satisfies OAuthLoginText;
 
+/**
+ * Apple でのサインイン（設計判断 215）。Apple のヒューマンインターフェイスガイドラインは、ボタンの文言を
+ * 「Sign in with Apple」「Sign up with Apple」「Continue with Apple」のどれかにするよう求めている。日本語は、Apple の日本語の
+ * ページの呼び名「Appleでサインイン」に合わせ、ほかのボタンの「ログイン」とはそろえない
+ */
+export const APPLE_LOGIN_TEXT = {
+  button: "Appleでサインイン",
+  startFailed: "Appleでのサインインを始められませんでした。",
+  failed: "Appleでのサインインに失敗しました。もう一度お試しください。",
+} as const satisfies OAuthLoginText;
+
 export const OAUTH_LOGIN_TEXT: Readonly<Record<OAuthLoginProvider, OAuthLoginText>> = {
   line: LINE_LOGIN_TEXT,
+  apple: APPLE_LOGIN_TEXT,
   google: GOOGLE_LOGIN_TEXT,
   x: X_LOGIN_TEXT,
   facebook: FACEBOOK_LOGIN_TEXT,
@@ -125,10 +139,11 @@ export const OAUTH_FAILED_TEXT = "ログインに失敗しました。もう一�
 /**
  * Supabase の Auth でのプロバイダーの名前。LINE は Supabase に組み込みがないため、カスタムの連携（OAuth2）を
  * 識別子 custom:line で作る（docs/deployment.md の「LINE ログイン」）。X は組み込みの OAuth 2.0 の x
- * （twitter は古い OAuth 1.0a の方で、使わない）。Facebook は組み込みの facebook
+ * （twitter は古い OAuth 1.0a の方で、使わない）。Facebook・Apple は組み込みの facebook・apple
  */
 export const OAUTH_PROVIDER_ID = {
   line: "custom:line",
+  apple: "apple",
   google: "google",
   x: "x",
   facebook: "facebook",
@@ -140,11 +155,14 @@ export const OAUTH_PROVIDER_ID = {
  * - LINE：付けない（LINE のアカウントはふつう1人に1つ。LINE アプリにログインしていれば、そのまま自動でログインできる）
  * - X：付けない（X の資料の認可の画面の例にあるのは、Supabase が付ける値だけ）
  * - Facebook：付けない（Supabase がメールアドレスの権限〔email〕を求める。断られた権限を聞き直す値などは使わない）
+ * - Apple：付けない（Supabase が名前とメールアドレス〔name・email〕を求め、結果を Supabase へフォームで送らせる
+ *   〔response_mode=form_post〕。Apple が名前を渡すのは、初めてのサインインのときだけ）
  */
 export const OAUTH_QUERY_PARAMS: Readonly<
   Record<OAuthLoginProvider, Readonly<Record<string, string>>>
 > = {
   line: {},
+  apple: {},
   google: { prompt: "select_account" },
   x: {},
   facebook: {},
@@ -154,12 +172,17 @@ export const OAUTH_QUERY_PARAMS: Readonly<
  * 相手の画面でキャンセルして戻ってきたか。Supabase は、相手から断られたときに、相手の付けた error（と説明）だけを付けて戻す
  * （Google・X・Facebook は access_denied。LINE は資料に ACCESS_DENIED と access_denied の両方の書き方があるので、大文字小文字を
  * 区別しない。Facebook は error_code も付けることがあると言われるが、Supabase は相手の error_code を付けない。Supabase Auth の
- * ソースと E2E で確かめた）。
+ * ソースと E2E で確かめた。Apple は、資料では user_cancelled_authorize。手元からは Apple に届かないので、E2E では確かめていない）。
  * 利用停止・登録の停止など Supabase が断ったときは、error_code（user_banned など）も付くので、キャンセルとは見なさない
  */
+const OAUTH_CANCEL_ERRORS: ReadonlySet<string> = new Set([
+  "access_denied",
+  "user_cancelled_authorize",
+]);
+
 export function isOAuthCancel(
   error: string | null | undefined,
   errorCode: string | null | undefined,
 ): boolean {
-  return error?.toLowerCase() === "access_denied" && !errorCode;
+  return !!error && OAUTH_CANCEL_ERRORS.has(error.toLowerCase()) && !errorCode;
 }

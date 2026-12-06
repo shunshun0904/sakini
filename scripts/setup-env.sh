@@ -32,6 +32,9 @@ NEXT_PUBLIC_AUTH_LINE_ENABLED=true
 NEXT_PUBLIC_AUTH_X_ENABLED=true
 # ローカルの Facebook は、E2E（e2e/facebook-login.spec.ts）が作る偽の Facebook だけ（設計判断 214）
 NEXT_PUBLIC_AUTH_FACEBOOK_ENABLED=true
+# Apple は出さない。Supabase の apple は行き先を差し替えられず（偽の Apple につなげない）、本物の Apple には
+# Apple Developer Program の設定が要る（設計判断 215）
+NEXT_PUBLIC_AUTH_APPLE_ENABLED=false
 SUPABASE_SECRET_KEY=$SECRET_KEY
 WORKER_URL=http://127.0.0.1:8000
 WORKER_SHARED_SECRET=$SHARED_SECRET

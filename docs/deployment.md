@@ -187,7 +187,7 @@ npx --yes supabase@3.3.0 logout                  # 終わったらログアウ�
 
 `supabase/config.toml` はローカル開発用です（サイトURLが localhost など）。**そのまま `supabase config push` しないでください**。
 認証まわりはダッシュボードで設定します。
-本番では、下の表のうち SMTP Settings・Rate Limits・Google ログイン・LINE ログイン・X ログイン・Facebook ログインのほかを、2026-11-26 に設定しました（SMTP と Rate Limits は 3.5 の SES の後）。
+本番では、下の表のうち SMTP Settings・Rate Limits・Google ログイン・LINE ログイン・X ログイン・Facebook ログイン・Apple でサインインのほかを、2026-11-26 に設定しました（SMTP と Rate Limits は 3.5 の SES の後）。
 「Change Email Address」の件名と本文は、その後に設計判断 211 で変えました（メールアドレスの変更と、メールアドレスのない人の登録で共通。
 登録では前のメールアドレスがないので、「Email address changed」のお知らせは送られません）。LINE・X など、メールアドレスを
 受け取れないログインを有効にする前に、件名を入れ替えて本文を貼り直します（前の本文のままでも登録はできますが、確認のメールと、
@@ -210,6 +210,7 @@ Free プランで 2026-06-03 以降に作ったプロジェクトは、Supabase 
 | Providers → LINE（任意）   | Custom Providers に、LINE ログインを使うときだけ、下の「LINE ログイン（設計判断 212）」の順に作る                                |
 | Providers → X（任意）      | X / Twitter (OAuth 2.0) を、X ログインを使うときだけ、下の「X ログイン（設計判断 213）」の順に有効にする                         |
 | Providers → Facebook       | Facebook を、Facebook ログインを使うときだけ、下の「Facebook ログイン（設計判断 214）」の順に有効にする                          |
+| Providers → Apple（任意）  | Apple を、Apple でサインインを使うときだけ、下の「Apple でサインイン（設計判断 215）」の順に有効にする                           |
 
 メール配信のリンクの書き換え（クリック計測）は使わないでください。ログイン用のリンクが使えなくなることがあります。
 
@@ -286,7 +287,7 @@ Supabase が自動で同じ利用者にまとめます。CAPTCHA の確認は要
   独自ドメインを使い始めたら、2. の Authorized redirect URIs に独自ドメインの callback を足します（今の値は残す）
 - iOS では出していません。App Store の審査ガイドライン 4.8 で、Google などのログインを主なアカウントに使うアプリは、
   条件（集める情報を名前とメールアドレスに限る・メールアドレスを隠せるなど）を満たすログインも並べる必要があるためです。
-  iOS で出す前に Sign in with Apple などを作ります
+  iOS で出す前に、iOS の端末の Sign in with Apple（下の「Apple でサインイン」。いまは Web と Android だけ）などを作ります
 - Google Play のデータ セーフティ（アプリの公開の前。段取りの C2）：Google ログインのために新しく申告するものはないと
   考えています。ヘルプは「収集」を、アプリから利用者の端末の外へデータを送ることとしており、ログインの事業者から
   受け取る情報には触れていません（名前とプロフィール画像は、Google から Supabase へ直接渡る）。メールアドレスは、
@@ -353,7 +354,8 @@ LINE と Supabase の設定とチャネルの公開（1.〜7.）が済む前に�
 - Supabase の Free プランで作れるカスタムの連携は3つまでです（LINE で1つ使う）
 - ボタンの LINE のアイコンは、LINE が配る公式の画像だけを使い、形・色・縦横の比を変えません（LINE のログインボタンの
   デザインガイドライン）。画像はオーナーが LINE の資料から用意します。ボタンにアイコンを置くまでは、8.・10. に進みません
-- iOS では出していません（Google ログインと同じく、App Store の審査ガイドライン 4.8 のため。Sign in with Apple を作ってから出す）
+- iOS では出していません（Google ログインと同じく、App Store の審査ガイドライン 4.8 のため。iOS の端末の Sign in with Apple
+  を作ってから出す。下の「Apple でサインイン」）
 - Google Play のデータ セーフティ：Google ログインと同じく、新しく申告するものはないと考えています（LINE のユーザーの識別子・
   表示名・プロフィール画像は、LINE から Supabase へ直接渡る）。Play Console で申告するときに、この判断も確かめます
 - 出典（2026年12月6日に調べた。LINE の資料は、この作業の環境から直接は開けず、検索の結果で中身を確かめたので、操作するときに
@@ -420,7 +422,8 @@ LINE と Supabase の設定とチャネルの公開（1.〜7.）が済む前に�
 - 偽の X の E2E（`apps/web/e2e/x-login.spec.ts`）では確かめられないこと（本物の X の画面・キャンセルの戻り方・メールアドレスの
   受け取り・料金）は、9.・10. で初めて確かめます（`docs/architecture.md` の「まだ決まっていないこと」）
 - ボタンに X のロゴは置いていません（文字だけ）。ロゴを置くときは、X の決まりを確かめます
-- iOS では出していません（Google・LINE と同じく、App Store の審査ガイドライン 4.8 のため。Sign in with Apple を作ってから出す）
+- iOS では出していません（Google・LINE と同じく、App Store の審査ガイドライン 4.8 のため。iOS の端末の Sign in with Apple を
+  作ってから出す。下の「Apple でサインイン」）
 - Google Play のデータ セーフティ：Google・LINE と同じく、新しく申告するものはないと考えています（X から受け取る情報は、
   X から Supabase へ直接渡る）。Play Console で申告するときに、この判断も確かめます
 - 出典（2026年12月6日に調べた。Supabase と X の資料は、この作業の環境から直接は開けず、Supabase の資料はリポジトリの原稿と
@@ -491,7 +494,8 @@ LINE と Supabase の設定とチャネルの公開（1.〜7.）が済む前に�
   ロゴを形や色を変えずに使うよう案内しています。ロゴを置くときは、LINE と同じく、オーナーが Meta の資料から公式の画像を用意します
 - Meta は、本番のモードのアプリに、年に1回のデータの使い方の確認（Data Use Checkup）を求めます。知らせが来たら、Facebook
   ログインで受け取る情報は登録とログインにだけ使う、と答えます
-- iOS では出していません（Google・LINE・X と同じく、App Store の審査ガイドライン 4.8 のため。Sign in with Apple を作ってから出す）
+- iOS では出していません（Google・LINE・X と同じく、App Store の審査ガイドライン 4.8 のため。iOS の端末の Sign in with Apple を
+  作ってから出す。下の「Apple でサインイン」）
 - Google Play のデータ セーフティ：Google・LINE・X と同じく、新しく申告するものはないと考えています（Facebook から受け取る情報は、
   Facebook から Supabase へ直接渡る）。Play Console で申告するときに、この判断も確かめます
 - 出典（2026年12月6日に調べた。Supabase と Meta の資料は、この作業の環境から直接は開けず、Supabase の資料はリポジトリの原稿と
@@ -506,6 +510,114 @@ LINE と Supabase の設定とチャネルの公開（1.〜7.）が済む前に�
   [Facebook ログインの手動の流れ（キャンセルの戻り方）](https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow)、
   [Facebook ログインのボタンの決まり](https://developers.facebook.com/docs/facebook-login/userexperience)、
   [Instagram Basic Display API の終了](https://developers.facebook.com/blog/post/2024/09/04/update-on-instagram-basic-display-api)
+
+**Apple でサインイン（設計判断 215）**
+
+ログインの画面に「Appleでサインイン」を出します（Web と、アプリはいまは Android だけ。LINE の次、Google の前）。Supabase に
+組み込みの「Apple」（識別子は `apple`）を使います。Google・LINE・X・Facebook と同じく、ブラウザで Supabase の入口と Apple の
+画面を開き、戻ってきたところで Supabase Auth がログインの鍵を出します（Apple から Supabase へは form_post で戻り、Supabase から
+Sakini へは、ほかのログインと同じ形で戻る）。Apple から受け取るメールアドレス（Apple に登録しているものか、利用者がメールを
+非公開にしたときに Apple が作る転送用のもの）で登録され、同意の画面から始まります。受け取れないときは、同意の前にメールアドレスの
+登録（設計判断 211）へ進みます。CAPTCHA の確認は要りません。
+**順番を守ります**。Apple と Supabase の設定（1.〜9.）と、ボタンを Apple の決まりに合わせる直し（10.）が済む前に、画面とアプリで
+ボタンを出さない（11.・13. を最後にする）。2. の登録に会社の D-U-N-S 番号が要るので、有効にできるのは会社の登記の後です。
+
+1. 上の「Change Email Address」の件名と本文を入れ替える（済んでいれば要らない。メールアドレスの登録の確認のメールになる）
+2. Apple Developer Program に登録する（年 99 USD。登録のときは地域の通貨で表示される）。Sign in with Apple は、この有料の
+   登録でしか使えない。会社で登録するには、法人として登記した会社の D-U-N-S 番号が要り、屋号は受け付けられないので、会社の
+   登記の後になる（`docs/architecture.md` の「まだ決まっていないこと」）
+3. Apple Developer の Certificates, Identifiers & Profiles の Identifiers で App ID を作り（識別子は、iOS のアプリのバンドル ID
+   （`SAKINI_IOS_BUNDLE_ID`）にする値。例：`jp.example.sakini`）、Capabilities の「Sign in with Apple」を有効にして、主な App ID
+   （primary App ID）にする。サーバーへの知らせの窓口（Server-to-Server Notification Endpoint）は空のままにする（Supabase Auth が
+   受け取れないため）
+4. Identifiers で Services ID を作る（識別子は App ID と別の値。例：`jp.example.sakini.web`）。作った Services ID で
+   「Sign in with Apple」を選んで Configure を押し、主な App ID に 3. を選んで、Website URLs に、ドメイン
+   `<プロジェクトの ref>.supabase.co` と、戻り先の URL `https://<プロジェクトの ref>.supabase.co/auth/v1/callback`（7. の Supabase の
+   画面に出る Callback URL と同じもの）を入れて保存する。画面の欄の分け方は変わることがあるので、操作するときに照らし合わせる
+5. Keys で、Sign in with Apple を有効にした鍵を作り（主な App ID に 3. を選ぶ）、鍵のファイル（`AuthKey_<Key ID>.p8`）を
+   ダウンロードして、Key ID と、アカウントの Team ID（10文字）を控える。鍵のファイルはパスワードの管理の道具などの安全な場所に
+   置き、リポジトリ・AWS・チャットには置かない。なくしたり漏れたりしたら、Apple の画面で無効にして作り直す（主な App ID
+   1つに鍵は2つまで）
+6. Supabase に入れる秘密の値（client secret。5. の鍵で署名した JWT）を作る。Supabase の資料（下の出典）にある作成の道具に、
+   Team ID・Key ID・Services ID と鍵のファイルを入れる（ブラウザの中だけで作り、鍵は外に出ない。Safari では動かないので、
+   Chrome か Firefox で）。Apple は、有効期限が6か月より先の値を受け付けない。作った日と期限を控える（14.）
+7. Supabase の Authentication → Sign In / Providers の「Apple」を開き、「Enable Sign in with Apple」をオンにし、「Client IDs」に
+   4. の Services ID を、「Secret Key (for OAuth)」に 6. の値を入れ、「Allow users without an email」をオンにして保存する
+   （メールアドレスを受け取れない人も入れて、ログインのあとで登録してもらう）。画面の Callback URL が 4. で入れたものと同じ
+   ことを確かめる。あとで iOS のアプリに端末の Sign in with Apple を作ったら、その App ID を「Client IDs」の2つめ以降に足す
+   （Supabase は1つめを Web の入口に使うので、Services ID をいちばん前に置く）
+8. Authentication → URL Configuration の Redirect URLs に `sakini://auth/callback` があることを確かめる（Google ログインの 4.。
+   なければ、この形のまま足す。`**` を付けない）
+9. メールの転送の設定：Services の「Sign in with Apple for Email Communication」の Configure で、Email Sources に
+   `<本番のドメイン>`（送り主のアドレスのドメイン。SES の DKIM の署名もこのドメイン）と `mail.<本番のドメイン>`（SES の
+   MAIL FROM のドメイン。SPF はこちら）を登録する。登録しないと、転送用のメールアドレスあての Sakini のメールは届かずに
+   送り返される。登録したら、表の SPF の確かめが通ったかを見る（Apple の資料は、登録するドメインに SPF の TXT を求めている）。
+   `<本番のドメイン>` の直下には SPF の TXT がない（`infra/terraform/app/search_console.tf` の注記）ので、通らないときは、
+   直下の TXT に `v=spf1 include:amazonses.com ~all` を足す（同じファイルの records。同じ名前の TXT は1組にまとめる）
+10. ボタンを Apple の決まりに合わせる。いまのボタンは文字だけで、ほかのボタンと同じ色。Apple の決まり（Human Interface
+    Guidelines）は、自前のボタンには Apple Design Resources で配る Apple のロゴの画像だけを使い、題は「Sign in with Apple」
+    「Sign up with Apple」「Continue with Apple」のどれか、ロゴと文字は黒か白、地も黒か白にするよう求めている。ほかのログインの
+    ボタンより小さくせず、スクロールしないで見える所に置くことも求めている。オーナーが Apple Design Resources からロゴの画像を
+    用意し、ボタンを直す PR を出してから進む（LINE と同じ）
+11. Web：GitHub の変数 `NEXT_PUBLIC_AUTH_APPLE_ENABLED` を `true` にし、まだ出していないコミットでデプロイする（3.7。
+    出し終えたコミットで動かし直しても、ボタンは出ない）
+12. 確かめる（Web）：Apple でサインインすると、同意の画面へ進む。Apple の画面でメールを非公開にした試しのアカウントで、
+    ログインの画面から、その転送用のメールアドレスにメールのコードを送り、Apple に登録しているメールアドレスに届くことを
+    確かめる（転送用のメールアドレスは、Web の設定の画面に出る）。Apple の画面でキャンセルすると、何も出さずにログインの画面に
+    戻る。ログアウトしてもう一度 Apple で入ると、同じアカウントになる。「Appleでのサインインに失敗しました」と出て入れない
+    ときは、Supabase のダッシュボードの Auth のログで、どこで断られたかを見る（6. の値の期限も見る）。すぐに直せないときは、
+    変数を `false` に戻して、まだ出していないコミットでデプロイする
+13. アプリ：EAS の環境変数 `EXPO_PUBLIC_AUTH_APPLE_ENABLED` を `true` にし（3.15 の 4. の表）、アプリの更新（3.15）か
+    ビルドで配る。ネイティブの部分は変わらないので、更新で足りる。Android で 12. と同じことと、ログインのあとアプリに
+    戻ることを確かめる
+14. 6. の値を、期限の前に作り直して入れ替える（作り方は 6.・7. と同じ）。期限が切れると、Apple でのサインインができなくなる。
+       Supabase の資料は、6か月ごとにカレンダーに予定を入れるよう勧めている。ダッシュボードは期限まで7日を切った値を受け付け
+       ないので、余裕を持って（たとえば5か月ごとに）入れ替える
+
+- メールのコードで登録した人が、同じメールアドレス（Apple に登録しているもの）の Apple で入ると、Supabase が自動で同じ利用者に
+  まとめます（Google・X・Facebook と同じ。Supabase は Apple から受け取ったメールアドレスを確かめ済みとして扱う。Supabase Auth
+  のソースで確かめた）。メールを非公開にして転送用のメールアドレスで入った人は、本来のメールアドレスで（メールのコードや
+  ほかのログインの方法で）登録した利用者とは、別の利用者になります
+- 偽の Apple の E2E は作っていません（Supabase の apple は行き先を本物の Apple から差し替えられない。`supabase/config.toml` の
+  注記）。本物の Apple の画面・キャンセルの戻り方・メールアドレスの受け取り・転送用のメールアドレスへの配信・アプリへの戻りは、
+  12.・13. で初めて確かめます（`docs/architecture.md` の「まだ決まっていないこと」）
+- Apple は、名前を初めてサインインしたときだけ渡します（Apple の資料）。Supabase の資料は、この形（ブラウザでのログイン）では
+  名前を受け取れないとしていますが、Supabase Auth のソースは、初めてのときに Apple が送る名前を保存します。どちらでも、名前は
+  使いません（プライバシーポリシーの 1.）
+- Apple の Web の画面でキャンセルすると、Apple は `user_cancelled_authorize` を返し、Supabase を通って戻ってくるので、何も
+  出さずにログインの画面に戻します。Apple の端末で出る、端末の仕組みのサインインの画面を閉じたときは、戻り先へ戻りません
+  （Apple の開発者フォーラムの、Apple の担当者の回答。仕様どおり）。その人は、ブラウザの戻るか、アプリならブラウザを閉じて
+  ログインの画面に戻ります
+- 利用者が Apple の側で転送を止めたり、Sakini との連携をやめたり、Apple のアカウントを消したりしたときの Apple からの知らせ
+  （サーバーへの知らせ）は、Supabase Auth が受け取れないので受け取っていません（3.）。転送を止めた人には、Sakini のメールが
+  届かなくなります
+- 退会のときに、Apple のトークンを取り消す（Apple の側の連携を外す）仕組みは作っていません。Apple は、App Store のアプリでは
+  退会のときに取り消すよう求めているので（TN3194）、iOS のアプリを出すときに作ります（`docs/architecture.md` の
+  「まだ決まっていないこと」）
+- Web だけで使えるか：Apple の資料（Configuring your environment for Sign in with Apple）は、Web で使うには、Sign in with Apple を
+  使うアプリが App Store にあることを求めています。一方、Web の設定の手順（Configure Sign in with Apple for the web）が求めるのは
+  主な App ID との結び付けで、App Store に出していない App ID で動くかは、開発者フォーラムでも報告が分かれています（2026-12-06 に
+  調べた）。iOS のアプリより先に有効にするときは、2.〜9. のあとに Web で試し、動かなければ iOS のアプリと一緒に出します
+- iOS では出していません。iOS で出すときは、ブラウザを開くいまの形ではなく、端末の Sign in with Apple（`expo-apple-authentication`
+  で受け取った ID トークンを、Supabase の `signInWithIdToken` に渡す）にする予定です（`docs/architecture.md` の「まだ決まっていない
+  こと」）。iOS の Google・LINE・X・Facebook のボタンも、それを作ってから出します（App Store の審査ガイドライン 4.8）
+- Google Play のデータ セーフティ：Google・LINE・X・Facebook と同じく、新しく申告するものはないと考えています（Apple から受け取る
+  情報は、Apple から Supabase へ直接渡る）。Play Console で申告するときに、この判断も確かめます
+- 出典（2026年12月6日に調べた。Apple の資料は、この作業の環境から開いて中身を確かめた。開発者フォーラムは直接は開けず、検索の
+  結果などで確かめた。Supabase の資料は、リポジトリの原稿とダッシュボードのソースで確かめた）：
+  [Supabase の Sign in with Apple](https://supabase.com/docs/guides/auth/social-sign-in/auth-apple)、
+  [Apple の Configure Sign in with Apple for the web](https://developer.apple.com/help/account/capabilities/configure-sign-in-with-apple-for-the-web/)、
+  [Apple の Configuring your environment for Sign in with Apple](https://developer.apple.com/documentation/signinwithapple/configuring-your-environment-for-sign-in-with-apple)、
+  [Apple の Configure private email relay service](https://developer.apple.com/help/account/capabilities/configure-private-email-relay-service/)、
+  [Apple の Creating a client secret（期限は6か月まで）](https://developer.apple.com/documentation/accountorganizationaldatasharing/creating-a-client-secret)、
+  [Apple の Request an authorization to the Sign in with Apple server（form_post・名前・キャンセル）](https://developer.apple.com/documentation/signinwithapplerestapi/request-an-authorization-to-the-sign-in-with-apple-server.)、
+  [Apple の Human Interface Guidelines の Sign in with Apple](https://developer.apple.com/design/human-interface-guidelines/sign-in-with-apple)、
+  [Apple の TN3194（退会とトークンの取り消し）](https://developer.apple.com/documentation/technotes/tn3194-handling-account-deletions-and-revoking-tokens-for-sign-in-with-apple)、
+  [Apple の Supported capabilities (iOS)](https://developer.apple.com/help/account/reference/supported-capabilities-ios/)、
+  [Apple Developer Program の登録](https://developer.apple.com/programs/enroll/)、
+  [Apple の D-U-N-S 番号](https://developer.apple.com/help/account/membership/D-U-N-S/)、
+  [Apple の開発者フォーラム（端末のサインインの画面でのキャンセル）](https://developer.apple.com/forums/thread/122458)、
+  [Apple の開発者フォーラム（Web だけで使うときの主な App ID のエラーの報告）](https://developer.apple.com/forums/thread/128997)
 
 **DB・API キー・組織の守り（設計判断 108）**
 
@@ -785,6 +897,7 @@ GitHub のリポジトリの Settings → Secrets and variables → Actions → 
 | `NEXT_PUBLIC_AUTH_LINE_ENABLED`        | `false`（2. の LINE ログインの 8. で `true`）               |
 | `NEXT_PUBLIC_AUTH_X_ENABLED`           | `false`（2. の X ログインの 8. で `true`）                  |
 | `NEXT_PUBLIC_AUTH_FACEBOOK_ENABLED`    | `false`（2. の Facebook ログインの 9. で `true`）           |
+| `NEXT_PUBLIC_AUTH_APPLE_ENABLED`       | `false`（2. の Apple でサインインの 11. で `true`）         |
 | `NEXT_PUBLIC_SENTRY_DSN`               | 画面の Sentry の DSN（使わないなら入れない）                |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`       | Turnstile のサイトキー（2. の CAPTCHA。使うまでは入れない） |
 | `NEXT_PUBLIC_SITE_INDEXING`            | `true` で公開のページを検索に載せる（3.9。告知の日から）    |
@@ -1116,6 +1229,7 @@ main の CI が通る → Deploy to AWS：マイグレーション → 画面と
    | `EXPO_PUBLIC_AUTH_LINE_ENABLED`        | LINE ログインを有効にするときに `true`（2. の LINE ログイン）     |
    | `EXPO_PUBLIC_AUTH_X_ENABLED`           | X ログインを有効にするときに `true`（2. の X ログイン）           |
    | `EXPO_PUBLIC_AUTH_FACEBOOK_ENABLED`    | Facebook ログインを使うときに `true`（2. の Facebook ログイン）   |
+   | `EXPO_PUBLIC_AUTH_APPLE_ENABLED`       | Apple でサインインを使うときに `true`（2. の Apple でサインイン） |
    | `EXPO_PUBLIC_SENTRY_DSN`               | アプリの Sentry の DSN（5.。使わないなら入れない）                |
    | `EAS_PROJECT_ID`                       | 1. の ID（GitHub の変数と同じ値）                                 |
    | `SAKINI_ANDROID_PACKAGE`               | パッケージ名（例：`jp.example.sakini`。一度公開したら変えない）   |
