@@ -14,6 +14,7 @@ from sakini_worker.engine.base import (
     speaker_of,
 )
 from sakini_worker.engine.claude import (
+    AGENT_THINKING_HEADROOM_MAX,
     CONCERN_EXCERPT_MAX,
     MAX_REVIEW_CONCERNS,
     EngineError,
@@ -145,6 +146,21 @@ def test_each_day_tells_who_starts_and_who_ends_the_day() -> None:
     )
     for call in messages.create_calls[:-1]:
         assert "あなたのこの発言で" not in call["messages"][-1]["content"]
+
+
+def test_night_turns_use_the_chosen_thinking_level() -> None:
+    # 数晩の会話（今の本番の流れ）の発言も、評価で選んだ考える量で呼ぶ。max は考える分の余裕を
+    # 広げる。安全の確かめは thinking を指定しない（モデルの既定。設計判断 218）
+    messages = FakeMessages(judgments=[CLEAN])
+    talk(messages, agent_thinking="max").talk_night(
+        A, B, [], NightConfig(day=1, talk_days=3, turns=6)
+    )
+    assert len(messages.create_calls) == 6
+    for call in messages.create_calls:
+        assert call["thinking"] == {"type": "adaptive"}
+        assert call["output_config"] == {"effort": "max"}
+        assert call["max_tokens"] == 400 + AGENT_THINKING_HEADROOM_MAX
+    assert "thinking" not in messages.parse_calls[0]
 
 
 def test_requests_stay_cacheable_within_the_day() -> None:

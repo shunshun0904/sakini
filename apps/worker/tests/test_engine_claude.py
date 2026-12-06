@@ -11,6 +11,7 @@ from sakini_worker.engine import EngineConfig, PersonaInput, get_engine
 from sakini_worker.engine.base import CONCERN_CATEGORIES, Concern, ConversationEngine
 from sakini_worker.engine.claude import (
     AGENT_THINKING_HEADROOM,
+    AGENT_THINKING_HEADROOM_MAX,
     CONCERN_EXCERPT_MAX,
     MAX_CONCERNS,
     ConcernOutput,
@@ -189,15 +190,35 @@ def test_sonnet_5_5_turns_thinking_off_with_between_tools() -> None:
     assert first["max_tokens"] == 400 + AGENT_THINKING_HEADROOM
 
 
+def test_max_thinking_gets_the_larger_headroom() -> None:
+    # 評価で測る max（いちばん多い考える量）は、Haiku 5.5 でも Sonnet 5.5 でも
+    # adaptive と effort max で呼び、考える分の余裕を広げる（考えた分も max_tokens に入る。
+    # 設計判断 218）
+    for model in ("claude-haiku-5-5", "claude-sonnet-5-5"):
+        messages = FakeMessages(judgments=[OK, OK])
+        engine = SimpleClaudeEngine(
+            client=FakeAnthropic(messages), conversation_model=model, agent_thinking="max"
+        )
+        engine.run(A, B, EngineConfig(max_turns=2))
+        first = messages.create_calls[0]
+        assert first["model"] == model
+        assert first["thinking"] == {"type": "adaptive"}
+        assert first["output_config"] == {"effort": "max"}
+        assert first["max_tokens"] == 400 + AGENT_THINKING_HEADROOM_MAX
+        assert engine.version == "0.1.0+judge-v5.agent-v2.agentthink-max"
+    assert AGENT_THINKING_HEADROOM_MAX > AGENT_THINKING_HEADROOM
+
+
 def test_token_caps_are_accepted_without_streaming() -> None:
     # 評価のクライアント（SDK の既定のタイムアウト）は、10分を超えそうな max_tokens の呼び出しを
-    # ストリーミングなしでは送らない（SDK が先に止める）。判定・安全の確かめと、考える発言の上限が
-    # その内にあること（判定は ~21,000 まで）
+    # ストリーミングなしでは送らない（SDK が先に止める）。判定・安全の確かめと、考える発言の上限
+    # （max の広い余裕も）がその内にあること（~21,000 まで）
     engine = SimpleClaudeEngine(client=FakeAnthropic(FakeMessages()))
     client = anthropic.Anthropic(api_key="test-key")
     for max_tokens in (
         engine.judge_max_tokens,
         engine.max_tokens_per_turn + AGENT_THINKING_HEADROOM,
+        engine.max_tokens_per_turn + AGENT_THINKING_HEADROOM_MAX,
     ):
         client._calculate_nonstreaming_timeout(max_tokens, None)  # 超えると ValueError
 
@@ -228,9 +249,10 @@ def test_unknown_agent_thinking_is_rejected() -> None:
 
 def test_registry_passes_agent_thinking_from_settings() -> None:
     assert Settings().agent_thinking == "off"
-    engine = get_engine("simple", Settings(anthropic_api_key="test-key", agent_thinking="low"))
-    assert isinstance(engine, SimpleClaudeEngine)
-    assert engine.agent_thinking == "low"
+    for level in ("low", "max"):
+        engine = get_engine("simple", Settings(anthropic_api_key="test-key", agent_thinking=level))
+        assert isinstance(engine, SimpleClaudeEngine)
+        assert engine.agent_thinking == level
 
 
 def test_end_marker_stops_the_conversation_early() -> None:
