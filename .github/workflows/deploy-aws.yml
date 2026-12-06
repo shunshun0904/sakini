@@ -261,6 +261,8 @@ jobs:
           NEXT_PUBLIC_AUTH_GOOGLE_ENABLED: ${{ vars.NEXT_PUBLIC_AUTH_GOOGLE_ENABLED || 'false' }}
           # LINE でのログイン（設計判断 212）。Supabase の custom:line と LINE のチャネルの公開が済んでから "true" にする
           NEXT_PUBLIC_AUTH_LINE_ENABLED: ${{ vars.NEXT_PUBLIC_AUTH_LINE_ENABLED || 'false' }}
+          # X でのログイン（設計判断 213）。X の開発者コンソールのアプリと Supabase の X / Twitter (OAuth 2.0) が済んでから "true" にする
+          NEXT_PUBLIC_AUTH_X_ENABLED: ${{ vars.NEXT_PUBLIC_AUTH_X_ENABLED || 'false' }}
           NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
           NEXT_PUBLIC_SENTRY_DSN: ${{ vars.NEXT_PUBLIC_SENTRY_DSN }}
           # 検索への掲載（設計判断 120）。"true" にしてデプロイし直すと、公開のページを検索に載せる
@@ -285,6 +287,7 @@ jobs:
               --build-arg NEXT_PUBLIC_SITE_URL \
               --build-arg NEXT_PUBLIC_AUTH_GOOGLE_ENABLED \
               --build-arg NEXT_PUBLIC_AUTH_LINE_ENABLED \
+              --build-arg NEXT_PUBLIC_AUTH_X_ENABLED \
               --build-arg NEXT_PUBLIC_TURNSTILE_SITE_KEY \
               --build-arg NEXT_PUBLIC_SENTRY_DSN \
               --build-arg NEXT_PUBLIC_SITE_INDEXING \

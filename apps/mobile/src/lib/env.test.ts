@@ -17,6 +17,7 @@ describe("parseConfig", () => {
         captchaEnabled: false,
         googleAuthEnabled: false,
         lineAuthEnabled: false,
+        xAuthEnabled: false,
       },
     });
   });
@@ -40,6 +41,13 @@ describe("parseConfig", () => {
     const off = parseConfig({ ...valid, lineAuthEnabled: "TRUE" }, { requireHttps: true });
     expect(on.ok && on.config.lineAuthEnabled).toBe(true);
     expect(off.ok && off.config.lineAuthEnabled).toBe(false);
+  });
+
+  it("X のボタンは EXPO_PUBLIC_AUTH_X_ENABLED が true のときだけ出す（設計判断 213）", () => {
+    const on = parseConfig({ ...valid, xAuthEnabled: "true" }, { requireHttps: true });
+    const off = parseConfig({ ...valid, xAuthEnabled: "on" }, { requireHttps: true });
+    expect(on.ok && on.config.xAuthEnabled).toBe(true);
+    expect(off.ok && off.config.xAuthEnabled).toBe(false);
   });
 
   it("入っていない値を名前で知らせる", () => {

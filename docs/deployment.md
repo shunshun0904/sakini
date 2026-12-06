@@ -187,7 +187,7 @@ npx --yes supabase@3.3.0 logout                  # 終わったらログアウ�
 
 `supabase/config.toml` はローカル開発用です（サイトURLが localhost など）。**そのまま `supabase config push` しないでください**。
 認証まわりはダッシュボードで設定します。
-本番では、下の表のうち SMTP Settings・Rate Limits・Google ログイン・LINE ログインのほかを、2026-11-26 に設定しました（SMTP と Rate Limits は 3.5 の SES の後）。
+本番では、下の表のうち SMTP Settings・Rate Limits・Google ログイン・LINE ログイン・X ログインのほかを、2026-11-26 に設定しました（SMTP と Rate Limits は 3.5 の SES の後）。
 「Change Email Address」の件名と本文は、その後に設計判断 211 で変えました（メールアドレスの変更と、メールアドレスのない人の登録で共通。
 登録では前のメールアドレスがないので、「Email address changed」のお知らせは送られません）。LINE・X など、メールアドレスを
 受け取れないログインを有効にする前に、件名を入れ替えて本文を貼り直します（前の本文のままでも登録はできますが、確認のメールと、
@@ -208,6 +208,7 @@ Free プランで 2026-06-03 以降に作ったプロジェクトは、Supabase 
 | Multi-Factor               | 認証アプリ（TOTP）を有効にする（運営者の管理画面で必須）。                                                                       |
 | Providers → Google（任意） | Google ログインを使うときだけ、下の「Google ログイン（設計判断 210）」の順に有効にする                                           |
 | Providers → LINE（任意）   | Custom Providers に、LINE ログインを使うときだけ、下の「LINE ログイン（設計判断 212）」の順に作る                                |
+| Providers → X（任意）      | X / Twitter (OAuth 2.0) を、X ログインを使うときだけ、下の「X ログイン（設計判断 213）」の順に有効にする                         |
 
 メール配信のリンクの書き換え（クリック計測）は使わないでください。ログイン用のリンクが使えなくなることがあります。
 
@@ -363,6 +364,72 @@ LINE と Supabase の設定とチャネルの公開（1.〜7.）が済む前に�
   [権限を管理する](https://developers.line.biz/ja/docs/line-developers-console/managing-roles/)、
   [LINE ログインボタン デザインガイドライン](https://developers.line.biz/ja/docs/line-login/login-button/)、
   [LINE ログインのセキュリティチェックリスト](https://developers.line.biz/ja/docs/line-login/security-checklist/)
+
+**X ログイン（設計判断 213）**
+
+ログインの画面に「Xでログイン」を出します（Web と、アプリはいまは Android だけ。LINE・Google の後ろに、Google と同じ文字だけの
+ボタン）。Supabase に組み込みの「X / Twitter (OAuth 2.0)」（識別子は `x`）を使います。古い「Twitter (OAuth 1.0a)」は使いません
+（Supabase の資料も OAuth 2.0 の方を勧めている）。Google・LINE と同じく、ブラウザで Supabase の入口と X の画面を開き、戻ってきた
+ところで Supabase Auth がログインの鍵を出します（X との間の PKCE も Supabase が行う）。X で確かめたメールアドレスがある人は、
+そのメールアドレスで登録され、ない人は、同意の前にメールアドレスの登録（設計判断 211）へ進みます。CAPTCHA の確認は要りません。
+**順番を守ります**。X と Supabase の設定とクレジットの用意（1.〜7.）が済む前に、画面とアプリでボタンを出さない（8.・10. を最後にする）。
+
+1. 上の「Change Email Address」の件名と本文を入れ替える（済んでいれば要らない。メールアドレスの登録の確認のメールになる）
+2. X の Developer Console（`https://console.x.com`。Supabase の資料は、developer.x.com の X Developer Dashboard で説明している）で
+   アプリを作る（アプリ名は Sakini など）。OAuth 1.0a 用の API Key と API Secret が出ても使わない
+3. アプリの「User authentication settings」の「Set up」で、次のように設定して保存する。画面の名前は変わることがあるので、
+   操作するときに照らし合わせる
+   - App permissions：`Read`（Supabase が求めるのは読み取りの権限だけ。書き込みは求めない）
+   - Request email from users：オン（X で確かめたメールアドレスを受け取るため。Supabase の資料の手順）
+   - Type of App：`Web App, Automated App or Bot`（confidential client。Client Secret が出る）
+   - App info の Callback URL：`https://<プロジェクトの ref>.supabase.co/auth/v1/callback`（5. の Supabase の画面に出る
+     Callback URL と同じもの。末尾の `/` の有無まで同じにする）
+   - Website URL：`https://<本番のドメイン>`、Terms of service：`https://<本番のドメイン>/terms`、
+     Privacy policy：`https://<本番のドメイン>/privacy`
+4. 「Keys and tokens」で OAuth 2.0 の Client ID を控え、Client Secret を作って（Regenerate）控える。シークレットは Supabase にだけ
+   入れ、リポジトリや AWS には置かない（あとで作り直したときは、5. の Supabase の値も入れ替える）
+5. Supabase の Authentication → Sign In / Providers の「X / Twitter (OAuth 2.0)」を開き、「X / Twitter enabled」をオンにして、
+   4. の Client ID と Client Secret を入れ、「Allow users without an email」をオンにして保存する（X で確かめたメールアドレスのない
+   人も入れて、ログインのあとで登録してもらう。オフだと、その人はログインできない）。「Twitter (OAuth 1.0a)」は有効にしない。
+   画面の Callback URL が 3. で入れたものと同じことを確かめる
+6. X の API のクレジットを用意する。X の API は前払いのクレジットの従量課金で、Developer Console でクレジットを買い、使った分が
+   差し引かれる。残高がなくなるか、請求の期間ごとの使う額の上限に届くと、API へのリクエストが止まる。ログインのたびに Supabase が
+   読むユーザー情報（`GET /2/users/me`）が課金されるかは資料からははっきりしない（課金されるなら、止まるとログインもできなくなる）。
+   自動の補充（残高が決めた額を下回ったら、決めた額を買う。支払い方法の登録が要る）と、使う額の上限を設定する
+7. Authentication → URL Configuration の Redirect URLs に `sakini://auth/callback` があることを確かめる（Google ログインの 4.。
+   なければ、この形のまま足す。`**` を付けない）
+8. Web：GitHub の変数 `NEXT_PUBLIC_AUTH_X_ENABLED` を `true` にし、まだ出していないコミットでデプロイする（3.7。
+   出し終えたコミットで動かし直しても、ボタンは出ない）
+9. 確かめる（Web）：X でログインすると、X で確かめたメールアドレスがあれば同意の画面へ、なければメールアドレスの登録の画面へ進む
+   （メールアドレスを確かめた X のアカウントで同意の画面へ進めば、メールアドレスを受け取れている）。X の画面でキャンセルすると、
+   何も出さずにログインの画面に戻る。ログアウトしてもう一度 X で入ると、同じアカウントになる。「Xでのログインに失敗しました」と
+   出て入れないときは、Supabase のダッシュボードの Auth のログで、どこで断られたかを見る（X のクレジットの残高も見る）。すぐに
+   直せないときは、変数を `false` に戻して、まだ出していないコミットでデプロイする。数回ログインしたあとで、Developer Console の
+   使用量で、ログインで使った額を見る
+10. アプリ：EAS の環境変数 `EXPO_PUBLIC_AUTH_X_ENABLED` を `true` にし（3.15 の 4. の表）、アプリの更新（3.15）か
+    ビルドで配る。ネイティブの部分は変わらないので、更新で足りる。Android で 9. と同じことを、X のアプリを入れた端末と
+    入れていない端末の両方で確かめる
+
+- メールのコードで登録した人が、同じメールアドレスを X で確かめているアカウントで入ると、Supabase が自動で同じ利用者に
+  まとめます（Google と同じ。E2E で確かめた）。X でメールアドレスを確かめていない人は、まとまりません（メールアドレスの登録で、
+  ほかの人が使っているメールアドレスを入れると、設計判断 211 の④の案内になる）
+- Supabase が X から受け取って保存するものは、X のユーザーの識別子、名前とユーザー名、プロフィール画像とウェブサイトの
+  アドレス、アカウントを作った日時、X で確かめたメールアドレスです（手元の偽の X で確かめた。プライバシーポリシーの 1.）。
+  使うのはメールアドレスと識別子だけです
+- 偽の X の E2E（`apps/web/e2e/x-login.spec.ts`）では確かめられないこと（本物の X の画面・キャンセルの戻り方・メールアドレスの
+  受け取り・料金）は、9.・10. で初めて確かめます（`docs/architecture.md` の「まだ決まっていないこと」）
+- ボタンに X のロゴは置いていません（文字だけ）。ロゴを置くときは、X の決まりを確かめます
+- iOS では出していません（Google・LINE と同じく、App Store の審査ガイドライン 4.8 のため。Sign in with Apple を作ってから出す）
+- Google Play のデータ セーフティ：Google・LINE と同じく、新しく申告するものはないと考えています（X から受け取る情報は、
+  X から Supabase へ直接渡る）。Play Console で申告するときに、この判断も確かめます
+- 出典（2026年12月6日に調べた。Supabase と X の資料は、この作業の環境から直接は開けず、Supabase の資料はリポジトリの原稿と
+  ダッシュボードのソース、X の資料は検索の結果で中身を確かめたので、操作するときに画面と照らし合わせる）：
+  [Supabase の Sign in with X / Twitter](https://supabase.com/docs/guides/auth/social-sign-in/auth-twitter)、
+  [X の開発者アプリ（Developer Console）](https://docs.x.com/fundamentals/developer-apps)、
+  [X の OAuth 2.0（Authorization Code Flow with PKCE）](https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code)、
+  [X の GET /2/users/me](https://docs.x.com/x-api/users/get-users-me)、
+  [X API の料金とクレジット](https://docs.x.com/x-api/getting-started/pricing)、
+  [X API の請求の仕組み](https://docs.x.com/x-api/fundamentals/post-cap)
 
 **DB・API キー・組織の守り（設計判断 108）**
 
@@ -640,6 +707,7 @@ GitHub のリポジトリの Settings → Secrets and variables → Actions → 
 | `NEXT_PUBLIC_SITE_URL`                 | `https://<本番のドメイン>`                                  |
 | `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED`      | `false`（2. の Google ログインの 5. で `true`）             |
 | `NEXT_PUBLIC_AUTH_LINE_ENABLED`        | `false`（2. の LINE ログインの 8. で `true`）               |
+| `NEXT_PUBLIC_AUTH_X_ENABLED`           | `false`（2. の X ログインの 8. で `true`）                  |
 | `NEXT_PUBLIC_SENTRY_DSN`               | 画面の Sentry の DSN（使わないなら入れない）                |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`       | Turnstile のサイトキー（2. の CAPTCHA。使うまでは入れない） |
 | `NEXT_PUBLIC_SITE_INDEXING`            | `true` で公開のページを検索に載せる（3.9。告知の日から）    |
@@ -969,6 +1037,7 @@ main の CI が通る → Deploy to AWS：マイグレーション → 画面と
    | `EXPO_PUBLIC_CAPTCHA_ENABLED`          | Turnstile を有効にするときに `true`（2. の CAPTCHA）              |
    | `EXPO_PUBLIC_AUTH_GOOGLE_ENABLED`      | Google ログインを有効にするときに `true`（2. の Google ログイン） |
    | `EXPO_PUBLIC_AUTH_LINE_ENABLED`        | LINE ログインを有効にするときに `true`（2. の LINE ログイン）     |
+   | `EXPO_PUBLIC_AUTH_X_ENABLED`           | X ログインを有効にするときに `true`（2. の X ログイン）           |
    | `EXPO_PUBLIC_SENTRY_DSN`               | アプリの Sentry の DSN（5.。使わないなら入れない）                |
    | `EAS_PROJECT_ID`                       | 1. の ID（GitHub の変数と同じ値）                                 |
    | `SAKINI_ANDROID_PACKAGE`               | パッケージ名（例：`jp.example.sakini`。一度公開したら変えない）   |

@@ -63,25 +63,34 @@ afterAll(() => {
   globalThis.fetch = originalFetch;
 });
 
-describe("どのボタンを出すか（設計判断 210・212）", () => {
-  const both = { lineAuthEnabled: true, googleAuthEnabled: true };
+describe("どのボタンを出すか（設計判断 210・212・213）", () => {
+  const all = { lineAuthEnabled: true, googleAuthEnabled: true, xAuthEnabled: true };
 
-  it("設定が有効なものを LINE・Google の順に、Android のときだけ出す", () => {
-    expect(oauthSignInProviders(both, "android")).toEqual(["line", "google"]);
-    expect(oauthSignInProviders({ ...both, lineAuthEnabled: false }, "android")).toEqual([
+  it("設定が有効なものを LINE・Google・X の順に、Android のときだけ出す", () => {
+    expect(oauthSignInProviders(all, "android")).toEqual(["line", "google", "x"]);
+    expect(oauthSignInProviders({ ...all, lineAuthEnabled: false }, "android")).toEqual([
+      "google",
+      "x",
+    ]);
+    expect(oauthSignInProviders({ ...all, googleAuthEnabled: false }, "android")).toEqual([
+      "line",
+      "x",
+    ]);
+    expect(oauthSignInProviders({ ...all, xAuthEnabled: false }, "android")).toEqual([
+      "line",
       "google",
     ]);
-    expect(oauthSignInProviders({ ...both, googleAuthEnabled: false }, "android")).toEqual([
-      "line",
-    ]);
     expect(
-      oauthSignInProviders({ lineAuthEnabled: false, googleAuthEnabled: false }, "android"),
+      oauthSignInProviders(
+        { lineAuthEnabled: false, googleAuthEnabled: false, xAuthEnabled: false },
+        "android",
+      ),
     ).toEqual([]);
   });
 
   it("iOS では出さない（審査ガイドライン 4.8 の条件を満たすまで）", () => {
-    expect(oauthSignInProviders(both, "ios")).toEqual([]);
-    expect(oauthSignInProviders(both, "web")).toEqual([]);
+    expect(oauthSignInProviders(all, "ios")).toEqual([]);
+    expect(oauthSignInProviders(all, "web")).toEqual([]);
   });
 });
 
@@ -119,6 +128,18 @@ describe("Supabase のログインの入口の URL", () => {
       code_challenge_method: "s256",
     });
   });
+
+  it("X は組み込みの OAuth 2.0 の x にし、ほかのパラメーターは付けない（設計判断 213）", () => {
+    const url = oauthAuthorizeUrl(CONFIG.supabaseUrl, "x", REDIRECT, RFC_CHALLENGE);
+    expect(url.startsWith("https://abcdefgh.supabase.co/auth/v1/authorize?")).toBe(true);
+    const params = new URLSearchParams(url.split("?")[1]);
+    expect(Object.fromEntries(params)).toEqual({
+      provider: "x",
+      redirect_to: REDIRECT,
+      code_challenge: RFC_CHALLENGE,
+      code_challenge_method: "s256",
+    });
+  });
 });
 
 describe("戻ってきた URL を読む", () => {
@@ -141,7 +162,7 @@ describe("戻ってきた URL を読む", () => {
   });
 });
 
-describe("Google・LINE でログインする", () => {
+describe("Google・LINE・X でログインする", () => {
   it("ブラウザで Supabase の入口を開き、戻った code と鍵をログインの鍵に替えて、クライアントに渡す", async () => {
     openAuthSession.mockResolvedValue({ type: "success", url: `${REDIRECT}?code=code-1` });
     const { supabase, setSession } = fakeSupabase();
@@ -193,6 +214,26 @@ describe("Google・LINE でログインする", () => {
     expect(setSession).toHaveBeenCalledTimes(1);
   });
 
+  it("X も同じ流れで、入口だけが x になる（設計判断 213）", async () => {
+    openAuthSession.mockResolvedValue({ type: "success", url: `${REDIRECT}?code=code-3` });
+    const { supabase, setSession } = fakeSupabase();
+
+    await expect(signInWithOAuthProvider(supabase, CONFIG, "x")).resolves.toEqual({
+      status: "signed-in",
+    });
+
+    expect(openAuthSession).toHaveBeenCalledWith(
+      oauthAuthorizeUrl(CONFIG.supabaseUrl, "x", REDIRECT, RFC_CHALLENGE),
+      REDIRECT,
+    );
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({
+      auth_code: "code-3",
+      code_verifier: RFC_VERIFIER,
+    });
+    expect(setSession).toHaveBeenCalledTimes(1);
+  });
+
   it("ブラウザを閉じたときは、何も替えずに「やめた」を返す", async () => {
     const { supabase, setSession } = fakeSupabase();
     for (const type of ["cancel", "dismiss"]) {
@@ -221,6 +262,15 @@ describe("Google・LINE でログインする", () => {
       url: `${REDIRECT}?error=ACCESS_DENIED&error_description=The+resource+owner+denied+the+request.`,
     });
     await expect(signInWithOAuthProvider(supabase, CONFIG, "line")).resolves.toEqual({
+      status: "cancelled",
+    });
+
+    // X の画面でキャンセルしたときも access_denied だけが付く（設計判断 213）
+    openAuthSession.mockResolvedValueOnce({
+      type: "success",
+      url: `${REDIRECT}?error=access_denied#error=access_denied&sb=`,
+    });
+    await expect(signInWithOAuthProvider(supabase, CONFIG, "x")).resolves.toEqual({
       status: "cancelled",
     });
 

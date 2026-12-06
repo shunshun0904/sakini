@@ -58,11 +58,11 @@ export const LOGIN_LINK_TEXT = {
 } as const;
 
 /**
- * ほかのサービスのアカウントでのログイン（Web とアプリで同じ。設計判断 210・212）。
+ * ほかのサービスのアカウントでのログイン（Web とアプリで同じ。設計判断 210・212・213）。
  * 画面には、メールの欄の下に「または」と、この順でボタンを並べる（設定で有効にしたものだけ）。
  * 相手の画面でキャンセルして戻ったときは、何も知らせない（isOAuthCancel）
  */
-export const OAUTH_LOGIN_PROVIDERS = ["line", "google"] as const;
+export const OAUTH_LOGIN_PROVIDERS = ["line", "google", "x"] as const;
 
 export type OAuthLoginProvider = (typeof OAUTH_LOGIN_PROVIDERS)[number];
 
@@ -95,9 +95,17 @@ export const LINE_LOGIN_TEXT = {
   failed: "LINEでのログインに失敗しました。もう一度お試しください。",
 } as const satisfies OAuthLoginText;
 
+/** X でのログイン（設計判断 213） */
+export const X_LOGIN_TEXT = {
+  button: "Xでログイン",
+  startFailed: "Xでのログインを始められませんでした。",
+  failed: "Xでのログインに失敗しました。もう一度お試しください。",
+} as const satisfies OAuthLoginText;
+
 export const OAUTH_LOGIN_TEXT: Readonly<Record<OAuthLoginProvider, OAuthLoginText>> = {
   line: LINE_LOGIN_TEXT,
   google: GOOGLE_LOGIN_TEXT,
+  x: X_LOGIN_TEXT,
 };
 
 /** どのサービスから戻ったか分からないときの、ログインの失敗の文言 */
@@ -105,28 +113,32 @@ export const OAUTH_FAILED_TEXT = "ログインに失敗しました。もう一�
 
 /**
  * Supabase の Auth でのプロバイダーの名前。LINE は Supabase に組み込みがないため、カスタムの連携（OAuth2）を
- * 識別子 custom:line で作る（docs/deployment.md の「LINE ログイン」）
+ * 識別子 custom:line で作る（docs/deployment.md の「LINE ログイン」）。X は組み込みの OAuth 2.0 の x
+ * （twitter は古い OAuth 1.0a の方で、使わない）
  */
 export const OAUTH_PROVIDER_ID = {
   line: "custom:line",
   google: "google",
+  x: "x",
 } as const satisfies Record<OAuthLoginProvider, string>;
 
 /**
  * 相手のログインの画面に付ける値（Supabase がそのまま相手に渡す）。
  * - Google：アカウントを毎回選んでもらう（仕事用などの別のアカウントで、知らずに登録しないように）
  * - LINE：付けない（LINE のアカウントはふつう1人に1つ。LINE アプリにログインしていれば、そのまま自動でログインできる）
+ * - X：付けない（X の資料の認可の画面の例にあるのは、Supabase が付ける値だけ）
  */
 export const OAUTH_QUERY_PARAMS: Readonly<
   Record<OAuthLoginProvider, Readonly<Record<string, string>>>
 > = {
   line: {},
   google: { prompt: "select_account" },
+  x: {},
 };
 
 /**
  * 相手の画面でキャンセルして戻ってきたか。Supabase は、相手から断られたときに、相手の付けた error だけを付けて戻す
- * （Google は access_denied。LINE は資料に ACCESS_DENIED と access_denied の両方の書き方があるので、大文字小文字を区別しない）。
+ * （Google・X は access_denied。LINE は資料に ACCESS_DENIED と access_denied の両方の書き方があるので、大文字小文字を区別しない）。
  * 利用停止・登録の停止など Supabase が断ったときは、error_code（user_banned など）も付くので、キャンセルとは見なさない
  */
 export function isOAuthCancel(

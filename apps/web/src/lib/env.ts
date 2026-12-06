@@ -36,6 +36,13 @@ export const publicEnv = {
     return process.env.NEXT_PUBLIC_AUTH_LINE_ENABLED === "true";
   },
   /**
+   * ログインの画面に「Xでログイン」を出すか（設計判断 213）。X の開発者コンソールでアプリを作り、Supabase の
+   * X / Twitter (OAuth 2.0) を有効にしてから "true" にする（docs/deployment.md）
+   */
+  get xAuthEnabled(): boolean {
+    return process.env.NEXT_PUBLIC_AUTH_X_ENABLED === "true";
+  },
+  /**
    * CAPTCHA（Cloudflare Turnstile）のサイトキー（公開してよい値。設計判断 109）。空なら確認の部品を出さない。
    * Supabase で CAPTCHA を有効にするのは、これを入れてデプロイしたあと
    */
