@@ -14,21 +14,22 @@ import { adminClient, runSql, runSqlAsAuthAdmin } from "./helpers";
 /**
  * LINE でのログイン（設計判断 212）。本物の LINE の代わりに偽の LINE を用意して、ログインの画面の「LINEでログイン」
  * から、Supabase Auth のカスタム連携（custom:line。OAuth2 と PKCE）を通って戻るまでを確かめる。
- * - LINE の認可の画面（ログインと同意）は、ブラウザの通信を差し替えて、すぐに Supabase Auth の戻り先へ返す
- * - アクセストークンの発行と利用者情報の API は、Supabase Auth（Docker のコンテナ）から呼ばれるので、手元に小さな
- *   サーバーを立てて、コンテナから host.docker.internal で呼んでもらう
+ * - 偽の LINE は、手元に立てる小さなサーバー。LINE の認可の画面（ログインと同意）は、ブラウザが 127.0.0.1 で開き、
+ *   すぐに Supabase Auth の戻り先へ返す。アクセストークンの発行と利用者情報の API は、Supabase Auth（Docker の
+ *   コンテナ）が host.docker.internal で呼ぶ
+ * - 認可の画面は Supabase Auth の転送（302）の先なので、ブラウザの通信の差し替え（page.route）では受けられない
+ *   （Playwright は転送の先を差し替えない。手元の Chromium では通っても、CI の headless shell では本当に開きに行く）
  * - Supabase Auth のカスタム連携の表（auth.custom_oauth_providers）には、URL を https に限る制約（CHECK）がある。
- *   手元の偽の API は http なので、行を入れる間だけ制約を外し、入っている行を確かめない形（NOT VALID）で付け直す。
+ *   手元の偽の LINE は http なので、行を入れる間だけ制約を外し、入っている行を確かめない形（NOT VALID）で付け直す。
  *   終わったら行を消して、制約を元どおり確かめる（VALIDATE）。Supabase Auth は、ログインのときには URL の形を確かめない
  */
 
 /** 偽の LINE のチャネル（LINE Developers のチャネル ID・チャネルシークレットにあたる） */
 const CHANNEL_ID = "2000000001";
 const CHANNEL_SECRET = "e2e-fake-line-channel-secret";
-/** 偽の LINE の認可の画面。ブラウザの通信を差し替えるので、どこにもつながらない名前（.test）にする */
-const AUTHORIZE_URL = "https://access.line.test/oauth2/v2.1/authorize";
-/** https に限る制約のうち、偽の API のために外すもの */
+/** https に限る制約のうち、偽の LINE（http）のために外すもの */
 const HTTPS_CHECKS = [
+  "custom_oauth_providers_authorization_url_https",
   "custom_oauth_providers_token_url_https",
   "custom_oauth_providers_userinfo_url_https",
 ];
@@ -38,6 +39,9 @@ type LineProfile = { sub: string; name: string; picture: string };
 
 /** 偽の LINE が受けたアクセストークンの発行の要求（ok：発行したか） */
 type TokenRequest = { form: URLSearchParams; ok: boolean };
+
+/** 偽の LINE の認可の画面が開かれた回（query：Supabase Auth が付けたもの、answer：戻り先へ付けたもの） */
+type AuthorizeCall = { query: URLSearchParams; answer: Record<string, string> };
 
 function randomHex(bytes: number): string {
   return randomBytes(bytes).toString("hex");
@@ -68,7 +72,8 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
 }
 
 /**
- * 偽の LINE の API（LINE ログイン v2.1 と同じパスの、アクセストークンの発行と利用者情報の取得）。
+ * 偽の LINE（LINE ログイン v2.1 と同じパスの、認可の画面・アクセストークンの発行・利用者情報の取得）。
+ * 認可の画面は、テストで決めた答え（answerAuthorize）を付けて、すぐに戻り先（redirect_uri）へ返す。
  * チャネル ID とシークレットは、リクエストの本文（client_id・client_secret）で受け取る。Supabase Auth は
  * まず Basic 認証のヘッダーで送り、断られたら本文で送り直す。認可のコードは1回だけ使える
  */
@@ -79,9 +84,25 @@ async function startFakeLine() {
   const issued = new Map<string, string>();
   const tokenRequests: TokenRequest[] = [];
   const userinfoAuthorizations: string[] = [];
+  /** 認可の画面への答え（テストごとに answerAuthorize で決める）と、開かれた回 */
+  let answer: (() => Record<string, string>) | undefined;
+  let authorizeCalls: AuthorizeCall[] = [];
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const path = new URL(req.url ?? "/", "http://localhost").pathname;
+    const url = new URL(req.url ?? "/", "http://localhost");
+    const path = url.pathname;
+    if (req.method === "GET" && path === "/oauth2/v2.1/authorize") {
+      if (!answer) return sendJson(res, 500, { error: "server_error" });
+      const call: AuthorizeCall = { query: url.searchParams, answer: answer() };
+      authorizeCalls.push(call);
+      // LINE と同じく、同意なら code、キャンセルなら error と error_description を、state と一緒に戻り先へ付ける
+      const back = new URL(url.searchParams.get("redirect_uri") ?? "");
+      for (const [key, value] of Object.entries(call.answer)) back.searchParams.set(key, value);
+      back.searchParams.set("state", url.searchParams.get("state") ?? "");
+      res.writeHead(302, { location: back.toString() });
+      res.end();
+      return;
+    }
     if (req.method === "POST" && path === "/oauth2/v2.1/token") {
       const form = new URLSearchParams(await readBody(req));
       const request: TokenRequest = { form, ok: false };
@@ -120,12 +141,14 @@ async function startFakeLine() {
   const server = createServer((req, res) => {
     handle(req, res).catch(() => sendJson(res, 500, { error: "server_error" }));
   });
-  // Supabase Auth のコンテナから呼ばれるので、手元のすべての宛先で待ち受ける
+  // ブラウザ（手元）と Supabase Auth のコンテナの両方から呼ばれるので、手元のすべての宛先で待ち受ける
   await new Promise<void>((resolve) => server.listen(0, "0.0.0.0", resolve));
   const { port } = server.address() as AddressInfo;
 
   return {
-    /** Supabase Auth のコンテナから見た、偽の API の場所 */
+    /** ブラウザから見た、偽の LINE の場所（認可の画面） */
+    browserBase: `http://127.0.0.1:${port}/oauth2/v2.1`,
+    /** Supabase Auth のコンテナから見た、偽の LINE の場所（アクセストークンの発行と利用者情報の API） */
     apiBase: `http://host.docker.internal:${port}/oauth2/v2.1`,
     tokenRequests,
     userinfoAuthorizations,
@@ -135,6 +158,12 @@ async function startFakeLine() {
       const code = randomHex(10);
       codes.set(code, profile);
       return code;
+    },
+    /** このあと開かれる認可の画面の答えを決める。このあと開かれた回を返す */
+    answerAuthorize(next: () => Record<string, string>): AuthorizeCall[] {
+      answer = next;
+      authorizeCalls = [];
+      return authorizeCalls;
     },
     close(): Promise<void> {
       server.closeAllConnections();
@@ -149,7 +178,7 @@ type FakeLine = Awaited<ReturnType<typeof startFakeLine>>;
  * Supabase Auth に LINE（custom:line）を偽の LINE で登録する。https に限る制約は、同じトランザクションの中で
  * 外して行を入れ、NOT VALID で付け直す（前の実行が途中で止まって残った行は消してから入れる）
  */
-function registerFakeLine(apiBase: string): void {
+function registerFakeLine({ browserBase, apiBase }: FakeLine): void {
   const names = HTTPS_CHECKS.map((name) => `'${name}'`).join(", ");
   runSqlAsAuthAdmin(`
     do $$
@@ -172,7 +201,7 @@ function registerFakeLine(apiBase: string): void {
          email_optional, authorization_url, token_url, userinfo_url)
       values
         ('oauth2', 'custom:line', 'LINE', '${CHANNEL_ID}', '${CHANNEL_SECRET}',
-         array['openid', 'profile'], true, true, '${AUTHORIZE_URL}',
+         array['openid', 'profile'], true, true, '${browserBase}/authorize',
          '${apiBase}/token', '${apiBase}/userinfo');
       for i in 1 .. coalesce(array_length(names, 1), 0) loop
         execute format('alter table auth.custom_oauth_providers add constraint %I %s not valid',
@@ -218,32 +247,6 @@ function lineUsers(sub: string): { userId: string; noEmail: boolean }[] {
     });
 }
 
-type AuthorizeCall = { request: URL; answer: Record<string, string> };
-
-/**
- * LINE の認可の画面の代わり。ブラウザが開こうとしたら、すぐに Supabase Auth の戻り先へ返す（LINE と同じく、
- * 同意なら code、キャンセルなら error と error_description を、state と一緒に付ける）。開かれた回を返す
- */
-async function answerAuthorize(
-  page: Page,
-  answer: () => Record<string, string>,
-): Promise<AuthorizeCall[]> {
-  const calls: AuthorizeCall[] = [];
-  await page.route(
-    (url) => url.href.startsWith(`${AUTHORIZE_URL}?`),
-    async (route) => {
-      const request = new URL(route.request().url());
-      const call = { request, answer: answer() };
-      calls.push(call);
-      const back = new URL(request.searchParams.get("redirect_uri") ?? "");
-      for (const [key, value] of Object.entries(call.answer)) back.searchParams.set(key, value);
-      back.searchParams.set("state", request.searchParams.get("state") ?? "");
-      await route.fulfill({ status: 302, headers: { location: back.toString() } });
-    },
-  );
-  return calls;
-}
-
 async function pressLineButton(page: Page): Promise<void> {
   await page.goto("/login");
   await expect(page.getByText(OAUTH_DIVIDER_TEXT, { exact: true })).toBeVisible();
@@ -255,7 +258,7 @@ const usedProfiles: LineProfile[] = [];
 
 test.beforeAll(async () => {
   fakeLine = await startFakeLine();
-  registerFakeLine(fakeLine.apiBase);
+  registerFakeLine(fakeLine);
 });
 
 test.afterAll(async () => {
@@ -275,7 +278,7 @@ test("LINE で初めてログインすると、メールアドレスのない利
 }) => {
   const profile = newProfile();
   usedProfiles.push(profile);
-  const calls = await answerAuthorize(page, () => ({ code: fakeLine.issueCode(profile) }));
+  const calls = fakeLine.answerAuthorize(() => ({ code: fakeLine.issueCode(profile) }));
 
   await pressLineButton(page);
   await page.waitForURL((url) => url.pathname === PATHS.email);
@@ -283,7 +286,7 @@ test("LINE で初めてログインすると、メールアドレスのない利
 
   // Supabase Auth が LINE の認可の画面に付けたもの（LINE ログイン v2.1。PKCE は S256）
   expect(calls).toHaveLength(1);
-  const authorize = calls[0]!.request.searchParams;
+  const authorize = calls[0]!.query;
   expect(authorize.get("response_type")).toBe("code");
   expect(authorize.get("client_id")).toBe(CHANNEL_ID);
   expect(authorize.get("redirect_uri")).toBe(callbackUrl());
@@ -318,7 +321,7 @@ test("LINE で初めてログインすると、メールアドレスのない利
 });
 
 test("LINE の画面でキャンセルすると、何も知らせずにログインの画面へ戻る", async ({ page }) => {
-  const calls = await answerAuthorize(page, () => ({
+  const calls = fakeLine.answerAuthorize(() => ({
     error: "ACCESS_DENIED",
     error_description: "The resource owner denied the request.",
   }));
@@ -342,7 +345,7 @@ test("LINE から戻ってもログインできなかったときは、LINE で�
   page,
 }) => {
   // 偽の LINE が知らないコード（期限切れ・使用済みなど）：アクセストークンを発行できない
-  await answerAuthorize(page, () => ({ code: `unknown${randomHex(8)}` }));
+  fakeLine.answerAuthorize(() => ({ code: `unknown${randomHex(8)}` }));
 
   await pressLineButton(page);
   await page.waitForURL((url) => url.searchParams.get("error") === "oauth_failed");
