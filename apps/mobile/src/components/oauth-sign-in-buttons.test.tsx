@@ -3,6 +3,7 @@ import {
   GOOGLE_LOGIN_TEXT,
   LINE_LOGIN_TEXT,
   OAUTH_DIVIDER_TEXT,
+  X_LOGIN_TEXT,
   type OAuthLoginProvider,
 } from "@sakini/shared";
 import { StyleSheet } from "react-native";
@@ -13,6 +14,7 @@ import { OAuthSignInButtons } from "./oauth-sign-in-buttons";
 const BOTH: OAuthLoginProvider[] = ["line", "google"];
 const lineButton = () => screen.getByRole("button", { name: LINE_LOGIN_TEXT.button });
 const googleButton = () => screen.getByRole("button", { name: GOOGLE_LOGIN_TEXT.button });
+const xButton = () => screen.getByRole("button", { name: X_LOGIN_TEXT.button });
 // 押している間の Google のボタンは、文字の代わりに回る印が出る（名前では探せない）
 const busyButton = () => screen.getByRole("button", { busy: true });
 
@@ -34,7 +36,7 @@ function signedIn() {
   }));
 }
 
-describe("OAuthSignInButtons（設計判断 210・212）", () => {
+describe("OAuthSignInButtons（設計判断 210・212・213）", () => {
   it("「または」と、LINE・Google の順のボタンを出し、押したサービスで signIn を呼ぶ", async () => {
     const signIn = signedIn();
     // RNTL 14 では render と fireEvent が非同期（await する）
@@ -51,6 +53,22 @@ describe("OAuthSignInButtons（設計判断 210・212）", () => {
     expect(signIn).toHaveBeenLastCalledWith("google");
     expect(screen.queryByText(LINE_LOGIN_TEXT.failed)).toBeNull();
     expect(screen.queryByText(GOOGLE_LOGIN_TEXT.failed)).toBeNull();
+  });
+
+  it("X のボタンは LINE・Google の後に出し、押すと X で signIn を呼び、失敗は X の文言で知らせる（設計判断 213）", async () => {
+    const signIn = jest
+      .fn<Promise<OAuthSignInResult>, [OAuthLoginProvider]>()
+      .mockResolvedValueOnce({ status: "failed", reason: "exchange" });
+    await render(<OAuthSignInButtons providers={["line", "google", "x"]} signIn={signIn} />);
+    const buttons = screen.getAllByRole("button");
+    expect(buttons).toHaveLength(3);
+    expect(buttons[0]).toBe(lineButton());
+    expect(buttons[1]).toBe(googleButton());
+    expect(buttons[2]).toBe(xButton());
+
+    await fireEvent.press(xButton());
+    expect(signIn).toHaveBeenLastCalledWith("x");
+    expect(screen.getByText(X_LOGIN_TEXT.failed)).toBeTruthy();
   });
 
   it("出すボタンが1つもなければ、「または」も出さない", async () => {

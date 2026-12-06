@@ -371,6 +371,23 @@ email_optional = false
 # テストの間だけ偽の LINE を DB に登録し、終わったら消す。画面は NEXT_PUBLIC_AUTH_LINE_ENABLED、アプリは
 # EXPO_PUBLIC_AUTH_LINE_ENABLED（いまは Android だけ）が true のときだけボタンを出す。
 
+# Xでのログイン（設計判断 213）。組み込みの x（OAuth 2.0。twitter は古い OAuth 1.0a の方で、使わない）。
+# ローカルでは、E2E（apps/web/e2e/x-login.spec.ts）がテストの間だけ動かす偽の X（ホストの 54390 番）につなぐ。
+# url は、認可の画面と API（トークン・ユーザー情報）の両方の行き先を置き換える。本番はダッシュボードの
+# 「X / Twitter (OAuth 2.0)」で有効にする（docs/deployment.md の「X ログイン」）。画面は NEXT_PUBLIC_AUTH_X_ENABLED、
+# アプリは EXPO_PUBLIC_AUTH_X_ENABLED（いまは Android だけ）が true のときだけボタンを出す。
+[auth.external.x]
+enabled = true
+# 偽の X だけが受け取る、テスト用の決まった値（本物のクライアントIDとシークレットは、本番のダッシュボードにだけ入れる）
+client_id = "sakini-local-fake-x"
+secret = "sakini-local-fake-x"
+redirect_uri = ""
+url = "http://host.docker.internal:54390"
+skip_nonce_check = false
+# メールアドレスを X に登録していない（確かめていない）人もログインでき、ログインのあとでメールアドレスを登録して
+# もらう（設計判断 211）。本番のダッシュボードでも「Allow users without email」を有効にする
+email_optional = true
+
 [auth.external.apple]
 enabled = false
 client_id = ""

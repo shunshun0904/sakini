@@ -24,7 +24,7 @@ export const metadata: Metadata = { title: "登録・ログイン" };
 const LINK_INVALID_MESSAGE =
   "ログイン用のリンクが無効か、有効期限が切れています。もう一度メールを送ってください。";
 
-/** ログインの画面に知らせる失敗（error と、Google・LINE から戻ったときの via。/auth/callback が付ける） */
+/** ログインの画面に知らせる失敗（error と、Google・LINE・X から戻ったときの via。/auth/callback が付ける） */
 function errorMessage(error: unknown, via: unknown): string | null {
   if (error === "link_invalid") return LINK_INVALID_MESSAGE;
   if (error === "oauth_failed") {
@@ -33,11 +33,12 @@ function errorMessage(error: unknown, via: unknown): string | null {
   return null;
 }
 
-/** 設定で有効にした、ほかのサービスのアカウントでのログイン（出す順。設計判断 210・212） */
+/** 設定で有効にした、ほかのサービスのアカウントでのログイン（出す順。設計判断 210・212・213） */
 function enabledOAuthProviders(): OAuthLoginProvider[] {
   const enabled: Record<OAuthLoginProvider, boolean> = {
     line: publicEnv.lineAuthEnabled,
     google: publicEnv.googleAuthEnabled,
+    x: publicEnv.xAuthEnabled,
   };
   return OAUTH_LOGIN_PROVIDERS.filter((provider) => enabled[provider]);
 }

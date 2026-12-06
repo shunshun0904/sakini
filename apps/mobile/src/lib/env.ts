@@ -25,6 +25,12 @@ export type AppConfig = {
    * 許可してから true にする
    */
   lineAuthEnabled: boolean;
+  /**
+   * ログインの画面に「Xでログイン」を出すか（設計判断 213）。
+   * X の開発者コンソールでアプリを作り、Supabase の X / Twitter (OAuth 2.0) を有効にし、戻り先に
+   * sakini://auth/callback を許可してから true にする
+   */
+  xAuthEnabled: boolean;
 };
 
 export type ConfigResult = { ok: true; config: AppConfig } | { ok: false; problems: string[] };
@@ -42,6 +48,8 @@ type RawConfig = Record<keyof typeof NAMES, string | undefined> & {
   googleAuthEnabled?: string;
   /** EXPO_PUBLIC_AUTH_LINE_ENABLED。"true" のときだけ LINE のボタンを出す */
   lineAuthEnabled?: string;
+  /** EXPO_PUBLIC_AUTH_X_ENABLED。"true" のときだけ X のボタンを出す */
+  xAuthEnabled?: string;
 };
 
 export function parseConfig(raw: RawConfig, options: { requireHttps: boolean }): ConfigResult {
@@ -62,6 +70,7 @@ export function parseConfig(raw: RawConfig, options: { requireHttps: boolean }):
         captchaEnabled: raw.captchaEnabled === "true",
         googleAuthEnabled: raw.googleAuthEnabled === "true",
         lineAuthEnabled: raw.lineAuthEnabled === "true",
+        xAuthEnabled: raw.xAuthEnabled === "true",
       },
     };
   }
@@ -90,6 +99,7 @@ export function readConfig(): ConfigResult {
       captchaEnabled: process.env.EXPO_PUBLIC_CAPTCHA_ENABLED,
       googleAuthEnabled: process.env.EXPO_PUBLIC_AUTH_GOOGLE_ENABLED,
       lineAuthEnabled: process.env.EXPO_PUBLIC_AUTH_LINE_ENABLED,
+      xAuthEnabled: process.env.EXPO_PUBLIC_AUTH_X_ENABLED,
     },
     { requireHttps: !__DEV__ },
   );

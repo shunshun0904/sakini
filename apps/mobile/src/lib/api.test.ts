@@ -7,6 +7,7 @@ const config = {
   captchaEnabled: false,
   googleAuthEnabled: false,
   lineAuthEnabled: false,
+  xAuthEnabled: false,
 };
 
 function sessionSource(token: string | null) {
