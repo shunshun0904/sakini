@@ -210,11 +210,15 @@ def _strip_end_marker(text: str) -> tuple[str, bool]:
     return text.strip(), False
 
 
-# 会話の発言で考えるときの考える量（off は考えない。今の本番）
-AGENT_THINKING_LEVELS = ("off", "low", "medium")
+# 会話の発言で考えるときの考える量（off は考えない。今の本番。max は評価で測るためのいちばん多い量）
+AGENT_THINKING_LEVELS = ("off", "low", "medium", "max")
 # 発言で考えるときに、max_tokens に足す考える分の余裕（考えた分だけが請求される）。
 # Sonnet 5.5 の medium でも発言が切れないように、4000 から 8000 にした（設計判断 218）
 AGENT_THINKING_HEADROOM = 8000
+# max の余裕。評価のクライアント（SDK の既定のタイムアウト）がストリーミングなしで送れる
+# max_tokens（約21,000）に収める。考えた分がこれに近づくなら、ストリーミングにして広げる
+# （設計判断 218）
+AGENT_THINKING_HEADROOM_MAX = 20000
 
 
 def _text_of(response: Any) -> str:
@@ -393,8 +397,11 @@ class SimpleClaudeEngine:
             }
         # 考えた分も max_tokens に入るので、発言の分に考える分の余裕を足す
         # （足さないと、考えただけで止まり、発言が空になる）。発言の長さは指示で抑える
+        headroom = (
+            AGENT_THINKING_HEADROOM_MAX if self.agent_thinking == "max" else AGENT_THINKING_HEADROOM
+        )
         return {
-            "max_tokens": self.max_tokens_per_turn + AGENT_THINKING_HEADROOM,
+            "max_tokens": self.max_tokens_per_turn + headroom,
             "thinking": {"type": "adaptive"},
             "output_config": {"effort": self.agent_thinking},
         }

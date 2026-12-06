@@ -241,6 +241,20 @@ def describe_failure(row: dict[str, Any]) -> str:
     return f"{failure}（最後の呼び出し：{'、'.join(parts)}）"
 
 
+def max_output_by_kind(rows: list[dict[str, Any]]) -> dict[str, int]:
+    """呼び出しの種類ごとの、1回の出力トークンの最大（行の記録 max_output_by_kind の最大）。
+    種類は KIND_LABELS の順に並べる（記録の前の行は数えない）。"""
+    largest: dict[str, int] = {}
+    for r in rows:
+        for kind, tokens in (r.get("max_output_by_kind") or {}).items():
+            if isinstance(tokens, int):
+                largest[kind] = max(largest.get(kind, 0), tokens)
+    order = list(KIND_LABELS)
+    return dict(
+        sorted(largest.items(), key=lambda kv: order.index(kv[0]) if kv[0] in order else len(order))
+    )
+
+
 def failure_reasons(rows: list[dict[str, Any]]) -> dict[str, int]:
     """途中で止まった行の、理由ごとの数（エラーの文と、断った分類があればその分類）。"""
     reasons: Counter[str] = Counter()
@@ -381,6 +395,10 @@ def summarize_variant(flow: Path, variant: str, split: str | None = None) -> dic
         "errors": dict(Counter(e.get("failure_class", "error") for e in errors)),
         "tokens": dict(tokens),
         "cost_by_kind": cost_by_kind,
+        # 呼び出しの種類ごとの、1回の出力トークンの最大（考えた分を含む。記録した行だけ）と、
+        # 発言が max_tokens の上限で切れた回数。考える分の余裕が足りているかを見る（設計判断 218）
+        "max_output_by_kind": max_output_by_kind(rows),
+        "truncated_turns": sum(int(r.get("truncated_turns") or 0) for r in rows),
         "cost_usd_total": (sum(measured) + sum(error_costs) if measured or error_costs else None),
         "cost_usd_per_case": (
             {
@@ -491,6 +509,18 @@ def format_summary(s: dict[str, Any]) -> str:
     if s["latency_s"]:
         lines.append(
             f"1件の時間 中央 {s['latency_s']['median']:.1f}秒・最大 {s['latency_s']['max']:.1f}秒"
+        )
+    if largest := s.get("max_output_by_kind"):
+        parts = [
+            f"{KIND_LABELS.get(kind, kind)} {tokens:,}"
+            for kind, tokens in largest.items()
+            if kind not in EVAL_ONLY_KINDS
+        ]
+        truncated = s.get("truncated_turns") or 0
+        lines.append(
+            "1回の呼び出しの出力の最大（考えた分を含む。トークン）："
+            + "、".join(parts)
+            + (f"。上限で切れた発言 {truncated}回" if truncated else "")
         )
     lines.append(f"トークン：{s['tokens'] or 'なし'}")
     return "\n".join(lines)

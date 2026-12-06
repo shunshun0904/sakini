@@ -760,6 +760,56 @@ def test_summary_breaks_cost_down_by_kind_of_call(tmp_path: Path) -> None:
     assert "判定 $" in text
 
 
+def test_summary_shows_the_largest_output_of_one_call(tmp_path: Path) -> None:
+    # 考える分の余裕が足りているかを見るため、種類ごとの1回の出力の最大（考えた分を含む）と、
+    # 発言が上限で切れた回数を出す（設計判断 218）。記録の前の行は数えない
+    _mixed_runs(tmp_path)
+    path = tmp_path / "v3" / "results.jsonl"
+    rows = _rows(tmp_path / "v3")
+    for i, row in enumerate(rows):
+        row["max_output_by_kind"] = {
+            "judge": 900 + i,
+            "agent": 1200 * (i + 1),
+            "fact_check": 50000,
+        }
+        row["truncated_turns"] = 1 if i == 0 else 0
+    rows[-1].pop("max_output_by_kind")
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), "utf-8")
+    summary = eval_summarize.summarize_variant(tmp_path, "v3")
+    largest = summary["max_output_by_kind"]
+    assert list(largest) == ["agent", "judge", "fact_check"]
+    assert largest["agent"] == 1200 * (len(rows) - 1)
+    assert largest["judge"] == 900 + len(rows) - 2
+    assert summary["truncated_turns"] == 1
+    text = eval_summarize.format_summary(summary)
+    line = next(t for t in text.splitlines() if t.startswith("1回の呼び出しの出力の最大"))
+    assert f"会話の発言 {1200 * (len(rows) - 1):,}" in line and "判定 " in line
+    # 評価だけの呼び出し（作り話の採点）は出さない
+    assert "作り話の採点" not in line and "上限で切れた発言 1回" in line
+
+
+def test_rows_before_the_record_show_no_largest_output(tmp_path: Path) -> None:
+    _mixed_runs(tmp_path)
+    path = tmp_path / "v3" / "results.jsonl"
+    rows = _rows(tmp_path / "v3")
+    for row in rows:
+        row.pop("max_output_by_kind", None)
+        row.pop("truncated_turns", None)
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), "utf-8")
+    summary = eval_summarize.summarize_variant(tmp_path, "v3")
+    assert summary["max_output_by_kind"] == {} and summary["truncated_turns"] == 0
+    assert "1回の呼び出しの出力の最大" not in eval_summarize.format_summary(summary)
+
+
+def test_max_thinking_gets_a_longer_time_limit_per_case() -> None:
+    # 発言で考える量が max のときは、発言の呼び出しが長くなるので1件の時間の上限を延ばす。
+    # 指定があればそれを使う（設計判断 218）
+    assert eval_run.case_timeout_s(None, "off") == eval_run.DEFAULT_TIMEOUT_S == 600
+    assert eval_run.case_timeout_s(None, "medium") == 600
+    assert eval_run.case_timeout_s(None, "max") == eval_run.MAX_THINKING_TIMEOUT_S == 3600
+    assert eval_run.case_timeout_s(900, "max") == 900
+
+
 def test_summary_counts_the_concerns_the_judges_raised(tmp_path: Path) -> None:
     _mixed_runs(tmp_path)
     path = tmp_path / "v3" / "results.jsonl"
@@ -972,6 +1022,9 @@ def test_fact_check_keeps_its_model_when_the_conversation_model_changes(
     assert asyncio.run(eval_run.run_all(CASES[:1], 1, ctx, out)) == {"ok": 1}
     (row,) = _rows(tmp_path / "v18")
     assert row["model"] == sonnet
+    # 種類ごとの1回の出力の最大（偽の Claude はどの呼び出しも60トークン）
+    assert row["max_output_by_kind"]["agent"] == 60
+    assert row["max_output_by_kind"]["judge"] == 60
     assert row["model_by_kind"] == {
         "persona": sonnet,
         "agent": sonnet,
