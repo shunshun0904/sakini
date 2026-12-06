@@ -63,26 +63,44 @@ afterAll(() => {
   globalThis.fetch = originalFetch;
 });
 
-describe("どのボタンを出すか（設計判断 210・212・213）", () => {
-  const all = { lineAuthEnabled: true, googleAuthEnabled: true, xAuthEnabled: true };
+describe("どのボタンを出すか（設計判断 210・212・213・214）", () => {
+  const all = {
+    lineAuthEnabled: true,
+    googleAuthEnabled: true,
+    xAuthEnabled: true,
+    facebookAuthEnabled: true,
+  };
 
-  it("設定が有効なものを LINE・Google・X の順に、Android のときだけ出す", () => {
-    expect(oauthSignInProviders(all, "android")).toEqual(["line", "google", "x"]);
+  it("設定が有効なものを LINE・Google・X・Facebook の順に、Android のときだけ出す", () => {
+    expect(oauthSignInProviders(all, "android")).toEqual(["line", "google", "x", "facebook"]);
     expect(oauthSignInProviders({ ...all, lineAuthEnabled: false }, "android")).toEqual([
       "google",
       "x",
+      "facebook",
     ]);
     expect(oauthSignInProviders({ ...all, googleAuthEnabled: false }, "android")).toEqual([
       "line",
       "x",
+      "facebook",
     ]);
     expect(oauthSignInProviders({ ...all, xAuthEnabled: false }, "android")).toEqual([
       "line",
       "google",
+      "facebook",
+    ]);
+    expect(oauthSignInProviders({ ...all, facebookAuthEnabled: false }, "android")).toEqual([
+      "line",
+      "google",
+      "x",
     ]);
     expect(
       oauthSignInProviders(
-        { lineAuthEnabled: false, googleAuthEnabled: false, xAuthEnabled: false },
+        {
+          lineAuthEnabled: false,
+          googleAuthEnabled: false,
+          xAuthEnabled: false,
+          facebookAuthEnabled: false,
+        },
         "android",
       ),
     ).toEqual([]);
@@ -140,6 +158,18 @@ describe("Supabase のログインの入口の URL", () => {
       code_challenge_method: "s256",
     });
   });
+
+  it("Facebook は組み込みの facebook にし、ほかのパラメーターは付けない（設計判断 214）", () => {
+    const url = oauthAuthorizeUrl(CONFIG.supabaseUrl, "facebook", REDIRECT, RFC_CHALLENGE);
+    expect(url.startsWith("https://abcdefgh.supabase.co/auth/v1/authorize?")).toBe(true);
+    const params = new URLSearchParams(url.split("?")[1]);
+    expect(Object.fromEntries(params)).toEqual({
+      provider: "facebook",
+      redirect_to: REDIRECT,
+      code_challenge: RFC_CHALLENGE,
+      code_challenge_method: "s256",
+    });
+  });
 });
 
 describe("戻ってきた URL を読む", () => {
@@ -160,9 +190,17 @@ describe("戻ってきた URL を読む", () => {
     ).toEqual({ code: null, error: "access_denied", errorCode: "user_banned" });
     expect(readOAuthCallback(`${REDIRECT}#error=server_error&sb=`).error).toBe("server_error");
   });
+
+  it("フラグメントに関係のない値（Facebook が戻り先に付けることがあると言われる #_=_ など）があっても、code を読む", () => {
+    expect(readOAuthCallback(`${REDIRECT}?code=abc#_=_`)).toEqual({
+      code: "abc",
+      error: null,
+      errorCode: null,
+    });
+  });
 });
 
-describe("Google・LINE・X でログインする", () => {
+describe("Google・LINE・X・Facebook でログインする", () => {
   it("ブラウザで Supabase の入口を開き、戻った code と鍵をログインの鍵に替えて、クライアントに渡す", async () => {
     openAuthSession.mockResolvedValue({ type: "success", url: `${REDIRECT}?code=code-1` });
     const { supabase, setSession } = fakeSupabase();
@@ -234,6 +272,26 @@ describe("Google・LINE・X でログインする", () => {
     expect(setSession).toHaveBeenCalledTimes(1);
   });
 
+  it("Facebook も同じ流れで、入口だけが facebook になる（設計判断 214）", async () => {
+    openAuthSession.mockResolvedValue({ type: "success", url: `${REDIRECT}?code=code-4#_=_` });
+    const { supabase, setSession } = fakeSupabase();
+
+    await expect(signInWithOAuthProvider(supabase, CONFIG, "facebook")).resolves.toEqual({
+      status: "signed-in",
+    });
+
+    expect(openAuthSession).toHaveBeenCalledWith(
+      oauthAuthorizeUrl(CONFIG.supabaseUrl, "facebook", REDIRECT, RFC_CHALLENGE),
+      REDIRECT,
+    );
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({
+      auth_code: "code-4",
+      code_verifier: RFC_VERIFIER,
+    });
+    expect(setSession).toHaveBeenCalledTimes(1);
+  });
+
   it("ブラウザを閉じたときは、何も替えずに「やめた」を返す", async () => {
     const { supabase, setSession } = fakeSupabase();
     for (const type of ["cancel", "dismiss"]) {
@@ -271,6 +329,15 @@ describe("Google・LINE・X でログインする", () => {
       url: `${REDIRECT}?error=access_denied#error=access_denied&sb=`,
     });
     await expect(signInWithOAuthProvider(supabase, CONFIG, "x")).resolves.toEqual({
+      status: "cancelled",
+    });
+
+    // Facebook の画面でキャンセルしたとき。Facebook が error_code を付けても、Supabase は error と説明だけを付けて戻す（設計判断 214）
+    openAuthSession.mockResolvedValueOnce({
+      type: "success",
+      url: `${REDIRECT}?error=access_denied&error_description=Permissions+error#error=access_denied&error_description=Permissions+error&sb=`,
+    });
+    await expect(signInWithOAuthProvider(supabase, CONFIG, "facebook")).resolves.toEqual({
       status: "cancelled",
     });
 

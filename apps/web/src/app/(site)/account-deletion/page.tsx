@@ -12,6 +12,7 @@ export const metadata: Metadata = publicPageMetadata(PATHS.accountDeletion, {
 /**
  * アカウントの削除（退会）の方法と、消すデータ・残すデータ。
  * Google Play は、アプリ内の退会に加えて、アプリの外から削除を申し込める Web のページを求める（Data safety に URL を書く）。
+ * Meta（Facebook ログイン）のアプリの設定の、データの削除の方法の URL にも使う（設計判断 214）。
  * 中身は退会の処理（POST /api/account/delete と purge_user_data）とプライバシーポリシーに合わせる。
  * アプリ用の表示では、ログイン後の Web へのリンクを出さない（設計判断 70）
  */
@@ -21,7 +22,7 @@ export default async function AccountDeletionPage() {
   const linkClass = "text-brand-strong underline";
 
   return (
-    <LegalPage title="アカウントの削除（退会）" updatedAt="2026-12-04">
+    <LegalPage title="アカウントの削除（退会）" updatedAt="2026-12-06">
       <p>Sakini（サキニ）のアカウントと、関連するデータを削除する方法です。</p>
 
       <section>
@@ -56,6 +57,10 @@ export default async function AccountDeletionPage() {
         <ul>
           <li>
             メールアドレスとログインの情報（退会したアカウントには、ログインできなくなります）
+          </li>
+          <li>
+            Google・LINE・X・Facebook
+            でログインした方の、それらのサービスから受け取った情報（識別子、名前、プロフィール画像のアドレスなど）
           </li>
           <li>
             プロフィール（ニックネーム、性別、生年月日、お住まいの都道府県など）と質問票の回答
