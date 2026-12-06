@@ -287,6 +287,7 @@ content_path = "./supabase/templates/email_changed_notification.html"
 # content_path = "./supabase/templates/password_changed_notification.html"
 
 [auth.sms]
+# 電話番号（SMS）でのログインは使わない（設計判断 217。SMS は1通ごとに費用がかかるため）。enabled は false のまま
 # Allow/disallow the phone provider. When false, users can't sign up or sign in with SMS.
 # To block new signups only, set enable_signup = false under [auth] instead.
 enabled = false
