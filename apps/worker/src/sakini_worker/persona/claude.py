@@ -25,7 +25,8 @@ DEFAULT_MODEL = "claude-haiku-5-5"
 
 class ClaudePersonaGenerator:
     name = "claude"
-    version = "0.1.0"
+    # 0.2.0：人物像に学校の名前も書かない（設計判断 208）。版は人物像ごとに残る（generator_version）
+    version = "0.2.0"
 
     def __init__(self, client: Any | None = None, model: str = DEFAULT_MODEL) -> None:
         self._client = client if client is not None else anthropic.Anthropic()

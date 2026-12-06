@@ -32,6 +32,8 @@ def test_uses_the_written_text_and_keeps_structured_fields() -> None:
     assert call["model"] == "claude-haiku-5-5"
     assert call["thinking"] == {"type": "disabled"}
     assert "回答にある事実だけを使う" in call["system"]
+    # 身バレの対策：勤務先と学校の名前は人物像に書かない（設計判断 208）
+    assert "勤務先や学校の名前、本名は書かない" in call["system"]
     assert "旅行、グルメ・カフェ" in call["messages"][0]["content"]
 
 
