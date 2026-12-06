@@ -20,9 +20,12 @@ export type MembershipChannel = "stripe" | "google_play";
 
 export type MembershipTermItem = { label: string; body: string };
 
-/** 申し込みの直前の画面の見出しと、申し込みのボタン */
+/**
+ * 申し込みの直前の画面の見出しと、申し込みのボタン。
+ * 見出しは、最後の確認の画面だと分かるものにする（消費者庁のガイドラインは「注文内容の最終確認」のような表題を望ましいとする。設計判断 209）
+ */
 export const MEMBERSHIP_CONFIRM_TEXT = {
-  title: "お申し込み内容の確認",
+  title: "お申し込み内容の最終確認",
   lead: "有料会員のお申し込みの前に、次の内容をご確認ください。",
   planLegend: "プランを選んでください",
   stripeButton: "この内容で申し込む（カードの入力へ）",

@@ -200,7 +200,7 @@ describe("ChatView", () => {
     // 押すと、すぐには買わず、最終確認（特定商取引法 第12条の6。設計判断 110）で内容を見せる
     await fireEvent.press(screen.getByText("有料会員になる（月額 ￥2,980）"));
     expect(onBuy).not.toHaveBeenCalled();
-    expect(screen.getByText("お申し込み内容の確認")).toBeTruthy();
+    expect(screen.getByText("お申し込み内容の最終確認")).toBeTruthy();
     expect(
       screen.getByText("月額 ￥2,980（税込）。解約するまで、1か月ごとにかかります。"),
     ).toBeTruthy();
@@ -209,7 +209,7 @@ describe("ChatView", () => {
 
     // 戻ると、申し込みのボタンに戻る
     await fireEvent.press(screen.getByRole("button", { name: "申し込まずに戻る" }));
-    expect(screen.queryByText("お申し込み内容の確認")).toBeNull();
+    expect(screen.queryByText("お申し込み内容の最終確認")).toBeNull();
 
     await fireEvent.press(screen.getByText("有料会員になる（月額 ￥2,980）"));
     await fireEvent.press(

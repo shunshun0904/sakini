@@ -480,7 +480,7 @@ test.describe("M3：日次バッチから AIマッチング・数晩の会話・
     // 申し込みは、最終確認画面（特定商取引法 第12条の6。設計判断 110）で内容を見せてから支払いの画面へ移る
     await bPage.getByRole("button", { name: "有料会員になってメッセージする" }).click();
     await expect(
-      bPage.getByRole("heading", { level: 1, name: "お申し込み内容の確認" }),
+      bPage.getByRole("heading", { level: 1, name: "お申し込み内容の最終確認" }),
     ).toBeVisible();
     const terms = bPage.getByLabel("お申し込みの内容");
     await expect(
