@@ -28,13 +28,14 @@ select results_eq(
   $$select p.proname::text collate "default" from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
     order by 1$$,
-  $$values ('age_verification_retry'), ('ai_chat_enabled'), ('ai_chat_status'), ('app_requirements'),
-           ('begin_ai_chat_turn'),
+  $$values ('add_acquaintance_key'), ('age_verification_retry'), ('ai_chat_enabled'), ('ai_chat_status'),
+           ('app_requirements'), ('begin_ai_chat_turn'),
            ('block_user'), ('can_message'), ('cancel_my_ai_chat_turn'),
            ('claim_discover_bonus'), ('claim_referral'), ('consume_my_rate_limit'), ('create_pick'), ('current_site_notice'),
-           ('discover_shows'), ('discover_status'),
+           ('delete_acquaintance_key'), ('discover_shows'), ('discover_status'),
            ('end_match'), ('get_match_detail'), ('get_proposal_counterpart'),
-           ('get_service_area_prefectures'), ('hide_discover_user'), ('issue_selfie_pose'), ('list_my_blocks'),
+           ('get_service_area_prefectures'), ('hide_discover_user'), ('issue_selfie_pose'),
+           ('list_my_acquaintance_keys'), ('list_my_blocks'),
            ('list_my_discover_hides'), ('list_my_matches'),
            ('list_my_picks'), ('list_my_proposals'), ('mark_match_read'), ('messaging_access'),
            ('my_ai_chat_talker_count'), ('my_conversation_count'), ('my_duplicate_account'), ('my_referral_code'),

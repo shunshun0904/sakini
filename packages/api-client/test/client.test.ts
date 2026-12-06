@@ -147,6 +147,36 @@ describe("createApiClient", () => {
     ]);
   });
 
+  it("知り合いを避ける：一覧・登録・削除のパスとメソッド（設計判断 207）", async () => {
+    const id = "6f1d0e0a-1111-4222-8333-944455556666";
+    const item = { id, kind: "workplace", createdAt: "2026-12-06T00:00:00Z" };
+    const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
+      if (init.method === "GET") return jsonResponse(200, { items: [item], max: 5 });
+      if (init.method === "POST") return jsonResponse(201, { item });
+      return jsonResponse(200, { ok: true });
+    });
+    const client = createApiClient({
+      baseUrl: "https://sakini.example",
+      getAccessToken: async () => "token-123",
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(client.acquaintances.list()).resolves.toEqual({ items: [item], max: 5 });
+    await expect(
+      client.acquaintances.add({ kind: "workplace", name: "株式会社サキニ" }),
+    ).resolves.toEqual({ item });
+    await expect(client.acquaintances.remove(id)).resolves.toEqual({ ok: true });
+
+    const calls = (fetchMock.mock.calls as unknown as [string, RequestInit][]).map(
+      ([url, init]) => [init.method, url.replace("https://sakini.example", ""), init.body ?? null],
+    );
+    expect(calls).toEqual([
+      ["GET", "/api/acquaintances", null],
+      ["POST", "/api/acquaintances", JSON.stringify({ kind: "workplace", name: "株式会社サキニ" })],
+      ["DELETE", `/api/acquaintances/${id}`, null],
+    ]);
+  });
+
   it("AIとの会話：パスとメソッド（設計判断 190）", async () => {
     const proposalId = "6f1d0e0a-1111-4222-8333-944455556666";
     const usage = { turnsToday: 1, turnsPerDay: 10, peopleToday: 1, peoplePerDay: 3 };

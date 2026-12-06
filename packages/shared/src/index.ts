@@ -1,3 +1,4 @@
+export * from "./acquaintance";
 export * from "./age";
 export * from "./agent-avatar";
 export * from "./ai-chat";
