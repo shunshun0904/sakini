@@ -5,7 +5,8 @@
   uv run python evals/conversation/summarize.py --variant v1 --split test         確かめ用だけ
 
 数字はすべてファイルから計算する。費用は、行に記録したモデルと使ったトークン数から出す
-（料金は Claude Haiku 5.5 の公開価格。プロンプトが10万トークン以下のときの値）。
+（料金はモデルごとの公開価格。evals/pricing.py）。呼び出しの種類ごとの費用は、その種類に
+応答したモデル（行の model_by_kind）の料金で数える。
 版どうしの比較は、両方にあるケースだけで行い、結果の正しさはケースごとの差の平均と、
 その95%信頼区間（ケースを単位にした正規近似）を出す。
 ケースの区分（train＝改善用、test＝確かめ用）ごとに分けて集計できる（--split）。
@@ -301,13 +302,16 @@ def summarize_variant(flow: Path, variant: str, split: str | None = None) -> dic
         for key, value in (r.get("usage") or {}).items():
             if isinstance(value, int):
                 tokens[key] += value
-    # 呼び出しの種類ごとの費用と、キャッシュから読んだ入力の割合（記録のある行だけ。設計判断 98）
+    # 呼び出しの種類ごとの費用と、キャッシュから読んだ入力の割合（記録のある行だけ。設計判断 98）。
+    # 種類ごとに応答したモデル（model_by_kind）の料金で数える（作り話の採点は、会話のモデルを
+    # 変えても Haiku 5.5 のまま。設計判断 218）。記録の前の行は、行のモデルで数える
     by_kind: dict[str, dict[str, Any]] = {}
     for r in rows:
+        models = r.get("model_by_kind") or {}
         for kind, part in (r.get("usage_by_kind") or {}).items():
             entry = by_kind.setdefault(kind, {"tokens": Counter(), "cost": 0.0, "rows": 0})
             entry["tokens"].update({k: v for k, v in part.items() if isinstance(v, int)})
-            entry["cost"] += cost_usd(r.get("model"), part) or 0.0
+            entry["cost"] += cost_usd(models.get(kind) or r.get("model"), part) or 0.0
             entry["rows"] += 1
     cost_by_kind = {
         kind: {

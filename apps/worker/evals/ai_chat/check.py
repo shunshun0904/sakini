@@ -27,6 +27,7 @@ from pydantic import BaseModel, Field, ValidationError
 from ai_chat.cases import Case, Question
 from sakini_worker.engine.chat import ChatExchange
 from sakini_worker.engine.prompts import escape_tags
+from sakini_worker.thinking import thinking_off
 
 # 確かめの指示の版（変えたら上げる。結果の行の meta に残る）
 CHECK_PROMPT_VERSION = "v2"
@@ -217,7 +218,7 @@ def check_answer(
             system=CHECK_SYSTEM,
             messages=[{"role": "user", "content": build_request(case, question, answer, history)}],
             output_format=CheckOutput,
-            thinking={"type": "disabled"},
+            thinking=thinking_off(model),
         )
     except ValidationError:
         # 応答が JSON として読めない（途中で切れたなど）。この呼び出しは記録（費用）に残らない

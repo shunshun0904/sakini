@@ -37,6 +37,18 @@ def test_uses_the_written_text_and_keeps_structured_fields() -> None:
     assert "旅行、グルメ・カフェ" in call["messages"][0]["content"]
 
 
+def test_sonnet_5_5_turns_thinking_off_with_between_tools() -> None:
+    # Sonnet 5.5 は disabled を 400 で断る。評価で人物像のモデルを変えても止まらないように
+    # （設計判断 218）
+    text = "ひよりさんは、都内でデザインの仕事をしている会社員です。"
+    messages = FakeMessages(reply=lambda n, _k: text_response(text))
+    generator = ClaudePersonaGenerator(client=FakeAnthropic(messages), model="claude-sonnet-5-5")
+    assert generator.generate(PROFILE, complete_answers()).persona_text == text
+    call = messages.create_calls[0]
+    assert call["model"] == "claude-sonnet-5-5"
+    assert call["thinking"] == {"type": "between_tools"}
+
+
 def test_falls_back_to_the_template_on_refusal() -> None:
     messages = FakeMessages(reply=lambda n, _k: text_response("", stop_reason="refusal"))
     persona = ClaudePersonaGenerator(client=FakeAnthropic(messages)).generate(

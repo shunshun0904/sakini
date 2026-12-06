@@ -10,7 +10,8 @@
   見つかった会話は NG にし、日次バッチが運営に知らせる（設計判断 101）
 * 同調しすぎを抑えるため、判定の指示に減点基準を明記し、譲れない条件の衝突は
   コードでも必ず NG にする
-* Claude は公式 SDK（anthropic）で呼ぶ。会話は思考なし・プロンプトキャッシュあり
+* Claude は公式 SDK（anthropic）で呼ぶ。会話は思考なし（モデルごとの書き方は thinking.py）・
+  プロンプトキャッシュあり
 * 数日に分けて話す会話（設計判断 197）は talk_night。その日の発言を決まった数だけ作り
   （a と b が交互。終わりの印が出ても途中で止めない）、本人に見せる前に、その日の発言を
   安全の確かめ（1回の呼び出し）で確かめる。最後の日は、見せてはいけない内容がなければ、
@@ -64,6 +65,7 @@ from sakini_worker.engine.prompts import (
     talk_day_turn_note,
     talk_last_turn_note,
 )
+from sakini_worker.thinking import thinking_off
 
 DEFAULT_MODEL = "claude-haiku-5-5"
 
@@ -210,8 +212,9 @@ def _strip_end_marker(text: str) -> tuple[str, bool]:
 
 # 会話の発言で考えるときの考える量（off は考えない。今の本番）
 AGENT_THINKING_LEVELS = ("off", "low", "medium")
-# 発言で考えるときに、max_tokens に足す考える分の余裕（考えた分だけが請求される）
-AGENT_THINKING_HEADROOM = 4000
+# 発言で考えるときに、max_tokens に足す考える分の余裕（考えた分だけが請求される）。
+# Sonnet 5.5 の medium でも発言が切れないように、4000 から 8000 にした（設計判断 218）
+AGENT_THINKING_HEADROOM = 8000
 
 
 def _text_of(response: Any) -> str:
@@ -230,7 +233,11 @@ class SimpleClaudeEngine:
         conversation_model: str = DEFAULT_MODEL,
         judge_model: str = DEFAULT_MODEL,
         max_tokens_per_turn: int = 400,
-        judge_max_tokens: int = 4000,
+        # 判定と安全の確かめは thinking を指定せず、モデルの既定で考える（Haiku 5.5 は effort
+        # medium、Sonnet 5.5 は high）。考えた分も max_tokens に入るので多めに取る（払うのは
+        # 書いた分だけ。評価のクライアントでは、SDK がストリーミングなしで受け付ける約21,000まで）。
+        # Sonnet 5.5 で切れないように、4000 から 16000 にした（設計判断 218）
+        judge_max_tokens: int = 16000,
         judge_prompt: str = "v5",
         agent_prompt: str = "v2",
         agent_thinking: str = "off",
@@ -376,10 +383,15 @@ class SimpleClaudeEngine:
         return text, ended
 
     def _thinking_options(self) -> dict[str, Any]:
-        """発言で考えるかの設定。今の本番は考えない（短い雑談の返事なので。考えた分は出力として請求される）。"""
+        """発言で考えるかの設定。今の本番は考えない（短い雑談の返事なので。考えた分は出力として請求される）。
+        考えない指定はモデルで違う（Haiku 5.5 は disabled、Sonnet 5.5 は between_tools。
+        thinking.py）。"""
         if self.agent_thinking == "off":
-            return {"max_tokens": self.max_tokens_per_turn, "thinking": {"type": "disabled"}}
-        # Haiku 5.5 では考えた分も max_tokens に入るので、発言の分に考える分の余裕を足す
+            return {
+                "max_tokens": self.max_tokens_per_turn,
+                "thinking": thinking_off(self.conversation_model),
+            }
+        # 考えた分も max_tokens に入るので、発言の分に考える分の余裕を足す
         # （足さないと、考えただけで止まり、発言が空になる）。発言の長さは指示で抑える
         return {
             "max_tokens": self.max_tokens_per_turn + AGENT_THINKING_HEADROOM,

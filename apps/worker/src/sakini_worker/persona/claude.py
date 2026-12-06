@@ -17,6 +17,7 @@ from sakini_worker.engine.prompts import escape_tags, persona_writer_system_prom
 from sakini_worker.persona.base import GeneratedPersona, ProfileFacts
 from sakini_worker.persona.template import TemplatePersonaGenerator
 from sakini_worker.safety import find_contact_info, find_injection_attempts
+from sakini_worker.thinking import thinking_off
 
 logger = logging.getLogger("sakini_worker.persona")
 
@@ -51,7 +52,8 @@ class ClaudePersonaGenerator:
                     ),
                 }
             ],
-            thinking={"type": "disabled"},
+            # 考えさせない（モデルで書き方が違う。thinking.py）
+            thinking=thinking_off(self.model),
         )
         usage = response.usage
         self.last_usage = {
