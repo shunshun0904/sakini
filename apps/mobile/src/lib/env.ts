@@ -19,6 +19,12 @@ export type AppConfig = {
    * Supabase で Google のログインを設定し、戻り先に sakini://auth/callback を許可してから true にする
    */
   googleAuthEnabled: boolean;
+  /**
+   * ログインの画面に「LINEでログイン」を出すか（設計判断 212）。
+   * Supabase にカスタムの連携（custom:line）を作り、LINE のチャネルを公開し、戻り先に sakini://auth/callback を
+   * 許可してから true にする
+   */
+  lineAuthEnabled: boolean;
 };
 
 export type ConfigResult = { ok: true; config: AppConfig } | { ok: false; problems: string[] };
@@ -34,6 +40,8 @@ type RawConfig = Record<keyof typeof NAMES, string | undefined> & {
   captchaEnabled?: string;
   /** EXPO_PUBLIC_AUTH_GOOGLE_ENABLED。"true" のときだけ Google のボタンを出す */
   googleAuthEnabled?: string;
+  /** EXPO_PUBLIC_AUTH_LINE_ENABLED。"true" のときだけ LINE のボタンを出す */
+  lineAuthEnabled?: string;
 };
 
 export function parseConfig(raw: RawConfig, options: { requireHttps: boolean }): ConfigResult {
@@ -53,6 +61,7 @@ export function parseConfig(raw: RawConfig, options: { requireHttps: boolean }):
         webUrl: result.data.webUrl.replace(/\/+$/, ""),
         captchaEnabled: raw.captchaEnabled === "true",
         googleAuthEnabled: raw.googleAuthEnabled === "true",
+        lineAuthEnabled: raw.lineAuthEnabled === "true",
       },
     };
   }
@@ -80,6 +89,7 @@ export function readConfig(): ConfigResult {
       webUrl: process.env.EXPO_PUBLIC_WEB_URL,
       captchaEnabled: process.env.EXPO_PUBLIC_CAPTCHA_ENABLED,
       googleAuthEnabled: process.env.EXPO_PUBLIC_AUTH_GOOGLE_ENABLED,
+      lineAuthEnabled: process.env.EXPO_PUBLIC_AUTH_LINE_ENABLED,
     },
     { requireHttps: !__DEV__ },
   );

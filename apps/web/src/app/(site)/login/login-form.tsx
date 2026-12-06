@@ -3,11 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import {
-  GOOGLE_LOGIN_TEXT,
-  GOOGLE_OAUTH_QUERY_PARAMS,
   LOGIN_CODE_MAX_LENGTH,
   LOGIN_CODE_PATTERN,
   LOGIN_TEXT,
+  OAUTH_DIVIDER_TEXT,
+  OAUTH_LOGIN_TEXT,
+  OAUTH_PROVIDER_ID,
+  OAUTH_QUERY_PARAMS,
+  type OAuthLoginProvider,
   verifyCodeErrorText,
 } from "@sakini/shared";
 import { Alert } from "@/components/ui/alert";
@@ -16,16 +19,18 @@ import { Card } from "@/components/ui/card";
 import { Field, TextInput } from "@/components/ui/field";
 import { Turnstile } from "@/components/turnstile";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { LineLoginButton } from "./line-login-button";
 
 export function LoginForm({
   next,
-  googleEnabled,
+  oauthProviders,
   siteUrl,
   turnstileSiteKey,
   nonce,
 }: {
   next: string;
-  googleEnabled: boolean;
+  /** メールの欄の下に出す、ほかのサービスのアカウントでのログインのボタン（設定で有効にしたものを、出す順に） */
+  oauthProviders: readonly OAuthLoginProvider[];
   siteUrl: string;
   /** CAPTCHA（Turnstile）のサイトキー。空なら確認なしで送る（設計判断 109） */
   turnstileSiteKey: string;
@@ -99,18 +104,20 @@ export function LoginForm({
     router.refresh();
   }
 
-  async function signInWithGoogle() {
+  /** Google・LINE のログインの画面へ移る（Supabase の入口を通る。PKCE の鍵はブラウザの Cookie に置かれる。設計判断 210・212） */
+  async function signInWithOAuth(provider: OAuthLoginProvider) {
     setError(null);
     const supabase = getSupabaseBrowserClient();
     const { error: oauthError } = await supabase.auth.signInWithOAuth({
-      provider: "google",
+      provider: OAUTH_PROVIDER_ID[provider],
       options: {
-        redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}`,
-        // Google のアカウントを毎回選んでもらう（アプリと同じ。設計判断 210）
-        queryParams: { ...GOOGLE_OAUTH_QUERY_PARAMS },
+        // via：ログインできずに戻ったとき、押したボタンのサービスの名前で知らせる（/auth/callback）
+        redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}&via=${provider}`,
+        // Google はアカウントを毎回選んでもらう（アプリと同じ）
+        queryParams: { ...OAUTH_QUERY_PARAMS[provider] },
       },
     });
-    if (oauthError) setError(GOOGLE_LOGIN_TEXT.startFailed);
+    if (oauthError) setError(OAUTH_LOGIN_TEXT[provider].startFailed);
   }
 
   if (sentTo) {
@@ -194,12 +201,23 @@ export function LoginForm({
         </form>
       </Card>
 
-      {googleEnabled ? (
+      {oauthProviders.length > 0 ? (
         <div className="space-y-3">
-          <p className="text-center text-sm text-muted">{GOOGLE_LOGIN_TEXT.divider}</p>
-          <Button type="button" variant="secondary" onClick={signInWithGoogle}>
-            {GOOGLE_LOGIN_TEXT.button}
-          </Button>
+          <p className="text-center text-sm text-muted">{OAUTH_DIVIDER_TEXT}</p>
+          {oauthProviders.map((provider) =>
+            provider === "line" ? (
+              <LineLoginButton key={provider} onClick={() => void signInWithOAuth(provider)} />
+            ) : (
+              <Button
+                key={provider}
+                type="button"
+                variant="secondary"
+                onClick={() => void signInWithOAuth(provider)}
+              >
+                {OAUTH_LOGIN_TEXT[provider].button}
+              </Button>
+            ),
+          )}
         </div>
       ) : null}
 

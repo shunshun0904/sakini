@@ -1,4 +1,10 @@
-import { GOOGLE_OAUTH_QUERY_PARAMS, isOAuthCancel } from "@sakini/shared";
+import {
+  OAUTH_LOGIN_PROVIDERS,
+  OAUTH_PROVIDER_ID,
+  OAUTH_QUERY_PARAMS,
+  isOAuthCancel,
+  type OAuthLoginProvider,
+} from "@sakini/shared";
 import * as Crypto from "expo-crypto";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
@@ -10,11 +16,11 @@ import type { AppConfig } from "./env";
 import type { AppSupabase } from "./supabase";
 
 /**
- * Google でのログイン（設計判断 210）。
+ * ほかのサービスのアカウント（Google・LINE）でのログイン（設計判断 210・212）。
  *
  * 1. PKCE の鍵（code_verifier）を端末の安全な乱数で作り、その SHA-256（code_challenge）だけを Supabase に渡す
  * 2. アプリの中のブラウザ（iOS は ASWebAuthenticationSession、Android は Custom Tabs）で、Supabase のログインの入口
- *    （/auth/v1/authorize?provider=google）を開く。Google でアカウントを選ぶと、Supabase が
+ *    （/auth/v1/authorize?provider=google、LINE は custom:line）を開く。相手の画面でログインすると、Supabase が
  *    sakini://auth/callback?code=… へ戻す（戻り先は Supabase の許可リストに入れておく。docs/deployment.md）
  * 3. 戻ってきた code と、端末のメモリにだけ置いた code_verifier を Supabase に送り、ログインの鍵に替える
  * 4. 受け取った鍵を Supabase のクライアントに渡す（ログインした状態になり、画面は onAuthStateChange で進む）
@@ -23,37 +29,46 @@ import type { AppSupabase } from "./supabase";
  * supabase-js の PKCE は Math.random の鍵と、ハッシュしない形（plain）に落ちる。戻りのリンク（sakini://）はほかのアプリにも
  * 受け取られうるので、鍵は端末の安全な乱数で作り、SHA-256 にする（RFC 7636・RFC 8252）。code を盗まれても、鍵がなければ使えない。
  *
- * 開くのは Supabase のログインの入口と、その先の Google の画面だけ（Web の画面は開かない。設計判断 70）。
+ * 開くのは Supabase のログインの入口と、その先の Google・LINE の画面だけ（Web の画面は開かない。設計判断 70）。
  * ブラウザにいる間にアプリが終了させられたときは、戻ってもログインは続かない（鍵がメモリにしかないため）。もう一度押してもらう
  */
 
-export type GoogleSignInFailure =
+export type OAuthSignInFailure =
   /** 鍵を作れなかった・ブラウザを開けなかった */
   | "start"
-  /** Supabase か Google が、エラーを付けて戻した（利用停止・戻り先の許可がない・Google のログインが無効など） */
+  /** Supabase か相手が、エラーを付けて戻した（利用停止・戻り先の許可がない・ログインの設定が無効など） */
   | "callback"
   /** 戻ってきた code を、ログインの鍵に替えられなかった（期限切れ・通信の失敗） */
   | "exchange"
   /** 受け取った鍵を、Supabase のクライアントに渡せなかった */
   | "session";
 
-export type GoogleSignInResult =
+export type OAuthSignInResult =
   | { status: "signed-in" }
-  /** 利用者がブラウザを閉じた・Google の画面でキャンセルした（何も知らせない） */
+  /** 利用者がブラウザを閉じた・相手の画面でキャンセルした（何も知らせない） */
   | { status: "cancelled" }
-  | { status: "failed"; reason: GoogleSignInFailure };
+  | { status: "failed"; reason: OAuthSignInFailure };
 
 /**
- * ログインの画面に「Googleアカウントで続ける」を出すか（設計判断 210）。
- * - 設定（EXPO_PUBLIC_AUTH_GOOGLE_ENABLED）が "true" のときだけ。Supabase と Google の設定が済んでから有効にする
+ * ログインの画面に出す、ほかのサービスのアカウントでのログインのボタン（出す順。設計判断 210・212）。
+ * - 設定（EXPO_PUBLIC_AUTH_LINE_ENABLED・EXPO_PUBLIC_AUTH_GOOGLE_ENABLED）が "true" のものだけ。Supabase と
+ *   相手の設定が済んでから有効にする
  * - いまは Android だけ。iOS は App Store の審査ガイドライン 4.8 により、メールアドレスを隠せるなどの条件を満たす
  *   ログイン（Sign in with Apple など）も並べる必要があるので、それを作るまで出さない
  */
-export function googleSignInAvailable(enabled: boolean, platform: string = Platform.OS): boolean {
-  return enabled && platform === "android";
+export function oauthSignInProviders(
+  config: Pick<AppConfig, "lineAuthEnabled" | "googleAuthEnabled">,
+  platform: string = Platform.OS,
+): OAuthLoginProvider[] {
+  if (platform !== "android") return [];
+  const enabled: Record<OAuthLoginProvider, boolean> = {
+    line: config.lineAuthEnabled,
+    google: config.googleAuthEnabled,
+  };
+  return OAUTH_LOGIN_PROVIDERS.filter((provider) => enabled[provider]);
 }
 
-/** Google から戻ってくるアプリの URL（ビルドしたアプリでは sakini://auth/callback。Expo Go は exp://…/--/auth/callback） */
+/** Google・LINE から戻ってくるアプリの URL（ビルドしたアプリでは sakini://auth/callback。Expo Go は exp://…/--/auth/callback） */
 export function oauthRedirectUrl(): string {
   return Linking.createURL(OAUTH_CALLBACK_PATH);
 }
@@ -73,19 +88,19 @@ function authBase(supabaseUrl: string): string {
   return `${supabaseUrl.replace(/\/+$/, "")}/auth/v1`;
 }
 
-/** Supabase のログインの入口（Google）の URL */
-export function googleAuthorizeUrl(
+/** Supabase のログインの入口の URL（Google はアカウントを毎回選んでもらう。Web と同じ） */
+export function oauthAuthorizeUrl(
   supabaseUrl: string,
+  provider: OAuthLoginProvider,
   redirectTo: string,
   codeChallenge: string,
 ): string {
   const params = new URLSearchParams({
-    provider: "google",
+    provider: OAUTH_PROVIDER_ID[provider],
     redirect_to: redirectTo,
     code_challenge: codeChallenge,
     code_challenge_method: "s256",
-    // Google のアカウントを毎回選んでもらう（Web と同じ）
-    ...GOOGLE_OAUTH_QUERY_PARAMS,
+    ...OAUTH_QUERY_PARAMS[provider],
   });
   return `${authBase(supabaseUrl)}/authorize?${params.toString()}`;
 }
@@ -135,11 +150,12 @@ async function exchangeCode(
   }
 }
 
-/** Google でログインする。ログインできたら、Supabase のクライアントがログインした状態になる */
-export async function signInWithGoogle(
+/** Google・LINE でログインする。ログインできたら、Supabase のクライアントがログインした状態になる */
+export async function signInWithOAuthProvider(
   supabase: AppSupabase,
   config: Pick<AppConfig, "supabaseUrl" | "supabasePublishableKey">,
-): Promise<GoogleSignInResult> {
+  provider: OAuthLoginProvider,
+): Promise<OAuthSignInResult> {
   let result: WebBrowser.WebBrowserAuthSessionResult;
   let verifier: string;
   try {
@@ -147,7 +163,7 @@ export async function signInWithGoogle(
     const pkce = await createPkcePair();
     verifier = pkce.verifier;
     result = await WebBrowser.openAuthSessionAsync(
-      googleAuthorizeUrl(config.supabaseUrl, redirectTo, pkce.challenge),
+      oauthAuthorizeUrl(config.supabaseUrl, provider, redirectTo, pkce.challenge),
       redirectTo,
     );
   } catch {
@@ -157,7 +173,7 @@ export async function signInWithGoogle(
 
   const callback = readOAuthCallback(result.url);
   if (callback.error) {
-    // Google の画面でキャンセルすると access_denied だけが付く。利用停止などは error_code も付く
+    // 相手の画面でキャンセルすると access_denied だけが付く。利用停止などは error_code も付く
     if (isOAuthCancel(callback.error, callback.errorCode)) return { status: "cancelled" };
     return { status: "failed", reason: "callback" };
   }

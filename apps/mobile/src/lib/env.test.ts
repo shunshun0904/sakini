@@ -16,6 +16,7 @@ describe("parseConfig", () => {
         webUrl: "https://sakini.example.jp",
         captchaEnabled: false,
         googleAuthEnabled: false,
+        lineAuthEnabled: false,
       },
     });
   });
@@ -32,6 +33,13 @@ describe("parseConfig", () => {
     const off = parseConfig({ ...valid, googleAuthEnabled: "yes" }, { requireHttps: true });
     expect(on.ok && on.config.googleAuthEnabled).toBe(true);
     expect(off.ok && off.config.googleAuthEnabled).toBe(false);
+  });
+
+  it("LINE のボタンは EXPO_PUBLIC_AUTH_LINE_ENABLED が true のときだけ出す（設計判断 212）", () => {
+    const on = parseConfig({ ...valid, lineAuthEnabled: "true" }, { requireHttps: true });
+    const off = parseConfig({ ...valid, lineAuthEnabled: "TRUE" }, { requireHttps: true });
+    expect(on.ok && on.config.lineAuthEnabled).toBe(true);
+    expect(off.ok && off.config.lineAuthEnabled).toBe(false);
   });
 
   it("入っていない値を名前で知らせる", () => {

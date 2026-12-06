@@ -1,5 +1,5 @@
 /**
- * Google ログインの戻り・ログアウトの転送先（設計判断 159）。
+ * Google・LINE のログインの戻り・ログアウトの転送先（設計判断 159）。
  * route handler の request.nextUrl は、ロードバランサーの裏ではサーバーの起動の設定（https://0.0.0.0:3000）
  * から作られる。転送先にそのアドレスを出さず、相対のパスで返すことを確かめる
  * （メールのリンク（/auth/confirm）は、ボタンを押してブラウザで確かめる画面にした。lib/email-link.test.ts。設計判断 183）
@@ -33,7 +33,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
-describe("/auth/callback（Google ログインの戻り）", () => {
+describe("/auth/callback（Google・LINE のログインの戻り）", () => {
   it("セッションができたら next へ、できなければログインの画面へ、どちらも相対で移す", async () => {
     auth.exchangeCodeForSession.mockResolvedValue({ error: null });
     const ok = await callback(new NextRequest(`${INSIDE}/auth/callback?code=c&next=/home`));
@@ -44,21 +44,43 @@ describe("/auth/callback（Google ログインの戻り）", () => {
     expect(location(failed)).toBe("/login?error=oauth_failed");
   });
 
-  it("Google の画面でキャンセルしたときは、エラーを出さずにログインの画面へ戻す（設計判断 210）", async () => {
+  it("押したボタンのサービス（via）を、失敗の文言のためにログインの画面へ渡す。決めた名前のほかは渡さない（設計判断 212）", async () => {
+    auth.exchangeCodeForSession.mockResolvedValue({ error: { message: "bad code" } });
+    const line = await callback(
+      new NextRequest(`${INSIDE}/auth/callback?code=c&next=/home&via=line`),
+    );
+    expect(location(line)).toBe("/login?error=oauth_failed&via=line");
+
+    const google = await callback(new NextRequest(`${INSIDE}/auth/callback?code=c&via=google`));
+    expect(location(google)).toBe("/login?error=oauth_failed&via=google");
+
+    const unknown = await callback(
+      new NextRequest(`${INSIDE}/auth/callback?code=c&via=${encodeURIComponent("x&error=1")}`),
+    );
+    expect(location(unknown)).toBe("/login?error=oauth_failed");
+  });
+
+  it("相手の画面でキャンセルしたときは、エラーを出さずにログインの画面へ戻す（設計判断 210・212）", async () => {
     const cancelled = await callback(
       new NextRequest(
-        `${INSIDE}/auth/callback?next=/home&error=access_denied&error_description=denied`,
+        `${INSIDE}/auth/callback?next=/home&via=google&error=access_denied&error_description=denied`,
       ),
     );
     expect(location(cancelled)).toBe(`/login?next=${encodeURIComponent("/home")}`);
 
+    // LINE の資料には大文字の書き方もある
+    const lineCancelled = await callback(
+      new NextRequest(`${INSIDE}/auth/callback?next=/home&via=line&error=ACCESS_DENIED`),
+    );
+    expect(location(lineCancelled)).toBe(`/login?next=${encodeURIComponent("/home")}`);
+
     // 利用停止など、Supabase が断ったとき（error_code が付く）は失敗として知らせる
     const banned = await callback(
       new NextRequest(
-        `${INSIDE}/auth/callback?next=/home&error=access_denied&error_code=user_banned`,
+        `${INSIDE}/auth/callback?next=/home&via=line&error=access_denied&error_code=user_banned`,
       ),
     );
-    expect(location(banned)).toBe("/login?error=oauth_failed");
+    expect(location(banned)).toBe("/login?error=oauth_failed&via=line");
     expect(auth.exchangeCodeForSession).not.toHaveBeenCalled();
   });
 });

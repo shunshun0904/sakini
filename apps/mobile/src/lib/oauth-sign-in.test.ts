@@ -1,11 +1,11 @@
 import * as WebBrowser from "expo-web-browser";
 import {
   createPkcePair,
-  googleAuthorizeUrl,
-  googleSignInAvailable,
+  oauthAuthorizeUrl,
+  oauthSignInProviders,
   readOAuthCallback,
-  signInWithGoogle,
-} from "./google-sign-in";
+  signInWithOAuthProvider,
+} from "./oauth-sign-in";
 import type { AppSupabase } from "./supabase";
 
 // RFC 7636 の付録 B の例（この乱数なら、鍵と SHA-256 は下の値になる）
@@ -63,12 +63,25 @@ afterAll(() => {
   globalThis.fetch = originalFetch;
 });
 
-describe("ボタンを出すか（設計判断 210）", () => {
-  it("設定が有効で、Android のときだけ出す（iOS は審査ガイドライン 4.8 の条件を満たすまで出さない）", () => {
-    expect(googleSignInAvailable(true, "android")).toBe(true);
-    expect(googleSignInAvailable(false, "android")).toBe(false);
-    expect(googleSignInAvailable(true, "ios")).toBe(false);
-    expect(googleSignInAvailable(true, "web")).toBe(false);
+describe("どのボタンを出すか（設計判断 210・212）", () => {
+  const both = { lineAuthEnabled: true, googleAuthEnabled: true };
+
+  it("設定が有効なものを LINE・Google の順に、Android のときだけ出す", () => {
+    expect(oauthSignInProviders(both, "android")).toEqual(["line", "google"]);
+    expect(oauthSignInProviders({ ...both, lineAuthEnabled: false }, "android")).toEqual([
+      "google",
+    ]);
+    expect(oauthSignInProviders({ ...both, googleAuthEnabled: false }, "android")).toEqual([
+      "line",
+    ]);
+    expect(
+      oauthSignInProviders({ lineAuthEnabled: false, googleAuthEnabled: false }, "android"),
+    ).toEqual([]);
+  });
+
+  it("iOS では出さない（審査ガイドライン 4.8 の条件を満たすまで）", () => {
+    expect(oauthSignInProviders(both, "ios")).toEqual([]);
+    expect(oauthSignInProviders(both, "web")).toEqual([]);
   });
 });
 
@@ -83,7 +96,7 @@ describe("PKCE の鍵（RFC 7636。設計判断 210）", () => {
 
 describe("Supabase のログインの入口の URL", () => {
   it("Google・戻り先・鍵の SHA-256・アカウントを選ぶ画面を付ける", () => {
-    const url = googleAuthorizeUrl(`${CONFIG.supabaseUrl}/`, REDIRECT, RFC_CHALLENGE);
+    const url = oauthAuthorizeUrl(`${CONFIG.supabaseUrl}/`, "google", REDIRECT, RFC_CHALLENGE);
     expect(url.startsWith("https://abcdefgh.supabase.co/auth/v1/authorize?")).toBe(true);
     const params = new URLSearchParams(url.split("?")[1]);
     expect(Object.fromEntries(params)).toEqual({
@@ -92,6 +105,18 @@ describe("Supabase のログインの入口の URL", () => {
       code_challenge: RFC_CHALLENGE,
       code_challenge_method: "s256",
       prompt: "select_account",
+    });
+  });
+
+  it("LINE は Supabase のカスタムの連携（custom:line）にし、ほかのパラメーターは付けない（設計判断 212）", () => {
+    const url = oauthAuthorizeUrl(CONFIG.supabaseUrl, "line", REDIRECT, RFC_CHALLENGE);
+    expect(url.startsWith("https://abcdefgh.supabase.co/auth/v1/authorize?")).toBe(true);
+    const params = new URLSearchParams(url.split("?")[1]);
+    expect(Object.fromEntries(params)).toEqual({
+      provider: "custom:line",
+      redirect_to: REDIRECT,
+      code_challenge: RFC_CHALLENGE,
+      code_challenge_method: "s256",
     });
   });
 });
@@ -116,15 +141,17 @@ describe("戻ってきた URL を読む", () => {
   });
 });
 
-describe("Google でログインする", () => {
+describe("Google・LINE でログインする", () => {
   it("ブラウザで Supabase の入口を開き、戻った code と鍵をログインの鍵に替えて、クライアントに渡す", async () => {
     openAuthSession.mockResolvedValue({ type: "success", url: `${REDIRECT}?code=code-1` });
     const { supabase, setSession } = fakeSupabase();
 
-    await expect(signInWithGoogle(supabase, CONFIG)).resolves.toEqual({ status: "signed-in" });
+    await expect(signInWithOAuthProvider(supabase, CONFIG, "google")).resolves.toEqual({
+      status: "signed-in",
+    });
 
     expect(openAuthSession).toHaveBeenCalledWith(
-      googleAuthorizeUrl(CONFIG.supabaseUrl, REDIRECT, RFC_CHALLENGE),
+      oauthAuthorizeUrl(CONFIG.supabaseUrl, "google", REDIRECT, RFC_CHALLENGE),
       REDIRECT,
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -146,35 +173,68 @@ describe("Google でログインする", () => {
     });
   });
 
+  it("LINE も同じ流れで、入口だけが custom:line になる（設計判断 212）", async () => {
+    openAuthSession.mockResolvedValue({ type: "success", url: `${REDIRECT}?code=code-2` });
+    const { supabase, setSession } = fakeSupabase();
+
+    await expect(signInWithOAuthProvider(supabase, CONFIG, "line")).resolves.toEqual({
+      status: "signed-in",
+    });
+
+    expect(openAuthSession).toHaveBeenCalledWith(
+      oauthAuthorizeUrl(CONFIG.supabaseUrl, "line", REDIRECT, RFC_CHALLENGE),
+      REDIRECT,
+    );
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({
+      auth_code: "code-2",
+      code_verifier: RFC_VERIFIER,
+    });
+    expect(setSession).toHaveBeenCalledTimes(1);
+  });
+
   it("ブラウザを閉じたときは、何も替えずに「やめた」を返す", async () => {
     const { supabase, setSession } = fakeSupabase();
     for (const type of ["cancel", "dismiss"]) {
       openAuthSession.mockResolvedValueOnce({ type });
-      await expect(signInWithGoogle(supabase, CONFIG)).resolves.toEqual({ status: "cancelled" });
+      await expect(signInWithOAuthProvider(supabase, CONFIG, "google")).resolves.toEqual({
+        status: "cancelled",
+      });
     }
     expect(fetchMock).not.toHaveBeenCalled();
     expect(setSession).not.toHaveBeenCalled();
   });
 
-  it("Google の画面でキャンセルした（access_denied だけ）は「やめた」、利用停止などは失敗", async () => {
+  it("相手の画面でキャンセルした（access_denied だけ）は「やめた」、利用停止などは失敗", async () => {
     const { supabase } = fakeSupabase();
     openAuthSession.mockResolvedValueOnce({
       type: "success",
       url: `${REDIRECT}?error=access_denied&error_description=denied#error=access_denied&sb=`,
     });
-    await expect(signInWithGoogle(supabase, CONFIG)).resolves.toEqual({ status: "cancelled" });
+    await expect(signInWithOAuthProvider(supabase, CONFIG, "google")).resolves.toEqual({
+      status: "cancelled",
+    });
+
+    // LINE は大文字の ACCESS_DENIED を返すことがあり、Supabase はそのまま戻す（設計判断 212）
+    openAuthSession.mockResolvedValueOnce({
+      type: "success",
+      url: `${REDIRECT}?error=ACCESS_DENIED&error_description=The+resource+owner+denied+the+request.`,
+    });
+    await expect(signInWithOAuthProvider(supabase, CONFIG, "line")).resolves.toEqual({
+      status: "cancelled",
+    });
 
     openAuthSession.mockResolvedValueOnce({
       type: "success",
       url: `${REDIRECT}?error=access_denied&error_code=user_banned#error=access_denied&error_code=user_banned`,
     });
-    await expect(signInWithGoogle(supabase, CONFIG)).resolves.toEqual({
+    await expect(signInWithOAuthProvider(supabase, CONFIG, "google")).resolves.toEqual({
       status: "failed",
       reason: "callback",
     });
 
     openAuthSession.mockResolvedValueOnce({ type: "success", url: REDIRECT });
-    await expect(signInWithGoogle(supabase, CONFIG)).resolves.toEqual({
+    await expect(signInWithOAuthProvider(supabase, CONFIG, "google")).resolves.toEqual({
       status: "failed",
       reason: "callback",
     });
@@ -186,17 +246,17 @@ describe("Google でログインする", () => {
     openAuthSession.mockResolvedValue({ type: "success", url: `${REDIRECT}?code=code-1` });
 
     fetchMock.mockResolvedValueOnce(tokenResponse({ code: "flow_state_expired" }, false));
-    await expect(signInWithGoogle(supabase, CONFIG)).resolves.toEqual({
+    await expect(signInWithOAuthProvider(supabase, CONFIG, "google")).resolves.toEqual({
       status: "failed",
       reason: "exchange",
     });
     fetchMock.mockRejectedValueOnce(new TypeError("Network request failed"));
-    await expect(signInWithGoogle(supabase, CONFIG)).resolves.toEqual({
+    await expect(signInWithOAuthProvider(supabase, CONFIG, "google")).resolves.toEqual({
       status: "failed",
       reason: "exchange",
     });
     fetchMock.mockResolvedValueOnce(tokenResponse({ access_token: "access-1" }));
-    await expect(signInWithGoogle(supabase, CONFIG)).resolves.toEqual({
+    await expect(signInWithOAuthProvider(supabase, CONFIG, "google")).resolves.toEqual({
       status: "failed",
       reason: "exchange",
     });
@@ -206,15 +266,17 @@ describe("Google でログインする", () => {
   it("鍵をクライアントに渡せない・ブラウザを開けないときは失敗", async () => {
     openAuthSession.mockResolvedValueOnce({ type: "success", url: `${REDIRECT}?code=code-1` });
     const { supabase } = fakeSupabase(new Error("invalid JWT"));
-    await expect(signInWithGoogle(supabase, CONFIG)).resolves.toEqual({
+    await expect(signInWithOAuthProvider(supabase, CONFIG, "google")).resolves.toEqual({
       status: "failed",
       reason: "session",
     });
 
     openAuthSession.mockRejectedValueOnce(new Error("WebBrowser is already open"));
-    await expect(signInWithGoogle(fakeSupabase().supabase, CONFIG)).resolves.toEqual({
-      status: "failed",
-      reason: "start",
-    });
+    await expect(signInWithOAuthProvider(fakeSupabase().supabase, CONFIG, "line")).resolves.toEqual(
+      {
+        status: "failed",
+        reason: "start",
+      },
+    );
   });
 });
