@@ -6,7 +6,7 @@ import { formatDateTime } from "@/lib/format";
 import { RemoveTesterButton, TestMatchingSwitch, TesterForm } from "./test-matching-form";
 
 /** 架空の利用者を作る上限（create_test_agent の既定。設計判断 139） */
-const TEST_AGENT_LIMIT = 84;
+const TEST_AGENT_LIMIT = 100;
 
 const number = (value: number) => value.toLocaleString("ja-JP");
 
@@ -109,8 +109,8 @@ export default async function TestMatchingPage() {
           </p>
         )}
         <p className="text-xs text-muted">
-          Claude
-          の費用は、AIどうしの会話1回で約1〜3円です。同じ2人は1回しか話さないので、架空の利用者84人なら、条件が合う組（約50組）を話し終えると増えなくなります。会話の中身と費用は「バッチと費用」で見られます。
+          Claude の費用は、架空どうしの1組（数晩の会話）で平均 約 $0.003 です（2026-12-06
+          時点の本番の記録）。同じ2人は1回しか話さないので、架空の利用者100人なら、条件が合う組（約430組）を話し終えると増えなくなります。会話の中身と費用は「バッチと費用」で見られます。
         </p>
         <TestMatchingSwitch enabled={enabled} />
         {testSwitch?.updated_at ? (
