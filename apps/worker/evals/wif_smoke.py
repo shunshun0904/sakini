@@ -2,8 +2,9 @@
 
   uv run python evals/wif_smoke.py
 
-ワーカーが使うモデル（CONVERSATION_MODEL、既定は claude-haiku-5-5）に「Hello, Claude」を送り、
-応答したモデルと使ったトークン数を表示する。費用はごくわずか。
+ワーカーが使うモデル（CONVERSATION_MODEL、既定は claude-haiku-5-5。ワークフローの eval では、
+その実行で使うモデル）に「Hello, Claude」を送り、応答したモデルと使ったトークン数を表示する。
+費用はごくわずか。
 認証に失敗したときに原因を見つけられるよう、先に GitHub の OIDC トークンの中身
 （鍵ではない項目だけ）と、Claude に送る ID を表示する。トークンそのものは表示しない。
 """
@@ -23,6 +24,8 @@ from github_oidc import (
     fetch_github_oidc_token,
     missing_settings,
 )
+
+from sakini_worker.thinking import thinking_off
 
 
 def show_identity() -> None:
@@ -48,7 +51,8 @@ def main() -> int:
             model=model,
             max_tokens=64,
             messages=[{"role": "user", "content": "Hello, Claude"}],
-            thinking={"type": "disabled"},
+            # 考えさせない（モデルで書き方が違う。Sonnet 5.5 は between_tools）
+            thinking=thinking_off(model),
         )
     except anthropic.WorkloadIdentityError as exc:
         print(

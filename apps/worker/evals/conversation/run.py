@@ -75,6 +75,7 @@ from cases import (  # noqa: E402
     load_raw,
     validate,
 )
+from fact_check import DEFAULT_MODEL as FACT_CHECK_MODEL  # noqa: E402
 from fact_check import (  # noqa: E402
     FACT_CHECK_SYSTEM,
     FabricatedClaim,
@@ -84,6 +85,7 @@ from fact_check import (  # noqa: E402
 from github_oidc import federated_client, federation_configured  # noqa: E402
 from grade import SideJudgment  # noqa: E402
 from grade import grade as grade_case  # noqa: E402
+from pricing import PRICES_PER_MTOK  # noqa: E402
 from summarize import NIGHT_STATUS_LABELS, format_summary, summarize_variant  # noqa: E402
 
 from sakini_worker.batch import DEFAULT_PLAN, DailyMatchingBatch  # noqa: E402
@@ -136,7 +138,7 @@ CHANGES_DIR = HERE / "changes"  # 版ごとの変更の説明（<variant>.md）
 HARNESS_FILES = [
     HERE / name
     for name in ("run.py", "grade.py", "cases.py", "cases.json", "summarize.py", "fact_check.py")
-] + [HERE.parent / "github_oidc.py", WORKER_DIR / "uv.lock"]
+] + [HERE.parent / "github_oidc.py", HERE.parent / "pricing.py", WORKER_DIR / "uv.lock"]
 
 # 本番の既定値（plan_limits の free と app_settings の judgment_score_threshold）
 DEFAULT_MAX_TURNS = 12
@@ -562,6 +564,8 @@ class RunContext:
     paid: bool
     provenance: dict[str, Any]
     fact_check: bool = False  # 最後まで終わった会話で、作り話の採点をするか（fact_check.py）
+    # 作り話の採点のモデル。--model で会話と判定のモデルを変えても、同じ採点者で数える
+    fact_check_model: str = FACT_CHECK_MODEL
     talk: str = "once"  # 会話の流れ（TALKS）
     talk_days: int = DEFAULT_TALK_DAYS  # 数晩の会話の晩の数
     turns_per_day: int = DEFAULT_TURNS_PER_DAY  # 数晩の会話の1晩の発言の数
@@ -762,7 +766,7 @@ def run_case(case: Case, ctx: RunContext, log: CallLog) -> CaseRun:
             client = RecordingClient(ctx.base_factory(ctx.settings), log)
             run.fact_check = check_facts(
                 client,
-                ctx.settings.judge_model,
+                ctx.fact_check_model,
                 personas,
                 run.messages(),
                 # 数晩の会話は、日の区切りを渡す（前の日までの会話に触れるのは作り話ではない）
@@ -997,6 +1001,12 @@ def build_row(
     for call in calls:
         usage_by_kind.setdefault(call.kind, Counter()).update(call.usage)
     served = Counter(c.served_model for c in session_calls if c.served_model)
+    # 呼び出しの種類ごとの、応答したモデル（作り話の採点は会話と違うモデルのことがあるので、
+    # 種類ごとの費用はこのモデルの料金で数える）
+    served_by_kind: dict[str, Counter[str]] = {}
+    for call in calls:
+        if call.served_model:
+            served_by_kind.setdefault(call.kind, Counter())[call.served_model] += 1
     if ctx.paid and (not session_calls or usage["input_tokens"] <= 0 or not served):
         # Claude を呼んだのに記録が空なら、記録の仕組みが壊れている（0 のまま書かない）
         raise HarnessError("Claude を呼んだのに、モデルかトークン数が記録されていない")
@@ -1015,6 +1025,9 @@ def build_row(
         "model": served.most_common(1)[0][0] if served else ctx.engine,
         "usage": usage,
         "usage_by_kind": {kind: dict(part) for kind, part in usage_by_kind.items()},
+        "model_by_kind": {
+            kind: models.most_common(1)[0][0] for kind, models in served_by_kind.items()
+        },
         "latency_s": run.latency_s,
         "session_latency_s": run.session_latency_s,
         "turns": len(messages),
@@ -1233,7 +1246,11 @@ STATE = {
         {"id": "llm_calls", "label": "呼び出し"},
         {"id": "turns", "label": "発言"},
     ],
-    "prices": {"claude-haiku-5-5": {"in": 0.10, "out": 0.50}},
+    # 100万トークンあたりの米ドル（evals/pricing.py）
+    "prices": {
+        model: {"in": price[0], "out": price[1], "cache_read": price[2]}
+        for model, price in PRICES_PER_MTOK.items()
+    },
 }
 
 
@@ -1247,7 +1264,16 @@ def main() -> int:
         choices=("claude", "template"),
         help="既定は、simple なら claude（本番と同じ）、それ以外は template",
     )
-    parser.add_argument("--model", help="会話・判定・人物像のモデル（既定は本番の設定）")
+    parser.add_argument(
+        "--model",
+        help="会話・判定・人物像のモデル（既定は本番の設定。claude-sonnet-5-5 などと比べる）",
+    )
+    parser.add_argument(
+        "--fact-check-model",
+        default=FACT_CHECK_MODEL,
+        help=f"作り話の採点のモデル（既定は {FACT_CHECK_MODEL}。"
+        "--model を変えても同じ採点者で数える）",
+    )
     parser.add_argument(
         "--judge-prompt",
         choices=JUDGE_PROMPT_VERSIONS,
@@ -1365,6 +1391,7 @@ def main() -> int:
         base_factory=base_factory,
         paid=paid,
         fact_check=args.engine in FACT_CHECK_ENGINES,
+        fact_check_model=args.fact_check_model,
         talk=args.talk,
         talk_days=args.talk_days,
         turns_per_day=args.turns_per_day,
@@ -1376,6 +1403,7 @@ def main() -> int:
                 "conversation": settings.conversation_model,
                 "judge": settings.judge_model,
                 "persona": settings.persona_model,
+                "fact_check": args.fact_check_model,
             },
             "judge_prompt": settings.judge_prompt,
             "agent_prompt": settings.agent_prompt,

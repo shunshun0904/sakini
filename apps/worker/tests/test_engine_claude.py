@@ -2,6 +2,7 @@ import inspect
 import typing
 from types import SimpleNamespace
 
+import anthropic
 import pytest
 from pydantic import ValidationError
 
@@ -151,6 +152,54 @@ def test_utterances_think_only_when_asked() -> None:
     assert first["cache_control"] == {"type": "ephemeral"}
     # 記録する版で、考えない版と見分ける
     assert engine.version == "0.1.0+judge-v5.agent-v2.agentthink-low"
+
+
+def test_sonnet_5_5_turns_thinking_off_with_between_tools() -> None:
+    # Sonnet 5.5 は disabled を 400 で断るので、考えない発言は between_tools で送る。
+    # 評価で Haiku 5.5 と比べるときに、同じ設定のまま呼び出せるように（設計判断 218）
+    messages = FakeMessages(judgments=[OK, OK])
+    engine = SimpleClaudeEngine(
+        client=FakeAnthropic(messages),
+        conversation_model="claude-sonnet-5-5",
+        judge_model="claude-sonnet-5-5",
+    )
+    engine.run(A, B, EngineConfig(max_turns=2))
+    first = messages.create_calls[0]
+    assert first["model"] == "claude-sonnet-5-5"
+    assert first["thinking"] == {"type": "between_tools"}
+    assert first["max_tokens"] == 400
+    assert "output_config" not in first
+    # 判定は thinking を指定せず、モデルの既定で考える（考えた分も max_tokens に入るので多めに取る）
+    judge = messages.parse_calls[0]
+    assert judge["model"] == "claude-sonnet-5-5"
+    assert "thinking" not in judge
+    assert judge["max_tokens"] == 16000
+
+    # 考えるときは、モデルによらず adaptive と effort
+    messages = FakeMessages(judgments=[OK, OK])
+    engine = SimpleClaudeEngine(
+        client=FakeAnthropic(messages),
+        conversation_model="claude-sonnet-5-5",
+        agent_thinking="medium",
+    )
+    engine.run(A, B, EngineConfig(max_turns=2))
+    first = messages.create_calls[0]
+    assert first["thinking"] == {"type": "adaptive"}
+    assert first["output_config"] == {"effort": "medium"}
+    assert first["max_tokens"] == 400 + AGENT_THINKING_HEADROOM
+
+
+def test_token_caps_are_accepted_without_streaming() -> None:
+    # 評価のクライアント（SDK の既定のタイムアウト）は、10分を超えそうな max_tokens の呼び出しを
+    # ストリーミングなしでは送らない（SDK が先に止める）。判定・安全の確かめと、考える発言の上限が
+    # その内にあること（判定は ~21,000 まで）
+    engine = SimpleClaudeEngine(client=FakeAnthropic(FakeMessages()))
+    client = anthropic.Anthropic(api_key="test-key")
+    for max_tokens in (
+        engine.judge_max_tokens,
+        engine.max_tokens_per_turn + AGENT_THINKING_HEADROOM,
+    ):
+        client._calculate_nonstreaming_timeout(max_tokens, None)  # 超えると ValueError
 
 
 def test_thinking_blocks_are_not_spoken() -> None:

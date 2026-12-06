@@ -282,6 +282,26 @@ def test_cost_uses_cache_rates() -> None:
     assert eval_summarize.cost_usd("mock", usage) is None
 
 
+def test_cost_uses_the_price_of_each_model() -> None:
+    # Sonnet 5.5 は入力 $2・出力 $10、キャッシュから読んだ入力は $0.10（入力の0.05倍。設計判断 218）
+    usage = {
+        "input_tokens": 1_000_000,
+        "output_tokens": 1_000_000,
+        "cache_creation_input_tokens": 1_000_000,
+        "cache_read_input_tokens": 1_000_000,
+    }
+    cost = eval_summarize.cost_usd("claude-sonnet-5-5", usage)
+    assert cost == pytest.approx(2.00 + 10.00 + 2.00 * 1.25 + 0.10)
+    # 日付つきの版も同じ料金
+    assert eval_summarize.cost_usd("claude-sonnet-5-5-20261001", usage) == pytest.approx(cost)
+
+
+def test_dashboard_prices_come_from_the_price_table() -> None:
+    prices = eval_run.STATE["prices"]
+    assert prices["claude-haiku-5-5"] == {"in": 0.10, "out": 0.50, "cache_read": 0.01}
+    assert prices["claude-sonnet-5-5"] == {"in": 2.00, "out": 10.00, "cache_read": 0.10}
+
+
 def _context(
     engine: str,
     generator: str = "template",
@@ -929,6 +949,45 @@ def test_runner_records_the_fact_check_apart_from_the_conversation(
     assert "<conversation>" in request and "[1] A：確認用の発言です" in request
     assert "作り話の採点：A（" in trace[-1]["content"]
     assert "1回目の発言「確認用の発言です」（確認用）" in trace[-1]["content"]
+
+
+def test_fact_check_keeps_its_model_when_the_conversation_model_changes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 会話・判定・人物像を Sonnet 5.5 にしても、作り話の採点は同じ採点者（Haiku 5.5）で数える。
+    # 種類ごとに応答したモデルを行に残し、種類ごとの費用はそのモデルの料金で数える（設計判断 218）
+    monkeypatch.setattr(registry, "_claude_client", eval_run._routed_claude_client)
+    fake = eval_run._SharedClient(lambda _s: eval_run._FakeClaude(lambda model: model))
+    sonnet = "claude-sonnet-5-5"
+    settings = Settings(conversation_model=sonnet, judge_model=sonnet, persona_model=sonnet)
+    ctx = _context(
+        "check-fake-claude",
+        generator="claude",
+        base_factory=fake,
+        settings=settings,
+        fact_check=True,
+    )
+    assert ctx.fact_check_model == "claude-haiku-5-5"
+    out = eval_run.Output(tmp_path / "v18")
+    assert asyncio.run(eval_run.run_all(CASES[:1], 1, ctx, out)) == {"ok": 1}
+    (row,) = _rows(tmp_path / "v18")
+    assert row["model"] == sonnet
+    assert row["model_by_kind"] == {
+        "persona": sonnet,
+        "agent": sonnet,
+        "judge": sonnet,
+        "fact_check": "claude-haiku-5-5",
+    }
+    assert row["fact_check"]["status"] == "ok"
+    summary = eval_summarize.summarize_variant(tmp_path, "v18")
+    fact_cost = summary["cost_by_kind"]["fact_check"]["cost_usd"]
+    assert fact_cost == pytest.approx(
+        eval_summarize.cost_usd("claude-haiku-5-5", row["usage_by_kind"]["fact_check"])
+    )
+    agent_cost = summary["cost_by_kind"]["agent"]["cost_usd"]
+    assert agent_cost == pytest.approx(
+        eval_summarize.cost_usd(sonnet, row["usage_by_kind"]["agent"])
+    )
 
 
 def test_fact_check_is_skipped_without_claude(tmp_path: Path) -> None:

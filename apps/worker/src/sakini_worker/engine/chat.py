@@ -33,6 +33,7 @@ from sakini_worker.engine.claude import (
     concerns_of,
 )
 from sakini_worker.engine.prompts import AI_CHAT_PROMPT_VERSIONS, ai_chat_system_prompt
+from sakini_worker.thinking import thinking_off
 
 # 話す人のメッセージの確かめで、書き写し（excerpt）が今回のメッセージから取ったものとみなす割合。
 # 返事の AI は、前のメッセージにあった内容をもう一度書き出すことがあるので、今回のメッセージに
@@ -174,7 +175,8 @@ class ClaudeAiChatResponder:
             system=[{"type": "text", "text": system, "cache_control": _ephemeral()}],
             messages=chat_messages(context.history, question),
             output_format=AiChatOutput,
-            thinking={"type": "disabled"},
+            # 考えさせない（モデルで書き方が違う。thinking.py）
+            thinking=thinking_off(self.model),
         )
         usage.add(self.model, response.usage, "ai_chat")
         output = response.parsed_output

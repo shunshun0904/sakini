@@ -5,6 +5,7 @@ name: Anthropic WIF test
 #   smoke：短い呼び出しで、認証と接続を確かめる（費用はごくわずか）
 #   eval ：毎晩の会話と相性の判定の評価セットを動かす（費用がかかる。apps/worker/evals/README.md）
 #          talk で会話の流れを選ぶ（once＝1回で話してから判定する前の流れ、nights＝数晩の会話。設計判断 197）
+#          model で会話・判定・人物像のモデルを選ぶ（作り話の採点は Haiku 5.5 のまま。設計判断 218）
 #   report：過去の eval の成果物（run_id）から、集計とケースごとの判定をログに出し直す（Claude は呼ばない）
 #   ai-chat：AIとの会話（話す人の質問への、相手の AI の返事）の評価セットを動かす（費用がかかる。
 #            作り話・代わりの約束・個人の情報・指示の書き込み・話す人のメッセージの確かめ。設計判断 194）
@@ -61,6 +62,11 @@ on:
         type: choice
         options: ["off", low, medium]
         default: "off"
+      model:
+        description: eval で使うモデル（会話・判定・人物像。claude-haiku-5-5＝今の本番、claude-sonnet-5-5＝比べる候補。作り話の採点は claude-haiku-5-5 のまま。設計判断 218）
+        type: choice
+        options: [claude-haiku-5-5, claude-sonnet-5-5]
+        default: claude-haiku-5-5
       ai_chat_prompt:
         description: ai-chat で使う返事の指示の版（v3＝今の本番。v2 に勧誘と前ぶれの境目を足した版、v1＝以前の本番、v2＝本人へのつなぎ・指示の書き込みを勧誘の前ぶれとして知らせる・前のメッセージを書き出さない版、v4＝v3 の言い回しを数日かけて話す流れに合わせた版）
         type: choice
@@ -108,6 +114,9 @@ jobs:
         working-directory: apps/worker
       - name: 接続の確認（Hello, Claude）
         if: inputs.mode != 'report'
+        env:
+          # eval は、その実行で使うモデルで確かめる（使えないモデルなら、評価の前に止まる）
+          CONVERSATION_MODEL: ${{ inputs.mode == 'eval' && inputs.model || '' }}
         run: uv run python evals/wif_smoke.py
         working-directory: apps/worker
       - name: 過去の実行番号を確かめる（report）
@@ -184,6 +193,7 @@ jobs:
           JUDGE_PROMPT: ${{ inputs.judge_prompt }}
           AGENT_PROMPT: ${{ inputs.agent_prompt }}
           AGENT_THINKING: ${{ inputs.agent_thinking }}
+          MODEL: ${{ inputs.model }}
           TALK: ${{ inputs.talk }}
           SPLIT: ${{ inputs.split }}
         run: |
@@ -193,7 +203,7 @@ jobs:
           fi
           args=(--reps "$REPS" --variant "$VARIANT" --judge-prompt "$JUDGE_PROMPT")
           args+=(--agent-prompt "$AGENT_PROMPT" --agent-thinking "$AGENT_THINKING")
-          args+=(--talk "$TALK")
+          args+=(--talk "$TALK" --model "$MODEL")
           if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
           if [ "$SPLIT" != "all" ]; then args+=(--split "$SPLIT"); fi
           uv run python evals/conversation/run.py "${args[@]}"
