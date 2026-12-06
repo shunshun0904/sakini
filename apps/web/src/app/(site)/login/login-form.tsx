@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import {
+  GOOGLE_LOGIN_TEXT,
+  GOOGLE_OAUTH_QUERY_PARAMS,
   LOGIN_CODE_MAX_LENGTH,
   LOGIN_CODE_PATTERN,
   LOGIN_TEXT,
@@ -102,9 +104,13 @@ export function LoginForm({
     const supabase = getSupabaseBrowserClient();
     const { error: oauthError } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}` },
+      options: {
+        redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}`,
+        // Google のアカウントを毎回選んでもらう（アプリと同じ。設計判断 210）
+        queryParams: { ...GOOGLE_OAUTH_QUERY_PARAMS },
+      },
     });
-    if (oauthError) setError("Googleでのログインを始められませんでした。");
+    if (oauthError) setError(GOOGLE_LOGIN_TEXT.startFailed);
   }
 
   if (sentTo) {
@@ -190,9 +196,9 @@ export function LoginForm({
 
       {googleEnabled ? (
         <div className="space-y-3">
-          <p className="text-center text-sm text-muted">または</p>
+          <p className="text-center text-sm text-muted">{GOOGLE_LOGIN_TEXT.divider}</p>
           <Button type="button" variant="secondary" onClick={signInWithGoogle}>
-            Googleアカウントで続ける
+            {GOOGLE_LOGIN_TEXT.button}
           </Button>
         </div>
       ) : null}

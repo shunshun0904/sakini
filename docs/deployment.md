@@ -202,7 +202,7 @@ Free プランで 2026-06-03 以降に作ったプロジェクトは、Supabase 
 | SMTP Settings              | Amazon SES の SMTP を設定する（下の「メール（Amazon SES）」）。Supabase 標準のメール送信は送信数の上限が小さく、本番向けではない |
 | Rate Limits                | 認証メールの送信上限（独自の SMTP では、既定で1時間に30人分）を、見込みの登録数に合わせる。コードの確かめの上限は既定のまま      |
 | Multi-Factor               | 認証アプリ（TOTP）を有効にする（運営者の管理画面で必須）。                                                                       |
-| Providers → Google（任意） | Google ログインを使うときだけ有効にし、GitHub の変数 `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED` を `true` にしてデプロイし直す            |
+| Providers → Google（任意） | Google ログインを使うときだけ、下の「Google ログイン（設計判断 210）」の順に有効にする                                           |
 
 メール配信のリンクの書き換え（クリック計測）は使わないでください。ログイン用のリンクが使えなくなることがあります。
 
@@ -236,6 +236,62 @@ Free プランで 2026-06-03 以降に作ったプロジェクトは、Supabase 
 4. 最後に、Supabase の Authentication → Attack Protection で CAPTCHA を有効にし、プロバイダーに Turnstile、
    シークレットキーを入れる（シークレットキーは Supabase にだけ入れ、リポジトリや AWS には置かない）
 5. Web とアプリで、コードを送れること・審査用ログインができることを確かめる。うまくいかないときは、4. を無効に戻せば元どおりになる
+
+**Google ログイン（設計判断 210）**
+
+ログインの画面に「Googleアカウントで続ける」を出します（Web と、アプリはいまは Android だけ）。どちらも、ブラウザで Supabase の
+入口と Google の画面を開き、戻ってきたところで Supabase Auth がログインの鍵を出します（アプリは PKCE で受け取る。
+`apps/mobile/src/lib/google-sign-in.ts`）。メールのコードで登録した人が同じメールアドレスの Google アカウントで入ると、
+Supabase が自動で同じ利用者にまとめます。CAPTCHA の確認は要りません。**順番を守ります**。Google と Supabase の設定（1.〜4.）が
+済む前に、画面とアプリでボタンを出さない（5.・6. を最後にする）。
+
+1. Google Cloud のプロジェクトを作り（あれば使う）、Google Auth Platform で次を設定する
+   - Branding：アプリ名（Sakini）、ユーザー サポートのメール、ホームページ・プライバシーポリシー・利用規約の URL
+     （`https://<本番のドメイン>` の各ページ。External で In production のアプリでは必須）、デベロッパーの連絡先。ロゴは任意。
+     承認済みドメイン（Authorized domains）には本番のドメインを、URL や 2. の URI を入れる前に足す（Branding とクライアントで
+     使うドメインは、先にここへ登録する決まり）。Supabase の callback のドメインを求められたら、画面の案内に従う
+   - Audience：ユーザーの種類は「External」。初めは「Testing」で、テストユーザーに足した Google アカウント（100人まで）だけが
+     ログインできる。β版で使い始める前に「Publish app」で「In production」にする
+   - Data Access：`openid` を手で足す（`.../auth/userinfo.email` と `.../auth/userinfo.profile` は初めから入っている）。
+     ほかの権限は足さない（足すと Google の審査が要ることがある）
+2. Google Auth Platform の Clients で OAuth クライアントを作る。種類は「Web application」（Android・iOS の種類は作らない。
+   アプリも、ブラウザで Web と同じ入口を使う）
+   - Authorized JavaScript origins：`https://<本番のドメイン>`
+   - Authorized redirect URIs：`https://<プロジェクトの ref>.supabase.co/auth/v1/callback`（Supabase の Providers → Google の
+     画面に出る Callback URL と同じもの）
+   - できたクライアント ID とクライアント シークレットを控える。シークレットは Supabase にだけ入れ、リポジトリや AWS には置かない
+3. Supabase の Authentication → Providers → Google を有効にし、2. のクライアント ID とシークレットを入れる
+4. Authentication → URL Configuration の Redirect URLs に `sakini://auth/callback` を、この形のまま足す（`**` を付けない。
+   アプリの戻り先）。Web の戻り先は、上の表の `https://<本番のドメイン>/**` で足りている。Expo Go で本番につないで試すときだけ
+   `exp://**` を足し、終わったら外す
+5. Web：GitHub の変数 `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED` を `true` にし、まだ出していないコミットでデプロイする（3.7。
+   出し終えたコミットで動かし直しても、ボタンは出ない）
+6. アプリ：EAS の環境変数 `EXPO_PUBLIC_AUTH_GOOGLE_ENABLED` を `true` にし（3.15 の 4. の表）、アプリの更新（3.15）か
+   ビルドで配る。ネイティブの部分は変わらないので、更新で足りる
+7. 確かめる：Web と Android で Google アカウントでログインできる。Google の画面で戻る（キャンセルする）と、何も出さずに
+   ログインの画面に戻る。メールのコードで登録した人が同じメールアドレスの Google アカウントで入ると、同じアカウント
+   （同じ質問票・提案）になる
+
+- Google の画面にアプリ名とロゴを出すには、ブランドの確認（Branding の「Verify Branding」）が要ります（External で
+  In production のとき。Testing の間は要らない）。確認がないと、出るのはドメインだけで、独自ドメイン（Supabase の有料プランの
+  有料の追加機能）を使わない間は `<プロジェクトの ref>.supabase.co` と出ます。確認は、Google のヘルプではふつう数分で
+  終わるとあり、Supabase の資料は数営業日かかることがあるとしています。β版で In production にするときに申し込みます。
+  独自ドメインを使い始めたら、2. の Authorized redirect URIs に独自ドメインの callback を足します（今の値は残す）
+- iOS では出していません。App Store の審査ガイドライン 4.8 で、Google などのログインを主なアカウントに使うアプリは、
+  条件（集める情報を名前とメールアドレスに限る・メールアドレスを隠せるなど）を満たすログインも並べる必要があるためです。
+  iOS で出す前に Sign in with Apple などを作ります
+- Google Play のデータ セーフティ（アプリの公開の前。段取りの C2）：Google ログインのために新しく申告するものはないと
+  考えています。ヘルプは「収集」を、アプリから利用者の端末の外へデータを送ることとしており、ログインの事業者から
+  受け取る情報には触れていません（名前とプロフィール画像は、Google から Supabase へ直接渡る）。メールアドレスは、
+  メールのコードでのログインのために、もともと申告するもの（目的は「Account management」）です。Play Console で
+  申告するときに、この判断も確かめます
+- 出典（2026年12月6日に確かめた）：[Supabase の Google ログインの手順](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)、
+  [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)、[同じメールアドレスのまとめ](https://supabase.com/docs/guides/auth/identities)、
+  [独自ドメイン](https://supabase.com/docs/guides/platform/custom-domains)、
+  [Google の Audience のヘルプ](https://support.google.com/cloud/answer/15549945)、
+  [Google の Branding のヘルプ](https://support.google.com/cloud/answer/15549049)、
+  [App Store Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)、
+  [Google Play のデータ セーフティのヘルプ](https://support.google.com/googleplay/android-developer/answer/10787469)
 
 **DB・API キー・組織の守り（設計判断 108）**
 
@@ -511,7 +567,7 @@ GitHub のリポジトリの Settings → Secrets and variables → Actions → 
 | `NEXT_PUBLIC_SUPABASE_URL`             | `https://<プロジェクトの ref>.supabase.co`                  |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase の publishable キー                                |
 | `NEXT_PUBLIC_SITE_URL`                 | `https://<本番のドメイン>`                                  |
-| `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED`      | `false`（Google ログインを有効にしたら `true`）             |
+| `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED`      | `false`（2. の Google ログインの 5. で `true`）             |
 | `NEXT_PUBLIC_SENTRY_DSN`               | 画面の Sentry の DSN（使わないなら入れない）                |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`       | Turnstile のサイトキー（2. の CAPTCHA。使うまでは入れない） |
 | `NEXT_PUBLIC_SITE_INDEXING`            | `true` で公開のページを検索に載せる（3.9。告知の日から）    |
@@ -833,16 +889,17 @@ main の CI が通る → Deploy to AWS：マイグレーション → 画面と
    `npx eas-cli@28.1.1 env:create production --name <名前> --value <値> --visibility plaintext` で入れる。見える範囲
    （visibility）は「Plain text」にする（「Secret」にした値は、GitHub で更新を作るときに読めない）
 
-   | 名前                                   | 値                                                              |
-   | -------------------------------------- | --------------------------------------------------------------- |
-   | `EXPO_PUBLIC_SUPABASE_URL`             | `https://<プロジェクトの ref>.supabase.co`                      |
-   | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase の publishable キー                                    |
-   | `EXPO_PUBLIC_WEB_URL`                  | `https://<本番のドメイン>`                                      |
-   | `EXPO_PUBLIC_CAPTCHA_ENABLED`          | Turnstile を有効にするときに `true`（2. の CAPTCHA）            |
-   | `EXPO_PUBLIC_SENTRY_DSN`               | アプリの Sentry の DSN（5.。使わないなら入れない）              |
-   | `EAS_PROJECT_ID`                       | 1. の ID（GitHub の変数と同じ値）                               |
-   | `SAKINI_ANDROID_PACKAGE`               | パッケージ名（例：`jp.example.sakini`。一度公開したら変えない） |
-   | `SENTRY_DISABLE_AUTO_UPLOAD`           | `true`（ビルドでソースマップを送るまで。5. の 4.）              |
+   | 名前                                   | 値                                                                |
+   | -------------------------------------- | ----------------------------------------------------------------- |
+   | `EXPO_PUBLIC_SUPABASE_URL`             | `https://<プロジェクトの ref>.supabase.co`                        |
+   | `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase の publishable キー                                      |
+   | `EXPO_PUBLIC_WEB_URL`                  | `https://<本番のドメイン>`                                        |
+   | `EXPO_PUBLIC_CAPTCHA_ENABLED`          | Turnstile を有効にするときに `true`（2. の CAPTCHA）              |
+   | `EXPO_PUBLIC_AUTH_GOOGLE_ENABLED`      | Google ログインを有効にするときに `true`（2. の Google ログイン） |
+   | `EXPO_PUBLIC_SENTRY_DSN`               | アプリの Sentry の DSN（5.。使わないなら入れない）                |
+   | `EAS_PROJECT_ID`                       | 1. の ID（GitHub の変数と同じ値）                                 |
+   | `SAKINI_ANDROID_PACKAGE`               | パッケージ名（例：`jp.example.sakini`。一度公開したら変えない）   |
+   | `SENTRY_DISABLE_AUTO_UPLOAD`           | `true`（ビルドでソースマップを送るまで。5. の 4.）                |
    - `EAS_PROJECT_ID` は、GitHub と EAS の両方に入れる（ビルドは EAS の値だけで作る）。EAS にないと、ビルドが
      「EAS の環境（production）に EAS_PROJECT_ID がありません」で止まる
    - GitHub のワークフローは、更新とビルドの前に、アプリが読む値とパッケージ名がそろっているかを確かめ

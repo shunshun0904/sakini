@@ -11,7 +11,12 @@ describe("parseConfig", () => {
     const result = parseConfig(valid, { requireHttps: true });
     expect(result).toEqual({
       ok: true,
-      config: { ...valid, webUrl: "https://sakini.example.jp", captchaEnabled: false },
+      config: {
+        ...valid,
+        webUrl: "https://sakini.example.jp",
+        captchaEnabled: false,
+        googleAuthEnabled: false,
+      },
     });
   });
 
@@ -20,6 +25,13 @@ describe("parseConfig", () => {
     const off = parseConfig({ ...valid, captchaEnabled: "1" }, { requireHttps: true });
     expect(on.ok && on.config.captchaEnabled).toBe(true);
     expect(off.ok && off.config.captchaEnabled).toBe(false);
+  });
+
+  it("Google のボタンは EXPO_PUBLIC_AUTH_GOOGLE_ENABLED が true のときだけ出す（設計判断 210）", () => {
+    const on = parseConfig({ ...valid, googleAuthEnabled: "true" }, { requireHttps: true });
+    const off = parseConfig({ ...valid, googleAuthEnabled: "yes" }, { requireHttps: true });
+    expect(on.ok && on.config.googleAuthEnabled).toBe(true);
+    expect(off.ok && off.config.googleAuthEnabled).toBe(false);
   });
 
   it("入っていない値を名前で知らせる", () => {

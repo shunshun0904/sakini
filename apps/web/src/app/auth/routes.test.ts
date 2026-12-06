@@ -43,6 +43,24 @@ describe("/auth/callback（Google ログインの戻り）", () => {
     const failed = await callback(new NextRequest(`${INSIDE}/auth/callback?code=c`));
     expect(location(failed)).toBe("/login?error=oauth_failed");
   });
+
+  it("Google の画面でキャンセルしたときは、エラーを出さずにログインの画面へ戻す（設計判断 210）", async () => {
+    const cancelled = await callback(
+      new NextRequest(
+        `${INSIDE}/auth/callback?next=/home&error=access_denied&error_description=denied`,
+      ),
+    );
+    expect(location(cancelled)).toBe(`/login?next=${encodeURIComponent("/home")}`);
+
+    // 利用停止など、Supabase が断ったとき（error_code が付く）は失敗として知らせる
+    const banned = await callback(
+      new NextRequest(
+        `${INSIDE}/auth/callback?next=/home&error=access_denied&error_code=user_banned`,
+      ),
+    );
+    expect(location(banned)).toBe("/login?error=oauth_failed");
+    expect(auth.exchangeCodeForSession).not.toHaveBeenCalled();
+  });
 });
 
 describe("/auth/signout（ログアウト）", () => {

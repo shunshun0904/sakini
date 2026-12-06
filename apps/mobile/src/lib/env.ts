@@ -14,6 +14,11 @@ export type AppConfig = {
    * Supabase で CAPTCHA を有効にする前に、true にしたアプリを配る（開発中は false のまま）
    */
   captchaEnabled: boolean;
+  /**
+   * ログインの画面に「Googleアカウントで続ける」を出すか（設計判断 210）。
+   * Supabase で Google のログインを設定し、戻り先に sakini://auth/callback を許可してから true にする
+   */
+  googleAuthEnabled: boolean;
 };
 
 export type ConfigResult = { ok: true; config: AppConfig } | { ok: false; problems: string[] };
@@ -27,6 +32,8 @@ const NAMES = {
 type RawConfig = Record<keyof typeof NAMES, string | undefined> & {
   /** EXPO_PUBLIC_CAPTCHA_ENABLED。"true" のときだけ確かめる */
   captchaEnabled?: string;
+  /** EXPO_PUBLIC_AUTH_GOOGLE_ENABLED。"true" のときだけ Google のボタンを出す */
+  googleAuthEnabled?: string;
 };
 
 export function parseConfig(raw: RawConfig, options: { requireHttps: boolean }): ConfigResult {
@@ -45,6 +52,7 @@ export function parseConfig(raw: RawConfig, options: { requireHttps: boolean }):
         ...result.data,
         webUrl: result.data.webUrl.replace(/\/+$/, ""),
         captchaEnabled: raw.captchaEnabled === "true",
+        googleAuthEnabled: raw.googleAuthEnabled === "true",
       },
     };
   }
@@ -71,6 +79,7 @@ export function readConfig(): ConfigResult {
       supabasePublishableKey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
       webUrl: process.env.EXPO_PUBLIC_WEB_URL,
       captchaEnabled: process.env.EXPO_PUBLIC_CAPTCHA_ENABLED,
+      googleAuthEnabled: process.env.EXPO_PUBLIC_AUTH_GOOGLE_ENABLED,
     },
     { requireHttps: !__DEV__ },
   );

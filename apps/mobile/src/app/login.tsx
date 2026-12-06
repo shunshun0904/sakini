@@ -14,9 +14,11 @@ import {
   Title,
 } from "@/components/ui";
 import { useCaptcha } from "@/components/captcha";
+import { GoogleSignInButton } from "@/components/google-sign-in-button";
 import { PhaseFrame } from "@/components/phase-badge";
 import { SignedOutNotice } from "@/components/signed-out-notice";
 import { CAPTCHA_ERROR_MESSAGE, sendCodeErrorMessage } from "@/lib/auth-messages";
+import { googleSignInAvailable, signInWithGoogle } from "@/lib/google-sign-in";
 import { useServicePhase } from "@/lib/phase-notice";
 import { useServices } from "@/lib/services";
 import { openWebPage, webUrlFor } from "@/lib/web";
@@ -25,6 +27,7 @@ const emailSchema = z.email();
 
 /**
  * 登録・ログイン：メールアドレスに確認コードを送る（パスワードは使わない）。
+ * 設定が有効なら、Google アカウントでも続けられる（いまは Android だけ。設計判断 210）。
  * 下の「審査用のログイン」は、Google Play の審査用アカウントだけが使う（設計判断 76）
  */
 export default function LoginScreen() {
@@ -32,12 +35,15 @@ export default function LoginScreen() {
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // Google でログインしている間は、メールの確認コードを送らない（ブラウザから戻るまで）
+  const [googlePending, setGooglePending] = useState(false);
   // ロボットによる操作でないことの確認（設計判断 109）。画面を開いたら確かめ始める
   const captcha = useCaptcha(config.captchaEnabled, config.webUrl);
   // 事前登録・β版なら、右上の帯と最初に1回だけのお知らせを出す（設計判断 140）
   const phase = useServicePhase(supabase);
 
   async function sendCode() {
+    if (googlePending) return;
     const address = email.trim();
     if (!emailSchema.safeParse(address).success) {
       setError("メールアドレスの形式が正しくありません。");
@@ -97,10 +103,17 @@ export default function LoginScreen() {
           />
           {captcha.view}
           {error ? <Notice tone="danger">{error}</Notice> : null}
-          <Button onPress={() => void sendCode()} loading={pending}>
+          <Button onPress={() => void sendCode()} loading={pending} disabled={googlePending}>
             確認コードを送る
           </Button>
         </Card>
+        {googleSignInAvailable(config.googleAuthEnabled) ? (
+          <GoogleSignInButton
+            signIn={() => signInWithGoogle(supabase, config)}
+            disabled={pending}
+            onPendingChange={setGooglePending}
+          />
+        ) : null}
         <Muted>
           登録すると、次の画面で利用規約とプライバシーポリシーへの同意をお願いします。18歳未満の方はご利用いただけません。
         </Muted>
