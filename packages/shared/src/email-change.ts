@@ -30,23 +30,83 @@ export const EMAIL_CHANGE_TEXT = {
 } as const;
 
 /**
+ * メールアドレスの登録（設計判断 211。Web とアプリで共通）。
+ * LINE・X など、メールアドレスを受け取れないログインで入った人に、手続きの前に登録してもらう。
+ * 仕組みはメールアドレスの変更と同じ（Supabase の Auth。確認のメールのボタンを押すと登録が済む）。
+ * 登録したメールアドレスには、お知らせが届き、ログインにも使える
+ */
+export const EMAIL_REGISTRATION_TEXT = {
+  title: "メールアドレスの登録",
+  lead: "Sakini からのお知らせ（AIマッチングの結果・メッセージ・規約の改定など）は、メールでお送りします。続けるには、メールアドレスを登録してください。登録したメールアドレスでも、ログインできるようになります。",
+  label: "メールアドレス",
+  help: "入力したメールアドレスに確認のメールを送ります。メールのボタンを押すと、登録が完了します。",
+  submit: "確認のメールを送る",
+  sent: (email: string) =>
+    `${email} に確認のメールを送りました。メールのボタンを押すと、登録が完了します（有効期限は1時間）。`,
+  pending: (email: string) =>
+    `${email} の確認を待っています。届いたメールのボタンを押すと、登録が完了します。届かないときや1時間を過ぎたときは、もう一度送ってください。`,
+  /** アプリ：メールのボタンをブラウザで押したあと、アプリで登録が済んだかを読み直す */
+  check: "登録を確かめる",
+  /** アプリ：読み直しても、まだ登録が済んでいない */
+  notYet: "まだ登録が済んでいません。届いたメールのボタンを押してから、もう一度お試しください。",
+  signOut: "ログアウトする",
+  /** 登録をやめたい人（退会）。設定から退会できる */
+  leave: "登録をやめるときは、設定から退会できます。",
+  /** 確認のメールのボタンを押したあと（Web の /email-changed?status=registered） */
+  done: "メールアドレスを登録しました",
+  doneBody:
+    "これからのお知らせは、このメールアドレスに届きます。このメールアドレスでも、ログインできます。",
+  /** アプリの人も、メールのリンクからブラウザで開く */
+  doneApp:
+    "アプリをお使いの方は、アプリに戻ってください。先へ進まないときは、アプリの「登録を確かめる」を押してください。",
+  continue: "登録の続きへ",
+  /** リンクが無効・期限切れ */
+  invalid:
+    "メールアドレスは登録されていません。お手数ですが、ログインして、もう一度確認のメールを送ってください。",
+} as const;
+
+const EMAIL_SEND_RATE_LIMITED =
+  "確認のメールを送る回数が多すぎます。しばらくしてから、もう一度お試しください。";
+const EMAIL_SEND_FAILED =
+  "確認のメールを送れませんでした。通信状態を確認して、もう一度お試しください。";
+
+/** Supabase の Auth に、そのメールアドレスを断られた（ほかの人が使っている・形が違う・送れない宛先） */
+function isRejectedEmail(code: string | null | undefined): boolean {
+  return (
+    code === "email_exists" ||
+    code === "email_address_invalid" ||
+    code === "email_address_not_authorized" ||
+    code === "validation_failed"
+  );
+}
+
+type AuthErrorLike = { code?: string | null; status?: number | null };
+
+/**
  * 確認のメールを送れなかったときの文言。
  * ほかの人が使っているメールアドレスかどうかは伝えない（そのアドレスの人が Sakini を使っていると分からないようにする）
  */
-export function emailChangeErrorText(error: {
-  code?: string | null;
-  status?: number | null;
-}): string {
+export function emailChangeErrorText(error: AuthErrorLike): string {
   if (error.code === "over_email_send_rate_limit" || error.status === 429) {
-    return "確認のメールを送る回数が多すぎます。しばらくしてから、もう一度お試しください。";
+    return EMAIL_SEND_RATE_LIMITED;
   }
-  if (
-    error.code === "email_exists" ||
-    error.code === "email_address_invalid" ||
-    error.code === "email_address_not_authorized" ||
-    error.code === "validation_failed"
-  ) {
+  if (isRejectedEmail(error.code)) {
     return "このメールアドレスには変更できません。別のメールアドレスをお試しください。";
   }
-  return "確認のメールを送れませんでした。通信状態を確認して、もう一度お試しください。";
+  return EMAIL_SEND_FAILED;
+}
+
+/**
+ * メールアドレスの登録（設計判断 211）で、確認のメールを送れなかったときの文言。
+ * 変更と同じく、ほかの人が使っているかは伝えない。前にメールアドレスで登録した人が、別のログイン方法で
+ * 入ってしまったときのために、そのメールアドレスでログインし直す道を案内する（使われていなくても同じ文言）
+ */
+export function emailRegistrationErrorText(error: AuthErrorLike): string {
+  if (error.code === "over_email_send_rate_limit" || error.status === 429) {
+    return EMAIL_SEND_RATE_LIMITED;
+  }
+  if (isRejectedEmail(error.code)) {
+    return "このメールアドレスでは登録できません。すでに Sakini をお使いのメールアドレスなら、ログアウトして、そのメールアドレスでログインしてください。";
+  }
+  return EMAIL_SEND_FAILED;
 }

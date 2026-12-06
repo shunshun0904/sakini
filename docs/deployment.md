@@ -188,6 +188,10 @@ npx --yes supabase@3.3.0 logout                  # 終わったらログアウ�
 `supabase/config.toml` はローカル開発用です（サイトURLが localhost など）。**そのまま `supabase config push` しないでください**。
 認証まわりはダッシュボードで設定します。
 本番では、下の表のうち SMTP Settings・Rate Limits・Google ログインのほかを、2026-11-26 に設定しました（SMTP と Rate Limits は 3.5 の SES の後）。
+「Change Email Address」の件名と本文は、その後に設計判断 211 で変えました（メールアドレスの変更と、メールアドレスのない人の登録で共通。
+登録では前のメールアドレスがないので、「Email address changed」のお知らせは送られません）。LINE・X など、メールアドレスを
+受け取れないログインを有効にする前に、件名を入れ替えて本文を貼り直します（前の本文のままでも登録はできますが、確認のメールと、
+ボタンを押したあとの画面が「変更」の文面になります）。
 Free プランで 2026-06-03 以降に作ったプロジェクトは、Supabase 標準のメール送信のままだと Email Templates を編集できません
 （独自の SMTP か Pro が要る。確認用の環境を Free で作るときに注意）。
 
@@ -195,7 +199,7 @@ Free プランで 2026-06-03 以降に作ったプロジェクトは、Supabase 
 | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
 | URL Configuration          | Site URL を `https://<本番のドメイン>`、Redirect URLs に `https://<本番のドメイン>/**`                                           |
 | Email Templates            | 「Confirm signup」と「Magic Link」の件名を `【Sakini】ログイン用のリンク`、本文を `supabase/templates/magic_link.html` の内容に  |
-| Email Templates（変更）    | 「Change Email Address」の件名を `【Sakini】メールアドレスの変更の確認`、本文を `supabase/templates/email_change.html` に        |
+| Email Templates（変更）    | 「Change Email Address」の件名を `【Sakini】メールアドレスの確認`、本文を `supabase/templates/email_change.html` に              |
 | Providers → Email          | 「Secure email change」をオフにする（確認は新しいメールアドレスだけ。設計判断 82）                                               |
 | Emails の通知              | 「Email address changed」をオン。件名 `【Sakini】メールアドレスが変わりました`、本文 `email_changed_notification.html`           |
 | メールのワンタイムコード   | 桁数を 8、有効期限を 3600 秒（1時間）にする（設計判断 108・183。6 から変えるときは下の「確認コードを8桁にする」）                |

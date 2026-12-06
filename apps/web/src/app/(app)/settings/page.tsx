@@ -5,6 +5,7 @@ import {
   AI_CHAT_TEXT,
   BLOCK_LIST_TEXT,
   EMAIL_CHANGE_TEXT,
+  EMAIL_REGISTRATION_TEXT,
   PATHS,
   PROFILE_STATUS_LABELS,
   RESEARCH_TEXT,
@@ -15,6 +16,7 @@ import {
   type LocationStatus,
 } from "@sakini/shared";
 import { Phrases } from "@/components/phrases";
+import { ButtonLink } from "@/components/ui/button";
 import { Card, PageTitle } from "@/components/ui/card";
 import { requirePageAccess } from "@/lib/onboarding";
 import { AiChatSetting } from "./ai-chat-setting";
@@ -76,15 +78,25 @@ export default async function SettingsPage() {
 
       <Card className="space-y-1 text-sm">
         <p className="text-muted">ログイン中のメールアドレス</p>
-        <p className="font-bold">{user.email}</p>
+        {/* LINE・X などのログインで、まだメールアドレスを登録していない人（設計判断 211） */}
+        <p className="font-bold">{user.email || "未登録"}</p>
         <p className="pt-2 text-muted">状態</p>
         <p className="font-bold">{PROFILE_STATUS_LABELS[profile.status]}</p>
       </Card>
 
-      <section className="space-y-2">
-        <h2 className="text-lg font-bold">{EMAIL_CHANGE_TEXT.title}</h2>
-        <EmailChange currentEmail={user.email ?? null} pendingEmail={user.new_email ?? null} />
-      </section>
+      {user.email ? (
+        <section className="space-y-2">
+          <h2 className="text-lg font-bold">{EMAIL_CHANGE_TEXT.title}</h2>
+          <EmailChange currentEmail={user.email} pendingEmail={user.new_email ?? null} />
+        </section>
+      ) : (
+        <section className="space-y-2">
+          <h2 className="text-lg font-bold">{EMAIL_REGISTRATION_TEXT.title}</h2>
+          <ButtonLink href={PATHS.email} variant="secondary">
+            {EMAIL_REGISTRATION_TEXT.title}へ
+          </ButtonLink>
+        </section>
+      )}
 
       {isInServiceFlow(state.profile) ? (
         <section className="space-y-2">

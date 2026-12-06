@@ -343,3 +343,54 @@ describe("同じメールの受信箱で、すでに登録されている人（�
     expect(parseDuplicateAccount("other")).toBeNull();
   });
 });
+
+describe("メールアドレスのない人（LINE・X などのログイン。設計判断 211）", () => {
+  /** 登録をすべて終えた人 */
+  const done = state(
+    {
+      ...consented,
+      prefecture: "13",
+      questionnaire_completed_at: "2026-11-23T00:00:00Z",
+      age_verified_at: "2026-11-24T00:00:00Z",
+      status: "active",
+    },
+    { latestAgeVerificationStatus: "approved", hasActivePersona: true },
+  );
+
+  it("メールアドレスを登録するまで、同意の画面より先にメールアドレスの登録の画面", () => {
+    const fresh = state({}, { hasEmail: false });
+    expect(resolveNextPath(fresh)).toBe(PATHS.email);
+    expect(canAccess(PATHS.email, fresh)).toBe(true);
+    expect(canAccess(PATHS.consent, fresh)).toBe(false);
+    expect(canAccess(PATHS.area, fresh)).toBe(false);
+
+    // 手続きが進んでいても（ほかのログインで入った人など）、登録の画面だけ
+    const progressed = { ...done, hasEmail: false };
+    expect(resolveNextPath(progressed)).toBe(PATHS.email);
+    expect(canAccess(PATHS.home, progressed)).toBe(false);
+    expect(canAccess(PATHS.proposals, progressed)).toBe(false);
+  });
+
+  it("設定（ログアウト・退会）と、その下の画面は開ける", () => {
+    const fresh = state({}, { hasEmail: false });
+    expect(canAccess(PATHS.settings, fresh)).toBe(true);
+    expect(canAccess(PATHS.blocks, fresh)).toBe(true);
+    expect(canAccess(PATHS.acquaintances, fresh)).toBe(true);
+  });
+
+  it("メールアドレスがある人（入れないときも）は、登録の画面を開かず、いつもの順に進む", () => {
+    expect(canAccess(PATHS.email, done)).toBe(false);
+    expect(canAccess(PATHS.email, { ...done, hasEmail: true })).toBe(false);
+    expect(resolveNextPath({ ...done, hasEmail: true })).toBe(PATHS.home);
+    expect(resolveNextPath(state({}, { hasEmail: true }))).toBe(PATHS.consent);
+  });
+
+  it("利用停止・同じ受信箱の前のアカウントの案内は、登録の画面より先", () => {
+    expect(resolveNextPath(state({ status: "banned" }, { hasEmail: false }))).toBe(
+      PATHS.unavailable,
+    );
+    const duplicate = state({}, { hasEmail: false, duplicateAccount: "registered" });
+    expect(resolveNextPath(duplicate)).toBe(PATHS.alreadyRegistered);
+    expect(canAccess(PATHS.email, duplicate)).toBe(false);
+  });
+});

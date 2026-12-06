@@ -133,6 +133,35 @@ select ok(pg_temp.duplicate_of('5d000000-0000-0000-0000-000000000003') is null,
   '前のアカウントが退会したら、別名のアカウントは止めない');
 
 -- -----------------------------------------------------------------------------
+-- メールアドレスのない人（LINE・X などのログイン。設計判断 211）：ログインの後でメールアドレスを登録する
+-- -----------------------------------------------------------------------------
+insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
+                        raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+values ('00000000-0000-0000-0000-000000000000', '5d000000-0000-0000-0000-000000000071', 'authenticated',
+        'authenticated', null, '', null, '{"provider":"custom:line"}', '{}', now(), now());
+select ok(exists (select 1 from public.profiles where user_id = '5d000000-0000-0000-0000-000000000071'),
+  'メールアドレスのない人も、プロフィールを作る');
+select ok(
+  not exists (select 1 from private.user_email_keys where user_id = '5d000000-0000-0000-0000-000000000071'),
+  'メールアドレスのない人には、受信箱の鍵を記録しない'
+);
+select ok(pg_temp.duplicate_of('5d000000-0000-0000-0000-000000000071') is null,
+  'メールアドレスのない人は、二重登録として止めない（登録の画面へ進む）');
+
+-- 確認のメールのボタンで登録が済むと、メールアドレスと確かめた時刻が入る
+update auth.users set email = 'Hanako+LINE@example.com', email_confirmed_at = now()
+where id = '5d000000-0000-0000-0000-000000000071';
+select is(
+  (select inbox_key from private.user_email_keys where user_id = '5d000000-0000-0000-0000-000000000071'),
+  'hanako@example.com',
+  'メールアドレスを登録したら、受信箱の鍵を記録する'
+);
+select is(pg_temp.duplicate_of('5d000000-0000-0000-0000-000000000071'), 'registered',
+  '登録したメールアドレスが、前からいる人と同じ受信箱なら「すでに登録されています」');
+select ok(pg_temp.duplicate_of('5d000000-0000-0000-0000-000000000012') is null,
+  '前からいる人は、後から同じ受信箱のメールアドレスを登録した人がいても止めない');
+
+-- -----------------------------------------------------------------------------
 -- 権限
 -- -----------------------------------------------------------------------------
 select ok(not has_function_privilege('anon', 'public.my_duplicate_account()', 'execute'),

@@ -12,7 +12,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
  * メールのリンクを確かめるボタン（設計判断 183）。押したときに、このブラウザから Supabase へ確かめる
  * （確かめの回数は、この人の IP に数えられる）
  */
-export function ConfirmLink({ link }: { link: EmailLink }) {
+export function ConfirmLink({ link, button }: { link: EmailLink; button: string }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -38,9 +38,7 @@ export function ConfirmLink({ link }: { link: EmailLink }) {
     <div className="space-y-4">
       {error ? <Alert tone="danger">{error}</Alert> : null}
       <Button type="button" loading={pending} onClick={() => void confirm()}>
-        {link.type === "email_change"
-          ? LOGIN_LINK_TEXT.emailChangeButton
-          : LOGIN_LINK_TEXT.loginButton}
+        {button}
       </Button>
     </div>
   );

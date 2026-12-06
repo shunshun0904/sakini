@@ -14,7 +14,7 @@ export const POST = withErrorHandling(async (request: Request) => {
   await enforceRateLimit(supabase, "agentPreview", AGENT_LIMIT_TEXT.previewLimited);
 
   try {
-    const state = await loadOnboardingState(supabase, user.id);
+    const state = await loadOnboardingState(supabase, user);
     if (!state) throw new HttpError("not_found");
     if (!state.hasActivePersona) {
       throw new HttpError("precondition_failed", "先にあなたのAIを作成してください。");

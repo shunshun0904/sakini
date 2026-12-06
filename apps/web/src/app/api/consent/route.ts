@@ -33,12 +33,17 @@ export const GET = withErrorHandling(async () =>
  * POST /api/consent：同意日時と規約バージョンを記録する。
  * 友だちからの招待コードがあれば先に使う（使えないコードなら、入力の誤りとして同意も保存しない）。
  * はじめての同意（登録）のときは、広告などの来た元も記録する（設計判断 129。Web は Cookie、アプリは送られた値）。
- * 同じメールの受信箱で、すでに登録されている人は、同意させない（設計判断 185。画面は案内の画面へ移すが、API でも止める）
+ * 同じメールの受信箱で、すでに登録されている人は、同意させない（設計判断 185。画面は案内の画面へ移すが、API でも止める）。
+ * メールアドレスのない人（LINE・X などのログイン）も、登録が済むまで同意させない（設計判断 211。同じく API でも止める）
  */
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase, via } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, consentRequestSchema);
   await enforceRateLimit(supabase, "consent");
+
+  if (!user.email) {
+    throw new HttpError("forbidden", "先にメールアドレスを登録してください");
+  }
 
   const { data: duplicateData, error: duplicateError } = await supabase.rpc("my_duplicate_account");
   if (duplicateError) throw duplicateError;
@@ -90,7 +95,7 @@ export const POST = withErrorHandling(async (request: Request) => {
     .not("status", "in", "(banned,deleted)");
   if (error) throw error;
 
-  const state = await loadOnboardingState(supabase, user.id);
+  const state = await loadOnboardingState(supabase, user);
   if (!state) throw new HttpError("not_found");
 
   // 招待リンクで覚えておいたコードと広告の来た元は、使っても使わなくても、ここで忘れる

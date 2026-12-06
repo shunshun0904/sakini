@@ -24,6 +24,8 @@ export function useRegistrationScreen<T>(
   const { supabase, api } = useServices();
   const { session } = useSession();
   const userId = session?.user.id ?? null;
+  // メールアドレスを登録して、ログインの状態を新しくしたら（設計判断 211）、読み直して次の画面へ移す
+  const email = session?.user.email ?? null;
   const [result, setResult] = useState<ScreenResult<T>>({ status: "loading" });
 
   /** 読み込む。ほかの画面へ移したときは null */
@@ -31,7 +33,11 @@ export function useRegistrationScreen<T>(
     if (!userId) return null;
     try {
       // 同意済みかは、サーバーのいまの規約の版で判定する（設計判断 175）
-      const state = await loadOnboardingState(supabase, userId, currentTermsVersion(api));
+      const state = await loadOnboardingState(
+        supabase,
+        { id: userId, email },
+        currentTermsVersion(api),
+      );
       if (!state) return { status: "error" };
       if (!canAccess(path, state)) {
         router.replace(routeAfterStep(resolveNextPath(state)));
@@ -41,7 +47,7 @@ export function useRegistrationScreen<T>(
     } catch {
       return { status: "error" };
     }
-  }, [supabase, api, userId, path, load, router]);
+  }, [supabase, api, userId, email, path, load, router]);
 
   useEffect(() => {
     let active = true;

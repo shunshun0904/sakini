@@ -28,7 +28,7 @@ export const PUT = withErrorHandling(async (request: Request) => {
   await enforceRateLimit(supabase, "questionnaire");
   const body = await parseJsonBody(request, questionnaireSaveRequestSchema);
 
-  const state = await loadOnboardingState(supabase, user.id);
+  const state = await loadOnboardingState(supabase, user);
   if (!state) throw new HttpError("not_found");
   if (!isInServiceFlow(state.profile)) {
     throw new HttpError("precondition_failed", "提供エリア内の居住地の登録が必要です。");
@@ -124,7 +124,7 @@ export const PUT = withErrorHandling(async (request: Request) => {
     if (error) throw error;
   }
 
-  const after = await loadOnboardingState(supabase, user.id);
+  const after = await loadOnboardingState(supabase, user);
   return jsonResponse<QuestionnaireSaveResponse>({
     completed,
     missing,

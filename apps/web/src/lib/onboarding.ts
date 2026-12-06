@@ -18,14 +18,19 @@ type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 
 export type LoadedState = OnboardingState & { profileRow: Profile };
 
+/** 状態を読むのに使う、ログインした利用者（Supabase の Auth の user。getUser で読んだもの） */
+export type OnboardingUser = { id: string; email?: string | null };
+
 /**
  * 利用者のオンボーディング状態を読む（RLS 付きのクライアントで本人の行だけ）。
- * 同じメールの受信箱の前のアカウント（設計判断 185）も、本人の分だけ DB の関数で確かめる
+ * 同じメールの受信箱の前のアカウント（設計判断 185）も、本人の分だけ DB の関数で確かめる。
+ * メールアドレスがあるか（設計判断 211）は、Supabase の Auth の利用者から読む（LINE・X などのログインでは空）
  */
 export async function loadOnboardingState(
   supabase: SupabaseClient<Database>,
-  userId: string,
+  user: OnboardingUser,
 ): Promise<LoadedState | null> {
+  const userId = user.id;
   const [profileResult, verificationResult, personaResult, duplicateResult] = await Promise.all([
     supabase.from("profiles").select("*").eq("user_id", userId).maybeSingle(),
     supabase
@@ -57,6 +62,7 @@ export async function loadOnboardingState(
     latestAgeVerificationStatus: verificationResult.data?.status ?? null,
     hasActivePersona: personaResult.data !== null,
     duplicateAccount: parseDuplicateAccount(duplicateResult.data),
+    hasEmail: Boolean(user.email),
   };
 }
 
@@ -69,7 +75,7 @@ export async function requirePageAccess(path: AppPath, returnTo: string = path) 
   const { data } = await supabase.auth.getUser();
   if (!data.user) redirect(`${PATHS.login}?next=${encodeURIComponent(returnTo)}`);
 
-  const state = await loadOnboardingState(supabase, data.user.id);
+  const state = await loadOnboardingState(supabase, data.user);
   if (!state) redirect(PATHS.login);
   if (!canAccess(path, state)) redirect(resolveNextPath(state));
 

@@ -73,6 +73,20 @@ describe("describeNextStep", () => {
     expect(describeNextStep(state({ status: "banned" }))).toEqual({ kind: "unavailable" });
   });
 
+  it("メールアドレスのない人（LINE・X などのログイン）は、メールアドレスの登録から（設計判断 211）", () => {
+    const step = describeNextStep(state({ consented_at: null }, { hasEmail: false }));
+    expect(step).toMatchObject({
+      kind: "continue",
+      path: "/onboarding/email",
+      title: "メールアドレスの登録",
+    });
+    // 登録が済めば、いつもの順番に戻る
+    expect(describeNextStep(state({ consented_at: null }, { hasEmail: true }))).toMatchObject({
+      path: "/onboarding/consent",
+    });
+    expect(routeAfterStep(PATHS.email)).toBe("/onboarding/email");
+  });
+
   it("同じメールの受信箱で、すでに登録されている人（設計判断 185）", () => {
     expect(describeNextStep(state({}, { duplicateAccount: "registered" }))).toEqual({
       kind: "alreadyRegistered",
@@ -87,6 +101,7 @@ describe("describeNextStep", () => {
 
 describe("appScreenFor・routeAfterStep", () => {
   it("アプリにある登録の画面は、Web と同じパスで開く", () => {
+    expect(appScreenFor(PATHS.email)).toBe("/onboarding/email");
     expect(appScreenFor(PATHS.consent)).toBe("/onboarding/consent");
     expect(appScreenFor(PATHS.area)).toBe("/onboarding/area");
     expect(appScreenFor(PATHS.age)).toBe("/onboarding/age");

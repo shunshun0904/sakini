@@ -8,6 +8,11 @@ export const PATHS = {
   top: "/",
   login: "/login",
   onboarding: "/onboarding",
+  /**
+   * メールアドレスの登録（LINE・X など、メールアドレスを受け取れないログインで入った人が、手続きの前に通る。
+   * 設計判断 211）
+   */
+  email: "/onboarding/email",
   consent: "/onboarding/consent",
   area: "/onboarding/area",
   waitlist: "/waitlist",
@@ -94,6 +99,11 @@ export type OnboardingState = {
   termsVersion?: string;
   /** 同じメールの受信箱の前のアカウント（設計判断 185）。なければ null（入れなければ、ないものとして扱う） */
   duplicateAccount?: DuplicateAccount | null;
+  /**
+   * ログインしたアカウントにメールアドレスがあるか（Supabase の Auth の user.email。設計判断 211）。
+   * LINE・X などでメールアドレスを受け取れなかった人は false。入れなければ、あるものとして扱う
+   */
+  hasEmail?: boolean;
 };
 
 /** 利用できない状態（利用停止・退会済み） */
@@ -189,6 +199,7 @@ export function needsAgeVerificationSubmission(state: OnboardingState): boolean 
  * 先に年齢確認を出した人（入れ替える前に登録した人など）は、審査を待つ間に質問票とあなたのAIへ進める。
  * 本人確認のやり直しを頼まれた人（設計判断 83）は、ほかより先に年齢確認の画面へ。
  * 同じメールの受信箱で、すでに登録されている人（設計判断 185）は、どこへも進めない。
+ * メールアドレスのない人（設計判断 211）は、メールアドレスを登録するまで同意の画面へも進めない。
  */
 export function resolveNextPath(state: OnboardingState): AppPath {
   const { profile } = state;
@@ -196,6 +207,7 @@ export function resolveNextPath(state: OnboardingState): AppPath {
   if (isBlockedStatus(profile.status)) return PATHS.unavailable;
   const duplicate = duplicateAccountPath(state);
   if (duplicate) return duplicate;
+  if (state.hasEmail === false) return PATHS.email;
   if (!hasCurrentConsent(profile, currentTermsVersionOf(state))) return PATHS.consent;
   if (profile.prefecture === null) return PATHS.area;
   if (profile.status === "waitlisted") return PATHS.waitlist;
@@ -274,6 +286,11 @@ export const AGENT_PREVIEW_TEXT = {
   waiting: "AIどうしが話しています。30秒ほどかかります。",
 } as const;
 
+/** 設定とその下の画面（使い始める前から開ける） */
+function isSettingsPath(path: AppPath): boolean {
+  return path === PATHS.settings || path === PATHS.blocks || path === PATHS.acquaintances;
+}
+
 /**
  * 画面ごとのアクセス条件（設計書「画面一覧」のアクセス条件列）。
  * 条件を満たさないときは resolveNextPath の画面へ移す。
@@ -284,10 +301,15 @@ export function canAccess(path: AppPath, state: OnboardingState): boolean {
   // 同じメールの受信箱で、すでに登録されている人は、その案内の画面だけ（設定・退会も開かない。設計判断 185）
   const duplicate = duplicateAccountPath(state);
   if (duplicate) return path === duplicate;
+  // メールアドレスのない人（設計判断 211）は、登録の画面と設定（ログアウト・退会。知り合いを避ける・ブロックの一覧も）だけ
+  if (state.hasEmail === false) return path === PATHS.email || isSettingsPath(path);
   const current = currentTermsVersionOf(state);
   const inServiceFlow = isInServiceFlow(profile, current);
 
   switch (path) {
+    case PATHS.email:
+      // メールアドレスがある人は開かない（登録が済んだあとに戻る操作で開いたときは、次の画面へ）
+      return false;
     case PATHS.consent:
       // いまの規約に同意済みなら開かない（戻る操作や直接開いたときに、改定の同意を出さない。設計判断 175）
       return !hasCurrentConsent(profile, current);
@@ -313,9 +335,9 @@ export function canAccess(path: AppPath, state: OnboardingState): boolean {
         profile.questionnaire_completed_at !== null &&
         state.hasActivePersona
       );
+    // 知り合いを避ける（設計判断 207）は、審査待ちなど使い始める前から登録できるようにする
     case PATHS.settings:
     case PATHS.blocks:
-    // 知り合いを避ける（設計判断 207）は、審査待ちなど使い始める前から登録できるようにする
     case PATHS.acquaintances:
       return true;
     case PATHS.alreadyRegistered:

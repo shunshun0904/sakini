@@ -65,6 +65,7 @@ async function renderSettings(
     onManageSubscription = null,
     onOpenBlocks = jest.fn(),
     onOpenAcquaintances = jest.fn(),
+    onRegisterEmail = jest.fn(),
   }: {
     onUpdate?: jest.Mock;
     onDelete?: jest.Mock;
@@ -73,6 +74,7 @@ async function renderSettings(
     onManageSubscription?: jest.Mock | null;
     onOpenBlocks?: jest.Mock | null;
     onOpenAcquaintances?: jest.Mock | null;
+    onRegisterEmail?: jest.Mock | null;
   } = {},
 ) {
   const onOpenPage = jest.fn();
@@ -91,11 +93,13 @@ async function renderSettings(
       onManageSubscription={onManageSubscription}
       onOpenBlocks={onOpenBlocks}
       onOpenAcquaintances={onOpenAcquaintances}
+      onRegisterEmail={onRegisterEmail}
     />,
   );
   return {
     onOpenBlocks,
     onOpenAcquaintances,
+    onRegisterEmail,
     onUpdate,
     onOpenPage,
     onOpenProfile,
@@ -562,5 +566,13 @@ describe("SettingsView", () => {
         "このメールアドレスには変更できません。別のメールアドレスをお試しください。",
       ),
     ).toBeTruthy();
+  });
+
+  it("メールアドレスのない人（LINE・X などのログイン）には、変更の代わりに登録への入口を出す（設計判断 211）", async () => {
+    const { onRegisterEmail } = await renderSettings({ ...active, email: null });
+    expect(screen.getByText("未登録")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "メールアドレスを変更する" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "メールアドレスの登録へ" }));
+    expect(onRegisterEmail).toHaveBeenCalled();
   });
 });
