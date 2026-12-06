@@ -65,15 +65,30 @@ describe("メールのリンクの問い合わせを読む（設計判断 183）
 });
 
 describe("ボタンを押したときの確かめ（設計判断 183）", () => {
-  it("ログインは、確かめられたら next へ移す", async () => {
+  it("ログインは、確かめられたら前回のログインの方法を覚えて、next へ移す（設計判断 216）", async () => {
     const verify = ok({ id: "u1" });
     const syncBillingEmail = vi.fn(async () => undefined);
-    await expect(confirmEmailLink(login, { verify, syncBillingEmail })).resolves.toEqual({
+    const rememberLogin = vi.fn();
+    await expect(
+      confirmEmailLink(login, { verify, syncBillingEmail, rememberLogin }),
+    ).resolves.toEqual({
       status: "redirect",
       path: "/onboarding",
     });
     expect(verify).toHaveBeenCalledWith({ type: "email", token_hash: "t" });
     expect(syncBillingEmail).not.toHaveBeenCalled();
+    expect(rememberLogin).toHaveBeenCalledTimes(1);
+  });
+
+  it("ログインできなかったとき・メールアドレスの変更と登録では、前回のログインの方法を覚えない", async () => {
+    const syncBillingEmail = vi.fn(async () => undefined);
+    const rememberLogin = vi.fn();
+    const expired = new AuthApiError("Token has expired or is invalid", 403, "otp_expired");
+    await confirmEmailLink(login, { verify: failed(expired), syncBillingEmail, rememberLogin });
+    const done = { id: "u1", email: "new@example.com", new_email: null };
+    await confirmEmailLink(change, { verify: ok(done), syncBillingEmail, rememberLogin });
+    await confirmEmailLink(register, { verify: ok(done), syncBillingEmail, rememberLogin });
+    expect(rememberLogin).not.toHaveBeenCalled();
   });
 
   it("無効・期限切れは無効のページへ。止められた（429）・通信の失敗は、同じ画面で押し直せる", async () => {

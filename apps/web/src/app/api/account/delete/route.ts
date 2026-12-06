@@ -1,7 +1,9 @@
+import { cookies } from "next/headers";
 import { accountDeleteRequestSchema, redactError, type OkResponse } from "@sakini/shared";
 import { cancelSubscription, removeAccountData } from "@/lib/account-removal";
 import { requireRequestAuth } from "@/lib/auth";
 import { jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
+import { forgetLastLogin } from "@/lib/last-login";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -23,6 +25,8 @@ export const POST = withErrorHandling(async (request: Request) => {
   if (via === "cookie") {
     // ブラウザのセッション Cookie を消す（サーバー側のセッションは deleteUser で無効になっている）
     await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
+    // 前回のログインの方法も忘れる（アカウントはもうないため。設計判断 216。アプリは端末で消す）
+    forgetLastLogin(await cookies());
   }
 
   await saveWithdrawalReasons(admin, body.reasons ?? [], body.comment ?? "");

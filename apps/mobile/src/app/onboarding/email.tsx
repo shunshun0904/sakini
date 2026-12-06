@@ -1,19 +1,28 @@
-import { PATHS, emailRegistrationErrorText } from "@sakini/shared";
+import { PATHS, emailRegistrationErrorText, previousLoginToWarn } from "@sakini/shared";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect } from "react";
 import { AppState } from "react-native";
 import { EmailRegistrationView, type EmailCheckResult } from "@/components/email-registration";
+import { OtherAccountNotice } from "@/components/last-login";
 import { RegistrationFrame } from "@/components/registration-frame";
+import { useLastLogin } from "@/lib/last-login";
+import { oauthSignInProviders } from "@/lib/oauth-sign-in";
 import { useServices } from "@/lib/services";
-import { signOutHere } from "@/lib/sign-out";
+import { signOutHere, signOutToPreviousLogin } from "@/lib/sign-out";
 import type { AppSupabase } from "@/lib/supabase";
 import { useRegistrationScreen, type RegistrationContext } from "@/lib/use-registration";
 
-/** 確認を待っているメールアドレス（Supabase の user.new_email）を読む */
-async function loadEmail({ supabase }: RegistrationContext) {
+/**
+ * 確認を待っているメールアドレス（Supabase の user.new_email）と、登録の途中（まだ同意していない）かを読む。
+ * 登録の途中なら、前回この端末で別の方法でログインしていたときの注意を出す（Web と同じ。設計判断 216）
+ */
+async function loadEmail({ supabase, state }: RegistrationContext) {
   const { data, error } = await supabase.auth.getUser();
   if (error) throw error;
-  return { pendingEmail: data.user?.new_email ?? null };
+  return {
+    pendingEmail: data.user?.new_email ?? null,
+    newAccount: state.profile.consented_at === null,
+  };
 }
 
 /**
@@ -35,8 +44,9 @@ async function checkRegistered(supabase: AppSupabase): Promise<EmailCheckResult>
  */
 export default function EmailScreen() {
   const router = useRouter();
-  const { supabase, api } = useServices();
+  const { supabase, api, config } = useServices();
   const { result, reload } = useRegistrationScreen(PATHS.email, loadEmail);
+  const previousLogin = previousLoginToWarn(useLastLogin(), oauthSignInProviders(config));
 
   const check = useCallback(() => checkRegistered(supabase), [supabase]);
 
@@ -60,6 +70,14 @@ export default function EmailScreen() {
           onCheck={check}
           onOpenSettings={() => router.push("/settings")}
           onSignOut={() => void signOutHere(supabase, api)}
+          warning={
+            data.newAccount && previousLogin ? (
+              <OtherAccountNotice
+                previous={previousLogin}
+                onSwitchBack={() => signOutToPreviousLogin(supabase, api)}
+              />
+            ) : null
+          }
         />
       )}
     </RegistrationFrame>

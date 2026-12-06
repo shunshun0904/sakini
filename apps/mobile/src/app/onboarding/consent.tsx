@@ -1,13 +1,23 @@
 import { ApiError } from "@sakini/api-client";
-import { ALL_AGREEMENTS, PATHS, isConsentRenewal, type SignupAttribution } from "@sakini/shared";
+import {
+  ALL_AGREEMENTS,
+  PATHS,
+  isConsentRenewal,
+  previousLoginToWarn,
+  type SignupAttribution,
+} from "@sakini/shared";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { ConsentView, type ConsentError } from "@/components/consent-view";
+import { OtherAccountNotice } from "@/components/last-login";
 import { RegistrationFrame } from "@/components/registration-frame";
 import { installAttribution } from "@/lib/install-attribution";
 import { inviteCodes } from "@/lib/invite-code";
+import { lastLogins, useLastLogin } from "@/lib/last-login";
+import { oauthSignInProviders } from "@/lib/oauth-sign-in";
 import { routeAfterStep } from "@/lib/onboarding";
 import { useServices } from "@/lib/services";
+import { signOutToPreviousLogin } from "@/lib/sign-out";
 import { forgetTermsVersion } from "@/lib/terms-version";
 import { useRegistrationScreen, type RegistrationContext } from "@/lib/use-registration";
 import { openWebPage } from "@/lib/web";
@@ -30,12 +40,17 @@ async function loadConsent({ state }: RegistrationContext) {
   };
 }
 
-/** 同意（Web の /onboarding/consent と同じ）。規約が改定されたときも、ここで同意し直す */
+/**
+ * 同意（Web の /onboarding/consent と同じ）。規約が改定されたときも、ここで同意し直す。
+ * はじめての同意（登録）で、前回この端末で別の方法でログインしていたら、前のアカウントへ戻る道を出す。
+ * 同意したら、このアカウントで続けると決まったので、前の方法を忘れる（設計判断 216）
+ */
 export default function ConsentScreen() {
   const router = useRouter();
-  const { api, config } = useServices();
+  const { supabase, api, config } = useServices();
   const { result, reload } = useRegistrationScreen(PATHS.consent, loadConsent);
   const [notice, setNotice] = useState<string | undefined>(undefined);
+  const previousLogin = previousLoginToWarn(useLastLogin(), oauthSignInProviders(config));
 
   async function submit(
     inviteCode: string,
@@ -50,6 +65,7 @@ export default function ConsentScreen() {
         agreements: ALL_AGREEMENTS,
       });
       void inviteCodes.forget();
+      void lastLogins.settle();
       router.replace(routeAfterStep(response.next));
       return null;
     } catch (e) {
@@ -73,6 +89,14 @@ export default function ConsentScreen() {
           isRenewal={data.isRenewal}
           initialInviteCode={data.inviteCode}
           {...(notice ? { notice } : {})}
+          warning={
+            !data.isRenewal && previousLogin ? (
+              <OtherAccountNotice
+                previous={previousLogin}
+                onSwitchBack={() => signOutToPreviousLogin(supabase, api)}
+              />
+            ) : null
+          }
           onOpenPage={(page) => void openWebPage(config.webUrl, page)}
           onSubmit={(inviteCode) => submit(inviteCode, data.termsVersion, data.attribution)}
         />

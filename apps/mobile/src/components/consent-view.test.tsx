@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { CONSENT_ITEMS, PATHS } from "@sakini/shared";
+import { CONSENT_ITEMS, LAST_LOGIN_TEXT, PATHS } from "@sakini/shared";
 import { ConsentView } from "./consent-view";
+import { OtherAccountNotice } from "./last-login";
 
 async function checkAll() {
   for (const item of CONSENT_ITEMS) {
@@ -40,6 +41,21 @@ describe("ConsentView", () => {
     await checkAll();
     await fireEvent.press(screen.getByRole("button", { name: "同意して次へ" }));
     expect(onSubmit).toHaveBeenCalledWith("ABCD2345");
+  });
+
+  it("前回と違う方法でログインしたときの注意を、見出しの下に出す（設計判断 216）", async () => {
+    const onSwitchBack = jest.fn(async () => undefined);
+    await render(
+      <ConsentView
+        isRenewal={false}
+        warning={<OtherAccountNotice previous="line" onSwitchBack={onSwitchBack} />}
+        onOpenPage={jest.fn()}
+        onSubmit={jest.fn()}
+      />,
+    );
+    expect(screen.getByText(LAST_LOGIN_TEXT.otherAccount("line"))).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: LAST_LOGIN_TEXT.switchBack("line") }));
+    expect(onSwitchBack).toHaveBeenCalledTimes(1);
   });
 
   it("規約と プライバシーポリシーを、アプリの中のブラウザで開ける", async () => {

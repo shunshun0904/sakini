@@ -1,8 +1,17 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
-import { PATHS, REFERRAL_COOKIE, isConsentRenewal, normalizeReferralCode } from "@sakini/shared";
+import {
+  PATHS,
+  REFERRAL_COOKIE,
+  isConsentRenewal,
+  normalizeReferralCode,
+  previousLoginToWarn,
+} from "@sakini/shared";
 import { OnboardingSteps } from "@/components/onboarding-steps";
+import { OtherAccountNotice } from "@/components/other-account-notice";
 import { PageTitle } from "@/components/ui/card";
+import { readLastLogin } from "@/lib/last-login";
+import { enabledOAuthProviders } from "@/lib/oauth-login";
 import { requirePageAccess } from "@/lib/onboarding";
 import { ConsentForm } from "./consent-form";
 
@@ -12,7 +21,12 @@ export default async function ConsentPage() {
   // いまの規約に同意済みの人は、requirePageAccess が次の画面へ移す（設計判断 175）
   const { state } = await requirePageAccess(PATHS.consent);
   const isRenewal = isConsentRenewal(state.profile);
-  const inviteCode = normalizeReferralCode((await cookies()).get(REFERRAL_COOKIE)?.value);
+  const cookieStore = await cookies();
+  const inviteCode = normalizeReferralCode(cookieStore.get(REFERRAL_COOKIE)?.value);
+  // 前回と違う方法でログインして、新しいアカウントの登録を始めたときの注意（規約の改定の同意では出さない。設計判断 216）
+  const previousLogin = isRenewal
+    ? null
+    : previousLoginToWarn(readLastLogin(cookieStore), enabledOAuthProviders());
 
   return (
     <div>
@@ -21,6 +35,11 @@ export default async function ConsentPage() {
         title={isRenewal ? "規約が改定されました" : "はじめに、ご確認ください"}
         lead="Sakiniでは、「あなたのAI」があなたの代わりにお相手のAIと先に会話します。次の内容を確認し、すべてに同意してください。"
       />
+      {previousLogin ? (
+        <div className="mb-4">
+          <OtherAccountNotice previous={previousLogin} />
+        </div>
+      ) : null}
       <ConsentForm showInvite={!isRenewal} initialInviteCode={inviteCode ?? ""} />
     </div>
   );

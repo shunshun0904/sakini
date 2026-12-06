@@ -8,6 +8,7 @@ import { useRef, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import type { OAuthSignInResult } from "@/lib/oauth-sign-in";
 import { font, makeStyles, radius, space } from "@/theme";
+import { LastLoginMark } from "./last-login";
 import { Text } from "./text";
 import { Button, Notice } from "./ui";
 
@@ -18,12 +19,14 @@ import { Button, Notice } from "./ui";
  * - どれかを押している間は、どのボタンも押せない（ほかの操作の最中は disabled で止める）
  * - キャンセルしたときは何も出さない。失敗したときだけ、ボタンの上に赤い帯で知らせる（どのサービスかを文言で分ける）
  * - ログインできたら、セッションの変化（onAuthStateChange）で画面が進むので、ここでは何もしない
+ * - 前回この端末でログインした方法のボタンの上に「前回のログイン」の札を付ける（並びは変えない。設計判断 216）
  */
 export function OAuthSignInButtons({
   providers,
   signIn,
   disabled = false,
   onPendingChange,
+  lastProvider = null,
 }: {
   /** 出すボタン（出す順） */
   providers: readonly OAuthLoginProvider[];
@@ -32,6 +35,8 @@ export function OAuthSignInButtons({
   disabled?: boolean;
   /** 押してから結果が出るまでの間を、画面のほかの操作に知らせる */
   onPendingChange?: (pending: boolean) => void;
+  /** 前回この端末でログインした方法（札を付ける。いま出さないボタンなら何もしない） */
+  lastProvider?: OAuthLoginProvider | null;
 }) {
   const styles = useStyles();
   const [pending, setPending] = useState<OAuthLoginProvider | null>(null);
@@ -67,26 +72,26 @@ export function OAuthSignInButtons({
     <View style={styles.section}>
       <Text style={styles.divider}>{OAUTH_DIVIDER_TEXT}</Text>
       {error ? <Notice tone="danger">{error}</Notice> : null}
-      {providers.map((provider) =>
-        provider === "line" ? (
-          <LineSignInButton
-            key={provider}
-            onPress={() => void start(provider)}
-            disabled={locked}
-            busy={pending === provider}
-          />
-        ) : (
-          <Button
-            key={provider}
-            variant="secondary"
-            onPress={() => void start(provider)}
-            loading={pending === provider}
-            disabled={locked}
-          >
-            {OAUTH_LOGIN_TEXT[provider].button}
-          </Button>
-        ),
-      )}
+      {providers.map((provider) => (
+        <LastLoginMark key={provider} marked={provider === lastProvider}>
+          {provider === "line" ? (
+            <LineSignInButton
+              onPress={() => void start(provider)}
+              disabled={locked}
+              busy={pending === provider}
+            />
+          ) : (
+            <Button
+              variant="secondary"
+              onPress={() => void start(provider)}
+              loading={pending === provider}
+              disabled={locked}
+            >
+              {OAUTH_LOGIN_TEXT[provider].button}
+            </Button>
+          )}
+        </LastLoginMark>
+      ))}
     </View>
   );
 }

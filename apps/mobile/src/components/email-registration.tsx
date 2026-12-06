@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import {
   EMAIL_REGISTRATION_TEXT,
@@ -15,7 +15,8 @@ export type EmailCheckResult = "registered" | "notYet";
  * メールアドレスの登録（Web の /onboarding/email と同じ文言と流れ。設計判断 211）。
  * LINE・X など、メールアドレスを受け取れないログインで入った人が、登録の手続きの最初に使う。
  * 入力したメールアドレスに確認のメールを送る。メールのボタン（ブラウザで開く）を押すと登録が済む。
- * アプリに戻ったら「登録を確かめる」で読み直し、済んでいれば次の画面へ移る
+ * アプリに戻ったら「登録を確かめる」で読み直し、済んでいれば次の画面へ移る。
+ * warning は見出しの下に出す（前回と違う方法でログインしたときの注意。設計判断 216）
  */
 export function EmailRegistrationView({
   pendingEmail,
@@ -23,6 +24,7 @@ export function EmailRegistrationView({
   onCheck,
   onOpenSettings,
   onSignOut,
+  warning,
 }: {
   /** 確認を待っているメールアドレス（Supabase の user.new_email） */
   pendingEmail: string | null;
@@ -33,6 +35,8 @@ export function EmailRegistrationView({
   /** 設定を開く（退会はここから） */
   onOpenSettings: () => void;
   onSignOut: () => void;
+  /** 見出しのすぐ下に出す注意（前回と違う方法でログインしたとき。設計判断 216） */
+  warning?: ReactNode;
 }) {
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
@@ -78,6 +82,7 @@ export function EmailRegistrationView({
   return (
     <View style={styles.stack}>
       <Title title={EMAIL_REGISTRATION_TEXT.title} lead={EMAIL_REGISTRATION_TEXT.lead} />
+      {warning}
       {sentTo ? <Notice tone="ok">{EMAIL_REGISTRATION_TEXT.sent(sentTo)}</Notice> : null}
       {!sentTo && waiting ? <Notice>{EMAIL_REGISTRATION_TEXT.pending(waiting)}</Notice> : null}
       {waiting ? (

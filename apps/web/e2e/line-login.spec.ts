@@ -4,6 +4,8 @@ import type { AddressInfo } from "node:net";
 import { expect, test, type Page } from "@playwright/test";
 import {
   EMAIL_REGISTRATION_TEXT,
+  LAST_LOGIN_COOKIE,
+  LAST_LOGIN_TEXT,
   LINE_LOGIN_TEXT,
   OAUTH_DIVIDER_TEXT,
   OAUTH_FAILED_TEXT,
@@ -351,4 +353,29 @@ test("LINE から戻ってもログインできなかったときは、LINE で�
   await page.waitForURL((url) => url.searchParams.get("error") === "oauth_failed");
   expect(new URL(page.url()).searchParams.get("via")).toBe("line");
   await expect(page.getByText(LINE_LOGIN_TEXT.failed)).toBeVisible();
+});
+
+test("LINE から戻ると前回の方法を覚え、前回と違う方法なら、メールアドレスの登録の画面で注意を出す（設計判断 216）", async ({
+  page,
+  baseURL,
+}) => {
+  const profile = newProfile();
+  usedProfiles.push(profile);
+  fakeLine.answerAuthorize(() => ({ code: fakeLine.issueCode(profile) }));
+  // 前回はメールアドレスでログインしていた（このブラウザの Cookie）
+  await page
+    .context()
+    .addCookies([
+      { name: LAST_LOGIN_COOKIE, value: "email", url: baseURL ?? "http://localhost:3000" },
+    ]);
+
+  await pressLineButton(page);
+  await page.waitForURL((url) => url.pathname === PATHS.email);
+  await expect(page.getByText(LAST_LOGIN_TEXT.otherAccount("email"))).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: LAST_LOGIN_TEXT.switchBack("email") }),
+  ).toBeVisible();
+  const cookie = (await page.context().cookies()).find((c) => c.name === LAST_LOGIN_COOKIE);
+  expect(cookie?.value).toBe("line.email");
+  expect(cookie?.httpOnly).toBe(false);
 });

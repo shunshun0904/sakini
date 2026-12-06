@@ -88,6 +88,11 @@ export async function confirmEmailLink(
     verify: (params: { type: EmailOtpType; token_hash: string }) => Promise<VerifyResult>;
     /** メールアドレスを変えたら、決済サービスの顧客のメールアドレスもそろえる（POST /api/billing/email。設計判断 82） */
     syncBillingEmail: () => Promise<unknown>;
+    /**
+     * メールのリンクでログインできたときに、前回のログインの方法（メール）を覚える（設計判断 216）。
+     * メールアドレスの変更・登録は、ほかの方法でログインしたままなので覚えない
+     */
+    rememberLogin?: () => void;
   },
 ): Promise<EmailLinkResult> {
   let result: VerifyResult;
@@ -122,5 +127,6 @@ export async function confirmEmailLink(
     };
   }
 
+  deps.rememberLogin?.();
   return { status: "redirect", path: link.next };
 }

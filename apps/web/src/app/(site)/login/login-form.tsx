@@ -10,6 +10,7 @@ import {
   OAUTH_LOGIN_TEXT,
   OAUTH_PROVIDER_ID,
   OAUTH_QUERY_PARAMS,
+  type LoginMethod,
   type OAuthLoginProvider,
   verifyCodeErrorText,
 } from "@sakini/shared";
@@ -18,12 +19,15 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field, TextInput } from "@/components/ui/field";
 import { Turnstile } from "@/components/turnstile";
+import { rememberLoginInBrowser } from "@/lib/last-login";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { LastLoginBadge } from "./last-login-badge";
 import { LineLoginButton } from "./line-login-button";
 
 export function LoginForm({
   next,
   oauthProviders,
+  lastMethod,
   siteUrl,
   turnstileSiteKey,
   nonce,
@@ -31,6 +35,8 @@ export function LoginForm({
   next: string;
   /** メールの欄の下に出す、ほかのサービスのアカウントでのログインのボタン（設定で有効にしたものを、出す順に） */
   oauthProviders: readonly OAuthLoginProvider[];
+  /** 前回ログインした方法（その入力の欄・ボタンの上に印を付ける。ボタンの並びは変えない。設計判断 216） */
+  lastMethod: LoginMethod | null;
   siteUrl: string;
   /** CAPTCHA（Turnstile）のサイトキー。空なら確認なしで送る（設計判断 109） */
   turnstileSiteKey: string;
@@ -100,6 +106,8 @@ export function LoginForm({
       setError(verifyCodeErrorText(verifyError.status));
       return;
     }
+    // ログインの画面に「前回はメールアドレスでログインしました。」と出す（設計判断 216）
+    rememberLoginInBrowser("email");
     router.replace(next);
     router.refresh();
   }
@@ -164,60 +172,65 @@ export function LoginForm({
 
   return (
     <div className="space-y-6">
-      <Card>
-        <form method="post" onSubmit={sendLink} className="space-y-4">
-          <Field id="email" label="メールアドレス">
-            <TextInput
-              id="email"
-              name="email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </Field>
-          {captchaRequired ? (
-            <Turnstile
-              siteKey={turnstileSiteKey}
-              nonce={nonce}
-              resetKey={captchaKey}
-              onToken={(token) => {
-                setCaptchaToken(token);
-                if (token) setCaptchaFailed(false);
-              }}
-              onError={() => setCaptchaFailed(true)}
-            />
-          ) : null}
-          {captchaFailed ? (
-            <Alert tone="danger">
-              ロボットによる操作でないことの確認を読み込めませんでした。ページを読み込み直してください。
-            </Alert>
-          ) : null}
-          {error ? <Alert tone="danger">{error}</Alert> : null}
-          <Button type="submit" loading={pending} disabled={captchaRequired && !captchaToken}>
-            ログイン用のリンクを送る
-          </Button>
-        </form>
-      </Card>
+      <div>
+        {lastMethod === "email" ? <LastLoginBadge /> : null}
+        <Card>
+          <form method="post" onSubmit={sendLink} className="space-y-4">
+            <Field id="email" label="メールアドレス">
+              <TextInput
+                id="email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+            </Field>
+            {captchaRequired ? (
+              <Turnstile
+                siteKey={turnstileSiteKey}
+                nonce={nonce}
+                resetKey={captchaKey}
+                onToken={(token) => {
+                  setCaptchaToken(token);
+                  if (token) setCaptchaFailed(false);
+                }}
+                onError={() => setCaptchaFailed(true)}
+              />
+            ) : null}
+            {captchaFailed ? (
+              <Alert tone="danger">
+                ロボットによる操作でないことの確認を読み込めませんでした。ページを読み込み直してください。
+              </Alert>
+            ) : null}
+            {error ? <Alert tone="danger">{error}</Alert> : null}
+            <Button type="submit" loading={pending} disabled={captchaRequired && !captchaToken}>
+              ログイン用のリンクを送る
+            </Button>
+          </form>
+        </Card>
+      </div>
 
       {oauthProviders.length > 0 ? (
         <div className="space-y-3">
           <p className="text-center text-sm text-muted">{OAUTH_DIVIDER_TEXT}</p>
-          {oauthProviders.map((provider) =>
-            provider === "line" ? (
-              <LineLoginButton key={provider} onClick={() => void signInWithOAuth(provider)} />
-            ) : (
-              <Button
-                key={provider}
-                type="button"
-                variant="secondary"
-                onClick={() => void signInWithOAuth(provider)}
-              >
-                {OAUTH_LOGIN_TEXT[provider].button}
-              </Button>
-            ),
-          )}
+          {oauthProviders.map((provider) => (
+            <div key={provider}>
+              {lastMethod === provider ? <LastLoginBadge /> : null}
+              {provider === "line" ? (
+                <LineLoginButton onClick={() => void signInWithOAuth(provider)} />
+              ) : (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => void signInWithOAuth(provider)}
+                >
+                  {OAUTH_LOGIN_TEXT[provider].button}
+                </Button>
+              )}
+            </div>
+          ))}
         </div>
       ) : null}
 

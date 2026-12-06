@@ -21,6 +21,7 @@ export * from "./discover";
 export * from "./email-change";
 export * from "./face-check";
 export * from "./interests";
+export * from "./last-login";
 export * from "./likeness-review";
 export * from "./location";
 export * from "./login";

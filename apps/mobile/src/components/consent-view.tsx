@@ -5,7 +5,7 @@ import {
   type AppWebPage,
   type ConsentItemId,
 } from "@sakini/shared";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { font, makeStyles, radius, space } from "@/theme";
 import { OnboardingSteps } from "./onboarding-steps";
@@ -22,12 +22,14 @@ const LINKS: Partial<Record<ConsentItemId, { page: AppWebPage; label: string }>>
 
 /**
  * 同意の画面の中身（Web の /onboarding/consent と同じ項目と文言）。
- * 規約の改定で同意し直すときは、招待コードの欄を出さない
+ * 規約の改定で同意し直すときは、招待コードの欄を出さない。
+ * warning は見出しの下に出す（前回と違う方法でログインしたときの注意。設計判断 216）
  */
 export function ConsentView({
   isRenewal,
   initialInviteCode = "",
   notice,
+  warning,
   onOpenPage,
   onSubmit,
 }: {
@@ -36,6 +38,8 @@ export function ConsentView({
   initialInviteCode?: string;
   /** 見出しの下に出す案内（同意の画面を開いている間に、規約が改定されたときなど） */
   notice?: string;
+  /** 見出しのすぐ下に出す注意（前回と違う方法でログインしたとき。設計判断 216） */
+  warning?: ReactNode;
   onOpenPage: (page: AppWebPage) => void;
   /** 同意を送る。うまくいけば null（画面は呼ぶ側が移す） */
   onSubmit: (inviteCode: string) => Promise<ConsentError | null>;
@@ -65,6 +69,7 @@ export function ConsentView({
         title={isRenewal ? "規約が改定されました" : "はじめに、ご確認ください"}
         lead="Sakiniでは、「あなたのAI」があなたの代わりにお相手のAIと先に会話します。次の内容を確認し、すべてに同意してください。"
       />
+      {warning}
       {notice ? <Notice>{notice}</Notice> : null}
       {CONSENT_ITEMS.map((item) => {
         const link = LINKS[item.id];

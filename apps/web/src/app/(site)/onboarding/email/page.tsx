@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import Link from "next/link";
-import { EMAIL_REGISTRATION_TEXT, PATHS } from "@sakini/shared";
+import { EMAIL_REGISTRATION_TEXT, PATHS, previousLoginToWarn } from "@sakini/shared";
+import { OtherAccountNotice } from "@/components/other-account-notice";
 import { Button } from "@/components/ui/button";
 import { PageTitle } from "@/components/ui/card";
+import { readLastLogin } from "@/lib/last-login";
+import { enabledOAuthProviders } from "@/lib/oauth-login";
 import { requirePageAccess } from "@/lib/onboarding";
 import { EmailRegistration } from "./email-registration";
 
@@ -14,11 +18,17 @@ export const metadata: Metadata = { title: EMAIL_REGISTRATION_TEXT.title };
  * メールアドレスがある人は開けない（次に進む画面へ移す）
  */
 export default async function EmailRegistrationPage() {
-  const { user } = await requirePageAccess(PATHS.email);
+  const { user, state } = await requirePageAccess(PATHS.email);
+  // 前回と違う方法でログインして、新しいアカウントの登録を始めたときの注意（設計判断 216）
+  const previousLogin =
+    state.profile.consented_at === null
+      ? previousLoginToWarn(readLastLogin(await cookies()), enabledOAuthProviders())
+      : null;
 
   return (
     <div className="space-y-6">
       <PageTitle title={EMAIL_REGISTRATION_TEXT.title} lead={EMAIL_REGISTRATION_TEXT.lead} />
+      {previousLogin ? <OtherAccountNotice previous={previousLogin} /> : null}
       <EmailRegistration pendingEmail={user.new_email ?? null} />
       <p className="text-sm text-muted">
         {EMAIL_REGISTRATION_TEXT.leave}{" "}

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { LOGIN_CODE_DIGITS, LOGIN_LINK_TEXT, LOGIN_TEXT } from "@sakini/shared";
+import { LAST_LOGIN_COOKIE, LOGIN_CODE_DIGITS, LOGIN_LINK_TEXT, LOGIN_TEXT } from "@sakini/shared";
 import { extractLoginCode, extractLoginLink, uniqueEmail, waitForMail } from "./helpers";
 
 /**
@@ -38,6 +38,9 @@ test("メールの8桁の確認コードでログインできる。違うコー�
   await codeInput.fill(code);
   await page.getByRole("button", { name: "ログインする" }).click();
   await waitForOnboarding(page);
+  // 前回のログインの方法を覚える（設計判断 216）
+  const cookies = await page.context().cookies();
+  expect(cookies.find((cookie) => cookie.name === LAST_LOGIN_COOKIE)?.value).toBe("email");
 });
 
 test("リンクは開いただけでは使われず、ボタンを押すとログインする（先に別のブラウザで開かれても使える）", async ({
