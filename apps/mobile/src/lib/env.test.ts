@@ -18,6 +18,7 @@ describe("parseConfig", () => {
         googleAuthEnabled: false,
         lineAuthEnabled: false,
         xAuthEnabled: false,
+        facebookAuthEnabled: false,
       },
     });
   });
@@ -48,6 +49,13 @@ describe("parseConfig", () => {
     const off = parseConfig({ ...valid, xAuthEnabled: "on" }, { requireHttps: true });
     expect(on.ok && on.config.xAuthEnabled).toBe(true);
     expect(off.ok && off.config.xAuthEnabled).toBe(false);
+  });
+
+  it("Facebook のボタンは EXPO_PUBLIC_AUTH_FACEBOOK_ENABLED が true のときだけ出す（設計判断 214）", () => {
+    const on = parseConfig({ ...valid, facebookAuthEnabled: "true" }, { requireHttps: true });
+    const off = parseConfig({ ...valid, facebookAuthEnabled: "1" }, { requireHttps: true });
+    expect(on.ok && on.config.facebookAuthEnabled).toBe(true);
+    expect(off.ok && off.config.facebookAuthEnabled).toBe(false);
   });
 
   it("入っていない値を名前で知らせる", () => {

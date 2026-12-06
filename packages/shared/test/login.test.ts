@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  FACEBOOK_LOGIN_TEXT,
   GOOGLE_LOGIN_TEXT,
   LINE_LOGIN_TEXT,
   LOGIN_CODE_DIGITS,
@@ -47,7 +48,7 @@ describe("確認コード（設計判断 183）", () => {
   });
 });
 
-describe("ほかのサービスのアカウントでのログイン（設計判断 210・212・213）", () => {
+describe("ほかのサービスのアカウントでのログイン（設計判断 210・212・213・214）", () => {
   it("相手の画面でキャンセルした（access_denied だけ）ときだけ、キャンセルと見なす", () => {
     expect(isOAuthCancel("access_denied", null)).toBe(true);
     expect(isOAuthCancel("access_denied", "")).toBe(true);
@@ -61,31 +62,42 @@ describe("ほかのサービスのアカウントでのログイン（設計判�
     expect(isOAuthCancel(null, null)).toBe(false);
   });
 
-  it("ボタンは LINE・Google・X の順。LINE は Supabase のカスタムの連携（custom:line）、X は OAuth 2.0 の x（設計判断 213）", () => {
-    expect(OAUTH_LOGIN_PROVIDERS).toEqual(["line", "google", "x"]);
-    expect(OAUTH_PROVIDER_ID).toEqual({ line: "custom:line", google: "google", x: "x" });
+  it("ボタンは LINE・Google・X・Facebook の順。LINE は Supabase のカスタムの連携（custom:line）、X は OAuth 2.0 の x、Facebook は facebook（設計判断 213・214）", () => {
+    expect(OAUTH_LOGIN_PROVIDERS).toEqual(["line", "google", "x", "facebook"]);
+    expect(OAUTH_PROVIDER_ID).toEqual({
+      line: "custom:line",
+      google: "google",
+      x: "x",
+      facebook: "facebook",
+    });
     expect(OAUTH_LOGIN_TEXT.line).toBe(LINE_LOGIN_TEXT);
     expect(OAUTH_LOGIN_TEXT.google).toBe(GOOGLE_LOGIN_TEXT);
     expect(OAUTH_LOGIN_TEXT.x).toBe(X_LOGIN_TEXT);
+    expect(OAUTH_LOGIN_TEXT.facebook).toBe(FACEBOOK_LOGIN_TEXT);
     expect(LINE_LOGIN_TEXT.button).toBe("LINEでログイン");
     expect(X_LOGIN_TEXT.button).toBe("Xでログイン");
+    expect(FACEBOOK_LOGIN_TEXT.button).toBe("Facebookでログイン");
   });
 
   it("戻りの URL の via は、決めたサービスの名前だけを受け付ける", () => {
     expect(isOAuthLoginProvider("line")).toBe(true);
     expect(isOAuthLoginProvider("google")).toBe(true);
     expect(isOAuthLoginProvider("x")).toBe(true);
+    expect(isOAuthLoginProvider("facebook")).toBe(true);
     expect(isOAuthLoginProvider("custom:line")).toBe(false);
     expect(isOAuthLoginProvider("twitter")).toBe(false);
     expect(isOAuthLoginProvider("LINE")).toBe(false);
     expect(isOAuthLoginProvider("X")).toBe(false);
+    expect(isOAuthLoginProvider("Facebook")).toBe(false);
+    expect(isOAuthLoginProvider("instagram")).toBe(false);
     expect(isOAuthLoginProvider("toString")).toBe(false);
     expect(isOAuthLoginProvider(null)).toBe(false);
   });
 
-  it("Google はアカウントを毎回選んでもらい、LINE と X には何も付けない", () => {
+  it("Google はアカウントを毎回選んでもらい、LINE・X・Facebook には何も付けない", () => {
     expect(OAUTH_QUERY_PARAMS.google).toEqual({ prompt: "select_account" });
     expect(OAUTH_QUERY_PARAMS.line).toEqual({});
     expect(OAUTH_QUERY_PARAMS.x).toEqual({});
+    expect(OAUTH_QUERY_PARAMS.facebook).toEqual({});
   });
 });

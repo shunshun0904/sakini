@@ -8,6 +8,7 @@ const config = {
   googleAuthEnabled: false,
   lineAuthEnabled: false,
   xAuthEnabled: false,
+  facebookAuthEnabled: false,
 };
 
 function sessionSource(token: string | null) {

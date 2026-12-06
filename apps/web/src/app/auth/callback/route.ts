@@ -5,8 +5,8 @@ import { redirectToPath } from "@/lib/redirect-response";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 /**
- * ほかのサービスのアカウントでのログイン（Google・LINE・X。OAuth、PKCE）から戻ってきたときにセッションを確立する
- * （設計判断 210・212・213）。via は、ログインの画面が戻り先に付けた、押したボタンのサービスの名前（失敗の文言に使う）
+ * ほかのサービスのアカウントでのログイン（Google・LINE・X・Facebook。OAuth、PKCE）から戻ってきたときにセッションを確立する
+ * （設計判断 210・212・213・214）。via は、ログインの画面が戻り先に付けた、押したボタンのサービスの名前（失敗の文言に使う）
  */
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;

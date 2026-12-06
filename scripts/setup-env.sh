@@ -30,6 +30,8 @@ NEXT_PUBLIC_AUTH_GOOGLE_ENABLED=false
 NEXT_PUBLIC_AUTH_LINE_ENABLED=true
 # ローカルの X は、E2E（e2e/x-login.spec.ts）が作る偽の X だけ（設計判断 213）
 NEXT_PUBLIC_AUTH_X_ENABLED=true
+# ローカルの Facebook は、E2E（e2e/facebook-login.spec.ts）が作る偽の Facebook だけ（設計判断 214）
+NEXT_PUBLIC_AUTH_FACEBOOK_ENABLED=true
 SUPABASE_SECRET_KEY=$SECRET_KEY
 WORKER_URL=http://127.0.0.1:8000
 WORKER_SHARED_SECRET=$SHARED_SECRET

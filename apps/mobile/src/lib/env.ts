@@ -31,6 +31,12 @@ export type AppConfig = {
    * sakini://auth/callback を許可してから true にする
    */
   xAuthEnabled: boolean;
+  /**
+   * ログインの画面に「Facebookでログイン」を出すか（設計判断 214）。
+   * Meta の開発者のページでアプリを作って公開し、Supabase の Facebook を有効にし、戻り先に
+   * sakini://auth/callback を許可してから true にする
+   */
+  facebookAuthEnabled: boolean;
 };
 
 export type ConfigResult = { ok: true; config: AppConfig } | { ok: false; problems: string[] };
@@ -50,6 +56,8 @@ type RawConfig = Record<keyof typeof NAMES, string | undefined> & {
   lineAuthEnabled?: string;
   /** EXPO_PUBLIC_AUTH_X_ENABLED。"true" のときだけ X のボタンを出す */
   xAuthEnabled?: string;
+  /** EXPO_PUBLIC_AUTH_FACEBOOK_ENABLED。"true" のときだけ Facebook のボタンを出す */
+  facebookAuthEnabled?: string;
 };
 
 export function parseConfig(raw: RawConfig, options: { requireHttps: boolean }): ConfigResult {
@@ -71,6 +79,7 @@ export function parseConfig(raw: RawConfig, options: { requireHttps: boolean }):
         googleAuthEnabled: raw.googleAuthEnabled === "true",
         lineAuthEnabled: raw.lineAuthEnabled === "true",
         xAuthEnabled: raw.xAuthEnabled === "true",
+        facebookAuthEnabled: raw.facebookAuthEnabled === "true",
       },
     };
   }
@@ -100,6 +109,7 @@ export function readConfig(): ConfigResult {
       googleAuthEnabled: process.env.EXPO_PUBLIC_AUTH_GOOGLE_ENABLED,
       lineAuthEnabled: process.env.EXPO_PUBLIC_AUTH_LINE_ENABLED,
       xAuthEnabled: process.env.EXPO_PUBLIC_AUTH_X_ENABLED,
+      facebookAuthEnabled: process.env.EXPO_PUBLIC_AUTH_FACEBOOK_ENABLED,
     },
     { requireHttps: !__DEV__ },
   );

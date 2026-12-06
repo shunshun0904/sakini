@@ -187,7 +187,7 @@ npx --yes supabase@3.3.0 logout                  # 終わったらログアウ�
 
 `supabase/config.toml` はローカル開発用です（サイトURLが localhost など）。**そのまま `supabase config push` しないでください**。
 認証まわりはダッシュボードで設定します。
-本番では、下の表のうち SMTP Settings・Rate Limits・Google ログイン・LINE ログイン・X ログインのほかを、2026-11-26 に設定しました（SMTP と Rate Limits は 3.5 の SES の後）。
+本番では、下の表のうち SMTP Settings・Rate Limits・Google ログイン・LINE ログイン・X ログイン・Facebook ログインのほかを、2026-11-26 に設定しました（SMTP と Rate Limits は 3.5 の SES の後）。
 「Change Email Address」の件名と本文は、その後に設計判断 211 で変えました（メールアドレスの変更と、メールアドレスのない人の登録で共通。
 登録では前のメールアドレスがないので、「Email address changed」のお知らせは送られません）。LINE・X など、メールアドレスを
 受け取れないログインを有効にする前に、件名を入れ替えて本文を貼り直します（前の本文のままでも登録はできますが、確認のメールと、
@@ -209,6 +209,7 @@ Free プランで 2026-06-03 以降に作ったプロジェクトは、Supabase 
 | Providers → Google（任意） | Google ログインを使うときだけ、下の「Google ログイン（設計判断 210）」の順に有効にする                                           |
 | Providers → LINE（任意）   | Custom Providers に、LINE ログインを使うときだけ、下の「LINE ログイン（設計判断 212）」の順に作る                                |
 | Providers → X（任意）      | X / Twitter (OAuth 2.0) を、X ログインを使うときだけ、下の「X ログイン（設計判断 213）」の順に有効にする                         |
+| Providers → Facebook       | Facebook を、Facebook ログインを使うときだけ、下の「Facebook ログイン（設計判断 214）」の順に有効にする                          |
 
 メール配信のリンクの書き換え（クリック計測）は使わないでください。ログイン用のリンクが使えなくなることがあります。
 
@@ -430,6 +431,81 @@ LINE と Supabase の設定とチャネルの公開（1.〜7.）が済む前に�
   [X の GET /2/users/me](https://docs.x.com/x-api/users/get-users-me)、
   [X API の料金とクレジット](https://docs.x.com/x-api/getting-started/pricing)、
   [X API の請求の仕組み](https://docs.x.com/x-api/fundamentals/post-cap)
+
+**Facebook ログイン（設計判断 214）**
+
+ログインの画面に「Facebookでログイン」を出します（Web と、アプリはいまは Android だけ。LINE・Google・X の後ろに、Google・X と
+同じ文字だけのボタン）。Instagram のログインの代わりです（Instagram の、一般の利用者のアカウントで使える API は、2024年12月4日で終わっている）。Supabase に組み込みの「Facebook」（識別子は `facebook`）を使います。Google・LINE・X と同じく、
+ブラウザで Supabase の入口と Facebook の画面を開き、戻ってきたところで Supabase Auth がログインの鍵を出します。Facebook から
+メールアドレスを受け取れた人は、そのメールアドレスで登録され、受け取れない人（電話番号だけで Facebook に登録した人や、
+メールアドレスを渡すのを断った人など）は、同意の前にメールアドレスの登録（設計判断 211）へ進みます。CAPTCHA の確認は要りません。
+**順番を守ります**。Meta のアプリと Supabase の設定（1.〜8.）が済む前に、画面とアプリでボタンを出さない（9.・11. を最後にする）。
+
+1. 上の「Change Email Address」の件名と本文を入れ替える（済んでいれば要らない。メールアドレスの登録の確認のメールになる）
+2. Meta for Developers（`https://developers.facebook.com`）の My Apps → Create App で、アプリを作る（アプリ名は Sakini など）。
+   アプリの種類や用途（ユースケース）を聞かれたら、Facebook ログインで利用者を確かめて登録する用途（Supabase の資料では
+   「Authentication and Account Creation」）を選ぶ。画面の名前は変わることがあるので、操作するときに照らし合わせる
+3. Facebook Login の Settings の「Valid OAuth Redirect URIs」に `https://<プロジェクトの ref>.supabase.co/auth/v1/callback` を
+   入れて保存する（6. の Supabase の画面に出る Callback URL と同じもの）
+4. Use Cases の「Authentication and Account Creation」の Edit で、`public_profile` と `email` が「Ready for testing」になっている
+   ことを確かめる（`email` がなければ Add で足す。Supabase の資料で必須とされている手順で、`email` がないとメールアドレスを
+   受け取れない）。この2つの権限は、Meta の App Review が要らない
+5. Settings → Basic で、App ID を控え、App Secret を「Show」で出して控える。シークレットは Supabase にだけ入れ、リポジトリや
+   AWS には置かない（あとで作り直したときは、6. の Supabase の値も入れ替える）。同じ画面で、本番のモード（Live）にするのに
+   要る欄を埋めて保存する
+   - Privacy Policy URL：`https://<本番のドメイン>/privacy`、Terms of Service URL：`https://<本番のドメイン>/terms`
+   - User data deletion：データの削除の方法の URL（Data Deletion Instructions URL）に `https://<本番のドメイン>/account-deletion`
+     （退会の方法と消すデータのページ。Meta から削除の依頼を受け取る callback は作っていない）
+   - App Icon（Sakini のアイコン）・Category・App Purpose など、画面が求める欄
+6. Supabase の Authentication → Sign In / Providers の「Facebook」を開き、「Facebook enabled」をオンにして、5. の App ID を
+   「Facebook client ID」に、App Secret を「Facebook secret」に入れ、「Allow users without an email」をオンにして保存する
+   （メールアドレスを受け取れない人も入れて、ログインのあとで登録してもらう。オフだと、その人はログインできない）。
+   画面の Callback URL が 3. で入れたものと同じことを確かめる
+7. Authentication → URL Configuration の Redirect URLs に `sakini://auth/callback` があることを確かめる（Google ログインの 4.。
+   なければ、この形のまま足す。`**` を付けない）
+8. Meta のアプリを本番のモード（Live）にする。開発のモード（Development）の間は、アプリの役割（管理者・開発者・テスターなど）を
+   持つ人しか Facebook ログインを使えない。Live にするときに、データの使い方の確認（Data Use Checkup）やビジネス認証
+   （Business Verification）を求められたら、先に済ませる。ビジネス認証は、会社の情報とそれを示す書類で確かめるので、会社の
+   登記が済んでからになる（`docs/architecture.md` の「まだ決まっていないこと」）
+9. Web：GitHub の変数 `NEXT_PUBLIC_AUTH_FACEBOOK_ENABLED` を `true` にし、まだ出していないコミットでデプロイする（3.7。
+   出し終えたコミットで動かし直しても、ボタンは出ない）
+10. 確かめる（Web）：Facebook でログインすると、Facebook からメールアドレスを受け取れれば同意の画面へ、受け取れなければ
+    メールアドレスの登録の画面へ進む。Facebook の画面でキャンセルすると、何も出さずにログインの画面に戻る。ログアウトして
+    もう一度 Facebook で入ると、同じアカウントになる。「Facebookでのログインに失敗しました」と出て入れないときは、Supabase の
+    ダッシュボードの Auth のログで、どこで断られたかを見る。すぐに直せないときは、変数を `false` に戻して、まだ出していない
+    コミットでデプロイする
+11. アプリ：EAS の環境変数 `EXPO_PUBLIC_AUTH_FACEBOOK_ENABLED` を `true` にし（3.15 の 4. の表）、アプリの更新（3.15）か
+    ビルドで配る。ネイティブの部分は変わらないので、更新で足りる。Android で 10. と同じことを、Facebook のアプリを入れた端末と
+    入れていない端末の両方で確かめる
+
+- メールのコードで登録した人が、同じメールアドレスの Facebook で入ると、Supabase が自動で同じ利用者にまとめます（Google・X と
+  同じ。Supabase は Facebook から受け取ったメールアドレスを確かめ済みとして扱う。E2E で確かめた）。Facebook が確かめていない
+  メールアドレスを渡さないかは、Meta の資料では確かめられていません（`docs/architecture.md` の「まだ決まっていないこと」）
+- Supabase が Facebook から受け取って保存するものは、Facebook のユーザーの識別子、名前（姓・名と表示名）、プロフィール画像の
+  アドレス、受け取れたときはメールアドレスです（Supabase Auth のソースと手元の偽の Facebook で確かめた。プライバシーポリシーの
+  1.）。使うのはメールアドレスと識別子だけです
+- 偽の Facebook の E2E（`apps/web/e2e/facebook-login.spec.ts`）では確かめられないこと（本物の Facebook の画面・キャンセルの
+  戻り方・メールアドレスの受け取り・本番のモード）は、8.・10.・11. で初めて確かめます（`docs/architecture.md` の
+  「まだ決まっていないこと」）
+- ボタンに Facebook のロゴ（「f」）は置いていません（文字だけ）。Meta の資料は、Facebook のロゴを使うときは、Meta が配る公式の
+  ロゴを形や色を変えずに使うよう案内しています。ロゴを置くときは、LINE と同じく、オーナーが Meta の資料から公式の画像を用意します
+- Meta は、本番のモードのアプリに、年に1回のデータの使い方の確認（Data Use Checkup）を求めます。知らせが来たら、Facebook
+  ログインで受け取る情報は登録とログインにだけ使う、と答えます
+- iOS では出していません（Google・LINE・X と同じく、App Store の審査ガイドライン 4.8 のため。Sign in with Apple を作ってから出す）
+- Google Play のデータ セーフティ：Google・LINE・X と同じく、新しく申告するものはないと考えています（Facebook から受け取る情報は、
+  Facebook から Supabase へ直接渡る）。Play Console で申告するときに、この判断も確かめます
+- 出典（2026年12月6日に調べた。Supabase と Meta の資料は、この作業の環境から直接は開けず、Supabase の資料はリポジトリの原稿と
+  ダッシュボードのソース、Meta の資料は検索の結果で中身を確かめたので、操作するときに画面と照らし合わせる）：
+  [Supabase の Sign in with Facebook](https://supabase.com/docs/guides/auth/social-sign-in/auth-facebook)、
+  [Meta のアクセスレベル](https://developers.facebook.com/docs/graph-api/overview/access-levels/)、
+  [Meta のビジネス認証](https://developers.facebook.com/docs/development/release/business-verification)、
+  [Meta のアプリの基本設定](https://developers.facebook.com/docs/development/create-an-app/app-dashboard/basic-settings)、
+  [Meta のデータの削除の方法](https://developers.facebook.com/docs/development/create-an-app/app-dashboard/data-deletion-callback)、
+  [Meta の Data Use Checkup](https://developers.facebook.com/docs/resp-plat-initiatives/individual-processes/data-use-checkup)、
+  [Facebook ログインの権限の審査](https://developers.facebook.com/documentation/facebook-login/guides/permissions/review)、
+  [Facebook ログインの手動の流れ（キャンセルの戻り方）](https://developers.facebook.com/docs/facebook-login/guides/advanced/manual-flow)、
+  [Facebook ログインのボタンの決まり](https://developers.facebook.com/docs/facebook-login/userexperience)、
+  [Instagram Basic Display API の終了](https://developers.facebook.com/blog/post/2024/09/04/update-on-instagram-basic-display-api)
 
 **DB・API キー・組織の守り（設計判断 108）**
 
@@ -708,6 +784,7 @@ GitHub のリポジトリの Settings → Secrets and variables → Actions → 
 | `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED`      | `false`（2. の Google ログインの 5. で `true`）             |
 | `NEXT_PUBLIC_AUTH_LINE_ENABLED`        | `false`（2. の LINE ログインの 8. で `true`）               |
 | `NEXT_PUBLIC_AUTH_X_ENABLED`           | `false`（2. の X ログインの 8. で `true`）                  |
+| `NEXT_PUBLIC_AUTH_FACEBOOK_ENABLED`    | `false`（2. の Facebook ログインの 9. で `true`）           |
 | `NEXT_PUBLIC_SENTRY_DSN`               | 画面の Sentry の DSN（使わないなら入れない）                |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`       | Turnstile のサイトキー（2. の CAPTCHA。使うまでは入れない） |
 | `NEXT_PUBLIC_SITE_INDEXING`            | `true` で公開のページを検索に載せる（3.9。告知の日から）    |
@@ -1038,6 +1115,7 @@ main の CI が通る → Deploy to AWS：マイグレーション → 画面と
    | `EXPO_PUBLIC_AUTH_GOOGLE_ENABLED`      | Google ログインを有効にするときに `true`（2. の Google ログイン） |
    | `EXPO_PUBLIC_AUTH_LINE_ENABLED`        | LINE ログインを有効にするときに `true`（2. の LINE ログイン）     |
    | `EXPO_PUBLIC_AUTH_X_ENABLED`           | X ログインを有効にするときに `true`（2. の X ログイン）           |
+   | `EXPO_PUBLIC_AUTH_FACEBOOK_ENABLED`    | Facebook ログインを使うときに `true`（2. の Facebook ログイン）   |
    | `EXPO_PUBLIC_SENTRY_DSN`               | アプリの Sentry の DSN（5.。使わないなら入れない）                |
    | `EAS_PROJECT_ID`                       | 1. の ID（GitHub の変数と同じ値）                                 |
    | `SAKINI_ANDROID_PACKAGE`               | パッケージ名（例：`jp.example.sakini`。一度公開したら変えない）   |

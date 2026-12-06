@@ -43,6 +43,13 @@ export const publicEnv = {
     return process.env.NEXT_PUBLIC_AUTH_X_ENABLED === "true";
   },
   /**
+   * ログインの画面に「Facebookでログイン」を出すか（設計判断 214）。Meta の開発者のページでアプリを作って公開し、
+   * Supabase の Facebook を有効にしてから "true" にする（docs/deployment.md）
+   */
+  get facebookAuthEnabled(): boolean {
+    return process.env.NEXT_PUBLIC_AUTH_FACEBOOK_ENABLED === "true";
+  },
+  /**
    * CAPTCHA（Cloudflare Turnstile）のサイトキー（公開してよい値。設計判断 109）。空なら確認の部品を出さない。
    * Supabase で CAPTCHA を有効にするのは、これを入れてデプロイしたあと
    */

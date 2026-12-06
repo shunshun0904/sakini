@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import {
+  FACEBOOK_LOGIN_TEXT,
   GOOGLE_LOGIN_TEXT,
   LINE_LOGIN_TEXT,
   OAUTH_DIVIDER_TEXT,
@@ -15,6 +16,7 @@ const BOTH: OAuthLoginProvider[] = ["line", "google"];
 const lineButton = () => screen.getByRole("button", { name: LINE_LOGIN_TEXT.button });
 const googleButton = () => screen.getByRole("button", { name: GOOGLE_LOGIN_TEXT.button });
 const xButton = () => screen.getByRole("button", { name: X_LOGIN_TEXT.button });
+const facebookButton = () => screen.getByRole("button", { name: FACEBOOK_LOGIN_TEXT.button });
 // 押している間の Google のボタンは、文字の代わりに回る印が出る（名前では探せない）
 const busyButton = () => screen.getByRole("button", { busy: true });
 
@@ -36,7 +38,7 @@ function signedIn() {
   }));
 }
 
-describe("OAuthSignInButtons（設計判断 210・212・213）", () => {
+describe("OAuthSignInButtons（設計判断 210・212・213・214）", () => {
   it("「または」と、LINE・Google の順のボタンを出し、押したサービスで signIn を呼ぶ", async () => {
     const signIn = signedIn();
     // RNTL 14 では render と fireEvent が非同期（await する）
@@ -69,6 +71,23 @@ describe("OAuthSignInButtons（設計判断 210・212・213）", () => {
     await fireEvent.press(xButton());
     expect(signIn).toHaveBeenLastCalledWith("x");
     expect(screen.getByText(X_LOGIN_TEXT.failed)).toBeTruthy();
+  });
+
+  it("Facebook のボタンは X の後に出し、押すと Facebook で signIn を呼び、失敗は Facebook の文言で知らせる（設計判断 214）", async () => {
+    const signIn = jest
+      .fn<Promise<OAuthSignInResult>, [OAuthLoginProvider]>()
+      .mockResolvedValueOnce({ status: "failed", reason: "exchange" });
+    await render(
+      <OAuthSignInButtons providers={["line", "google", "x", "facebook"]} signIn={signIn} />,
+    );
+    const buttons = screen.getAllByRole("button");
+    expect(buttons).toHaveLength(4);
+    expect(buttons[2]).toBe(xButton());
+    expect(buttons[3]).toBe(facebookButton());
+
+    await fireEvent.press(facebookButton());
+    expect(signIn).toHaveBeenLastCalledWith("facebook");
+    expect(screen.getByText(FACEBOOK_LOGIN_TEXT.failed)).toBeTruthy();
   });
 
   it("出すボタンが1つもなければ、「または」も出さない", async () => {
