@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
+  ACQUAINTANCE_TEXT,
   AI_CHAT_TEXT,
   BLOCK_LIST_TEXT,
   EMAIL_CHANGE_TEXT,
@@ -130,6 +131,19 @@ export default async function SettingsPage() {
           <AiChatSetting initial={profile.ai_chat_open} />
         </section>
       ) : null}
+
+      {/* 知り合いを避ける（設計判断 207）。審査待ちなど、使い始める前から登録できるよう、状態によらず出す */}
+      <section className="space-y-2">
+        <h2 className="text-lg font-bold">{ACQUAINTANCE_TEXT.title}</h2>
+        <Card className="p-0">
+          <Link href={PATHS.acquaintances} className="block px-5 py-4">
+            <span className="block">{ACQUAINTANCE_TEXT.settingsLink}</span>
+            <span className="mt-1 block text-sm text-muted">
+              {ACQUAINTANCE_TEXT.settingsDescription}
+            </span>
+          </Link>
+        </Card>
+      </section>
 
       {canPause ? (
         // ブロックの解除と、さがすで非表示にした人を戻す（設計判断 182）

@@ -9,6 +9,8 @@ import {
   adminSiteNoticeResponseSchema,
   billingSessionResponseSchema,
   blockListResponseSchema,
+  acquaintanceCreateResponseSchema,
+  acquaintanceListResponseSchema,
   ageVerificationResponseSchema,
   agentGenerateResponseSchema,
   agentPreviewResponseSchema,
@@ -63,6 +65,9 @@ import {
   type ApiErrorCode,
   type BlockListResponse,
   type BlockRequest,
+  type AcquaintanceCreateResponse,
+  type AcquaintanceListResponse,
+  type AcquaintanceRequest,
   type AreaRequest,
   type AreaResponse,
   type BillingCheckoutRequest,
@@ -357,6 +362,22 @@ export function createApiClient(options: ApiClientOptions = {}) {
     /** ブロックを解除する（終えた本マッチングと、期限切れにした提案は戻らない。相手には知らせない） */
     unblock: (userId: string): Promise<OkResponse> =>
       request("DELETE", `/api/blocks/${encodeURIComponent(userId)}`, okResponseSchema),
+
+    /**
+     * 知り合いを避ける（設計判断 207）。会社・団体と学校の名前を登録すると、同じ名前を登録した人とは、次の夜から
+     * お相手にならない。名前は符号にして残すので、一覧は種類と登録した日だけ
+     */
+    acquaintances: {
+      /** 登録した名前の一覧（古い順）と、登録できる数 */
+      list: (): Promise<AcquaintanceListResponse> =>
+        request("GET", "/api/acquaintances", acquaintanceListResponseSchema),
+      /** 名前を登録する（同じ名前を登録した人がいるかどうかは返さない） */
+      add: (body: AcquaintanceRequest): Promise<AcquaintanceCreateResponse> =>
+        request("POST", "/api/acquaintances", acquaintanceCreateResponseSchema, body),
+      /** 登録を消す */
+      remove: (id: string): Promise<OkResponse> =>
+        request("DELETE", `/api/acquaintances/${encodeURIComponent(id)}`, okResponseSchema),
+    },
 
     /** 本マッチングを終える（お互いにメッセージを送れなくなる。理由は聞かず、運営にも知らせない） */
     endMatch: (matchId: string): Promise<OkResponse> =>

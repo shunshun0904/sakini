@@ -214,6 +214,28 @@ describe("canAccess", () => {
     expect(canAccess(PATHS.profile, s)).toBe(false);
     expect(canAccess(PATHS.waitlist, s)).toBe(true);
   });
+
+  it("知り合いを避ける（設計判断 207）は、使い始める前（登録の途中・待機リスト・審査待ち）から開ける", () => {
+    expect(canAccess(PATHS.acquaintances, state({}))).toBe(true);
+    expect(
+      canAccess(
+        PATHS.acquaintances,
+        state({ ...consented, prefecture: "27", status: "waitlisted" }),
+      ),
+    ).toBe(true);
+    expect(
+      canAccess(
+        PATHS.acquaintances,
+        state(
+          { ...consented, prefecture: "13", questionnaire_completed_at: "2026-11-23T00:00:00Z" },
+          { latestAgeVerificationStatus: "pending", hasActivePersona: true },
+        ),
+      ),
+    ).toBe(true);
+    // 利用停止と退会の人は「ご利用いただけません」の画面だけ
+    expect(canAccess(PATHS.acquaintances, state({ ...consented, status: "banned" }))).toBe(false);
+    expect(canAccess(PATHS.acquaintances, state({ status: "deleted" }))).toBe(false);
+  });
 });
 
 describe("本人確認のやり直し（設計判断 83）", () => {
@@ -289,6 +311,7 @@ describe("同じメールの受信箱で、すでに登録されている人（�
     expect(canAccess(PATHS.alreadyRegistered, fresh)).toBe(true);
     expect(canAccess(PATHS.consent, fresh)).toBe(false);
     expect(canAccess(PATHS.settings, fresh)).toBe(false);
+    expect(canAccess(PATHS.acquaintances, fresh)).toBe(false);
 
     const duplicate = { ...done, duplicateAccount: "registered" as const };
     expect(resolveNextPath(duplicate)).toBe(PATHS.alreadyRegistered);

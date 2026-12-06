@@ -1,4 +1,11 @@
 import { z } from "zod";
+import {
+  ACQUAINTANCE_KINDS,
+  ACQUAINTANCE_NAME_MAX_LENGTH,
+  ACQUAINTANCE_TEXT,
+  acquaintanceNameIsGeneric,
+  acquaintanceNameTooShort,
+} from "../acquaintance";
 import { AI_CHAT_ERROR_TEXT, AI_CHAT_QUESTION_MAX } from "../ai-chat";
 import { AI_REPORT_CATEGORY_VALUES, AI_REPORT_EXCERPT_MAX } from "../ai-report";
 import { PERSON_NAME_MAX_LENGTH, isAdult } from "../age";
@@ -788,6 +795,47 @@ export const discoverHideRequestSchema = z.object({
   userId: z.uuid({ error: "お相手が正しくありません" }),
 });
 export type DiscoverHideRequest = z.infer<typeof discoverHideRequestSchema>;
+
+// GET・POST /api/acquaintances、DELETE /api/acquaintances/{id}（知り合いを避ける。設計判断 207） ---------
+/**
+ * 知り合いを避けるための名前の登録。名前はサーバーが表記の揺れをならし、鍵付きの符号にしてから残す
+ * （名前そのものは残さない）。短すぎる名前と「会社」「大学」だけのような名前は、Web とアプリのフォームでも、
+ * 送る前にはじく
+ */
+export const acquaintanceRequestSchema = z.object({
+  kind: z.enum(ACQUAINTANCE_KINDS, { error: ACQUAINTANCE_TEXT.errors.kind }),
+  name: z
+    .string({ error: ACQUAINTANCE_TEXT.errors.empty })
+    .trim()
+    .min(1, { error: ACQUAINTANCE_TEXT.errors.empty })
+    .max(ACQUAINTANCE_NAME_MAX_LENGTH, { error: ACQUAINTANCE_TEXT.errors.tooLong })
+    .refine((v) => v.length === 0 || !acquaintanceNameTooShort(v), {
+      error: ACQUAINTANCE_TEXT.errors.tooShort,
+    })
+    .refine((v) => v.length === 0 || !acquaintanceNameIsGeneric(v), {
+      error: ACQUAINTANCE_TEXT.errors.generic,
+    }),
+});
+export type AcquaintanceRequest = z.infer<typeof acquaintanceRequestSchema>;
+
+/** 登録の一覧の1行（種類と登録した日時だけ。名前と符号は、本人にも返さない） */
+export const acquaintanceItemSchema = z.object({
+  id: z.string(),
+  kind: z.enum(ACQUAINTANCE_KINDS),
+  createdAt: z.string(),
+});
+export type AcquaintanceItem = z.infer<typeof acquaintanceItemSchema>;
+
+/** 本人の登録の一覧（古い順）と、登録できる数 */
+export const acquaintanceListResponseSchema = z.object({
+  items: z.array(acquaintanceItemSchema),
+  max: z.number().int(),
+});
+export type AcquaintanceListResponse = z.infer<typeof acquaintanceListResponseSchema>;
+
+/** 登録した1行（同じ名前の人がいるかは返さない） */
+export const acquaintanceCreateResponseSchema = z.object({ item: acquaintanceItemSchema });
+export type AcquaintanceCreateResponse = z.infer<typeof acquaintanceCreateResponseSchema>;
 
 // POST /api/billing/checkout、POST /api/billing/portal -------------------------
 /**

@@ -2129,6 +2129,7 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      add_acquaintance_key: { Args: { p_key: string; p_kind: string }; Returns: string };
       admin_age_check_summary: {
         Args: { p_since?: string };
         Returns: {
@@ -2519,6 +2520,7 @@ export type Database = {
           title: string;
         }[];
       };
+      delete_acquaintance_key: { Args: { p_id: string }; Returns: boolean };
       delete_push_tokens: { Args: { p_tokens: string[] }; Returns: number };
       detect_message_caution: {
         Args: { p_body: string };
@@ -2636,6 +2638,14 @@ export type Database = {
           seeking_gender: Database["public"]["Enums"]["gender"];
           style: Json;
           user_id: string;
+        }[];
+      };
+      list_my_acquaintance_keys: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          created_at: string;
+          id: string;
+          kind: string;
         }[];
       };
       list_my_blocks: {

@@ -44,6 +44,7 @@ export const USER_RATE_LIMITS = [
   "billingPortal",
   "billingEmail",
   "aiChat",
+  "acquaintance",
 ] as const;
 
 export type UserRateLimit = (typeof USER_RATE_LIMITS)[number];
