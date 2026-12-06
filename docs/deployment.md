@@ -439,8 +439,9 @@ unset value
   設計判断 152）。部品ごとに分けると、どれかから漏れたときに、その鍵だけを作り直せばよい（Supabase も部品ごとに分けるよう勧めている）。
   `terraform.tfvars` の `separate_supabase_secret_keys = true`（`terraform.tfvars.example` のとおり）で、部品ごとの鍵を使う
 - `worker-shared-secret` と `account-signal-secret` は、それぞれ `openssl rand -hex 32` で作った値。
-  `account-signal-secret` は端末と通信元と、年齢確認の氏名と生年月日を鍵付きのハッシュにする鍵（設計判断 100・188）。
-  変えると、それまでの記録や、承認した人と利用停止の人の氏名の符号と照らし合わせられなくなるので、一度入れたら変えない
+  `account-signal-secret` は端末と通信元と、年齢確認の氏名と生年月日と、知り合いを避ける名前を鍵付きのハッシュにする鍵
+  （設計判断 100・188・207）。変えると、それまでの記録や、承認した人と利用停止の人の氏名の符号、知り合いを避ける登録と
+  照らし合わせられなくなるので、一度入れたら変えない。入っていないと、知り合いを避ける名前の登録を受け付けない（Sentry に知らせる）
 - `mail-smtp-url` は次の「メール（Amazon SES）」で作る。Stripe の2つは「4. Stripe」で作る（まだなら仮の値を入れ、後で入れ直す）
 - `database-url` は Supabase の DB の接続先（Session pooler。パスワード入り）。毎晩のバックアップ（10.1）と、デプロイの前の
   マイグレーション（3.7。設計判断 199）だけが読む
