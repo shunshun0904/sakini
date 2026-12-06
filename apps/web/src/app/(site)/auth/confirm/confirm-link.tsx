@@ -6,6 +6,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api-client";
 import { confirmEmailLink, type EmailLink } from "@/lib/email-link";
+import { rememberLoginInBrowser } from "@/lib/last-login";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 /**
@@ -22,6 +23,8 @@ export function ConfirmLink({ link, button }: { link: EmailLink; button: string 
     const result = await confirmEmailLink(link, {
       verify: (params) => getSupabaseBrowserClient().auth.verifyOtp(params),
       syncBillingEmail: () => api.billing.syncEmail(),
+      // ログインの画面に「前回はメールアドレスでログインしました。」と出す（設計判断 216）
+      rememberLogin: () => rememberLoginInBrowser("email"),
     });
     if (result.status === "redirect") {
       // 読み込み直して移る（ログインした状態で画面を作り直す。リンクの URL は履歴に残さない）

@@ -1,20 +1,22 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import Link from "next/link";
 import {
   EMAIL_CHANGE_TEXT,
+  LAST_LOGIN_TEXT,
   OAUTH_FAILED_TEXT,
-  OAUTH_LOGIN_PROVIDERS,
   OAUTH_LOGIN_TEXT,
   PATHS,
   SIGNED_OUT_TEXT,
   isOAuthLoginProvider,
-  type OAuthLoginProvider,
+  lastLoginToShow,
 } from "@sakini/shared";
 import { PhaseBadge } from "@/components/phase-badge";
 import { PageTitle } from "@/components/ui/card";
 import { Alert } from "@/components/ui/alert";
 import { publicEnv } from "@/lib/env";
+import { readLastLogin } from "@/lib/last-login";
+import { enabledOAuthProviders } from "@/lib/oauth-login";
 import { safeNextPath } from "@/lib/redirect";
 import { getServicePhase } from "@/lib/service-phase";
 import { LoginForm } from "./login-form";
@@ -33,24 +35,15 @@ function errorMessage(error: unknown, via: unknown): string | null {
   return null;
 }
 
-/** 設定で有効にした、ほかのサービスのアカウントでのログイン（出す順。設計判断 210・212・213・214・215） */
-function enabledOAuthProviders(): OAuthLoginProvider[] {
-  const enabled: Record<OAuthLoginProvider, boolean> = {
-    line: publicEnv.lineAuthEnabled,
-    apple: publicEnv.appleAuthEnabled,
-    google: publicEnv.googleAuthEnabled,
-    x: publicEnv.xAuthEnabled,
-    facebook: publicEnv.facebookAuthEnabled,
-  };
-  return OAUTH_LOGIN_PROVIDERS.filter((provider) => enabled[provider]);
-}
-
 export default async function LoginPage(props: PageProps<"/login">) {
   const [searchParams, phase] = await Promise.all([props.searchParams, getServicePhase()]);
   const next = safeNextPath(typeof searchParams.next === "string" ? searchParams.next : null);
   const error = errorMessage(searchParams.error, searchParams.via);
   // ログアウトのあとに移ってきたとき（/auth/signout。設計判断 160）
   const signedOut = searchParams.signed_out === "1";
+  const oauthProviders = enabledOAuthProviders();
+  // 前回のログインの方法（このブラウザの Cookie。いま使えない方法は出さない。設計判断 216）
+  const lastMethod = lastLoginToShow(readLastLogin(await cookies()), oauthProviders);
 
   return (
     <div>
@@ -68,9 +61,15 @@ export default async function LoginPage(props: PageProps<"/login">) {
           <Alert tone="ok">{SIGNED_OUT_TEXT}</Alert>
         </div>
       ) : null}
+      {lastMethod ? (
+        <div className="mb-4">
+          <Alert tone="info">{LAST_LOGIN_TEXT.notice(lastMethod)}</Alert>
+        </div>
+      ) : null}
       <LoginForm
         next={next}
-        oauthProviders={enabledOAuthProviders()}
+        oauthProviders={oauthProviders}
+        lastMethod={lastMethod}
         siteUrl={publicEnv.siteUrl}
         turnstileSiteKey={publicEnv.turnstileSiteKey}
         nonce={(await headers()).get("x-nonce") ?? undefined}

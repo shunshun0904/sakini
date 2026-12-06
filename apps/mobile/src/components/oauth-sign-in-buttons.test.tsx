@@ -1,8 +1,9 @@
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { act, fireEvent, render, screen, within } from "@testing-library/react-native";
 import {
   APPLE_LOGIN_TEXT,
   FACEBOOK_LOGIN_TEXT,
   GOOGLE_LOGIN_TEXT,
+  LAST_LOGIN_TEXT,
   LINE_LOGIN_TEXT,
   OAUTH_DIVIDER_TEXT,
   X_LOGIN_TEXT,
@@ -213,5 +214,28 @@ describe("OAuthSignInButtons（設計判断 210・212・213・214・215）", () 
     await fireEvent.press(googleButton());
     expect(signIn).not.toHaveBeenCalled();
     expect(lineButton().props.accessibilityState).toMatchObject({ disabled: true, busy: false });
+  });
+
+  it("前回この端末でログインした方法のボタンの上にだけ札を付け、並びは変えない（設計判断 216）", async () => {
+    const view = await render(
+      <OAuthSignInButtons providers={BOTH} signIn={signedIn()} lastProvider="google" />,
+    );
+    const badges = screen.getAllByText(LAST_LOGIN_TEXT.badge);
+    expect(badges).toHaveLength(1);
+    // 札から外へたどって最初にボタンを含むまとまりは、Google のボタンだけを含む（LINE の上ではない）
+    let group = badges[0]!.parent;
+    while (group && within(group).queryAllByRole("button").length === 0) group = group.parent;
+    expect(group).toBeTruthy();
+    expect(within(group!).getAllByRole("button")).toEqual([googleButton()]);
+    // ボタンの並びは変えない
+    expect(screen.getAllByRole("button")).toEqual([lineButton(), googleButton()]);
+
+    // 前回の方法がない・いま出していない方法なら、札を出さない
+    await view.rerender(<OAuthSignInButtons providers={BOTH} signIn={signedIn()} />);
+    expect(screen.queryByText(LAST_LOGIN_TEXT.badge)).toBeNull();
+    await view.rerender(
+      <OAuthSignInButtons providers={BOTH} signIn={signedIn()} lastProvider="x" />,
+    );
+    expect(screen.queryByText(LAST_LOGIN_TEXT.badge)).toBeNull();
   });
 });

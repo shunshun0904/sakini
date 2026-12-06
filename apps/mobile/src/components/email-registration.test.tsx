@@ -1,15 +1,19 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { EMAIL_REGISTRATION_TEXT } from "@sakini/shared";
+import type { ReactNode } from "react";
+import { EMAIL_REGISTRATION_TEXT, LAST_LOGIN_TEXT } from "@sakini/shared";
 import { EmailRegistrationView, type EmailCheckResult } from "./email-registration";
+import { OtherAccountNotice } from "./last-login";
 
 async function renderView({
   pendingEmail = null,
   onSubmit = jest.fn(async () => undefined),
   onCheck = jest.fn(async (): Promise<EmailCheckResult> => "notYet"),
+  warning,
 }: {
   pendingEmail?: string | null;
   onSubmit?: jest.Mock;
   onCheck?: jest.Mock;
+  warning?: ReactNode;
 } = {}) {
   const onOpenSettings = jest.fn();
   const onSignOut = jest.fn();
@@ -20,6 +24,7 @@ async function renderView({
       onCheck={onCheck}
       onOpenSettings={onOpenSettings}
       onSignOut={onSignOut}
+      warning={warning}
     />,
   );
   return { onSubmit, onCheck, onOpenSettings, onSignOut };
@@ -86,5 +91,17 @@ describe("EmailRegistrationView（設計判断 211）", () => {
     expect(onOpenSettings).toHaveBeenCalled();
     await fireEvent.press(screen.getByRole("button", { name: EMAIL_REGISTRATION_TEXT.signOut }));
     expect(onSignOut).toHaveBeenCalled();
+  });
+
+  it("前回と違う方法でログインしたときの注意を、見出しの下に出す（設計判断 216）", async () => {
+    const onSwitchBack = jest.fn(async () => undefined);
+    await renderView({
+      warning: <OtherAccountNotice previous="facebook" onSwitchBack={onSwitchBack} />,
+    });
+    expect(screen.getByText(LAST_LOGIN_TEXT.otherAccount("facebook"))).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole("button", { name: LAST_LOGIN_TEXT.switchBack("facebook") }),
+    );
+    expect(onSwitchBack).toHaveBeenCalledTimes(1);
   });
 });

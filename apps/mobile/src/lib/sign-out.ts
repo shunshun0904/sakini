@@ -1,4 +1,5 @@
 import type { AppApi } from "@/lib/api";
+import { lastLogins, type LastLoginStore } from "@/lib/last-login";
 import { forgetPushToken } from "@/lib/push";
 import type { AppSupabase } from "@/lib/supabase";
 
@@ -10,16 +11,30 @@ let noticePending = false;
  * プッシュ通知の宛先を先に消す（ログアウトの後は本人として消せないため。設計判断 102）。
  * ログアウトするとセッションが消え、画面は自動でログインの画面に切り替わる（_layout.tsx）。
  * 切り替わる前に印を付けておき、ログインの画面で「ログアウトしました。」と1回だけ出す。
- * ログアウトできなかったときは印を外す
+ * ログアウトできなかったときは印を外す。戻り値はログアウトできたか
  */
 export async function signOutHere(
   supabase: Pick<AppSupabase, "auth">,
   api: Pick<AppApi, "unregisterPushToken">,
-): Promise<void> {
+): Promise<boolean> {
   await forgetPushToken(api);
   noticePending = true;
   const { error } = await supabase.auth.signOut();
   if (error) noticePending = false;
+  return !error;
+}
+
+/**
+ * 別のアカウントの注意から「ログアウトして◯◯でログインし直す」を選んだとき（設計判断 216）。
+ * ログアウトできたら、前回のログインを前の方法に戻す（ログインの画面に、前の方法の案内と印が出る。Web の
+ * /auth/signout?switch=previous と同じ）。ログアウトできなかったときは戻さない（同意の画面に注意を残す）
+ */
+export async function signOutToPreviousLogin(
+  supabase: Pick<AppSupabase, "auth">,
+  api: Pick<AppApi, "unregisterPushToken">,
+  store: Pick<LastLoginStore, "switchBack"> = lastLogins,
+): Promise<void> {
+  if (await signOutHere(supabase, api)) await store.switchBack();
 }
 
 /** ログアウトしたことを知らせるか。読んだら印を外す（ログインの画面を開くたびに出さないように） */

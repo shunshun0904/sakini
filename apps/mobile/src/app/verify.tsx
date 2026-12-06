@@ -9,9 +9,13 @@ import { useState } from "react";
 import { useCaptcha } from "@/components/captcha";
 import { Brand, Button, Card, Muted, Notice, Screen, TextField, Title } from "@/components/ui";
 import { CAPTCHA_ERROR_MESSAGE, normalizeCode, sendCodeErrorMessage } from "@/lib/auth-messages";
+import { lastLogins } from "@/lib/last-login";
 import { useServices } from "@/lib/services";
 
-/** 確認コードを入れてログインする。成功するとセッションが入り、ホームへ移る（src/app/_layout.tsx） */
+/**
+ * 確認コードを入れてログインする。成功するとセッションが入り、ホームへ移る（src/app/_layout.tsx）。
+ * ログインできたら、この端末にメールアドレスでログインしたことを覚える（設計判断 216）
+ */
 export default function VerifyScreen() {
   const { email } = useLocalSearchParams<{ email?: string }>();
   const { supabase, config } = useServices();
@@ -50,6 +54,7 @@ export default function VerifyScreen() {
     setPending(false);
     // 確かめが続いて Supabase に止められた（429）ときは、時間をおくよう伝える（設計判断 183）
     if (verifyError) setError(verifyCodeErrorText(verifyError.status));
+    else void lastLogins.record("email");
   }
 
   async function resend() {

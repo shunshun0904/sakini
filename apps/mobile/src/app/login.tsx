@@ -1,4 +1,11 @@
-import { EMAIL_CHANGE_TEXT, LOGIN_CODE_DIGITS, PATHS } from "@sakini/shared";
+import {
+  EMAIL_CHANGE_TEXT,
+  LAST_LOGIN_TEXT,
+  LOGIN_CODE_DIGITS,
+  PATHS,
+  lastLoginToShow,
+  type OAuthLoginProvider,
+} from "@sakini/shared";
 import { router } from "expo-router";
 import { useState } from "react";
 import { z } from "zod";
@@ -14,10 +21,12 @@ import {
   Title,
 } from "@/components/ui";
 import { useCaptcha } from "@/components/captcha";
+import { LastLoginMark } from "@/components/last-login";
 import { OAuthSignInButtons } from "@/components/oauth-sign-in-buttons";
 import { PhaseFrame } from "@/components/phase-badge";
 import { SignedOutNotice } from "@/components/signed-out-notice";
 import { CAPTCHA_ERROR_MESSAGE, sendCodeErrorMessage } from "@/lib/auth-messages";
+import { lastLogins, useLastLogin } from "@/lib/last-login";
 import { oauthSignInProviders, signInWithOAuthProvider } from "@/lib/oauth-sign-in";
 import { useServicePhase } from "@/lib/phase-notice";
 import { useServices } from "@/lib/services";
@@ -28,6 +37,7 @@ const emailSchema = z.email();
 /**
  * 登録・ログイン：メールアドレスに確認コードを送る（パスワードは使わない）。
  * 設定が有効なら、LINE・Apple・Google・X・Facebook のアカウントでも続けられる（いまは Android だけ。設計判断 210・212・213・214・215）。
+ * この端末で前回ログインした方法を、上の案内とその欄・ボタンの上の札で知らせる（いま使えない方法は出さない。設計判断 216）。
  * 下の「審査用のログイン」は、Google Play の審査用アカウントだけが使う（設計判断 76）
  */
 export default function LoginScreen() {
@@ -41,6 +51,9 @@ export default function LoginScreen() {
   const captcha = useCaptcha(config.captchaEnabled, config.webUrl);
   // 事前登録・β版なら、右上の帯と最初に1回だけのお知らせを出す（設計判断 140）
   const phase = useServicePhase(supabase);
+  const providers = oauthSignInProviders(config);
+  // 前回この端末でログインした方法（設計判断 216）
+  const lastMethod = lastLoginToShow(useLastLogin(), providers);
 
   async function sendCode() {
     if (oauthPending) return;
@@ -79,6 +92,13 @@ export default function LoginScreen() {
     router.push({ pathname: "/verify", params: { email: address } });
   }
 
+  async function signInWith(provider: OAuthLoginProvider) {
+    const result = await signInWithOAuthProvider(supabase, config, provider);
+    // ログインできたら、この端末に方法を覚える（設計判断 216）
+    if (result.status === "signed-in") void lastLogins.record(provider);
+    return result;
+  }
+
   return (
     <PhaseFrame phase={phase}>
       <Screen>
@@ -88,30 +108,34 @@ export default function LoginScreen() {
           lead={`メールアドレスに届く${LOGIN_CODE_DIGITS}桁の確認コードで、登録とログインができます。パスワードは不要です。`}
         />
         <SignedOutNotice />
-        <Card>
-          <TextField
-            label="メールアドレス"
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="email"
-            textContentType="emailAddress"
-            returnKeyType="send"
-            onSubmitEditing={() => void sendCode()}
-          />
-          {captcha.view}
-          {error ? <Notice tone="danger">{error}</Notice> : null}
-          <Button onPress={() => void sendCode()} loading={pending} disabled={oauthPending}>
-            確認コードを送る
-          </Button>
-        </Card>
+        {lastMethod ? <Notice>{LAST_LOGIN_TEXT.notice(lastMethod)}</Notice> : null}
+        <LastLoginMark marked={lastMethod === "email"}>
+          <Card>
+            <TextField
+              label="メールアドレス"
+              value={email}
+              onChangeText={setEmail}
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="email"
+              textContentType="emailAddress"
+              returnKeyType="send"
+              onSubmitEditing={() => void sendCode()}
+            />
+            {captcha.view}
+            {error ? <Notice tone="danger">{error}</Notice> : null}
+            <Button onPress={() => void sendCode()} loading={pending} disabled={oauthPending}>
+              確認コードを送る
+            </Button>
+          </Card>
+        </LastLoginMark>
         <OAuthSignInButtons
-          providers={oauthSignInProviders(config)}
-          signIn={(provider) => signInWithOAuthProvider(supabase, config, provider)}
+          providers={providers}
+          signIn={signInWith}
           disabled={pending}
           onPendingChange={setOAuthPending}
+          lastProvider={lastMethod === "email" ? null : lastMethod}
         />
         <Muted>
           登録すると、次の画面で利用規約とプライバシーポリシーへの同意をお願いします。18歳未満の方はご利用いただけません。

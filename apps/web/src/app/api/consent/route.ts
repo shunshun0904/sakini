@@ -8,6 +8,7 @@ import {
   normalizeReferralCode,
   parseDuplicateAccount,
   resolveNextPath,
+  settleLastLogin,
   type ConsentResponse,
   type ReferralClaimResult,
   type TermsVersionResponse,
@@ -15,6 +16,7 @@ import {
 import { requireRequestAuth } from "@/lib/auth";
 import { recordAccountSignals } from "@/lib/account-signals";
 import { HttpError, clientIp, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
+import { updateLastLogin } from "@/lib/last-login";
 import { loadOnboardingState } from "@/lib/onboarding";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { recordSignupAttribution, signupAttributionOf } from "@/lib/signup-attribution";
@@ -103,6 +105,8 @@ export const POST = withErrorHandling(async (request: Request) => {
   if (via === "cookie") {
     cookieStore.delete(REFERRAL_COOKIE);
     cookieStore.delete(ATTRIBUTION_COOKIE);
+    // このアカウントで続けると決まったので、前回と違う方法でのログインの注意をもう出さない（設計判断 216。アプリは端末で消す）
+    updateLastLogin(cookieStore, settleLastLogin, new URL(request.url).protocol === "https:");
   }
 
   return jsonResponse<ConsentResponse>({

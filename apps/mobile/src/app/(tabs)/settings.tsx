@@ -5,6 +5,7 @@ import { ActivityIndicator, AppState, Linking } from "react-native";
 import { SettingsView } from "@/components/settings-view";
 import { Button, Muted, Notice, Screen, Title } from "@/components/ui";
 import { appVersionLabel } from "@/lib/app-update";
+import { lastLogins } from "@/lib/last-login";
 import { locationPermission, readApproximateCell } from "@/lib/location";
 import { useServices, useSession } from "@/lib/services";
 import { signOutHere } from "@/lib/sign-out";
@@ -86,6 +87,8 @@ export default function SettingsScreen() {
       ...(reasons.length > 0 ? { reasons } : {}),
       ...(comment.trim() ? { comment } : {}),
     });
+    // この端末に覚えた前回のログインの方法も消す（設計判断 216）
+    await lastLogins.forget();
     // サーバーではログインがもう無効。端末に残ったログインの状態を消すと、ログインの画面に移る
     await supabase.auth.signOut({ scope: "local" });
   }
