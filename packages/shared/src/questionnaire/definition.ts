@@ -222,7 +222,7 @@ export const QUESTIONNAIRE: readonly QuestionnaireStep[] = [
         id: "self_intro",
         type: "text",
         label: "自己紹介",
-        help: "あなたのAIが、あなたらしく話すための材料になります。100文字以上あると、あなたのことがより伝わります。連絡先や勤務先は書かないでください。",
+        help: "あなたのAIが、あなたらしく話すための材料になります。100文字以上あると、あなたのことがより伝わります。連絡先や、勤務先・学校の名前は書かないでください。",
         required: true,
         minLength: 30,
         maxLength: 400,
