@@ -26,8 +26,8 @@ select ok(
 );
 select is(
   pg_get_function_arguments('public.create_test_agent(integer)'::regprocedure),
-  'p_limit integer DEFAULT 84',
-  '上限の既定は84人'
+  'p_limit integer DEFAULT 100',
+  '上限の既定は100人（20261206120000_test_agents_limit_100.sql で84人から上げた）'
 );
 
 set local role authenticated;
