@@ -187,7 +187,7 @@ npx --yes supabase@3.3.0 logout                  # 終わったらログアウ�
 
 `supabase/config.toml` はローカル開発用です（サイトURLが localhost など）。**そのまま `supabase config push` しないでください**。
 認証まわりはダッシュボードで設定します。
-本番では、下の表のうち SMTP Settings・Rate Limits・Google ログインのほかを、2026-11-26 に設定しました（SMTP と Rate Limits は 3.5 の SES の後）。
+本番では、下の表のうち SMTP Settings・Rate Limits・Google ログイン・LINE ログインのほかを、2026-11-26 に設定しました（SMTP と Rate Limits は 3.5 の SES の後）。
 「Change Email Address」の件名と本文は、その後に設計判断 211 で変えました（メールアドレスの変更と、メールアドレスのない人の登録で共通。
 登録では前のメールアドレスがないので、「Email address changed」のお知らせは送られません）。LINE・X など、メールアドレスを
 受け取れないログインを有効にする前に、件名を入れ替えて本文を貼り直します（前の本文のままでも登録はできますが、確認のメールと、
@@ -207,6 +207,7 @@ Free プランで 2026-06-03 以降に作ったプロジェクトは、Supabase 
 | Rate Limits                | 認証メールの送信上限（独自の SMTP では、既定で1時間に30人分）を、見込みの登録数に合わせる。コードの確かめの上限は既定のまま      |
 | Multi-Factor               | 認証アプリ（TOTP）を有効にする（運営者の管理画面で必須）。                                                                       |
 | Providers → Google（任意） | Google ログインを使うときだけ、下の「Google ログイン（設計判断 210）」の順に有効にする                                           |
+| Providers → LINE（任意）   | Custom Providers に、LINE ログインを使うときだけ、下の「LINE ログイン（設計判断 212）」の順に作る                                |
 
 メール配信のリンクの書き換え（クリック計測）は使わないでください。ログイン用のリンクが使えなくなることがあります。
 
@@ -245,7 +246,7 @@ Free プランで 2026-06-03 以降に作ったプロジェクトは、Supabase 
 
 ログインの画面に「Googleアカウントで続ける」を出します（Web と、アプリはいまは Android だけ）。どちらも、ブラウザで Supabase の
 入口と Google の画面を開き、戻ってきたところで Supabase Auth がログインの鍵を出します（アプリは PKCE で受け取る。
-`apps/mobile/src/lib/google-sign-in.ts`）。メールのコードで登録した人が同じメールアドレスの Google アカウントで入ると、
+`apps/mobile/src/lib/oauth-sign-in.ts`）。メールのコードで登録した人が同じメールアドレスの Google アカウントで入ると、
 Supabase が自動で同じ利用者にまとめます。CAPTCHA の確認は要りません。**順番を守ります**。Google と Supabase の設定（1.〜4.）が
 済む前に、画面とアプリでボタンを出さない（5.・6. を最後にする）。
 
@@ -296,6 +297,72 @@ Supabase が自動で同じ利用者にまとめます。CAPTCHA の確認は要
   [Google の Branding のヘルプ](https://support.google.com/cloud/answer/15549049)、
   [App Store Review Guidelines](https://developer.apple.com/app-store/review/guidelines/)、
   [Google Play のデータ セーフティのヘルプ](https://support.google.com/googleplay/android-developer/answer/10787469)
+
+**LINE ログイン（設計判断 212）**
+
+ログインの画面に「LINEでログイン」を出します（Web と、アプリはいまは Android だけ）。Supabase には LINE の組み込みがないので、
+Supabase のカスタムの連携（Custom Providers の手入力の OAuth2。識別子は `custom:line`）で LINE ログイン v2.1 につなぎます。
+Google と同じく、ブラウザで Supabase の入口と LINE の画面を開き、戻ってきたところで Supabase Auth がログインの鍵を出します
+（アプリは PKCE で受け取る。`apps/mobile/src/lib/oauth-sign-in.ts`）。LINE からはメールアドレスを受け取らないので、初めて LINE で
+入った人は、同意の前にメールアドレスの登録（設計判断 211）へ進みます。CAPTCHA の確認は要りません。**順番を守ります**。
+LINE と Supabase の設定とチャネルの公開（1.〜7.）が済む前に、画面とアプリでボタンを出さない（8.・10. を最後にする）。
+
+1. 上の「Change Email Address」の件名と本文を入れ替える（済んでいれば要らない。メールアドレスの登録の確認のメールになる）
+2. LINE Developers コンソールで、プロバイダー（会社。なければ作る）の下に LINE ログインのチャネルを作る。アプリタイプは
+   「ウェブアプリ」（アプリも、ブラウザで Web と同じ入口を使う）。チャネル名（Sakini）などは画面の案内に従って入れる
+3. チャネルの「LINEログイン設定」タブで、コールバック URL に `https://<プロジェクトの ref>.supabase.co/auth/v1/callback` を入れる
+   （5. の Supabase の画面に出る Callback URL と同じもの）
+4. 「チャネル基本設定」タブのチャネル ID とチャネルシークレットを控える。シークレットは Supabase にだけ入れ、リポジトリや AWS には
+   置かない。同じタブの OpenID Connect のメールアドレスの取得権限は申請しない（メールアドレスは受け取らない）
+5. Supabase の Authentication → Providers の「Custom Providers」で「New Provider」を押し（「Enable Custom Providers」が出ていれば、
+   先にそれを押す）、次の値で作る。画面の Callback URL が 3. で入れたものと同じことを確かめ、「Create and enable provider」で作る
+
+   | 欄                        | 値                                                                                             |
+   | ------------------------- | ---------------------------------------------------------------------------------------------- |
+   | Provider Identifier       | `line`（前に `custom:` が付き `custom:line` になる。画面とアプリはこの名前で呼ぶので変えない） |
+   | Display Name              | `LINE`                                                                                         |
+   | Configuration Method      | Manual configuration                                                                           |
+   | Issuer URL                | `https://access.line.me`（この画面では必須。手入力の OAuth2 では使わない）                     |
+   | Authorization URL         | `https://access.line.me/oauth2/v2.1/authorize`                                                 |
+   | Token URL                 | `https://api.line.me/oauth2/v2.1/token`                                                        |
+   | Userinfo URL              | `https://api.line.me/oauth2/v2.1/userinfo`                                                     |
+   | JWKS URI                  | `https://api.line.me/oauth2/v2.1/certs`（手入力の OAuth2 では使わない）                        |
+   | Client ID・Client Secret  | 4. のチャネル ID とチャネルシークレット                                                        |
+   | Scopes                    | `openid, profile`（`email` は入れない）                                                        |
+   | Allow users without email | オン（LINE からメールアドレスを受け取らないため。オフのままだとログインできない）              |
+
+6. Authentication → URL Configuration の Redirect URLs に `sakini://auth/callback` があることを確かめる（Google ログインの 4.。
+   なければ、この形のまま足す。`**` を付けない）
+7. LINE Developers コンソールで、チャネルを「開発中」から「公開済み」にする。「開発中」の間は、チャネルの Admin か Tester の
+   権限を持つ人しか LINE ログインを使えない
+8. Web：GitHub の変数 `NEXT_PUBLIC_AUTH_LINE_ENABLED` を `true` にし、まだ出していないコミットでデプロイする（3.7。
+   出し終えたコミットで動かし直しても、ボタンは出ない）
+9. 確かめる（Web）：LINE でログインすると、メールアドレスの登録の画面に進み、確認のメールのボタンを押すと登録が済んで先へ進む。
+   LINE の画面でキャンセルすると、何も出さずにログインの画面に戻る。ログアウトしてもう一度 LINE で入ると、同じアカウントになる。
+   「LINEでのログインに失敗しました」と出て入れないときは、Supabase のダッシュボードの Auth のログで、どこで断られたかを見る。
+   すぐに直せないときは、変数を `false` に戻して、まだ出していないコミットでデプロイする
+10. アプリ：EAS の環境変数 `EXPO_PUBLIC_AUTH_LINE_ENABLED` を `true` にし（3.15 の 4. の表）、アプリの更新（3.15）か
+    ビルドで配る。ネイティブの部分は変わらないので、更新で足りる。Android で 9. と同じことを確かめる
+
+- メールのコードで登録した人が LINE で入っても、同じ利用者にはまとまりません（LINE からメールアドレスを受け取らないため）。
+  メールアドレスの登録で、ほかの人が使っているメールアドレスを入れると、設計判断 211 の④の案内になります
+- 偽の LINE の E2E（`apps/web/e2e/line-login.spec.ts`）では確かめられない2つ（Supabase がトークンの窓口へ送る形と、
+  LINE の画面に付ける state の形）は、9. で初めて確かめます（`docs/architecture.md` の「まだ決まっていないこと」）
+- Supabase の Free プランで作れるカスタムの連携は3つまでです（LINE で1つ使う）
+- ボタンの LINE のアイコンは、LINE が配る公式の画像だけを使い、形・色・縦横の比を変えません（LINE のログインボタンの
+  デザインガイドライン）。画像はオーナーが LINE の資料から用意します。ボタンにアイコンを置くまでは、8.・10. に進みません
+- iOS では出していません（Google ログインと同じく、App Store の審査ガイドライン 4.8 のため。Sign in with Apple を作ってから出す）
+- Google Play のデータ セーフティ：Google ログインと同じく、新しく申告するものはないと考えています（LINE のユーザーの識別子・
+  表示名・プロフィール画像は、LINE から Supabase へ直接渡る）。Play Console で申告するときに、この判断も確かめます
+- 出典（2026年12月6日に調べた。LINE の資料は、この作業の環境から直接は開けず、検索の結果で中身を確かめたので、操作するときに
+  画面と照らし合わせる）：[Supabase の Custom OAuth/OIDC Providers](https://supabase.com/docs/guides/auth/custom-oauth-providers)、
+  [LINE ログインを始めよう](https://developers.line.biz/ja/docs/line-login/getting-started/)、
+  [ウェブアプリに LINE ログインを組み込む](https://developers.line.biz/ja/docs/line-login/integrate-line-login/)、
+  [LINE ログイン v2.1 API リファレンス](https://developers.line.biz/ja/reference/line-login/)、
+  [ユーザーのプロフィール情報を取得する](https://developers.line.biz/ja/docs/basics/user-profile/)、
+  [権限を管理する](https://developers.line.biz/ja/docs/line-developers-console/managing-roles/)、
+  [LINE ログインボタン デザインガイドライン](https://developers.line.biz/ja/docs/line-login/login-button/)、
+  [LINE ログインのセキュリティチェックリスト](https://developers.line.biz/ja/docs/line-login/security-checklist/)
 
 **DB・API キー・組織の守り（設計判断 108）**
 
@@ -572,6 +639,7 @@ GitHub のリポジトリの Settings → Secrets and variables → Actions → 
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase の publishable キー                                |
 | `NEXT_PUBLIC_SITE_URL`                 | `https://<本番のドメイン>`                                  |
 | `NEXT_PUBLIC_AUTH_GOOGLE_ENABLED`      | `false`（2. の Google ログインの 5. で `true`）             |
+| `NEXT_PUBLIC_AUTH_LINE_ENABLED`        | `false`（2. の LINE ログインの 8. で `true`）               |
 | `NEXT_PUBLIC_SENTRY_DSN`               | 画面の Sentry の DSN（使わないなら入れない）                |
 | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`       | Turnstile のサイトキー（2. の CAPTCHA。使うまでは入れない） |
 | `NEXT_PUBLIC_SITE_INDEXING`            | `true` で公開のページを検索に載せる（3.9。告知の日から）    |
@@ -900,6 +968,7 @@ main の CI が通る → Deploy to AWS：マイグレーション → 画面と
    | `EXPO_PUBLIC_WEB_URL`                  | `https://<本番のドメイン>`                                        |
    | `EXPO_PUBLIC_CAPTCHA_ENABLED`          | Turnstile を有効にするときに `true`（2. の CAPTCHA）              |
    | `EXPO_PUBLIC_AUTH_GOOGLE_ENABLED`      | Google ログインを有効にするときに `true`（2. の Google ログイン） |
+   | `EXPO_PUBLIC_AUTH_LINE_ENABLED`        | LINE ログインを有効にするときに `true`（2. の LINE ログイン）     |
    | `EXPO_PUBLIC_SENTRY_DSN`               | アプリの Sentry の DSN（5.。使わないなら入れない）                |
    | `EAS_PROJECT_ID`                       | 1. の ID（GitHub の変数と同じ値）                                 |
    | `SAKINI_ANDROID_PACKAGE`               | パッケージ名（例：`jp.example.sakini`。一度公開したら変えない）   |

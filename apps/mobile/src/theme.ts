@@ -42,6 +42,17 @@ const light = {
   bubbleShadow: "0px 10px 26px rgba(14,124,118,0.22)",
   /** 本マッチングのお祝いの背景の終わり（ティールから紫へ。白い文字が読める濃さ） */
   celebrationEnd: "#4c3a9e",
+  // 「LINEでログイン」のボタン（LINE のログインボタンのデザインガイドラインの色。明暗で替えない。設計判断 212）
+  /** 地 */
+  lineLogin: "#06C755",
+  /** LINE のアイコンと文字の間の縦線（黒の8%） */
+  lineLoginSeparator: "rgba(0, 0, 0, 0.08)",
+  /** 押したときに、ボタン全体に重ねる黒の30% */
+  lineLoginPressed: "rgba(0, 0, 0, 0.3)",
+  /** 押せないときの文字とアイコン（#1E1E1E の20%。地は白） */
+  lineLoginDisabledText: "rgba(30, 30, 30, 0.2)",
+  /** 押せないときのふちと縦線（#E5E5E5 の60%） */
+  lineLoginDisabledLine: "rgba(229, 229, 229, 0.6)",
   white: "#ffffff",
 };
 
@@ -78,6 +89,12 @@ const dark: Palette = {
   bubbleEdge: "rgba(190,255,247,0.55)",
   bubbleShadow: "0px 0px 24px rgba(20,184,166,0.3)",
   celebrationEnd: "#3b2a85",
+  // LINE のボタンの色は、LINE のガイドラインのとおり明暗で替えない
+  lineLogin: "#06C755",
+  lineLoginSeparator: "rgba(0, 0, 0, 0.08)",
+  lineLoginPressed: "rgba(0, 0, 0, 0.3)",
+  lineLoginDisabledText: "rgba(30, 30, 30, 0.2)",
+  lineLoginDisabledLine: "rgba(229, 229, 229, 0.6)",
   white: "#ffffff",
 };
 

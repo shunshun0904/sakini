@@ -89,12 +89,16 @@ export async function loginWithEmail(page: Page, email: string): Promise<void> {
 const DB_URL = process.env.DB_URL ?? "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 const DB_CONTAINER = process.env.SUPABASE_DB_CONTAINER ?? "supabase_db_sakini";
 
+function psqlArgs(sql: string): string[] {
+  return ["-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-c", sql];
+}
+
 /**
  * ローカルの Supabase の DB で SQL を流す（Auth の利用者など、API では変えられないものをテストの準備で変える）。
  * 手元に psql がなければ、DB のコンテナの中の psql を使う
  */
 export function runSql(sql: string): string {
-  const args = ["-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-c", sql];
+  const args = psqlArgs(sql);
   try {
     return execFileSync("psql", [DB_URL, ...args], { encoding: "utf8" });
   } catch (e) {
@@ -108,9 +112,43 @@ export function runSql(sql: string): string {
 }
 
 /**
+ * Auth のテーブルの持ち主（supabase_auth_admin）として SQL を流す。Auth のテーブルの定義に触れるテスト
+ * （line-login.spec.ts の偽の LINE）だけで使う。ローカルの Supabase は、どのロールも postgres と同じパスワード
+ */
+export function runSqlAsAuthAdmin(sql: string): string {
+  const url = new URL(DB_URL);
+  url.username = "supabase_auth_admin";
+  const args = psqlArgs(sql);
+  try {
+    return execFileSync("psql", [url.toString(), ...args], { encoding: "utf8" });
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+    // コンテナの中のソケットは postgres しか入れない（peer 認証）ので、パスワードで TCP からつなぐ
+    return execFileSync(
+      "docker",
+      [
+        "exec",
+        "-e",
+        `PGPASSWORD=${decodeURIComponent(url.password)}`,
+        DB_CONTAINER,
+        "psql",
+        "-h",
+        "127.0.0.1",
+        "-U",
+        url.username,
+        "-d",
+        "postgres",
+        ...args,
+      ],
+      { encoding: "utf8" },
+    );
+  }
+}
+
+/**
  * LINE・X などのログインで入った人と同じ、メールアドレスのない利用者にする（設計判断 211）。
- * ローカルでは LINE・X のログインを使えないので、メールでログインしたあとに、Auth の利用者からメールアドレスと
- * メールのログインの紐づけを外す。ログインの状態（Cookie）はそのまま使える
+ * メールでログインしたあとに、Auth の利用者からメールアドレスとメールのログインの紐づけを外す。ログインの状態
+ * （Cookie）はそのまま使える（LINE でのログインそのものは、line-login.spec.ts が偽の LINE で確かめる）
  */
 export function dropEmail(userId: string): void {
   if (!/^[0-9a-f-]{36}$/.test(userId)) throw new Error(`invalid user id: ${userId}`);

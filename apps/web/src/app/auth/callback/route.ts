@@ -1,16 +1,20 @@
-import { isOAuthCancel } from "@sakini/shared";
+import { isOAuthCancel, isOAuthLoginProvider } from "@sakini/shared";
 import type { NextRequest } from "next/server";
 import { safeNextPath } from "@/lib/redirect";
 import { redirectToPath } from "@/lib/redirect-response";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-/** Google ログイン（OAuth、PKCE）から戻ってきたときにセッションを確立する */
+/**
+ * ほかのサービスのアカウントでのログイン（Google・LINE。OAuth、PKCE）から戻ってきたときにセッションを確立する
+ * （設計判断 210・212）。via は、ログインの画面が戻り先に付けた、押したボタンのサービスの名前（失敗の文言に使う）
+ */
 export async function GET(request: NextRequest) {
   const { searchParams } = request.nextUrl;
   const code = searchParams.get("code");
   const next = safeNextPath(searchParams.get("next"));
+  const via = searchParams.get("via");
 
-  // Google の画面でキャンセルして戻った：何も知らせずにログインの画面へ戻す（設計判断 210）
+  // 相手の画面でキャンセルして戻った：何も知らせずにログインの画面へ戻す
   if (!code && isOAuthCancel(searchParams.get("error"), searchParams.get("error_code"))) {
     return redirectToPath(`/login?next=${encodeURIComponent(next)}`);
   }
@@ -22,5 +26,7 @@ export async function GET(request: NextRequest) {
     console.warn("[auth/callback] exchangeCodeForSession failed", error.message);
   }
 
-  return redirectToPath("/login?error=oauth_failed");
+  return redirectToPath(
+    `/login?error=oauth_failed${isOAuthLoginProvider(via) ? `&via=${via}` : ""}`,
+  );
 }

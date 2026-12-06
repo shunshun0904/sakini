@@ -6,6 +6,7 @@ const config = {
   webUrl: "https://sakini.example.jp",
   captchaEnabled: false,
   googleAuthEnabled: false,
+  lineAuthEnabled: false,
 };
 
 function sessionSource(token: string | null) {

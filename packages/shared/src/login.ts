@@ -58,31 +58,80 @@ export const LOGIN_LINK_TEXT = {
 } as const;
 
 /**
- * Google でのログイン（Web とアプリで同じ。設計判断 210）。
- * Google の画面でキャンセルして戻ったときは、何も知らせない（isOAuthCancel）
+ * ほかのサービスのアカウントでのログイン（Web とアプリで同じ。設計判断 210・212）。
+ * 画面には、メールの欄の下に「または」と、この順でボタンを並べる（設定で有効にしたものだけ）。
+ * 相手の画面でキャンセルして戻ったときは、何も知らせない（isOAuthCancel）
  */
-export const GOOGLE_LOGIN_TEXT = {
-  divider: "または",
-  button: "Googleアカウントで続ける",
-  /** Google の画面へ移れなかった（Web は Supabase に断られた・アプリはブラウザを開けなかった） */
-  startFailed: "Googleでのログインを始められませんでした。",
+export const OAUTH_LOGIN_PROVIDERS = ["line", "google"] as const;
+
+export type OAuthLoginProvider = (typeof OAUTH_LOGIN_PROVIDERS)[number];
+
+export function isOAuthLoginProvider(value: unknown): value is OAuthLoginProvider {
+  return typeof value === "string" && (OAUTH_LOGIN_PROVIDERS as readonly string[]).includes(value);
+}
+
+/** メールの欄とボタンの間の区切り */
+export const OAUTH_DIVIDER_TEXT = "または";
+
+export type OAuthLoginText = {
+  button: string;
+  /** 相手の画面へ移れなかった（Web は Supabase に断られた・アプリはブラウザを開けなかった） */
+  startFailed: string;
   /** 戻ってきたが、ログインできなかった（期限切れ・通信の失敗・利用停止など） */
+  failed: string;
+};
+
+/** Google でのログイン（設計判断 210） */
+export const GOOGLE_LOGIN_TEXT = {
+  button: "Googleアカウントで続ける",
+  startFailed: "Googleでのログインを始められませんでした。",
   failed: "Googleでのログインに失敗しました。もう一度お試しください。",
-} as const;
+} as const satisfies OAuthLoginText;
+
+/** LINE でのログイン（設計判断 212）。ボタンの文言は、LINE のログインボタンのデザインガイドラインが勧める形 */
+export const LINE_LOGIN_TEXT = {
+  button: "LINEでログイン",
+  startFailed: "LINEでのログインを始められませんでした。",
+  failed: "LINEでのログインに失敗しました。もう一度お試しください。",
+} as const satisfies OAuthLoginText;
+
+export const OAUTH_LOGIN_TEXT: Readonly<Record<OAuthLoginProvider, OAuthLoginText>> = {
+  line: LINE_LOGIN_TEXT,
+  google: GOOGLE_LOGIN_TEXT,
+};
+
+/** どのサービスから戻ったか分からないときの、ログインの失敗の文言 */
+export const OAUTH_FAILED_TEXT = "ログインに失敗しました。もう一度お試しください。";
 
 /**
- * Google のログインの画面に付ける値。アカウントを毎回選んでもらう
- * （仕事用などの別のアカウントで、知らずに登録しないように。Supabase がそのまま Google に渡す）
+ * Supabase の Auth でのプロバイダーの名前。LINE は Supabase に組み込みがないため、カスタムの連携（OAuth2）を
+ * 識別子 custom:line で作る（docs/deployment.md の「LINE ログイン」）
  */
-export const GOOGLE_OAUTH_QUERY_PARAMS = { prompt: "select_account" } as const;
+export const OAUTH_PROVIDER_ID = {
+  line: "custom:line",
+  google: "google",
+} as const satisfies Record<OAuthLoginProvider, string>;
 
 /**
- * Google の画面でキャンセルして戻ってきたか。Supabase は、Google から断られたときに error=access_denied だけを付けて戻す。
+ * 相手のログインの画面に付ける値（Supabase がそのまま相手に渡す）。
+ * - Google：アカウントを毎回選んでもらう（仕事用などの別のアカウントで、知らずに登録しないように）
+ * - LINE：付けない（LINE のアカウントはふつう1人に1つ。LINE アプリにログインしていれば、そのまま自動でログインできる）
+ */
+export const OAUTH_QUERY_PARAMS: Readonly<
+  Record<OAuthLoginProvider, Readonly<Record<string, string>>>
+> = {
+  line: {},
+  google: { prompt: "select_account" },
+};
+
+/**
+ * 相手の画面でキャンセルして戻ってきたか。Supabase は、相手から断られたときに、相手の付けた error だけを付けて戻す
+ * （Google は access_denied。LINE は資料に ACCESS_DENIED と access_denied の両方の書き方があるので、大文字小文字を区別しない）。
  * 利用停止・登録の停止など Supabase が断ったときは、error_code（user_banned など）も付くので、キャンセルとは見なさない
  */
 export function isOAuthCancel(
   error: string | null | undefined,
   errorCode: string | null | undefined,
 ): boolean {
-  return error === "access_denied" && !errorCode;
+  return error?.toLowerCase() === "access_denied" && !errorCode;
 }

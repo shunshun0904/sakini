@@ -29,6 +29,13 @@ export const publicEnv = {
     return process.env.NEXT_PUBLIC_AUTH_GOOGLE_ENABLED === "true";
   },
   /**
+   * ログインの画面に「LINEでログイン」を出すか（設計判断 212）。Supabase に LINE のカスタムの連携（custom:line）を作り、
+   * LINE のチャネルを公開してから "true" にする（docs/deployment.md）
+   */
+  get lineAuthEnabled(): boolean {
+    return process.env.NEXT_PUBLIC_AUTH_LINE_ENABLED === "true";
+  },
+  /**
    * CAPTCHA（Cloudflare Turnstile）のサイトキー（公開してよい値。設計判断 109）。空なら確認の部品を出さない。
    * Supabase で CAPTCHA を有効にするのは、これを入れてデプロイしたあと
    */

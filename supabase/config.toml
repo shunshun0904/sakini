@@ -366,6 +366,11 @@ url = ""
 skip_nonce_check = true
 email_optional = false
 
+# LINEログイン（設計判断 212）は Supabase の組み込みにないので、ここには書かない。カスタムの連携（識別子 custom:line）で、
+# 本番はダッシュボードで作る（docs/deployment.md の「LINE ログイン」）。ローカルでは、E2E（apps/web/e2e/line-login.spec.ts）が
+# テストの間だけ偽の LINE を DB に登録し、終わったら消す。画面は NEXT_PUBLIC_AUTH_LINE_ENABLED、アプリは
+# EXPO_PUBLIC_AUTH_LINE_ENABLED（いまは Android だけ）が true のときだけボタンを出す。
+
 [auth.external.apple]
 enabled = false
 client_id = ""

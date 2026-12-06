@@ -1,12 +1,18 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
-  GOOGLE_OAUTH_QUERY_PARAMS,
+  GOOGLE_LOGIN_TEXT,
+  LINE_LOGIN_TEXT,
   LOGIN_CODE_DIGITS,
   LOGIN_CODE_MAX_LENGTH,
   LOGIN_TEXT,
+  OAUTH_LOGIN_PROVIDERS,
+  OAUTH_LOGIN_TEXT,
+  OAUTH_PROVIDER_ID,
+  OAUTH_QUERY_PARAMS,
   isLoginCodeFormat,
   isOAuthCancel,
+  isOAuthLoginProvider,
   verifyCodeErrorText,
 } from "../src/login";
 
@@ -40,18 +46,39 @@ describe("確認コード（設計判断 183）", () => {
   });
 });
 
-describe("Google でのログイン（設計判断 210）", () => {
-  it("Google の画面でキャンセルした（access_denied だけ）ときだけ、キャンセルと見なす", () => {
+describe("ほかのサービスのアカウントでのログイン（設計判断 210・212）", () => {
+  it("相手の画面でキャンセルした（access_denied だけ）ときだけ、キャンセルと見なす", () => {
     expect(isOAuthCancel("access_denied", null)).toBe(true);
     expect(isOAuthCancel("access_denied", "")).toBe(true);
+    // LINE の資料には大文字の書き方もある
+    expect(isOAuthCancel("ACCESS_DENIED", null)).toBe(true);
     // 利用停止・登録の停止などは、Supabase が error_code を付ける（失敗として知らせる）
     expect(isOAuthCancel("access_denied", "user_banned")).toBe(false);
     expect(isOAuthCancel("access_denied", "signup_disabled")).toBe(false);
     expect(isOAuthCancel("server_error", null)).toBe(false);
+    expect(isOAuthCancel("INVALID_SCOPE", null)).toBe(false);
     expect(isOAuthCancel(null, null)).toBe(false);
   });
 
-  it("アカウントを毎回選んでもらう", () => {
-    expect(GOOGLE_OAUTH_QUERY_PARAMS).toEqual({ prompt: "select_account" });
+  it("ボタンは LINE・Google の順。LINE は Supabase のカスタムの連携（custom:line）", () => {
+    expect(OAUTH_LOGIN_PROVIDERS).toEqual(["line", "google"]);
+    expect(OAUTH_PROVIDER_ID).toEqual({ line: "custom:line", google: "google" });
+    expect(OAUTH_LOGIN_TEXT.line).toBe(LINE_LOGIN_TEXT);
+    expect(OAUTH_LOGIN_TEXT.google).toBe(GOOGLE_LOGIN_TEXT);
+    expect(LINE_LOGIN_TEXT.button).toBe("LINEでログイン");
+  });
+
+  it("戻りの URL の via は、決めたサービスの名前だけを受け付ける", () => {
+    expect(isOAuthLoginProvider("line")).toBe(true);
+    expect(isOAuthLoginProvider("google")).toBe(true);
+    expect(isOAuthLoginProvider("custom:line")).toBe(false);
+    expect(isOAuthLoginProvider("LINE")).toBe(false);
+    expect(isOAuthLoginProvider("toString")).toBe(false);
+    expect(isOAuthLoginProvider(null)).toBe(false);
+  });
+
+  it("Google はアカウントを毎回選んでもらい、LINE には何も付けない", () => {
+    expect(OAUTH_QUERY_PARAMS.google).toEqual({ prompt: "select_account" });
+    expect(OAUTH_QUERY_PARAMS.line).toEqual({});
   });
 });

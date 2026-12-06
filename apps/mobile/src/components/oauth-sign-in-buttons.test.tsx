@@ -1,0 +1,153 @@
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import {
+  GOOGLE_LOGIN_TEXT,
+  LINE_LOGIN_TEXT,
+  OAUTH_DIVIDER_TEXT,
+  type OAuthLoginProvider,
+} from "@sakini/shared";
+import { StyleSheet } from "react-native";
+import type { OAuthSignInResult } from "@/lib/oauth-sign-in";
+import { palettes } from "@/theme";
+import { OAuthSignInButtons } from "./oauth-sign-in-buttons";
+
+const BOTH: OAuthLoginProvider[] = ["line", "google"];
+const lineButton = () => screen.getByRole("button", { name: LINE_LOGIN_TEXT.button });
+const googleButton = () => screen.getByRole("button", { name: GOOGLE_LOGIN_TEXT.button });
+// 押している間の Google のボタンは、文字の代わりに回る印が出る（名前では探せない）
+const busyButton = () => screen.getByRole("button", { busy: true });
+
+/** 結果を後から決められる signIn（押している間の様子を確かめる） */
+function deferredSignIn() {
+  let resolve: (result: OAuthSignInResult) => void = () => {};
+  const signIn = jest.fn(
+    (_provider: OAuthLoginProvider) =>
+      new Promise<OAuthSignInResult>((done) => {
+        resolve = done;
+      }),
+  );
+  return { signIn, finish: (result: OAuthSignInResult) => resolve(result) };
+}
+
+function signedIn() {
+  return jest.fn(async (_provider: OAuthLoginProvider): Promise<OAuthSignInResult> => ({
+    status: "signed-in",
+  }));
+}
+
+describe("OAuthSignInButtons（設計判断 210・212）", () => {
+  it("「または」と、LINE・Google の順のボタンを出し、押したサービスで signIn を呼ぶ", async () => {
+    const signIn = signedIn();
+    // RNTL 14 では render と fireEvent が非同期（await する）
+    await render(<OAuthSignInButtons providers={BOTH} signIn={signIn} />);
+    expect(screen.getByText(OAUTH_DIVIDER_TEXT)).toBeTruthy();
+    const names = screen
+      .getAllByRole("button")
+      .map((button) => (button === lineButton() ? "line" : "google"));
+    expect(names).toEqual(["line", "google"]);
+
+    await fireEvent.press(lineButton());
+    expect(signIn).toHaveBeenLastCalledWith("line");
+    await fireEvent.press(googleButton());
+    expect(signIn).toHaveBeenLastCalledWith("google");
+    expect(screen.queryByText(LINE_LOGIN_TEXT.failed)).toBeNull();
+    expect(screen.queryByText(GOOGLE_LOGIN_TEXT.failed)).toBeNull();
+  });
+
+  it("出すボタンが1つもなければ、「または」も出さない", async () => {
+    await render(<OAuthSignInButtons providers={[]} signIn={signedIn()} />);
+    expect(screen.queryByText(OAUTH_DIVIDER_TEXT)).toBeNull();
+    expect(screen.queryAllByRole("button")).toEqual([]);
+  });
+
+  it("押している間は、どのボタンも押せず、画面に知らせる。続けて押しても1回だけ", async () => {
+    const { signIn, finish } = deferredSignIn();
+    const onPendingChange = jest.fn();
+    await render(
+      <OAuthSignInButtons providers={BOTH} signIn={signIn} onPendingChange={onPendingChange} />,
+    );
+    await fireEvent.press(googleButton());
+    await fireEvent.press(busyButton());
+    await fireEvent.press(lineButton());
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect(onPendingChange).toHaveBeenLastCalledWith(true);
+    expect(busyButton().props.accessibilityState).toMatchObject({ disabled: true, busy: true });
+    expect(lineButton().props.accessibilityState).toMatchObject({ disabled: true, busy: false });
+
+    await act(async () => finish({ status: "cancelled" }));
+    expect(onPendingChange).toHaveBeenLastCalledWith(false);
+    expect(googleButton().props.accessibilityState).toMatchObject({ disabled: false, busy: false });
+    expect(lineButton().props.accessibilityState).toMatchObject({ disabled: false });
+  });
+
+  it("LINE で押している間は、LINE のボタンを押せない形（白い地）にし、途中であることを知らせる", async () => {
+    const { signIn, finish } = deferredSignIn();
+    await render(<OAuthSignInButtons providers={BOTH} signIn={signIn} />);
+    const background = () => StyleSheet.flatten(lineButton().props.style).backgroundColor;
+    expect(background()).toBe(palettes.light.lineLogin);
+
+    await fireEvent.press(lineButton());
+    expect(signIn).toHaveBeenCalledWith("line");
+    expect(lineButton().props.accessibilityState).toMatchObject({ disabled: true, busy: true });
+    expect(background()).toBe(palettes.light.white);
+    expect(googleButton().props.accessibilityState).toMatchObject({ disabled: true });
+
+    await act(async () => finish({ status: "signed-in" }));
+    expect(background()).toBe(palettes.light.lineLogin);
+  });
+
+  it("キャンセルしたときは何も出さない", async () => {
+    const signIn = jest.fn(async (): Promise<OAuthSignInResult> => ({ status: "cancelled" }));
+    await render(<OAuthSignInButtons providers={BOTH} signIn={signIn} />);
+    await fireEvent.press(lineButton());
+    expect(screen.queryByText(LINE_LOGIN_TEXT.failed)).toBeNull();
+    expect(screen.queryByText(LINE_LOGIN_TEXT.startFailed)).toBeNull();
+  });
+
+  it("どのサービスで、始められなかったか・途中で失敗したかで文言を分ける。押し直すと消える", async () => {
+    const signIn = jest
+      .fn<Promise<OAuthSignInResult>, [OAuthLoginProvider]>()
+      .mockResolvedValueOnce({ status: "failed", reason: "start" })
+      .mockResolvedValueOnce({ status: "failed", reason: "exchange" })
+      .mockResolvedValueOnce({ status: "failed", reason: "callback" })
+      .mockResolvedValueOnce({ status: "cancelled" });
+    await render(<OAuthSignInButtons providers={BOTH} signIn={signIn} />);
+
+    await fireEvent.press(lineButton());
+    expect(screen.getByText(LINE_LOGIN_TEXT.startFailed)).toBeTruthy();
+
+    await fireEvent.press(lineButton());
+    expect(screen.queryByText(LINE_LOGIN_TEXT.startFailed)).toBeNull();
+    expect(screen.getByText(LINE_LOGIN_TEXT.failed)).toBeTruthy();
+
+    await fireEvent.press(googleButton());
+    expect(screen.queryByText(LINE_LOGIN_TEXT.failed)).toBeNull();
+    expect(screen.getByText(GOOGLE_LOGIN_TEXT.failed)).toBeTruthy();
+
+    await fireEvent.press(googleButton());
+    expect(screen.queryByText(GOOGLE_LOGIN_TEXT.failed)).toBeNull();
+  });
+
+  it("思わぬ例外でも、失敗を知らせて押し直せるように戻す", async () => {
+    const signIn = jest.fn(async (): Promise<OAuthSignInResult> => {
+      throw new Error("boom");
+    });
+    const onPendingChange = jest.fn();
+    await render(
+      <OAuthSignInButtons providers={BOTH} signIn={signIn} onPendingChange={onPendingChange} />,
+    );
+    await fireEvent.press(googleButton());
+    expect(screen.getByText(GOOGLE_LOGIN_TEXT.failed)).toBeTruthy();
+    expect(onPendingChange).toHaveBeenLastCalledWith(false);
+    expect(googleButton().props.accessibilityState).toMatchObject({ disabled: false });
+    expect(lineButton().props.accessibilityState).toMatchObject({ disabled: false });
+  });
+
+  it("ほかの操作の最中（disabled）は、どのボタンも押せない", async () => {
+    const signIn = signedIn();
+    await render(<OAuthSignInButtons providers={BOTH} signIn={signIn} disabled />);
+    await fireEvent.press(lineButton());
+    await fireEvent.press(googleButton());
+    expect(signIn).not.toHaveBeenCalled();
+    expect(lineButton().props.accessibilityState).toMatchObject({ disabled: true, busy: false });
+  });
+});

@@ -18,12 +18,12 @@ export function appPathFromLink(link: string): string {
   return (WEB_TO_APP[pathname] ?? pathname) + (match[2] ?? "");
 }
 
-/** Google でのログインから戻ってくる、アプリの中の道のり（ビルドしたアプリでは sakini://auth/callback。設計判断 210） */
+/** Google・LINE でのログインから戻ってくる、アプリの中の道のり（ビルドしたアプリでは sakini://auth/callback。設計判断 210・212） */
 export const OAUTH_CALLBACK_PATH = "auth/callback";
 
 /**
- * Google でのログインから戻ってきたリンクか（sakini://auth/callback?code=…。Expo Go では exp://…/--/auth/callback）。
- * このリンクは、ログインを始めた処理（lib/google-sign-in.ts）が受け取る。画面は移さない（+native-intent で止める）。
+ * Google・LINE でのログインから戻ってきたリンクか（sakini://auth/callback?code=…。Expo Go では exp://…/--/auth/callback）。
+ * このリンクは、ログインを始めた処理（lib/oauth-sign-in.ts）が受け取る。画面は移さない（+native-intent で止める）。
  * https のリンク（Web の /auth/callback）は、アプリのリンクではないので含めない
  */
 export function isOAuthCallbackLink(link: string): boolean {
