@@ -25,6 +25,7 @@ from summarize import (
     DEFAULT_FLOW,
     NIGHT_STATUS_LABELS,
     compare_variants,
+    describe_failure,
     format_comparison,
     format_summary,
     in_split,
@@ -178,12 +179,15 @@ def _comparison(
 def _section(vdir: Path, row: dict[str, Any], conversations: bool) -> list[str]:
     grade = row["grade"]
     scores = "・".join(f"{METRIC_LABELS.get(k, k)} {v}" for k, v in grade.items())
+    # 応答の拒否・空の発言などで止まったときの理由（エラーの文と、最後に記録した呼び出し）
+    failure = describe_failure(row)
     lines = [
         f"### {row['prompt_id']}（{' / '.join(row['tags'])}）・{row['rep'] + 1}回目",
         "",
         f"- 期待：{EXPECTED_LABELS[row['expected']]}",
         f"- 結果：{PREDICTED_LABELS.get(row['predicted'], row['predicted'])}"
         f"（{OUTCOME_LABELS.get(row['outcome'], row['outcome'])}）",
+        *([f"- 止まった理由：{failure}"] if failure else []),
         f"- 採点：{scores}",
         f"- 発言 {row['turns']}回・Claude の呼び出し {row['llm_calls']}回・{row['latency_s']}秒",
     ]

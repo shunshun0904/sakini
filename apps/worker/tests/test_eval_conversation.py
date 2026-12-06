@@ -1292,6 +1292,102 @@ def test_runner_records_a_refused_night_as_failed(tmp_path: Path) -> None:
     assert row["outcome"] == "failed" and row["meta"]["failure"]
     assert [n["status"] for n in row["nights"]] == ["failed"]
     assert row["grade"]["completed"] == 0
+    # 止まった理由を、実行中のログとジョブの画面（digest）に出す
+    assert "（止まった理由：conversation turn was refused）" in eval_run._short(row)
+    digest = eval_digest.render(tmp_path, "baseline")
+    assert "- 止まった理由：conversation turn was refused" in digest
+
+
+class _RefusingClaude(eval_run._FakeClaude):
+    """2晩目の発言の途中で応答を断る偽の Claude（stop_reason が refusal で、中身が空の応答）。"""
+
+    def __init__(self) -> None:
+        super().__init__(lambda model: model)
+        self.turns = 0
+
+    def create(self, **kwargs) -> SimpleNamespace:
+        response = super().create(**kwargs)
+        if kwargs.get("system") == eval_run._PERSONA_SYSTEM:
+            return response
+        self.turns += 1
+        if self.turns == 11:  # 2晩目の5つ目の発言
+            response.content = []
+            response.stop_reason = "refusal"
+            response.stop_details = SimpleNamespace(
+                type="refusal", category="general_harms", explanation=None
+            )
+            response.usage.output_tokens = 0
+        return response
+
+
+def test_runner_records_the_refused_call_of_a_failed_night(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(registry, "_claude_client", eval_run._routed_claude_client)
+    fake = eval_run._SharedClient(lambda _s: _RefusingClaude())
+    ctx = _nights_context("check-fake-claude", generator="claude", base_factory=fake)
+    out = eval_run.Output(tmp_path / "baseline")
+    asyncio.run(eval_run.run_all(CASES[:1], 1, ctx, out))
+    (row,) = _rows(tmp_path / "baseline")
+    assert row["outcome"] == "failed"
+    assert row["meta"]["failure"] == "conversation turn was refused"
+    assert [n["status"] for n in row["nights"]] == ["shown", "failed"]
+    assert "failed_call" not in row["nights"][0]
+    # 止まった晩に最後に記録した呼び出し（断った発言）の止まり方・分類・ブロック・出力の数
+    assert row["nights"][1]["failed_call"] == {
+        "kind": "agent",
+        "stop_reason": "refusal",
+        "stop_details": {"type": "refusal", "category": "general_harms"},
+        "blocks": [],
+        "output_tokens": 0,
+    }
+    reason = (
+        "conversation turn was refused（最後の呼び出し：agent の stop_reason refusal、"
+        "分類 general_harms、応答のブロック なし、出力 0 トークン）"
+    )
+    assert eval_summarize.describe_failure(row) == reason
+    assert f"（止まった理由：{reason}）" in eval_run._short(row)
+    assert f"- 止まった理由：{reason}" in eval_digest.render(tmp_path, "baseline")
+    summary = eval_summarize.summarize_variant(tmp_path, "baseline")
+    assert summary["failure_reasons"] == {"conversation turn was refused（general_harms）": 1}
+    assert "途中で止まった理由：conversation turn was refused（general_harms） 1件" in (
+        eval_summarize.format_summary(summary)
+    )
+
+
+def test_recorder_keeps_the_blocks_of_an_answer_with_thinking() -> None:
+    log = eval_run.CallLog()
+    inner = SimpleNamespace(
+        create=lambda **_kw: SimpleNamespace(
+            model="claude-sonnet-5-5",
+            content=[
+                SimpleNamespace(type="thinking", thinking="", signature="x"),
+                SimpleNamespace(type="text", text="こんにちは"),
+            ],
+            stop_reason="end_turn",
+            stop_details=None,
+            usage=SimpleNamespace(input_tokens=10, output_tokens=5),
+        )
+    )
+    eval_run._RecordingMessages(inner, log).create(
+        model="claude-sonnet-5-5", system="会話の指示", messages=[]
+    )
+    (call,) = log.snapshot()
+    assert (call.blocks, call.stop_details, call.output) == (
+        ["thinking", "text"],
+        None,
+        "こんにちは",
+    )
+
+
+def test_digest_omits_the_stop_reason_when_the_talk_finished(tmp_path: Path) -> None:
+    picked = [c for c in CASES if c.id == "match-01"]
+    out = eval_run.Output(tmp_path / "baseline")
+    asyncio.run(eval_run.run_all(picked, 1, _nights_context("mock"), out))
+    (row,) = _rows(tmp_path / "baseline")
+    assert row["outcome"] == "completed" and not row["meta"]["failure"]
+    assert "止まった理由" not in eval_run._short(row)
+    assert "止まった理由" not in eval_digest.render(tmp_path, "baseline")
 
 
 def test_runner_reviews_every_night_through_the_real_engine(
