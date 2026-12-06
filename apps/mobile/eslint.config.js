@@ -3,7 +3,8 @@ const { defineConfig } = require("eslint/config");
 const expoConfig = require("eslint-config-expo/flat");
 
 // ストアの決まり（設計判断 70）：アプリから、ストアの課金以外の支払い（Stripe）へ導かない。
-// Web の画面を開くのは src/lib/web.ts の openWebPage（規約・プライバシーポリシー・運営者情報・お問い合わせ・安全への取り組み・アカウントの削除）だけ
+// Web の画面を開くのは src/lib/web.ts の openWebPage（規約・プライバシーポリシー・運営者情報・お問い合わせ・安全への取り組み・アカウントの削除）だけ。
+// Google でのログイン（src/lib/google-sign-in.ts。設計判断 210）は、Supabase のログインの入口と Google の画面だけを開く
 const STORE_POLICY = "アプリから支払いへ行き着く Web を開かない（設計判断 70）";
 
 const WEB_BROWSER_IMPORT = {
@@ -42,7 +43,7 @@ module.exports = defineConfig([
     languageOptions: { globals: { describe: "readonly", expect: "readonly", it: "readonly" } },
   },
   // Web を開く部品は、決めたファイルだけが読み込める。
-  // expo-web-browser は web.ts（openWebPage）と、それを確かめるテストだけ。
+  // expo-web-browser は web.ts（openWebPage）と google-sign-in.ts（Google でのログイン）と、それらを確かめるテストだけ。
   // react-native-webview は CAPTCHA（Turnstile）の確認の画面だけを開く captcha.tsx と、そのテストだけ（設計判断 109）
   {
     files: ["src/**/*.{ts,tsx}"],
@@ -54,7 +55,12 @@ module.exports = defineConfig([
     },
   },
   {
-    files: ["src/lib/web.ts", "src/lib/web.test.ts"],
+    files: [
+      "src/lib/web.ts",
+      "src/lib/web.test.ts",
+      "src/lib/google-sign-in.ts",
+      "src/lib/google-sign-in.test.ts",
+    ],
     rules: { "no-restricted-imports": ["error", { paths: [WEBVIEW_IMPORT, NATIVE_TEXT_IMPORT] }] },
   },
   {

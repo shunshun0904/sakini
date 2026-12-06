@@ -5,6 +5,7 @@ const config = {
   supabasePublishableKey: "sb_publishable_xxx",
   webUrl: "https://sakini.example.jp",
   captchaEnabled: false,
+  googleAuthEnabled: false,
 };
 
 function sessionSource(token: string | null) {

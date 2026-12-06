@@ -52,3 +52,33 @@ export const LOGIN_LINK_TEXT = {
   /** 通信が切れた・Supabase が応えないなど（リンクはまだ使えるかもしれないので、同じ画面でやり直せる） */
   failed: "確認できませんでした。通信の状態を確かめて、もう一度お試しください。",
 } as const;
+
+/**
+ * Google でのログイン（Web とアプリで同じ。設計判断 210）。
+ * Google の画面でキャンセルして戻ったときは、何も知らせない（isOAuthCancel）
+ */
+export const GOOGLE_LOGIN_TEXT = {
+  divider: "または",
+  button: "Googleアカウントで続ける",
+  /** Google の画面へ移れなかった（Web は Supabase に断られた・アプリはブラウザを開けなかった） */
+  startFailed: "Googleでのログインを始められませんでした。",
+  /** 戻ってきたが、ログインできなかった（期限切れ・通信の失敗・利用停止など） */
+  failed: "Googleでのログインに失敗しました。もう一度お試しください。",
+} as const;
+
+/**
+ * Google のログインの画面に付ける値。アカウントを毎回選んでもらう
+ * （仕事用などの別のアカウントで、知らずに登録しないように。Supabase がそのまま Google に渡す）
+ */
+export const GOOGLE_OAUTH_QUERY_PARAMS = { prompt: "select_account" } as const;
+
+/**
+ * Google の画面でキャンセルして戻ってきたか。Supabase は、Google から断られたときに error=access_denied だけを付けて戻す。
+ * 利用停止・登録の停止など Supabase が断ったときは、error_code（user_banned など）も付くので、キャンセルとは見なさない
+ */
+export function isOAuthCancel(
+  error: string | null | undefined,
+  errorCode: string | null | undefined,
+): boolean {
+  return error === "access_denied" && !errorCode;
+}

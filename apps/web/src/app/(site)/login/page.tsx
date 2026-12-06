@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Link from "next/link";
-import { EMAIL_CHANGE_TEXT, PATHS, SIGNED_OUT_TEXT } from "@sakini/shared";
+import { EMAIL_CHANGE_TEXT, GOOGLE_LOGIN_TEXT, PATHS, SIGNED_OUT_TEXT } from "@sakini/shared";
 import { PhaseBadge } from "@/components/phase-badge";
 import { PageTitle } from "@/components/ui/card";
 import { Alert } from "@/components/ui/alert";
@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "登録・ログイン" };
 const ERROR_MESSAGES: Record<string, string> = {
   link_invalid:
     "ログイン用のリンクが無効か、有効期限が切れています。もう一度メールを送ってください。",
-  oauth_failed: "Googleでのログインに失敗しました。もう一度お試しください。",
+  oauth_failed: GOOGLE_LOGIN_TEXT.failed,
 };
 
 export default async function LoginPage(props: PageProps<"/login">) {

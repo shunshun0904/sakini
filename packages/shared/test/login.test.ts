@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  GOOGLE_OAUTH_QUERY_PARAMS,
   LOGIN_CODE_DIGITS,
   LOGIN_CODE_MAX_LENGTH,
   LOGIN_TEXT,
   isLoginCodeFormat,
+  isOAuthCancel,
   verifyCodeErrorText,
 } from "../src/login";
 
@@ -35,5 +37,21 @@ describe("確認コード（設計判断 183）", () => {
     expect(verifyCodeErrorText(429)).toBe(LOGIN_TEXT.verifyRateLimited);
     expect(verifyCodeErrorText(403)).toBe(LOGIN_TEXT.codeInvalid);
     expect(verifyCodeErrorText(undefined)).toBe(LOGIN_TEXT.codeInvalid);
+  });
+});
+
+describe("Google でのログイン（設計判断 210）", () => {
+  it("Google の画面でキャンセルした（access_denied だけ）ときだけ、キャンセルと見なす", () => {
+    expect(isOAuthCancel("access_denied", null)).toBe(true);
+    expect(isOAuthCancel("access_denied", "")).toBe(true);
+    // 利用停止・登録の停止などは、Supabase が error_code を付ける（失敗として知らせる）
+    expect(isOAuthCancel("access_denied", "user_banned")).toBe(false);
+    expect(isOAuthCancel("access_denied", "signup_disabled")).toBe(false);
+    expect(isOAuthCancel("server_error", null)).toBe(false);
+    expect(isOAuthCancel(null, null)).toBe(false);
+  });
+
+  it("アカウントを毎回選んでもらう", () => {
+    expect(GOOGLE_OAUTH_QUERY_PARAMS).toEqual({ prompt: "select_account" });
   });
 });

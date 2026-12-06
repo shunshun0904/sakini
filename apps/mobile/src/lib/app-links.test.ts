@@ -4,7 +4,7 @@ import appConfig, {
   APP_LINK_PATH_PREFIXES as CONFIG_PREFIXES,
   appLinkHost,
 } from "../../app.config";
-import { appPathFromLink } from "./app-links";
+import { appPathFromLink, isOAuthCallbackLink } from "./app-links";
 
 describe("リンクでアプリを開く（設計判断 99）", () => {
   it("Web の URL を、アプリの画面の場所に直す", () => {
@@ -27,6 +27,19 @@ describe("リンクでアプリを開く（設計判断 99）", () => {
   it("sakini:// のリンクと、アプリの中の道のりはそのまま", () => {
     expect(appPathFromLink("sakini://proposals")).toBe("sakini://proposals");
     expect(appPathFromLink("/messages/m1")).toBe("/messages/m1");
+  });
+
+  it("Google でのログインから戻るリンクを見分ける（画面は移さない。設計判断 210）", () => {
+    expect(isOAuthCallbackLink("sakini://auth/callback?code=abc")).toBe(true);
+    expect(isOAuthCallbackLink("sakini://auth/callback#error=access_denied")).toBe(true);
+    expect(isOAuthCallbackLink("sakini://auth/callback")).toBe(true);
+    expect(isOAuthCallbackLink("exp://192.168.1.10:8081/--/auth/callback?code=abc")).toBe(true);
+    expect(isOAuthCallbackLink("/auth/callback?code=abc")).toBe(true);
+    // ほかのリンクと、Web の /auth/callback（https）は違う
+    expect(isOAuthCallbackLink("sakini://proposals")).toBe(false);
+    expect(isOAuthCallbackLink("sakini://notauth/callback")).toBe(false);
+    expect(isOAuthCallbackLink("sakini://auth/callback/extra")).toBe(false);
+    expect(isOAuthCallbackLink("https://sakini.example.jp/auth/callback?code=abc")).toBe(false);
   });
 
   it("アプリの設定の道のりは、共有の一覧と同じ", () => {

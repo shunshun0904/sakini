@@ -1,4 +1,4 @@
-import { base64ToArrayBuffer } from "./base64";
+import { base64ToArrayBuffer, bytesToBase64Url } from "./base64";
 
 function text(buffer: ArrayBuffer): string {
   return String.fromCharCode(...new Uint8Array(buffer));
@@ -31,6 +31,30 @@ describe("base64ToArrayBuffer", () => {
   it("Base64 でない文字があれば例外を投げる", () => {
     expect(() => base64ToArrayBuffer("abc$")).toThrow();
     expect(() => base64ToArrayBuffer("abcde")).toThrow();
+  });
+});
+
+describe("bytesToBase64Url", () => {
+  const ascii = (value: string) => Uint8Array.from(value, (c) => c.charCodeAt(0));
+
+  it("RFC 4648 の例を、末尾の「=」なしで出す", () => {
+    expect(bytesToBase64Url(ascii(""))).toBe("");
+    expect(bytesToBase64Url(ascii("f"))).toBe("Zg");
+    expect(bytesToBase64Url(ascii("fo"))).toBe("Zm8");
+    expect(bytesToBase64Url(ascii("foo"))).toBe("Zm9v");
+    expect(bytesToBase64Url(ascii("foob"))).toBe("Zm9vYg");
+    expect(bytesToBase64Url(ascii("fooba"))).toBe("Zm9vYmE");
+    expect(bytesToBase64Url(ascii("foobar"))).toBe("Zm9vYmFy");
+  });
+
+  it("「+」「/」の代わりに「-」「_」を使う（URL にそのまま入れられる）", () => {
+    // Base64 なら「+/8=」
+    expect(bytesToBase64Url(new Uint8Array([0xfb, 0xff]))).toBe("-_8");
+    // 0〜255 のすべてのバイトを、Base64 の「+」「/」を置き換え「=」を外した形で出す
+    const all = Array.from({ length: 256 }, (_, i) => i);
+    expect(bytesToBase64Url(new Uint8Array(all))).toBe(
+      encode(all).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
+    );
   });
 });
 
