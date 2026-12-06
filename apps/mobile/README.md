@@ -94,13 +94,14 @@ PC と同じ Wi-Fi につないでください。本番の Supabase と Web に�
   Apple Developer Program・Google Play の開発者アカウント
 - CAPTCHA（設計判断 109）：公開用のビルドは `EXPO_PUBLIC_CAPTCHA_ENABLED=true` で作る。コードを送る・審査用ログインの前に、
   Web の確認の画面（`/captcha`）を WebView で開いて、ロボットによる操作でないことを確かめる。有効にする順番は `docs/deployment.md` の「2. Supabase」
-- LINE・Google・X・Facebook でのログイン（設計判断 210・212・213・214）：`EXPO_PUBLIC_AUTH_LINE_ENABLED=true` で作ると
-  「LINEでログイン」を、`EXPO_PUBLIC_AUTH_GOOGLE_ENABLED=true` で作ると「Googleアカウントで続ける」を、
-  `EXPO_PUBLIC_AUTH_X_ENABLED=true` で作ると「Xでログイン」を、`EXPO_PUBLIC_AUTH_FACEBOOK_ENABLED=true` で作ると
-  「Facebookでログイン」を、ログインの画面に出す（LINE・Google・X・Facebook の順）。
-  端末のブラウザで Supabase の入口と LINE・Google・X・Facebook の画面を開き、`sakini://auth/callback` に戻ってログインする（`src/lib/oauth-sign-in.ts`）。
-  いまは Android だけに出す（iOS は、App Store の審査ガイドライン 4.8 の条件を満たすログイン〔Sign in with Apple など〕を作るまで出さない）。
-  Supabase と LINE・Google・X・Facebook の準備は `docs/deployment.md` の「2. Supabase」の「LINE ログイン」「Google ログイン」「X ログイン」「Facebook ログイン」
+- LINE・Apple・Google・X・Facebook でのログイン（設計判断 210・212・213・214・215）：`EXPO_PUBLIC_AUTH_LINE_ENABLED=true` で作ると
+  「LINEでログイン」を、`EXPO_PUBLIC_AUTH_APPLE_ENABLED=true` で作ると「Appleでサインイン」を、
+  `EXPO_PUBLIC_AUTH_GOOGLE_ENABLED=true` で作ると「Googleアカウントで続ける」を、`EXPO_PUBLIC_AUTH_X_ENABLED=true` で作ると
+  「Xでログイン」を、`EXPO_PUBLIC_AUTH_FACEBOOK_ENABLED=true` で作ると「Facebookでログイン」を、ログインの画面に出す
+  （LINE・Apple・Google・X・Facebook の順）。
+  端末のブラウザで Supabase の入口と LINE・Apple・Google・X・Facebook の画面を開き、`sakini://auth/callback` に戻ってログインする（`src/lib/oauth-sign-in.ts`）。
+  いまは Android だけに出す（iOS は、App Store の審査ガイドライン 4.8 の条件を満たすログインが要り、Apple でサインインを端末の仕組みで作るまで出さない）。
+  Supabase と LINE・Apple・Google・X・Facebook の準備は `docs/deployment.md` の「2. Supabase」の「LINE ログイン」「Apple でサインイン」「Google ログイン」「X ログイン」「Facebook ログイン」
 - プッシュ通知（設計判断 102）：EAS のプロジェクト ID をビルドの時に `EAS_PROJECT_ID` で入れると、登録の手続きが済んだ人に
   通知の許可を聞き、宛先をサーバーに登録する（ないときは何もしない）。Expo 側の準備とサーバーの設定は `docs/deployment.md` の
   「アプリのプッシュ通知」。通知のアイコンは `assets/notification-icon.png`

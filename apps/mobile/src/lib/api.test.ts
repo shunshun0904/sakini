@@ -9,6 +9,7 @@ const config = {
   lineAuthEnabled: false,
   xAuthEnabled: false,
   facebookAuthEnabled: false,
+  appleAuthEnabled: false,
 };
 
 function sessionSource(token: string | null) {

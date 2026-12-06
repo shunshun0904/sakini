@@ -59,7 +59,7 @@ export default async function AccountDeletionPage() {
             メールアドレスとログインの情報（退会したアカウントには、ログインできなくなります）
           </li>
           <li>
-            Google・LINE・X・Facebook
+            Google・LINE・X・Facebook・Apple
             でログインした方の、それらのサービスから受け取った情報（識別子、名前、プロフィール画像のアドレスなど）
           </li>
           <li>

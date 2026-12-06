@@ -50,6 +50,13 @@ export const publicEnv = {
     return process.env.NEXT_PUBLIC_AUTH_FACEBOOK_ENABLED === "true";
   },
   /**
+   * ログインの画面に「Appleでサインイン」を出すか（設計判断 215）。Apple Developer Program で Services ID と鍵を作り、
+   * Supabase の Apple を有効にしてから "true" にする（docs/deployment.md）
+   */
+  get appleAuthEnabled(): boolean {
+    return process.env.NEXT_PUBLIC_AUTH_APPLE_ENABLED === "true";
+  },
+  /**
    * CAPTCHA（Cloudflare Turnstile）のサイトキー（公開してよい値。設計判断 109）。空なら確認の部品を出さない。
    * Supabase で CAPTCHA を有効にするのは、これを入れてデプロイしたあと
    */

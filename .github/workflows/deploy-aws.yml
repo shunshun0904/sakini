@@ -265,6 +265,8 @@ jobs:
           NEXT_PUBLIC_AUTH_X_ENABLED: ${{ vars.NEXT_PUBLIC_AUTH_X_ENABLED || 'false' }}
           # Facebook でのログイン（設計判断 214）。Meta のアプリの公開と Supabase の Facebook が済んでから "true" にする
           NEXT_PUBLIC_AUTH_FACEBOOK_ENABLED: ${{ vars.NEXT_PUBLIC_AUTH_FACEBOOK_ENABLED || 'false' }}
+          # Apple でのサインイン（設計判断 215）。Apple Developer Program の Services ID と鍵、Supabase の Apple が済んでから "true" にする
+          NEXT_PUBLIC_AUTH_APPLE_ENABLED: ${{ vars.NEXT_PUBLIC_AUTH_APPLE_ENABLED || 'false' }}
           NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
           NEXT_PUBLIC_SENTRY_DSN: ${{ vars.NEXT_PUBLIC_SENTRY_DSN }}
           # 検索への掲載（設計判断 120）。"true" にしてデプロイし直すと、公開のページを検索に載せる
@@ -291,6 +293,7 @@ jobs:
               --build-arg NEXT_PUBLIC_AUTH_LINE_ENABLED \
               --build-arg NEXT_PUBLIC_AUTH_X_ENABLED \
               --build-arg NEXT_PUBLIC_AUTH_FACEBOOK_ENABLED \
+              --build-arg NEXT_PUBLIC_AUTH_APPLE_ENABLED \
               --build-arg NEXT_PUBLIC_TURNSTILE_SITE_KEY \
               --build-arg NEXT_PUBLIC_SENTRY_DSN \
               --build-arg NEXT_PUBLIC_SITE_INDEXING \

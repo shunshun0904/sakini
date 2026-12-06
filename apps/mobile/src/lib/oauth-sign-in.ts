@@ -16,13 +16,14 @@ import type { AppConfig } from "./env";
 import type { AppSupabase } from "./supabase";
 
 /**
- * ほかのサービスのアカウント（Google・LINE・X・Facebook）でのログイン（設計判断 210・212・213・214）。
+ * ほかのサービスのアカウント（Google・LINE・X・Facebook・Apple）でのログイン（設計判断 210・212・213・214・215）。
  *
  * 1. PKCE の鍵（code_verifier）を端末の安全な乱数で作り、その SHA-256（code_challenge）だけを Supabase に渡す
  * 2. アプリの中のブラウザ（iOS は ASWebAuthenticationSession、Android は Custom Tabs）で、Supabase のログインの入口
- *    （/auth/v1/authorize?provider=google、LINE は custom:line、X は x、Facebook は facebook）を開く。相手の画面で
- *    ログインすると、Supabase が sakini://auth/callback?code=… へ戻す（戻り先は Supabase の許可リストに入れておく。
- *    docs/deployment.md）
+ *    （/auth/v1/authorize?provider=google、LINE は custom:line、X は x、Facebook は facebook、Apple は apple）を開く。
+ *    相手の画面でログインすると、Supabase が sakini://auth/callback?code=… へ戻す（戻り先は Supabase の許可リストに
+ *    入れておく。docs/deployment.md）。Apple は結果を Supabase へフォームで送る（form_post）が、Supabase からアプリへは
+ *    ほかと同じ形で戻る
  * 3. 戻ってきた code と、端末のメモリにだけ置いた code_verifier を Supabase に送り、ログインの鍵に替える
  * 4. 受け取った鍵を Supabase のクライアントに渡す（ログインした状態になり、画面は onAuthStateChange で進む）
  *
@@ -30,7 +31,7 @@ import type { AppSupabase } from "./supabase";
  * supabase-js の PKCE は Math.random の鍵と、ハッシュしない形（plain）に落ちる。戻りのリンク（sakini://）はほかのアプリにも
  * 受け取られうるので、鍵は端末の安全な乱数で作り、SHA-256 にする（RFC 7636・RFC 8252）。code を盗まれても、鍵がなければ使えない。
  *
- * 開くのは Supabase のログインの入口と、その先の Google・LINE・X・Facebook の画面だけ（Web の画面は開かない。設計判断 70）。
+ * 開くのは Supabase のログインの入口と、その先の Google・LINE・X・Facebook・Apple の画面だけ（Web の画面は開かない。設計判断 70）。
  * ブラウザにいる間にアプリが終了させられたときは、戻ってもログインは続かない（鍵がメモリにしかないため）。もう一度押してもらう
  */
 
@@ -51,22 +52,29 @@ export type OAuthSignInResult =
   | { status: "failed"; reason: OAuthSignInFailure };
 
 /**
- * ログインの画面に出す、ほかのサービスのアカウントでのログインのボタン（出す順。設計判断 210・212・213・214）。
- * - 設定（EXPO_PUBLIC_AUTH_LINE_ENABLED・EXPO_PUBLIC_AUTH_GOOGLE_ENABLED・EXPO_PUBLIC_AUTH_X_ENABLED・
- *   EXPO_PUBLIC_AUTH_FACEBOOK_ENABLED）が "true" のものだけ。Supabase と相手の設定が済んでから有効にする
+ * ログインの画面に出す、ほかのサービスのアカウントでのログインのボタン（出す順。設計判断 210・212・213・214・215）。
+ * - 設定（EXPO_PUBLIC_AUTH_LINE_ENABLED・EXPO_PUBLIC_AUTH_APPLE_ENABLED・EXPO_PUBLIC_AUTH_GOOGLE_ENABLED・
+ *   EXPO_PUBLIC_AUTH_X_ENABLED・EXPO_PUBLIC_AUTH_FACEBOOK_ENABLED）が "true" のものだけ。Supabase と相手の設定が
+ *   済んでから有効にする
  * - いまは Android だけ。iOS は App Store の審査ガイドライン 4.8 により、メールアドレスを隠せるなどの条件を満たす
- *   ログイン（Sign in with Apple など）も並べる必要があるので、それを作るまで出さない
+ *   ログイン（Apple でサインインなど）も並べる必要がある。iOS の Apple でサインインは、ブラウザではなく端末の仕組み
+ *   （ネイティブ）で作ってから出す（docs/architecture.md の「まだ決まっていないこと」）
  */
 export function oauthSignInProviders(
   config: Pick<
     AppConfig,
-    "lineAuthEnabled" | "googleAuthEnabled" | "xAuthEnabled" | "facebookAuthEnabled"
+    | "lineAuthEnabled"
+    | "appleAuthEnabled"
+    | "googleAuthEnabled"
+    | "xAuthEnabled"
+    | "facebookAuthEnabled"
   >,
   platform: string = Platform.OS,
 ): OAuthLoginProvider[] {
   if (platform !== "android") return [];
   const enabled: Record<OAuthLoginProvider, boolean> = {
     line: config.lineAuthEnabled,
+    apple: config.appleAuthEnabled,
     google: config.googleAuthEnabled,
     x: config.xAuthEnabled,
     facebook: config.facebookAuthEnabled,
@@ -74,7 +82,7 @@ export function oauthSignInProviders(
   return OAUTH_LOGIN_PROVIDERS.filter((provider) => enabled[provider]);
 }
 
-/** Google・LINE・X・Facebook から戻ってくるアプリの URL（ビルドしたアプリでは sakini://auth/callback。Expo Go は exp://…/--/auth/callback） */
+/** Google・LINE・X・Facebook・Apple から戻ってくるアプリの URL（ビルドしたアプリでは sakini://auth/callback。Expo Go は exp://…/--/auth/callback） */
 export function oauthRedirectUrl(): string {
   return Linking.createURL(OAUTH_CALLBACK_PATH);
 }
@@ -156,7 +164,7 @@ async function exchangeCode(
   }
 }
 
-/** Google・LINE・X・Facebook でログインする。ログインできたら、Supabase のクライアントがログインした状態になる */
+/** Google・LINE・X・Facebook・Apple でログインする。ログインできたら、Supabase のクライアントがログインした状態になる */
 export async function signInWithOAuthProvider(
   supabase: AppSupabase,
   config: Pick<AppConfig, "supabaseUrl" | "supabasePublishableKey">,
@@ -179,7 +187,7 @@ export async function signInWithOAuthProvider(
 
   const callback = readOAuthCallback(result.url);
   if (callback.error) {
-    // 相手の画面でキャンセルすると access_denied だけが付く。利用停止などは error_code も付く
+    // 相手の画面でキャンセルすると access_denied（Apple は user_cancelled_authorize）だけが付く。利用停止などは error_code も付く
     if (isOAuthCancel(callback.error, callback.errorCode)) return { status: "cancelled" };
     return { status: "failed", reason: "callback" };
   }

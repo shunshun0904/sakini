@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  APPLE_LOGIN_TEXT,
   FACEBOOK_LOGIN_TEXT,
   GOOGLE_LOGIN_TEXT,
   LINE_LOGIN_TEXT,
@@ -48,45 +49,55 @@ describe("確認コード（設計判断 183）", () => {
   });
 });
 
-describe("ほかのサービスのアカウントでのログイン（設計判断 210・212・213・214）", () => {
-  it("相手の画面でキャンセルした（access_denied だけ）ときだけ、キャンセルと見なす", () => {
+describe("ほかのサービスのアカウントでのログイン（設計判断 210・212・213・214・215）", () => {
+  it("相手の画面でキャンセルした（access_denied・Apple の user_cancelled_authorize だけ）ときだけ、キャンセルと見なす", () => {
     expect(isOAuthCancel("access_denied", null)).toBe(true);
     expect(isOAuthCancel("access_denied", "")).toBe(true);
     // LINE の資料には大文字の書き方もある
     expect(isOAuthCancel("ACCESS_DENIED", null)).toBe(true);
+    // Apple の画面でキャンセルを押したとき（設計判断 215）
+    expect(isOAuthCancel("user_cancelled_authorize", null)).toBe(true);
     // 利用停止・登録の停止などは、Supabase が error_code を付ける（失敗として知らせる）
     expect(isOAuthCancel("access_denied", "user_banned")).toBe(false);
     expect(isOAuthCancel("access_denied", "signup_disabled")).toBe(false);
+    expect(isOAuthCancel("user_cancelled_authorize", "user_banned")).toBe(false);
     expect(isOAuthCancel("server_error", null)).toBe(false);
     expect(isOAuthCancel("INVALID_SCOPE", null)).toBe(false);
+    expect(isOAuthCancel("user_cancelled", null)).toBe(false);
+    expect(isOAuthCancel("", null)).toBe(false);
     expect(isOAuthCancel(null, null)).toBe(false);
   });
 
-  it("ボタンは LINE・Google・X・Facebook の順。LINE は Supabase のカスタムの連携（custom:line）、X は OAuth 2.0 の x、Facebook は facebook（設計判断 213・214）", () => {
-    expect(OAUTH_LOGIN_PROVIDERS).toEqual(["line", "google", "x", "facebook"]);
+  it("ボタンは LINE・Apple・Google・X・Facebook の順。LINE は Supabase のカスタムの連携（custom:line）、X は OAuth 2.0 の x、Facebook・Apple は facebook・apple（設計判断 213・214・215）", () => {
+    expect(OAUTH_LOGIN_PROVIDERS).toEqual(["line", "apple", "google", "x", "facebook"]);
     expect(OAUTH_PROVIDER_ID).toEqual({
       line: "custom:line",
+      apple: "apple",
       google: "google",
       x: "x",
       facebook: "facebook",
     });
     expect(OAUTH_LOGIN_TEXT.line).toBe(LINE_LOGIN_TEXT);
+    expect(OAUTH_LOGIN_TEXT.apple).toBe(APPLE_LOGIN_TEXT);
     expect(OAUTH_LOGIN_TEXT.google).toBe(GOOGLE_LOGIN_TEXT);
     expect(OAUTH_LOGIN_TEXT.x).toBe(X_LOGIN_TEXT);
     expect(OAUTH_LOGIN_TEXT.facebook).toBe(FACEBOOK_LOGIN_TEXT);
     expect(LINE_LOGIN_TEXT.button).toBe("LINEでログイン");
+    expect(APPLE_LOGIN_TEXT.button).toBe("Appleでサインイン");
     expect(X_LOGIN_TEXT.button).toBe("Xでログイン");
     expect(FACEBOOK_LOGIN_TEXT.button).toBe("Facebookでログイン");
   });
 
   it("戻りの URL の via は、決めたサービスの名前だけを受け付ける", () => {
     expect(isOAuthLoginProvider("line")).toBe(true);
+    expect(isOAuthLoginProvider("apple")).toBe(true);
     expect(isOAuthLoginProvider("google")).toBe(true);
     expect(isOAuthLoginProvider("x")).toBe(true);
     expect(isOAuthLoginProvider("facebook")).toBe(true);
     expect(isOAuthLoginProvider("custom:line")).toBe(false);
     expect(isOAuthLoginProvider("twitter")).toBe(false);
     expect(isOAuthLoginProvider("LINE")).toBe(false);
+    expect(isOAuthLoginProvider("Apple")).toBe(false);
     expect(isOAuthLoginProvider("X")).toBe(false);
     expect(isOAuthLoginProvider("Facebook")).toBe(false);
     expect(isOAuthLoginProvider("instagram")).toBe(false);
@@ -94,9 +105,10 @@ describe("ほかのサービスのアカウントでのログイン（設計判�
     expect(isOAuthLoginProvider(null)).toBe(false);
   });
 
-  it("Google はアカウントを毎回選んでもらい、LINE・X・Facebook には何も付けない", () => {
+  it("Google はアカウントを毎回選んでもらい、LINE・Apple・X・Facebook には何も付けない", () => {
     expect(OAUTH_QUERY_PARAMS.google).toEqual({ prompt: "select_account" });
     expect(OAUTH_QUERY_PARAMS.line).toEqual({});
+    expect(OAUTH_QUERY_PARAMS.apple).toEqual({});
     expect(OAUTH_QUERY_PARAMS.x).toEqual({});
     expect(OAUTH_QUERY_PARAMS.facebook).toEqual({});
   });
