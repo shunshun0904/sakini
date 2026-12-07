@@ -190,37 +190,58 @@ def test_sonnet_5_5_turns_thinking_off_with_between_tools() -> None:
     assert first["max_tokens"] == 400 + AGENT_THINKING_HEADROOM
 
 
-def test_max_thinking_gets_the_larger_headroom() -> None:
+def test_max_thinking_gets_the_larger_headroom_and_streams() -> None:
     # 評価で測る max（いちばん多い考える量）は、Haiku 5.5 でも Sonnet 5.5 でも
-    # adaptive と effort max で呼び、考える分の余裕を広げる（考えた分も max_tokens に入る。
-    # 設計判断 218）
+    # adaptive と effort max で呼び、考える分の余裕を 64000 に広げる（考えた分も max_tokens に
+    # 入る。Anthropic の資料が max で勧める 64,000 から）。この大きさはストリーミングなしでは
+    # 送れないので、発言はストリーミングで受ける（設計判断 218）
     for model in ("claude-haiku-5-5", "claude-sonnet-5-5"):
         messages = FakeMessages(judgments=[OK, OK])
         engine = SimpleClaudeEngine(
             client=FakeAnthropic(messages), conversation_model=model, agent_thinking="max"
         )
-        engine.run(A, B, EngineConfig(max_turns=2))
-        first = messages.create_calls[0]
+        result = engine.run(A, B, EngineConfig(max_turns=2))
+        assert messages.create_calls == []
+        assert len(messages.stream_calls) == 2
+        first = messages.stream_calls[0]
         assert first["model"] == model
         assert first["thinking"] == {"type": "adaptive"}
         assert first["output_config"] == {"effort": "max"}
         assert first["max_tokens"] == 400 + AGENT_THINKING_HEADROOM_MAX
+        assert first["cache_control"] == {"type": "ephemeral"}
+        # 最後のメッセージの中身・使ったトークン数は create と同じに扱う
+        assert [m.content for m in result.messages] == ["発言0です。", "発言1です。"]
+        assert result.token_usage["output_tokens"] > 0
         assert engine.version == "0.1.0+judge-v5.agent-v2.agentthink-max"
-    assert AGENT_THINKING_HEADROOM_MAX > AGENT_THINKING_HEADROOM
+        # 判定は今までどおりストリーミングなし
+        assert len(messages.parse_calls) == 2
+    assert AGENT_THINKING_HEADROOM_MAX == 64000
 
 
-def test_token_caps_are_accepted_without_streaming() -> None:
+def test_only_max_turns_are_streamed() -> None:
+    # 今の本番（考えない）と low・medium の発言は、今までどおり create で呼ぶ
+    for level in ("off", "low", "medium"):
+        messages = FakeMessages(judgments=[OK, OK])
+        engine = SimpleClaudeEngine(client=FakeAnthropic(messages), agent_thinking=level)
+        engine.run(A, B, EngineConfig(max_turns=2))
+        assert len(messages.create_calls) == 2 and messages.stream_calls == []
+
+
+def test_token_caps_fit_or_stream() -> None:
     # 評価のクライアント（SDK の既定のタイムアウト）は、10分を超えそうな max_tokens の呼び出しを
-    # ストリーミングなしでは送らない（SDK が先に止める）。判定・安全の確かめと、考える発言の上限
-    # （max の広い余裕も）がその内にあること（~21,000 まで）
+    # ストリーミングなしでは送らない（SDK が先に止める。~21,000 まで）。判定・安全の確かめと、
+    # low・medium の発言の上限はその内にある。max の発言の上限はその外なので、ストリーミングで受ける
     engine = SimpleClaudeEngine(client=FakeAnthropic(FakeMessages()))
     client = anthropic.Anthropic(api_key="test-key")
     for max_tokens in (
         engine.judge_max_tokens,
         engine.max_tokens_per_turn + AGENT_THINKING_HEADROOM,
-        engine.max_tokens_per_turn + AGENT_THINKING_HEADROOM_MAX,
     ):
         client._calculate_nonstreaming_timeout(max_tokens, None)  # 超えると ValueError
+    with pytest.raises(ValueError, match="Streaming is required"):
+        client._calculate_nonstreaming_timeout(
+            engine.max_tokens_per_turn + AGENT_THINKING_HEADROOM_MAX, None
+        )
 
 
 def test_thinking_blocks_are_not_spoken() -> None:

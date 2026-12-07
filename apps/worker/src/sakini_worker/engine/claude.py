@@ -11,7 +11,8 @@
 * 同調しすぎを抑えるため、判定の指示に減点基準を明記し、譲れない条件の衝突は
   コードでも必ず NG にする
 * Claude は公式 SDK（anthropic）で呼ぶ。会話は思考なし（モデルごとの書き方は thinking.py）・
-  プロンプトキャッシュあり
+  プロンプトキャッシュあり。評価で発言の考える量を max にしたときだけ、発言をストリーミングで受ける
+  （max_tokens が大きいので。設計判断 218）
 * 数日に分けて話す会話（設計判断 197）は talk_night。その日の発言を決まった数だけ作り
   （a と b が交互。終わりの印が出ても途中で止めない）、本人に見せる前に、その日の発言を
   安全の確かめ（1回の呼び出し）で確かめる。最後の日は、見せてはいけない内容がなければ、
@@ -215,10 +216,11 @@ AGENT_THINKING_LEVELS = ("off", "low", "medium", "max")
 # 発言で考えるときに、max_tokens に足す考える分の余裕（考えた分だけが請求される）。
 # Sonnet 5.5 の medium でも発言が切れないように、4000 から 8000 にした（設計判断 218）
 AGENT_THINKING_HEADROOM = 8000
-# max の余裕。評価のクライアント（SDK の既定のタイムアウト）がストリーミングなしで送れる
-# max_tokens（約21,000）に収める。考えた分がこれに近づくなら、ストリーミングにして広げる
-# （設計判断 218）
-AGENT_THINKING_HEADROOM_MAX = 20000
+# max の余裕。Anthropic の資料が effort xhigh・max で勧める max_tokens（64,000 から）に合わせる
+# （20000 では、2件の試しの2晩目に、考えている途中で上限に当たって発言が空になった。評価 v26）。
+# この大きさはストリーミングなしでは送れない（SDK が先に止める）ので、max の発言はストリーミングで
+# 受ける（_call_turn。設計判断 218）
+AGENT_THINKING_HEADROOM_MAX = 64000
 
 
 def _text_of(response: Any) -> str:
@@ -370,7 +372,7 @@ class SimpleClaudeEngine:
         usage: _Usage,
     ) -> tuple[str, bool]:
         other_name = other.display_name or "相手"
-        response = self._client.messages.create(
+        response = self._call_turn(
             model=self.conversation_model,
             # 指示は会話の中で変えない（プロンプトキャッシュが効くように）
             system=build_agent_system_prompt(self.agent_prompt, me, other, side, max_turns),
@@ -385,6 +387,16 @@ class SimpleClaudeEngine:
         if not text:
             raise EngineError("empty conversation turn")
         return text, ended
+
+    def _call_turn(self, **kwargs: Any) -> Any:
+        """発言の呼び出し。max は max_tokens が大きく、SDK がストリーミングなしでは送らない
+        （10分を超えそうな呼び出しを先に止める）ので、ストリーミングで受けて最後のメッセージを返す
+        （中身・usage・stop_reason は create の応答と同じ形）。今の本番（考えない）と low・medium は
+        create のまま（設計判断 218）。"""
+        if self.agent_thinking != "max":
+            return self._client.messages.create(**kwargs)
+        with self._client.messages.stream(**kwargs) as stream:
+            return stream.get_final_message()
 
     def _thinking_options(self) -> dict[str, Any]:
         """発言で考えるかの設定。今の本番は考えない（短い雑談の返事なので。考えた分は出力として請求される）。
@@ -488,7 +500,7 @@ class SimpleClaudeEngine:
     ) -> str:
         start = (cfg.day - 1) * cfg.turns
         my_turns = sum(1 for t in range(start, start + cfg.turns) if speaker_of(t) == side)
-        response = self._client.messages.create(
+        response = self._call_turn(
             model=self.conversation_model,
             # 指示はその日の中で変えない（プロンプトキャッシュが効くように）
             system=build_agent_talk_system_prompt(

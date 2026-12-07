@@ -1,6 +1,7 @@
 """テスト用の偽の Anthropic クライアント（ネットワークを使わない）。
 
-messages.create と messages.parse の呼び出しを記録し、決めておいた応答を返す。
+messages.create・messages.stream・messages.parse の呼び出しを記録し、決めておいた応答を返す
+（stream は SDK と同じく with で開き、get_final_message で最後のメッセージを返す）。
 """
 
 from collections.abc import Callable
@@ -27,6 +28,23 @@ def text_response(text: str, stop_reason: str = "end_turn") -> SimpleNamespace:
     )
 
 
+class FakeStream:
+    """SDK の messages.stream の代わり（with で開き、get_final_message で最後のメッセージを
+    返す）。"""
+
+    def __init__(self, message: SimpleNamespace) -> None:
+        self._message = message
+
+    def __enter__(self) -> "FakeStream":
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        return None
+
+    def get_final_message(self) -> SimpleNamespace:
+        return self._message
+
+
 class FakeMessages:
     def __init__(
         self,
@@ -36,11 +54,20 @@ class FakeMessages:
         self._reply = reply or (lambda n, _kwargs: text_response(f"発言{n}です。"))
         self._judgments = list(judgments or [])
         self.create_calls: list[dict[str, Any]] = []
+        self.stream_calls: list[dict[str, Any]] = []
         self.parse_calls: list[dict[str, Any]] = []
+
+    def _next_reply(self, kwargs: dict[str, Any]) -> SimpleNamespace:
+        # 応答の番号は create と stream を通して数える
+        return self._reply(len(self.create_calls) + len(self.stream_calls) - 1, kwargs)
 
     def create(self, **kwargs: Any) -> SimpleNamespace:
         self.create_calls.append(kwargs)
-        return self._reply(len(self.create_calls) - 1, kwargs)
+        return self._next_reply(kwargs)
+
+    def stream(self, **kwargs: Any) -> FakeStream:
+        self.stream_calls.append(kwargs)
+        return FakeStream(self._next_reply(kwargs))
 
     def parse(self, **kwargs: Any) -> SimpleNamespace:
         self.parse_calls.append(kwargs)
