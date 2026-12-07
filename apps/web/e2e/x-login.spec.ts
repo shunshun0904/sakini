@@ -15,14 +15,18 @@ import { adminClient, runSql, uniqueEmail } from "./helpers";
  * Supabase Auth の組み込みの x（OAuth 2.0 と PKCE）を通って戻るまでを確かめる。
  * - 偽の X は、手元に立てる小さなサーバー。Supabase Auth の x は、認可の画面と API（アクセストークンの発行と
  *   利用者情報）の行き先を、ひとつの url（supabase/config.toml の [auth.external.x]）で置き換えるので、
- *   決まった番号（54390）で待ち受ける。API は Supabase Auth（Docker のコンテナ）が host.docker.internal で呼ぶ
+ *   決まった番号（24390）で待ち受ける。API は Supabase Auth（Docker のコンテナ）が host.docker.internal で呼ぶ
  * - ブラウザは host.docker.internal を引けないので、Supabase Auth の認可の入り口（/auth/v1/authorize）の応答だけを
  *   ブラウザの通信の差し替え（page.route）で受け、転送先（location）を 127.0.0.1 に書き換える。入り口はブラウザが
  *   最初に開く URL なので差し替えられる（Playwright は転送の先は差し替えない。line-login.spec.ts と同じ注意）
  */
 
-/** 偽の X の番号（supabase/config.toml の [auth.external.x] の url と同じにする） */
-const FAKE_X_PORT = 54390;
+/**
+ * 偽の X の番号（supabase/config.toml の [auth.external.x] の url と同じにする）。外向きの通信に自動で割り当てる
+ * 番号（一時ポート。Linux の既定は 32768〜60999）より下にする。その範囲にあると、ほかの通信がたまたま同じ番号を
+ * 使っていて待ち受けを始められないことがある（CI で 54390 番が EADDRINUSE になった。facebook-login.spec.ts も同じ）
+ */
+const FAKE_X_PORT = 24390;
 /** Supabase Auth のコンテナから見た偽の X（config.toml の url） */
 const FAKE_X_FOR_AUTH = `http://host.docker.internal:${FAKE_X_PORT}`;
 /** ブラウザから見た偽の X */
