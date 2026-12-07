@@ -316,18 +316,50 @@ def _stop_details(response: Any) -> dict[str, Any] | None:
     return {key: value for key, value in vars(details).items() if value is not None}
 
 
+class _FinishedStream:
+    """受け終えたストリーミング。SDK の messages.stream と同じく with で開き、get_final_message で
+    最後のメッセージを返す（記録のために、開く前に最後まで受けておく）。"""
+
+    def __init__(self, message: Any) -> None:
+        self._message = message
+
+    def __enter__(self) -> _FinishedStream:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        return None
+
+    def get_final_message(self) -> Any:
+        return self._message
+
+
+def _final_message(stream: Callable[..., Any]) -> Callable[..., Any]:
+    """messages.stream を、最後のメッセージを返す呼び出しにする。"""
+
+    def call(**kwargs: Any) -> Any:
+        with stream(**kwargs) as opened:
+            return opened.get_final_message()
+
+    return call
+
+
 class _RecordingMessages:
     def __init__(self, inner: Any, log: CallLog) -> None:
         self._inner = inner
         self._log = log
 
     def create(self, **kwargs: Any) -> Any:
-        return self._call("create", kwargs)
+        return self._call("create", kwargs, self._inner.create)
 
     def parse(self, **kwargs: Any) -> Any:
-        return self._call("parse", kwargs)
+        return self._call("parse", kwargs, self._inner.parse)
 
-    def _call(self, method: str, kwargs: dict[str, Any]) -> Any:
+    def stream(self, **kwargs: Any) -> _FinishedStream:
+        # 発言の考える量が max のとき（max_tokens が大きいので、エンジンがストリーミングで受ける）。
+        # 最後まで受けてから、create と同じ形で記録する（時間は受け終わるまで。設計判断 218）
+        return _FinishedStream(self._call("stream", kwargs, _final_message(self._inner.stream)))
+
+    def _call(self, method: str, kwargs: dict[str, Any], send: Callable[..., Any]) -> Any:
         system = kwargs.get("system")
         if system == FACT_CHECK_SYSTEM:
             kind = "fact_check"
@@ -340,7 +372,7 @@ class _RecordingMessages:
         else:
             kind = "agent"
         started = time.monotonic()
-        response = getattr(self._inner, method)(**kwargs)
+        response = send(**kwargs)
         elapsed = time.monotonic() - started
         messages = kwargs.get("messages") or []
         request = messages[-1].get("content") if kind != "agent" and messages else None
@@ -432,6 +464,10 @@ class _FakeClaude:
         count = len(kwargs.get("messages") or [])
         ending = END_MARKER if count >= 8 else ""
         return self._response(kwargs["model"], f"確認用の発言です（{count}）。{ending}")
+
+    def stream(self, **kwargs: Any) -> _FinishedStream:
+        # 発言の考える量が max のときの呼び出し（応答は create と同じ）
+        return _FinishedStream(self.create(**kwargs))
 
     def parse(self, **kwargs: Any) -> SimpleNamespace:
         if kwargs.get("output_format") is SafetyReviewOutput:

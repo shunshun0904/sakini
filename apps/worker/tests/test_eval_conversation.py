@@ -1433,6 +1433,89 @@ def test_recorder_keeps_the_blocks_of_an_answer_with_thinking() -> None:
     )
 
 
+def test_recorder_records_a_streamed_turn_like_create() -> None:
+    # 発言の考える量が max のとき、エンジンは発言をストリーミングで受ける。記録は create と同じ形
+    # （時間は受け終わるまで）で、エンジンには with で開ける最後のメッセージを返す（設計判断 218）
+    log = eval_run.CallLog()
+    final = SimpleNamespace(
+        model="claude-haiku-5-5",
+        content=[
+            SimpleNamespace(type="thinking", thinking="", signature="x"),
+            SimpleNamespace(type="text", text="こんにちは"),
+        ],
+        stop_reason="end_turn",
+        stop_details=None,
+        usage=SimpleNamespace(input_tokens=10, output_tokens=900),
+    )
+    opened: list[dict] = []
+
+    class _Stream:
+        def __init__(self, **kwargs) -> None:
+            opened.append(kwargs)
+
+        def __enter__(self) -> "_Stream":
+            return self
+
+        def __exit__(self, *_exc: object) -> None:
+            return None
+
+        def get_final_message(self) -> SimpleNamespace:
+            return final
+
+    request = {
+        "model": "claude-haiku-5-5",
+        "system": "会話の指示",
+        "messages": [],
+        "max_tokens": 64400,
+    }
+    with eval_run._RecordingMessages(SimpleNamespace(stream=_Stream), log).stream(
+        **request
+    ) as stream:
+        assert stream.get_final_message() is final
+    assert opened == [request]
+    (call,) = log.snapshot()
+    assert (call.kind, call.blocks, call.output, call.usage["output_tokens"]) == (
+        "agent",
+        ["thinking", "text"],
+        "こんにちは",
+        900,
+    )
+
+
+class _CountingClaude(eval_run._FakeClaude):
+    """ストリーミングで受けた呼び出しを数える偽の Claude。"""
+
+    def __init__(self) -> None:
+        super().__init__(lambda model: model)
+        self.streamed = 0
+
+    def stream(self, **kwargs) -> object:
+        self.streamed += 1
+        return super().stream(**kwargs)
+
+
+def test_runner_streams_the_max_turns_through_the_real_engine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 発言の考える量が max の評価（--talk nights）：本番のエンジンが18の発言をストリーミングで受け、
+    # 評価の記録は発言として数える。人物像の作成・安全の確かめ・判定は今までどおり
+    monkeypatch.setattr(registry, "_claude_client", eval_run._routed_claude_client)
+    claude = _CountingClaude()
+    fake = eval_run._SharedClient(lambda _s: claude)
+    ctx = _nights_context(
+        "check-fake-claude",
+        generator="claude",
+        base_factory=fake,
+        settings=Settings(agent_thinking="max"),
+    )
+    out = eval_run.Output(tmp_path / "baseline")
+    assert asyncio.run(eval_run.run_all(CASES[:1], 1, ctx, out)) == {"ok": 1}
+    (row,) = _rows(tmp_path / "baseline")
+    calls = row["meta"]["calls"]
+    assert claude.streamed == 18
+    assert (calls["agent"], calls["review"], calls["judge"], calls["persona"]) == (18, 3, 2, 2)
+
+
 def test_digest_omits_the_stop_reason_when_the_talk_finished(tmp_path: Path) -> None:
     picked = [c for c in CASES if c.id == "match-01"]
     out = eval_run.Output(tmp_path / "baseline")
