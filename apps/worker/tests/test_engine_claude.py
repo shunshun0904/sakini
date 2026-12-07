@@ -11,7 +11,9 @@ from sakini_worker.engine import EngineConfig, PersonaInput, get_engine
 from sakini_worker.engine.base import CONCERN_CATEGORIES, Concern, ConversationEngine
 from sakini_worker.engine.claude import (
     AGENT_THINKING_HEADROOM,
-    AGENT_THINKING_HEADROOM_MAX,
+    AGENT_THINKING_HEADROOM_LONG,
+    AGENT_THINKING_LEVELS,
+    AGENT_THINKING_LONG_LEVELS,
     CONCERN_EXCERPT_MAX,
     MAX_CONCERNS,
     ConcernOutput,
@@ -190,35 +192,37 @@ def test_sonnet_5_5_turns_thinking_off_with_between_tools() -> None:
     assert first["max_tokens"] == 400 + AGENT_THINKING_HEADROOM
 
 
-def test_max_thinking_gets_the_larger_headroom_and_streams() -> None:
-    # 評価で測る max（いちばん多い考える量）は、Haiku 5.5 でも Sonnet 5.5 でも
-    # adaptive と effort max で呼び、考える分の余裕を 64000 に広げる（考えた分も max_tokens に
-    # 入る。Anthropic の資料が max で勧める 64,000 から）。この大きさはストリーミングなしでは
-    # 送れないので、発言はストリーミングで受ける（設計判断 218）
-    for model in ("claude-haiku-5-5", "claude-sonnet-5-5"):
-        messages = FakeMessages(judgments=[OK, OK])
-        engine = SimpleClaudeEngine(
-            client=FakeAnthropic(messages), conversation_model=model, agent_thinking="max"
-        )
-        result = engine.run(A, B, EngineConfig(max_turns=2))
-        assert messages.create_calls == []
-        assert len(messages.stream_calls) == 2
-        first = messages.stream_calls[0]
-        assert first["model"] == model
-        assert first["thinking"] == {"type": "adaptive"}
-        assert first["output_config"] == {"effort": "max"}
-        assert first["max_tokens"] == 400 + AGENT_THINKING_HEADROOM_MAX
-        assert first["cache_control"] == {"type": "ephemeral"}
-        # 最後のメッセージの中身・使ったトークン数は create と同じに扱う
-        assert [m.content for m in result.messages] == ["発言0です。", "発言1です。"]
-        assert result.token_usage["output_tokens"] > 0
-        assert engine.version == "0.1.0+judge-v5.agent-v2.agentthink-max"
-        # 判定は今までどおりストリーミングなし
-        assert len(messages.parse_calls) == 2
-    assert AGENT_THINKING_HEADROOM_MAX == 64000
+def test_long_thinking_levels_get_the_larger_headroom_and_stream() -> None:
+    # 評価で測る考える量の多い段階（high・xhigh・max）は、Haiku 5.5 でも Sonnet 5.5 でも
+    # adaptive とその effort で呼び、考える分の余裕を 64000 に広げる（考えた分も max_tokens に
+    # 入る。Anthropic の資料が xhigh・max で勧める 64,000 から。high も同じにする）。この大きさは
+    # ストリーミングなしでは送れないので、発言はストリーミングで受ける（設計判断 218）
+    assert AGENT_THINKING_LONG_LEVELS == ("high", "xhigh", "max")
+    for level in AGENT_THINKING_LONG_LEVELS:
+        for model in ("claude-haiku-5-5", "claude-sonnet-5-5"):
+            messages = FakeMessages(judgments=[OK, OK])
+            engine = SimpleClaudeEngine(
+                client=FakeAnthropic(messages), conversation_model=model, agent_thinking=level
+            )
+            result = engine.run(A, B, EngineConfig(max_turns=2))
+            assert messages.create_calls == []
+            assert len(messages.stream_calls) == 2
+            first = messages.stream_calls[0]
+            assert first["model"] == model
+            assert first["thinking"] == {"type": "adaptive"}
+            assert first["output_config"] == {"effort": level}
+            assert first["max_tokens"] == 400 + AGENT_THINKING_HEADROOM_LONG
+            assert first["cache_control"] == {"type": "ephemeral"}
+            # 最後のメッセージの中身・使ったトークン数は create と同じに扱う
+            assert [m.content for m in result.messages] == ["発言0です。", "発言1です。"]
+            assert result.token_usage["output_tokens"] > 0
+            assert engine.version == f"0.1.0+judge-v5.agent-v2.agentthink-{level}"
+            # 判定は今までどおりストリーミングなし
+            assert len(messages.parse_calls) == 2
+    assert AGENT_THINKING_HEADROOM_LONG == 64000
 
 
-def test_only_max_turns_are_streamed() -> None:
+def test_only_long_thinking_turns_are_streamed() -> None:
     # 今の本番（考えない）と low・medium の発言は、今までどおり create で呼ぶ
     for level in ("off", "low", "medium"):
         messages = FakeMessages(judgments=[OK, OK])
@@ -230,7 +234,8 @@ def test_only_max_turns_are_streamed() -> None:
 def test_token_caps_fit_or_stream() -> None:
     # 評価のクライアント（SDK の既定のタイムアウト）は、10分を超えそうな max_tokens の呼び出しを
     # ストリーミングなしでは送らない（SDK が先に止める。~21,000 まで）。判定・安全の確かめと、
-    # low・medium の発言の上限はその内にある。max の発言の上限はその外なので、ストリーミングで受ける
+    # low・medium の発言の上限はその内にある。high・xhigh・max の発言の上限はその外なので、
+    # ストリーミングで受ける
     engine = SimpleClaudeEngine(client=FakeAnthropic(FakeMessages()))
     client = anthropic.Anthropic(api_key="test-key")
     for max_tokens in (
@@ -240,7 +245,7 @@ def test_token_caps_fit_or_stream() -> None:
         client._calculate_nonstreaming_timeout(max_tokens, None)  # 超えると ValueError
     with pytest.raises(ValueError, match="Streaming is required"):
         client._calculate_nonstreaming_timeout(
-            engine.max_tokens_per_turn + AGENT_THINKING_HEADROOM_MAX, None
+            engine.max_tokens_per_turn + AGENT_THINKING_HEADROOM_LONG, None
         )
 
 
@@ -263,14 +268,21 @@ def test_thinking_blocks_are_not_spoken() -> None:
 
 def test_unknown_agent_thinking_is_rejected() -> None:
     with pytest.raises(ValueError, match="unknown agent thinking"):
-        SimpleClaudeEngine(client=FakeAnthropic(FakeMessages()), agent_thinking="high")
+        SimpleClaudeEngine(client=FakeAnthropic(FakeMessages()), agent_thinking="ultra")
     with pytest.raises(ValidationError):
-        Settings(agent_thinking="high")
+        Settings(agent_thinking="ultra")
+
+
+def test_settings_accept_every_agent_thinking_level() -> None:
+    # 設定で選べる考える量は、エンジンが受け付ける量と同じ（片方だけ足すと評価で選べない）
+    annotation = Settings.model_fields["agent_thinking"].annotation
+    assert typing.get_args(annotation) == AGENT_THINKING_LEVELS
+    assert AGENT_THINKING_LEVELS == ("off", "low", "medium", "high", "xhigh", "max")
 
 
 def test_registry_passes_agent_thinking_from_settings() -> None:
     assert Settings().agent_thinking == "off"
-    for level in ("low", "max"):
+    for level in ("low", "high", "xhigh", "max"):
         engine = get_engine("simple", Settings(anthropic_api_key="test-key", agent_thinking=level))
         assert isinstance(engine, SimpleClaudeEngine)
         assert engine.agent_thinking == level

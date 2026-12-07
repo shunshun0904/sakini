@@ -801,12 +801,14 @@ def test_rows_before_the_record_show_no_largest_output(tmp_path: Path) -> None:
     assert "1回の呼び出しの出力の最大" not in eval_summarize.format_summary(summary)
 
 
-def test_max_thinking_gets_a_longer_time_limit_per_case() -> None:
-    # 発言で考える量が max のときは、発言の呼び出しが長くなるので1件の時間の上限を延ばす。
-    # 指定があればそれを使う（設計判断 218）
+def test_long_thinking_gets_a_longer_time_limit_per_case() -> None:
+    # 発言で考える量が多い段階（high・xhigh・max）のときは、発言の呼び出しが長くなるので1件の
+    # 時間の上限を延ばす。指定があればそれを使う（設計判断 218）
     assert eval_run.case_timeout_s(None, "off") == eval_run.DEFAULT_TIMEOUT_S == 600
+    assert eval_run.case_timeout_s(None, "low") == 600
     assert eval_run.case_timeout_s(None, "medium") == 600
-    assert eval_run.case_timeout_s(None, "max") == eval_run.MAX_THINKING_TIMEOUT_S == 3600
+    for level in ("high", "xhigh", "max"):
+        assert eval_run.case_timeout_s(None, level) == eval_run.LONG_THINKING_TIMEOUT_S == 3600
     assert eval_run.case_timeout_s(900, "max") == 900
 
 

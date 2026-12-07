@@ -113,6 +113,7 @@ from sakini_worker.engine.base import (  # noqa: E402
 )
 from sakini_worker.engine.claude import (  # noqa: E402
     AGENT_THINKING_LEVELS,
+    AGENT_THINKING_LONG_LEVELS,
     EngineError,
     JudgmentOutput,
     SafetyReviewOutput,
@@ -156,17 +157,20 @@ TALKS = ("once", "nights")
 DEFAULT_TALK_DAYS = int(DEFAULT_PLAN["talk_days"])
 DEFAULT_TURNS_PER_DAY = int(DEFAULT_PLAN["turns_per_day"])
 MAX_ATTEMPTS = 3  # 一時的なエラー（429・529・5xx・接続）のときの試行回数の上限
-# 1件の時間の上限（秒）。発言で考える量が max のときは、発言の呼び出しが長くなるので延ばす
-# （ワークフローのジョブの時間の上限 90分の中で、2件の試しが収まるように。設計判断 218）
+# 1件の時間の上限（秒）。発言で考える量が多い段階（high・xhigh・max）のときは、発言の呼び出しが
+# 長くなるので延ばす（ワークフローのジョブの時間の上限 90分の中で、2件の試しが収まるように。
+# 設計判断 218）
 DEFAULT_TIMEOUT_S = 600.0
-MAX_THINKING_TIMEOUT_S = 3600.0
+LONG_THINKING_TIMEOUT_S = 3600.0
 
 
 def case_timeout_s(requested: float | None, agent_thinking: str) -> float:
     """1件の時間の上限。指定がなければ、発言で考える量で決める。"""
     if requested is not None:
         return requested
-    return MAX_THINKING_TIMEOUT_S if agent_thinking == "max" else DEFAULT_TIMEOUT_S
+    if agent_thinking in AGENT_THINKING_LONG_LEVELS:
+        return LONG_THINKING_TIMEOUT_S
+    return DEFAULT_TIMEOUT_S
 
 
 # 仕組みの確認用のエンジン（LLM を使わない。結果の数字には使わない）
@@ -1386,7 +1390,10 @@ def main() -> int:
     parser.add_argument(
         "--agent-thinking",
         choices=AGENT_THINKING_LEVELS,
-        help="会話の発言で考えるか（既定は本番の設定＝off。low・medium・max は考える量）",
+        help=(
+            "会話の発言で考えるか（既定は本番の設定＝off。"
+            "low・medium・high・xhigh・max は考える量で、後ろほど多い）"
+        ),
     )
     parser.add_argument("--reps", type=int, default=1, help="1件を何回実行するか")
     parser.add_argument("--cases", help="実行するケースの id（カンマ区切り。既定はすべて）")
@@ -1399,7 +1406,7 @@ def main() -> int:
         type=float,
         help=(
             f"1件の時間の上限（秒。既定は {DEFAULT_TIMEOUT_S:.0f}、"
-            f"発言で考える量が max のときは {MAX_THINKING_TIMEOUT_S:.0f}）"
+            f"発言で考える量が high・xhigh・max のときは {LONG_THINKING_TIMEOUT_S:.0f}）"
         ),
     )
     parser.add_argument(
