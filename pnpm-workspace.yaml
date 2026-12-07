@@ -16,12 +16,16 @@ onlyBuiltDependencies:
   - sharp
   - unrs-resolver
 
-# 依存パッケージの脆弱性（中）を、直った版に上げる（設計判断 128）。jest・Expo（@expo/fingerprint）・Sentry の
+# 依存パッケージの脆弱性（中）を、直った版に上げる（設計判断 128・220）。jest・Expo（@expo/fingerprint）・Sentry の
 # アプリ向けのプラグインが中で使う glob と minimatch で、最新の版でもまだ直っていない版を指している。
-# 使い方が大きく違う古い版（glob 7・minimatch 3）を使うものは変えない。上の側が直った版を使うようになったら外す
+# 使い方が大きく違う古い版（glob 7・minimatch 3）は、そのまま上げると動かないので上げない（glob 7 は、使う側を
+# 新しい版に寄せて外す。下の test-exclude）。上の側が直った版を使うようになったら外す
 overrides:
-  "glob@>=9.0.0 <14.0.2": ^14.0.2 # GHSA-3g3m-2fjr-6pw4
+  "glob@>=9.0.0 <14.0.6": ^14.0.6 # GHSA-3g3m-2fjr-6pw4・GHSA-c6wh-w8c3-cv3g
   "minimatch@>=7.0.0 <11.0.10": ^11.0.10 # GHSA-g3hv-75wg-m249・GHSA-3924-r96c-gp9w
+  # jest（babel-jest 29）の babel-plugin-istanbul 6 が使う test-exclude 6 は glob 7 を使い、glob 7 には直った版がない
+  # （GHSA-c6wh-w8c3-cv3g。直ったのは 14.0.6 から）。呼び方が同じ test-exclude 7（babel-plugin-istanbul 8 が使う版）に寄せる
+  "test-exclude@<7": ^7.0.2 # GHSA-c6wh-w8c3-cv3g
   # Firebase の JS SDK（@react-native-firebase/app が Web 用に同梱。アプリは使わない）の Firestore が使う gRPC
   "@grpc/grpc-js@<1.13.6": ~1.13.7 # GHSA-m9gg-hp2v-232j・GHSA-f596-whhp-79r4
   # 同じく Firebase の JS SDK の Realtime Database が使う WebSocket（faye-websocket の中。アプリは使わない）

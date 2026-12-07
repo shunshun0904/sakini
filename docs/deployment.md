@@ -2158,7 +2158,8 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
   **セキュリティの更新は、重大・高の知らせ（Dependabot の知らせ。Next.js を含む）が届いてから3日以内に当てる**（設計判断 151）。
   修正の PR の CI が通ったらマージしてデプロイし、すぐに直らないときは、影響のある画面や API を止めるかを決める。
   中の重さ以下は CI では落ちないが、jest などの中で使われる古い版で、上の側の最新の版でも直っていないときは、
-  `pnpm-workspace.yaml` の `overrides` で直った版にする（設計判断 128）。足したら `pnpm install` で lockfile を作り直し、
+  `pnpm-workspace.yaml` の `overrides` で直った版にする（設計判断 128）。古い版に直った版がなく、上げると使う側が動かないときは、
+  使う側のパッケージを、呼び方が同じ新しい版に寄せる（設計判断 220）。足したら `pnpm install` で lockfile を作り直し、
   `pnpm audit` と、そのパッケージを使うもの（テスト・アプリのバンドルなど）を確かめる。上の側が直った版を使うようになったら外す
   **オーナー**：GitHub のリポジトリの Settings → Code security（または Advanced Security）で、Dependabot alerts と
   Dependabot security updates を有効にする（脆弱性の知らせと、その修正の PR が届くようになる）
