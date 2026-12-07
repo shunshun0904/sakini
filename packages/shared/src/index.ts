@@ -20,6 +20,7 @@ export * from "./conversation-flag";
 export * from "./discover";
 export * from "./email-change";
 export * from "./face-check";
+export * from "./how-it-works";
 export * from "./interests";
 export * from "./last-login";
 export * from "./likeness-review";

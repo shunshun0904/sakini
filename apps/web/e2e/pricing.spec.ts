@@ -1,14 +1,29 @@
 import { expect, test } from "@playwright/test";
+import { HOW_IT_WORKS_IMAGE_SIZE, HOW_IT_WORKS_STEPS, HOW_IT_WORKS_TEXT } from "@sakini/shared";
 
 /**
  * 料金プランのページ（ログインしていなくても見られる）。
  * ログインしているときの「あなたのプラン」は matching.spec.ts で、無料会員の男性と女性について確かめている。
  */
-test("トップから料金プランを開くと、二段階のマッチングと料金が分かる", async ({ page }) => {
+test("トップでマッチングまでの流れを絵で見て、料金プランを開くと二段階のマッチングと料金が分かる", async ({
+  page,
+}) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "二段階のマッチング" })).toBeVisible();
-  await expect(page.getByText("STEP 1　AIマッチング")).toBeVisible();
-  await expect(page.getByText("STEP 2　本マッチング")).toBeVisible();
+  // マッチングまでの流れ（設計判断 221）：登録の3段のあとに AIマッチング・本マッチング。5枚の絵はどれも読み込める
+  const how = page.getByRole("region", { name: HOW_IT_WORKS_TEXT.title });
+  await expect(how.getByRole("heading", { level: 2, name: HOW_IT_WORKS_TEXT.title })).toBeVisible();
+  await expect(how.getByText("STEP 4　AIマッチング")).toBeVisible();
+  await expect(how.getByText("STEP 5　本マッチング")).toBeVisible();
+  await expect(how.getByRole("img")).toHaveCount(HOW_IT_WORKS_STEPS.length);
+  for (const step of HOW_IT_WORKS_STEPS) {
+    await expect(how.getByRole("heading", { level: 3, name: step.title })).toBeVisible();
+    // 絵は画面に近づいてから読み込むので、そこまでスクロールして確かめる
+    const image = how.getByRole("img", { name: step.alt });
+    await image.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBe(HOW_IT_WORKS_IMAGE_SIZE.width);
+  }
   await page.getByRole("link", { name: "料金プランを見る" }).click();
   await expect(page).toHaveURL(/\/pricing$/);
   await expect(page.getByRole("heading", { level: 1, name: "料金プラン" })).toBeVisible();

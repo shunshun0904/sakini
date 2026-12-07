@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import {
+  HOW_IT_WORKS_TEXT,
   MEMBERSHIP_MONTHLY_YEN,
   MINIMUM_AGE,
   PATHS,
@@ -20,6 +21,7 @@ import {
   UserIcon,
 } from "@/components/icons";
 import { AiChatDemo } from "@/components/landing/ai-chat-demo";
+import { HowItWorksSteps } from "@/components/landing/how-it-works";
 import { PhaseBadge } from "@/components/phase-badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -41,27 +43,6 @@ const CAREFUL = {
   lead: "手軽さより、自分をきちんと伝えたい人に向いています。",
   body: `はじめに、あなたのことをじっくり教えてください（質問は${QUESTION_COUNT}問）。答えたことをもとに、あなたのAIがあなたらしく話します。ていねいに答えるほど、あなたらしさが伝わります。そのかわり、毎晩の会話はAIに任せられます。`,
 };
-
-const STEPS = [
-  {
-    icon: UserIcon,
-    label: "はじめに",
-    title: "質問に答えて、あなたのAIをつくる",
-    body: `好きなことや大切にしていること、話し方など${QUESTION_COUNT}問に答えると、あなたらしく話す「あなたのAI」ができます。`,
-  },
-  {
-    icon: SparkleIcon,
-    label: "STEP 1　AIマッチング",
-    title: "AIが選んだお相手と、AIどうしが話す",
-    body: "毎晩、あなたのAIが新しいお相手を選びます（AIマッチング）。AIどうしが数日かけて話し、その会話が毎日少しずつ届きます。",
-  },
-  {
-    icon: HeartIcon,
-    label: "STEP 2　本マッチング",
-    title: "お互いに「いいね」で、メッセージ",
-    body: "会話を読んで気になったら「いいね」（2日目の朝から）。お互いに「いいね」したら本マッチング。本人どうしでメッセージできます。",
-  },
-];
 
 /**
  * 次世代のマッチングで、できること。
@@ -245,39 +226,12 @@ export default async function TopPage() {
         </ul>
       </section>
 
+      {/* 登録から本マッチングまでを、絵で見せる（設計判断 221。アプリのログイン前の画面と同じ文言と絵） */}
       <section aria-labelledby="how" className="space-y-4">
-        <SectionTitle
-          id="how"
-          lead="AIが先に話す「AIマッチング」と、本人どうしがつながる「本マッチング」。"
-        >
-          二段階のマッチング
+        <SectionTitle id="how" lead={HOW_IT_WORKS_TEXT.lead}>
+          {HOW_IT_WORKS_TEXT.title}
         </SectionTitle>
-        <ol className="relative space-y-4">
-          <span
-            aria-hidden="true"
-            className="flow-line absolute bottom-10 left-[1.375rem] top-10 w-0.5 -translate-x-1/2 rounded-full opacity-70"
-          />
-          {STEPS.map((step) => {
-            const Icon = step.icon;
-            return (
-              <li
-                key={step.title}
-                className="reveal relative grid grid-cols-[2.75rem_1fr] items-start gap-3"
-              >
-                <span className={`${BADGE} relative mt-5 size-11 rounded-full ring-4 ring-canvas`}>
-                  <Icon width={20} height={20} />
-                </span>
-                <Card>
-                  <p className="text-xs font-bold tracking-wider text-brand dark:text-brand-strong">
-                    {step.label}
-                  </p>
-                  <h3 className="font-bold">{step.title}</h3>
-                  <p className="mt-1 text-sm text-muted">{step.body}</p>
-                </Card>
-              </li>
-            );
-          })}
-        </ol>
+        <HowItWorksSteps />
       </section>
 
       <section aria-labelledby="price" className="space-y-3">
