@@ -373,7 +373,7 @@ email_optional = false
 # EXPO_PUBLIC_AUTH_LINE_ENABLED（いまは Android だけ）が true のときだけボタンを出す。
 
 # Xでのログイン（設計判断 213）。組み込みの x（OAuth 2.0。twitter は古い OAuth 1.0a の方で、使わない）。
-# ローカルでは、E2E（apps/web/e2e/x-login.spec.ts）がテストの間だけ動かす偽の X（ホストの 54390 番）につなぐ。
+# ローカルでは、E2E（apps/web/e2e/x-login.spec.ts）がテストの間だけ動かす偽の X（ホストの 24390 番）につなぐ。
 # url は、認可の画面と API（トークン・ユーザー情報）の両方の行き先を置き換える。本番はダッシュボードの
 # 「X / Twitter (OAuth 2.0)」で有効にする（docs/deployment.md の「X ログイン」）。画面は NEXT_PUBLIC_AUTH_X_ENABLED、
 # アプリは EXPO_PUBLIC_AUTH_X_ENABLED（いまは Android だけ）が true のときだけボタンを出す。
@@ -383,14 +383,14 @@ enabled = true
 client_id = "sakini-local-fake-x"
 secret = "sakini-local-fake-x"
 redirect_uri = ""
-url = "http://host.docker.internal:54390"
+url = "http://host.docker.internal:24390"
 skip_nonce_check = false
 # メールアドレスを X に登録していない（確かめていない）人もログインでき、ログインのあとでメールアドレスを登録して
 # もらう（設計判断 211）。本番のダッシュボードでも「Allow users without an email」を有効にする
 email_optional = true
 
 # Facebook でのログイン（設計判断 214。Instagram の代わり）。組み込みの facebook。
-# ローカルでは、E2E（apps/web/e2e/facebook-login.spec.ts）がテストの間だけ動かす偽の Facebook（ホストの 54391 番）につなぐ。
+# ローカルでは、E2E（apps/web/e2e/facebook-login.spec.ts）がテストの間だけ動かす偽の Facebook（ホストの 24391 番）につなぐ。
 # url は、認可の画面と API（トークン・ユーザー情報）の両方の行き先を置き換える。本番はダッシュボードの
 # 「Facebook」で有効にする（docs/deployment.md の「Facebook ログイン」）。画面は NEXT_PUBLIC_AUTH_FACEBOOK_ENABLED、
 # アプリは EXPO_PUBLIC_AUTH_FACEBOOK_ENABLED（いまは Android だけ）が true のときだけボタンを出す。
@@ -400,7 +400,7 @@ enabled = true
 client_id = "sakini-local-fake-facebook"
 secret = "sakini-local-fake-facebook"
 redirect_uri = ""
-url = "http://host.docker.internal:54391"
+url = "http://host.docker.internal:24391"
 skip_nonce_check = false
 # メールアドレスを受け取れない人（電話番号だけで Facebook に登録した人や、メールアドレスを渡すのを断った人など）も
 # ログインでき、ログインのあとでメールアドレスを登録してもらう（設計判断 211）。本番のダッシュボードでも

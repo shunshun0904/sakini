@@ -15,14 +15,17 @@ import { adminClient, runSql, uniqueEmail } from "./helpers";
  * 「Facebookでログイン」から、Supabase Auth の組み込みの facebook を通って戻るまでを確かめる。
  * - 偽の Facebook は、手元に立てる小さなサーバー。Supabase Auth の facebook は、認可の画面（ログインのダイアログ）と
  *   API（アクセストークンの発行と利用者情報）の行き先を、ひとつの url（supabase/config.toml の
- *   [auth.external.facebook]）で置き換えるので、決まった番号（54391）で待ち受ける。API は Supabase Auth（Docker の
+ *   [auth.external.facebook]）で置き換えるので、決まった番号（24391）で待ち受ける。API は Supabase Auth（Docker の
  *   コンテナ）が host.docker.internal で呼ぶ
  * - ブラウザは host.docker.internal を引けないので、Supabase Auth の認可の入り口（/auth/v1/authorize）の応答だけを
  *   ブラウザの通信の差し替え（page.route）で受け、転送先（location）を 127.0.0.1 に書き換える（x-login.spec.ts と同じ）
  */
 
-/** 偽の Facebook の番号（supabase/config.toml の [auth.external.facebook] の url と同じにする） */
-const FAKE_FACEBOOK_PORT = 54391;
+/**
+ * 偽の Facebook の番号（supabase/config.toml の [auth.external.facebook] の url と同じにする）。外向きの通信に自動で
+ * 割り当てる番号（一時ポート。Linux の既定は 32768〜60999）より下にする（x-login.spec.ts と同じ理由）
+ */
+const FAKE_FACEBOOK_PORT = 24391;
 /** Supabase Auth のコンテナから見た偽の Facebook（config.toml の url） */
 const FAKE_FACEBOOK_FOR_AUTH = `http://host.docker.internal:${FAKE_FACEBOOK_PORT}`;
 /** ブラウザから見た偽の Facebook */
