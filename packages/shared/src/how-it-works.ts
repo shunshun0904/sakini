@@ -12,7 +12,8 @@ import { questionnaireSize } from "./questionnaire/intro";
  *   ・AIどうしが数日かけて話し、会話は毎日少しずつ届く（TALK_TEXT.schedule）
  *   ・いいねは2晩目の6時から（proposals.likes_from。マイグレーション 20261205100100）
  *
- * 絵は画像生成（Nano Banana 2.1）で作った、架空の人物と AI のキャラクター（docs/architecture.md の設計判断 221）。
+ * 絵は画像生成（Gemini API の Nano Banana。場面2は Pro、ほかは 2.1）で作った、架空の人物と AI のキャラクター
+ * （docs/architecture.md の設計判断 221）。
  * Web は apps/web/src/assets/how-it-works、アプリは apps/mobile/assets/how-it-works に、id と同じ名前の
  * webp（1200×896）を置く。両方に同じ画像があることは、それぞれのテストで確かめる
  */
