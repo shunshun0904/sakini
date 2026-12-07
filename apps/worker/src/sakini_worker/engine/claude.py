@@ -211,8 +211,9 @@ def _strip_end_marker(text: str) -> tuple[str, bool]:
     return text.strip(), False
 
 
-# 会話の発言で考えるときの考える量（off は考えない。今の本番。low から max は評価で測るための量で、
-# 後ろほど多く考える。max がいちばん多い）
+# 会話の発言で考えるときの考える量（後ろほど多く考える。max がいちばん多い）。off は考えない
+# （サンプル会話の本番）。xhigh は毎晩の日次バッチの本番（設計判断 219）。ほかは評価で測るための量
+# （設計判断 218）
 AGENT_THINKING_LEVELS = ("off", "low", "medium", "high", "xhigh", "max")
 # 考える量が多い段階。発言の max_tokens に大きな余裕を足してストリーミングで受け、評価の1件の時間の
 # 上限も延ばす（設計判断 218）
@@ -397,15 +398,17 @@ class SimpleClaudeEngine:
     def _call_turn(self, **kwargs: Any) -> Any:
         """発言の呼び出し。考える量が多い段階（high・xhigh・max）は max_tokens が大きく、SDK が
         ストリーミングなしでは送らない（10分を超えそうな呼び出しを先に止める）ので、ストリーミングで
-        受けて最後のメッセージを返す（中身・usage・stop_reason は create の応答と同じ形）。今の本番
-        （考えない）と low・medium は create のまま（設計判断 218）。"""
+        受けて最後のメッセージを返す（中身・usage・stop_reason は create の応答と同じ形）。考えない
+        設定（サンプル会話の本番）と low・medium は create のまま（設計判断 218）。毎晩の日次
+        バッチの本番の xhigh（設計判断 219）は、ストリーミングで受ける。"""
         if self.agent_thinking not in AGENT_THINKING_LONG_LEVELS:
             return self._client.messages.create(**kwargs)
         with self._client.messages.stream(**kwargs) as stream:
             return stream.get_final_message()
 
     def _thinking_options(self) -> dict[str, Any]:
-        """発言で考えるかの設定。今の本番は考えない（短い雑談の返事なので。考えた分は出力として請求される）。
+        """発言で考えるかの設定。サンプル会話の本番は考えない（画面がワーカーを待つのは60秒まで）。毎晩の
+        日次バッチの本番は xhigh（作り話が減る。考えた分は出力として請求される。設計判断 219）。
         考えない指定はモデルで違う（Haiku 5.5 は disabled、Sonnet 5.5 は between_tools。
         thinking.py）。"""
         if self.agent_thinking == "off":
