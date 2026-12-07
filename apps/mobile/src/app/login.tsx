@@ -21,6 +21,7 @@ import {
   Title,
 } from "@/components/ui";
 import { useCaptcha } from "@/components/captcha";
+import { HowItWorksLink } from "@/components/how-it-works-view";
 import { LastLoginMark } from "@/components/last-login";
 import { OAuthSignInButtons } from "@/components/oauth-sign-in-buttons";
 import { PhaseFrame } from "@/components/phase-badge";
@@ -108,6 +109,8 @@ export default function LoginScreen() {
           lead={`メールアドレスに届く${LOGIN_CODE_DIGITS}桁の確認コードで、登録とログインができます。パスワードは不要です。`}
         />
         <SignedOutNotice />
+        {/* はじめての方へ：登録から本マッチングまでを絵で見せる（設計判断 221） */}
+        <HowItWorksLink onPress={() => router.push("/how-it-works")} />
         {lastMethod ? <Notice>{LAST_LOGIN_TEXT.notice(lastMethod)}</Notice> : null}
         <LastLoginMark marked={lastMethod === "email"}>
           <Card>

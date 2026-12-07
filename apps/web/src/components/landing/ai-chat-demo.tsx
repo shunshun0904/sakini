@@ -56,7 +56,7 @@ const BUBBLE: Record<Side, string> = {
 /**
  * トップの「AIどうしの会話」の見本。AIマッチングしたお相手と、あなたのAIが数日かけて話し、その会話を読んで
  * 「いいね」するまでを繰り返す（設計判断 116・197）。
- * 飾りなので読み上げない（同じ内容は、下の「二段階のマッチング」に文で書いてある）
+ * 飾りなので読み上げない（同じ内容は、下の「マッチングまでの流れ」に文で書いてある）
  */
 export function AiChatDemo() {
   const reduced = useReducedMotion();

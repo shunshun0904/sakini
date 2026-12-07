@@ -134,6 +134,8 @@ function RootStack() {
           <Stack.Screen name="login" />
           <Stack.Screen name="verify" />
           <Stack.Screen name="review-login" />
+          {/* マッチングまでの流れ（ログインの画面から開く。設計判断 221） */}
+          <Stack.Screen name="how-it-works" />
         </Stack.Protected>
       </Stack>
     </>
