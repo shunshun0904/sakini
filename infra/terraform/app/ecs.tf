@@ -101,6 +101,12 @@ locals {
     # AWS で動かすときは本物の会話エンジンと人物像の作成だけを使う（仮の実装のままなら起動しない）
     APP_ENV = "production"
   }
+  # 日次バッチにだけ渡す設定。AI どうしの発言で考える量（設計判断 219）は、ワーカーの常駐のサービスには
+  # 渡さない（サンプル会話は画面がワーカーを待つのが60秒までで、考えると1晩にかかる時間が約3倍になる）。
+  # 日次バッチのタスク定義を使うほかの定期実行（メッセージの通知など。scheduler.tf）は会話エンジンを使わない
+  batch_environment = merge(local.worker_environment, {
+    AGENT_THINKING = var.batch_agent_thinking
+  })
   worker_secrets = ["SUPABASE_SECRET_KEY", "WORKER_SHARED_SECRET", "ANTHROPIC_API_KEY", "MAIL_SMTP_URL"]
   # 日次バッチは内部API を受けないので、共有シークレットは渡さない
   batch_secrets = concat(
@@ -239,7 +245,7 @@ resource "aws_ecs_task_definition" "batch" {
     command                = ["python", "-m", "sakini_worker.batch"]
     readonlyRootFilesystem = local.readonly_root_filesystem
     mountPoints            = local.tmp_mount_points
-    environment            = [for key, value in local.worker_environment : { name = key, value = value }]
+    environment            = [for key, value in local.batch_environment : { name = key, value = value }]
     secrets                = [for key in local.batch_secrets : { name = key, valueFrom = local.task_secret_refs.worker[key] }]
     logConfiguration = {
       logDriver = "awslogs"

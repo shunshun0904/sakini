@@ -331,6 +331,17 @@ variable "batch_concurrency" {
   default     = 4
 }
 
+variable "batch_agent_thinking" {
+  description = "日次バッチの AI どうしの発言で考える量（Haiku 5.5 の adaptive thinking の effort。設計判断 219）。xhigh＝今の本番（評価で、人物像にない事実を話した発言が 17.6% から 1.6% に減り、費用は約1.7倍。オーナーの判断で切り替えた）。考えずに返す以前の設定に戻すときは off。ワーカーの常駐のサービス（サンプル会話。画面がワーカーを待つのは60秒まで）には渡さない。max は1晩が長すぎるので選べない"
+  type        = string
+  default     = "xhigh"
+
+  validation {
+    condition     = contains(["off", "low", "medium", "high", "xhigh"], var.batch_agent_thinking)
+    error_message = "batch_agent_thinking は off・low・medium・high・xhigh のどれかにしてください。"
+  }
+}
+
 variable "batch_schedule" {
   description = "日次バッチを動かす時刻（EventBridge Scheduler の cron。日本時間）。その日の AI どうしの発言を6時から翌1時までに見せるため、毎晩1時（設計判断 197）"
   type        = string
