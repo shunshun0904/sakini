@@ -211,16 +211,22 @@ def _strip_end_marker(text: str) -> tuple[str, bool]:
     return text.strip(), False
 
 
-# 会話の発言で考えるときの考える量（off は考えない。今の本番。max は評価で測るためのいちばん多い量）
-AGENT_THINKING_LEVELS = ("off", "low", "medium", "max")
+# 会話の発言で考えるときの考える量（off は考えない。今の本番。low から max は評価で測るための量で、
+# 後ろほど多く考える。max がいちばん多い）
+AGENT_THINKING_LEVELS = ("off", "low", "medium", "high", "xhigh", "max")
+# 考える量が多い段階。発言の max_tokens に大きな余裕を足してストリーミングで受け、評価の1件の時間の
+# 上限も延ばす（設計判断 218）
+AGENT_THINKING_LONG_LEVELS = ("high", "xhigh", "max")
 # 発言で考えるときに、max_tokens に足す考える分の余裕（考えた分だけが請求される）。
 # Sonnet 5.5 の medium でも発言が切れないように、4000 から 8000 にした（設計判断 218）
 AGENT_THINKING_HEADROOM = 8000
-# max の余裕。Anthropic の資料が effort xhigh・max で勧める max_tokens（64,000 から）に合わせる
-# （20000 では、2件の試しの2晩目に、考えている途中で上限に当たって発言が空になった。評価 v26）。
-# この大きさはストリーミングなしでは送れない（SDK が先に止める）ので、max の発言はストリーミングで
-# 受ける（_call_turn。設計判断 218）
-AGENT_THINKING_HEADROOM_MAX = 64000
+# 考える量が多い段階の余裕。Anthropic の資料が effort xhigh・max で勧める max_tokens
+# （64,000 から）に合わせる（max を 20000 で試したら、2件の試しの2晩目に、考えている途中で
+# 上限に当たって発言が空になった。評価 v26）。high には資料の数字がないが、max_tokens はモデルに
+# 見えない上限で、請求は書いた分だけなので、同じにして切れないようにする。この大きさは
+# ストリーミングなしでは送れない（SDK が先に止める）ので、これらの発言はストリーミングで受ける
+# （_call_turn。設計判断 218）
+AGENT_THINKING_HEADROOM_LONG = 64000
 
 
 def _text_of(response: Any) -> str:
@@ -389,11 +395,11 @@ class SimpleClaudeEngine:
         return text, ended
 
     def _call_turn(self, **kwargs: Any) -> Any:
-        """発言の呼び出し。max は max_tokens が大きく、SDK がストリーミングなしでは送らない
-        （10分を超えそうな呼び出しを先に止める）ので、ストリーミングで受けて最後のメッセージを返す
-        （中身・usage・stop_reason は create の応答と同じ形）。今の本番（考えない）と low・medium は
-        create のまま（設計判断 218）。"""
-        if self.agent_thinking != "max":
+        """発言の呼び出し。考える量が多い段階（high・xhigh・max）は max_tokens が大きく、SDK が
+        ストリーミングなしでは送らない（10分を超えそうな呼び出しを先に止める）ので、ストリーミングで
+        受けて最後のメッセージを返す（中身・usage・stop_reason は create の応答と同じ形）。今の本番
+        （考えない）と low・medium は create のまま（設計判断 218）。"""
+        if self.agent_thinking not in AGENT_THINKING_LONG_LEVELS:
             return self._client.messages.create(**kwargs)
         with self._client.messages.stream(**kwargs) as stream:
             return stream.get_final_message()
@@ -410,7 +416,9 @@ class SimpleClaudeEngine:
         # 考えた分も max_tokens に入るので、発言の分に考える分の余裕を足す
         # （足さないと、考えただけで止まり、発言が空になる）。発言の長さは指示で抑える
         headroom = (
-            AGENT_THINKING_HEADROOM_MAX if self.agent_thinking == "max" else AGENT_THINKING_HEADROOM
+            AGENT_THINKING_HEADROOM_LONG
+            if self.agent_thinking in AGENT_THINKING_LONG_LEVELS
+            else AGENT_THINKING_HEADROOM
         )
         return {
             "max_tokens": self.max_tokens_per_turn + headroom,

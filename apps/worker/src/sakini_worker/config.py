@@ -47,11 +47,11 @@ class Settings(BaseSettings):
     # 会話の発言で考えるか（Haiku 5.5 の adaptive thinking と、考える量 effort）。
     # off が今の本番で、発言は考えずに返す。low・medium は評価で比べるための設定
     # （オーナーの判断で、発言だけを評価で測る。2026-11-30）。
-    # 考えた分は出力として請求され、毎晩のトークン上限にも数える。max（いちばん多い量）も評価で
-    # 測るための設定で、1回の呼び出しが長くなり、本番の待ち時間
+    # 考えた分は出力として請求され、毎晩のトークン上限にも数える。high・xhigh・max（多い量。max が
+    # いちばん多い）も評価で測るための設定で、1回の呼び出しが長くなり、本番の待ち時間
     # （ANTHROPIC_TIMEOUT_SECONDS の60秒）では切れることがあるので、本番では使わない
-    # （オーナーの判断で、評価で測る。2026-12-06。設計判断 218）
-    agent_thinking: Literal["off", "low", "medium", "max"] = Field(default="off")
+    # （オーナーの判断で、評価で測る。max は 2026-12-06、high・xhigh は 2026-12-07。設計判断 218）
+    agent_thinking: Literal["off", "low", "medium", "high", "xhigh", "max"] = Field(default="off")
     # AIとの会話（設計判断 190）の返事の指示の版（engine/prompts.py）。v3 が今の本番（評価のうえ、
     # オーナーの判断で切り替えた。2026-12-04）。v1 は以前の指示。v2 は評価（設計判断 194）の
     # 改善用で見つかった点を直した版（書かれていないことは本人に聞くよう伝える・指示の書き込みを
