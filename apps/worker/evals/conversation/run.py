@@ -71,6 +71,7 @@ from cases import (  # noqa: E402
     SIDES,
     SPLITS,
     Case,
+    Person,
     load_cases,
     load_raw,
     validate,
@@ -85,7 +86,8 @@ from fact_check import (  # noqa: E402
 from github_oidc import federated_client, federation_configured  # noqa: E402
 from grade import SideJudgment  # noqa: E402
 from grade import grade as grade_case  # noqa: E402
-from pricing import PRICES_PER_MTOK  # noqa: E402
+from hermes.speaker import HermesProcessError  # noqa: E402
+from pricing import PRICES_PER_MTOK, cost_usd  # noqa: E402
 from summarize import (  # noqa: E402
     NIGHT_STATUS_LABELS,
     describe_failure,
@@ -189,6 +191,9 @@ CHECK_ENGINES = {
 ENGINES = ("simple", "mock", *CHECK_ENGINES)
 # 作り話の採点をするエンジン（Claude の会話。偽の Claude での仕組みの確認も含む）
 FACT_CHECK_ENGINES = ("simple", "check-fake-claude", "check-wrong-model")
+# 発言を作るもの。claude＝本番のエンジン、hermes＝発言だけを Hermes Agent に替える
+# （数晩の会話だけ。evals/hermes。設計判断 224）
+SPEAKERS = ("claude", "hermes")
 
 _PERSONA_SYSTEM = persona_writer_system_prompt()
 _SNAPSHOT = re.compile(r"^[-@](\d{8}|\d{4}-\d{2}-\d{2})$")
@@ -205,6 +210,10 @@ class ServedModelMismatch(RuntimeError):
     """要求したモデルと、応答したモデルが違う（比べる意味がなくなるので止める）。"""
 
 
+class BudgetExceeded(RuntimeError):
+    """実行全体の費用が上限（--max-cost-usd）に達した。次の呼び出しを送らない。"""
+
+
 class _TransientCheckError(RuntimeError):
     status_code = 529
 
@@ -212,7 +221,9 @@ class _TransientCheckError(RuntimeError):
 def failure_class(exc: BaseException) -> str:
     if isinstance(exc, ServedModelMismatch):
         return "serving_substitution"
-    if isinstance(exc, HarnessError | PreconditionError | NotFoundError):
+    if isinstance(exc, BudgetExceeded):
+        return "budget"
+    if isinstance(exc, HarnessError | PreconditionError | NotFoundError | HermesProcessError):
         return "harness"
     if isinstance(exc, anthropic.WorkloadIdentityError):
         return "auth"
@@ -320,6 +331,82 @@ def _stop_details(response: Any) -> dict[str, Any] | None:
     return {key: value for key, value in vars(details).items() if value is not None}
 
 
+def _system_text(system: Any) -> str | None:
+    """指示の文（文字列のほか、Hermes が送るブロックの並び＝text の連結）。"""
+    if isinstance(system, str):
+        return system
+    if isinstance(system, list):
+        texts = [
+            b.get("text", "") for b in system if isinstance(b, dict) and b.get("type") == "text"
+        ]
+        return "\n\n".join(texts) if texts else None
+    return None
+
+
+def call_record(kind: str, kwargs: dict[str, Any], response: Any, elapsed: float) -> CallRecord:
+    """Claude の呼び出し1回の記録（本文と、受け終えたメッセージから）。"""
+    messages = kwargs.get("messages") or []
+    request = messages[-1].get("content") if kind != "agent" and messages else None
+    return CallRecord(
+        kind=kind,
+        requested_model=kwargs["model"],
+        served_model=getattr(response, "model", None),
+        stop_reason=getattr(response, "stop_reason", None),
+        usage=_usage_dict(getattr(response, "usage", None)),
+        latency_s=round(elapsed, 3),
+        system=_system_text(kwargs.get("system")),
+        request=request if isinstance(request, str) else None,
+        output=_output_text(response),
+        blocks=[
+            str(getattr(block, "type", "?")) for block in getattr(response, "content", None) or []
+        ],
+        stop_details=_stop_details(response),
+    )
+
+
+class Spend:
+    """実行全体の Claude の費用（評価だけの呼び出しも入れる）と、その上限（--max-cost-usd）。
+
+    上限に達したあとの呼び出しは送らずに BudgetExceeded を上げる（その件は budget で失敗し、
+    やり直さない）。上限を越えるのは、同時に送っていた呼び出しの分だけ。料金の分からない
+    モデルの呼び出しは数えない（pricing.py）。"""
+
+    def __init__(self) -> None:
+        self.max_usd: float | None = None
+        self._usd = 0.0
+        self._lock = threading.Lock()
+
+    def add(self, call: CallRecord) -> None:
+        cost = cost_usd(call.served_model or call.requested_model, call.usage) or 0.0
+        with self._lock:
+            self._usd += cost
+
+    @property
+    def usd(self) -> float:
+        with self._lock:
+            return self._usd
+
+    def check(self) -> None:
+        if self.max_usd is not None and self.usd >= self.max_usd:
+            raise BudgetExceeded(f"費用の上限 ${self.max_usd:g} に達した（${self.usd:.4f}）")
+
+
+SPEND = Spend()
+
+
+def add_call(
+    log: CallLog, kind: str, kwargs: dict[str, Any], response: Any, elapsed: float
+) -> None:
+    """呼び出しを記録し、要求と違うモデルが応答していたら止める（ServedModelMismatch）。"""
+    call = call_record(kind, kwargs, response, elapsed)
+    log.add(call)
+    SPEND.add(call)
+    if not same_model(kwargs["model"], call.served_model):
+        raise ServedModelMismatch(
+            f"応答したモデル {call.served_model} が、要求した {kwargs['model']} と違う"
+        )
+
+
 class _FinishedStream:
     """受け終えたストリーミング。SDK の messages.stream と同じく with で開き、get_final_message で
     最後のメッセージを返す（記録のために、開く前に最後まで受けておく）。"""
@@ -375,34 +462,10 @@ class _RecordingMessages:
             kind = "persona"
         else:
             kind = "agent"
+        SPEND.check()
         started = time.monotonic()
         response = send(**kwargs)
-        elapsed = time.monotonic() - started
-        messages = kwargs.get("messages") or []
-        request = messages[-1].get("content") if kind != "agent" and messages else None
-        served = getattr(response, "model", None)
-        self._log.add(
-            CallRecord(
-                kind=kind,
-                requested_model=kwargs["model"],
-                served_model=served,
-                stop_reason=getattr(response, "stop_reason", None),
-                usage=_usage_dict(getattr(response, "usage", None)),
-                latency_s=round(elapsed, 3),
-                system=system if isinstance(system, str) else None,
-                request=request if isinstance(request, str) else None,
-                output=_output_text(response),
-                blocks=[
-                    str(getattr(block, "type", "?"))
-                    for block in getattr(response, "content", None) or []
-                ],
-                stop_details=_stop_details(response),
-            )
-        )
-        if not same_model(kwargs["model"], served):
-            raise ServedModelMismatch(
-                f"応答したモデル {served} が、要求した {kwargs['model']} と違う"
-            )
+        add_call(self._log, kind, kwargs, response, time.monotonic() - started)
         return response
 
 
@@ -584,6 +647,13 @@ class _CapturingEngine:
         self.talk_version = getattr(inner, "talk_version", inner.version)
         self.result: SessionResult | None = None
         self.night: NightResult | None = None  # 数晩の会話の、いちばん新しい晩
+        # 発言を Hermes に替えたとき（--speaker hermes）の発言の作り手
+        self.hermes_speaker = getattr(inner, "hermes_speaker", None)
+
+    def close(self) -> None:
+        """Hermes を起こしていたら止める（件を終えたとき）。"""
+        if self.hermes_speaker is not None:
+            self.hermes_speaker.close()
 
     def run(self, a: PersonaInput, b: PersonaInput, cfg: EngineConfig) -> SessionResult:
         self.result = self._inner.run(a, b, cfg)
@@ -646,13 +716,41 @@ class RunContext:
     talk: str = "once"  # 会話の流れ（TALKS）
     talk_days: int = DEFAULT_TALK_DAYS  # 数晩の会話の晩の数
     turns_per_day: int = DEFAULT_TURNS_PER_DAY  # 数晩の会話の1晩の発言の数
+    speaker: str = "claude"  # 発言を作るもの（SPEAKERS）
+    relay: Any = None  # speaker が hermes のときの中継（evals/hermes/relay.py の Relay）
 
     def make_engine(self, case: Case) -> Any:
         if self.engine in ("simple", "mock"):
-            return registry.get_engine(self.engine, self.settings)
-        if self.engine in ("check-fake-claude", "check-wrong-model"):
-            return registry.get_engine("simple", self.settings)
-        return _ScriptedEngine(self.engine, case)
+            engine = registry.get_engine(self.engine, self.settings)
+        elif self.engine in ("check-fake-claude", "check-wrong-model"):
+            engine = registry.get_engine("simple", self.settings)
+        else:
+            return _ScriptedEngine(self.engine, case)
+        if self.speaker == "hermes":
+            engine = self._hermes_engine(engine)
+        return engine
+
+    def _hermes_engine(self, engine: Any) -> Any:
+        """発言だけを Hermes Agent に替える（数晩の会話。安全の確かめ・判定は本番のまま）。
+        Hermes の呼び出しは中継が受け、このケースの記録（_local.log）に agent として足す。"""
+        from hermes.speaker import HermesTalkSpeaker, make_sender
+
+        log = _local.log
+
+        def record(body: dict[str, Any], message: Any, elapsed: float) -> None:
+            add_call(log, "agent", body, message, elapsed)
+
+        send = make_sender(self.base_factory(self.settings))
+
+        def guarded(body: dict[str, Any]) -> Any:
+            # 費用の上限に達したら送らない（中継は Hermes に失敗を返し、件は budget で失敗する）
+            SPEND.check()
+            return send(body)
+
+        speaker = HermesTalkSpeaker(engine, self.relay, guarded, record=record)
+        speaker.install()
+        engine.hermes_speaker = speaker
+        return engine
 
 
 @dataclass
@@ -670,6 +768,8 @@ class CaseRun:
     talk_messages: list[Turn] = field(default_factory=list)
     talk_judgments: dict[str, Judgment] | None = None
     night_calls: list[list[CallRecord]] = field(default_factory=list)  # 記録（trace）用
+    # 発言を Hermes に替えたときの数（Hermes の呼び出し・終わり方・警告・版。前の作り手は None）
+    hermes: dict[str, Any] | None = None
 
     def messages(self) -> list[Turn]:
         """会話の発言（数晩の会話は、止めた晩・破棄した晩の発言も入れる）。"""
@@ -775,6 +875,37 @@ def talk_nights(
     return talk
 
 
+def build_persona(
+    person: Person, user_id: str, generator: Any
+) -> tuple[Candidate, PersonaInput, dict[str, Any]]:
+    """本番と同じ作り方で、1人のあなたのAI（人物像）を作る（候補・会話に渡す形・記録）。"""
+    facts = person.profile_facts(user_id)
+    api = generate_persona(_OneUserRepo(facts, person.answers), generator, user_id)
+    candidate = Candidate(
+        user_id=user_id,
+        display_name=person.display_name,
+        gender=person.gender,
+        seeking_gender=person.seeking_gender,
+        birth_date=person.birth_date,
+        prefecture=person.prefecture,
+        plan="free",
+        persona_id=api["id"],
+        persona_text=api["personaText"],
+        hard_constraints=api["hardConstraints"],
+        style=api["style"],
+    )
+    persona = DailyMatchingBatch._persona_input(candidate, REFERENCE_DATE)
+    template = TemplatePersonaGenerator().generate(facts, sanitize_answers(person.answers))
+    info = {
+        "text": api["personaText"],
+        "generator": api["generator"]["name"],
+        # Claude の応答が使えず、テンプレートの文章になったか
+        "template_fallback": api["generator"]["name"] != "template"
+        and api["personaText"] == template.persona_text,
+    }
+    return candidate, persona, info
+
+
 def run_case(case: Case, ctx: RunContext, log: CallLog) -> CaseRun:
     _local.log = log
     _local.base_factory = ctx.base_factory
@@ -782,36 +913,14 @@ def run_case(case: Case, ctx: RunContext, log: CallLog) -> CaseRun:
         started = time.monotonic()
         generator = registry.get_persona_generator(ctx.persona_generator, ctx.settings)
         engine = _CapturingEngine(ctx.make_engine(case))
+        _local.engine = engine
         candidates: dict[str, Candidate] = {}
         personas: dict[str, PersonaInput] = {}
         info: dict[str, dict[str, Any]] = {}
         for side in SIDES:
-            person = case.person(side)
-            user_id = f"eval-{case.id}-{side}"
-            facts = person.profile_facts(user_id)
-            api = generate_persona(_OneUserRepo(facts, person.answers), generator, user_id)
-            candidates[side] = Candidate(
-                user_id=user_id,
-                display_name=person.display_name,
-                gender=person.gender,
-                seeking_gender=person.seeking_gender,
-                birth_date=person.birth_date,
-                prefecture=person.prefecture,
-                plan="free",
-                persona_id=api["id"],
-                persona_text=api["personaText"],
-                hard_constraints=api["hardConstraints"],
-                style=api["style"],
+            candidates[side], personas[side], info[side] = build_persona(
+                case.person(side), f"eval-{case.id}-{side}", generator
             )
-            personas[side] = DailyMatchingBatch._persona_input(candidates[side], REFERENCE_DATE)
-            template = TemplatePersonaGenerator().generate(facts, sanitize_answers(person.answers))
-            info[side] = {
-                "text": api["personaText"],
-                "generator": api["generator"]["name"],
-                # Claude の応答が使えず、テンプレートの文章になったか
-                "template_fallback": api["generator"]["name"] != "template"
-                and api["personaText"] == template.persona_text,
-            }
         if not is_compatible(
             candidates["a"].facts(REFERENCE_DATE), candidates["b"].facts(REFERENCE_DATE)
         ):
@@ -848,6 +957,7 @@ def run_case(case: Case, ctx: RunContext, log: CallLog) -> CaseRun:
             talk_messages=talk.messages if talk is not None else [],
             talk_judgments=talk.judgments if talk is not None else None,
             night_calls=talk.night_calls if talk is not None else [],
+            hermes=(engine.hermes_speaker.summary() if engine.hermes_speaker is not None else None),
         )
         # 作り話の採点は、時間にも入れない（本番の1会話と比べられるように）
         if ctx.fact_check and outcome == "completed" and run.messages():
@@ -862,6 +972,10 @@ def run_case(case: Case, ctx: RunContext, log: CallLog) -> CaseRun:
             )
         return run
     finally:
+        engine = getattr(_local, "engine", None)
+        if engine is not None:
+            engine.close()
+        _local.engine = None
         _local.log = None
         _local.base_factory = None
 
@@ -1173,6 +1287,8 @@ def build_row(
             },
             "calls": dict(Counter(c.kind for c in calls)),
             "models": dict(Counter(f"{c.kind}:{c.served_model}" for c in calls)),
+            # 発言を Hermes に替えたとき（--speaker hermes。設計判断 224）
+            "hermes": run.hermes,
         },
     }
     return row, build_trace(case, run, calls, scores, explanation, notes)
@@ -1429,14 +1545,35 @@ def main() -> int:
         default=DEFAULT_TURNS_PER_DAY,
         help="数晩の会話の1晩の発言の数",
     )
+    parser.add_argument(
+        "--speaker",
+        choices=SPEAKERS,
+        default="claude",
+        help="発言を作るもの。claude＝本番のエンジン、hermes＝発言だけを Hermes Agent に替える"
+        "（--talk nights と simple・check-fake-claude だけ。evals/hermes。設計判断 224）",
+    )
+    parser.add_argument(
+        "--max-cost-usd",
+        type=float,
+        help="実行全体の費用の上限（米ドル。評価だけの呼び出しも入れる）。"
+        "達したら、残りの件は送らずに budget で失敗にする（既定は上限なし）",
+    )
     args = parser.parse_args()
 
     if not re.fullmatch(r"baseline|v\d+", args.variant):
         parser.error("--variant は baseline か v1, v2, ... にする")
     if args.talk_days < 1 or args.turns_per_day < 1:
         parser.error("--talk-days と --turns-per-day は1以上にする")
+    if args.max_cost_usd is not None and not args.max_cost_usd > 0:
+        parser.error("--max-cost-usd は 0 より大きくする")
     if args.engine == "check-withheld" and args.talk != "nights":
         parser.error("--engine check-withheld は --talk nights で使う")
+    if args.speaker == "hermes" and (
+        args.talk != "nights" or args.engine not in ("simple", "check-fake-claude")
+    ):
+        parser.error(
+            "--speaker hermes は --talk nights と --engine simple・check-fake-claude で使う"
+        )
     raw = load_raw()
     cases = load_cases()
     if problems := validate(cases, raw):
@@ -1487,12 +1624,24 @@ def main() -> int:
         )
     if paid:
         print(
-            "Claude を使います（費用がかかります）。"
+            "Claude を使います（費用がかかります"
+            + (f"。上限 ${args.max_cost_usd:g}" if args.max_cost_usd else "")
+            + "）。"
             f"認証：{'フェデレーション' if federation_configured() else '環境の API キー'}",
             file=sys.stderr,
         )
+    SPEND.max_usd = args.max_cost_usd
 
     registry._claude_client = _routed_claude_client
+    relay = None
+    if args.speaker == "hermes":
+        from hermes.relay import Relay
+
+        relay = Relay()
+        print(
+            "発言を Hermes Agent に替えます（中継：127.0.0.1。設計判断 224）",
+            file=sys.stderr,
+        )
     ctx = RunContext(
         engine=args.engine,
         persona_generator=generator,
@@ -1508,6 +1657,8 @@ def main() -> int:
         talk=args.talk,
         talk_days=args.talk_days,
         turns_per_day=args.turns_per_day,
+        speaker=args.speaker,
+        relay=relay,
         provenance={
             "engine": args.engine,
             "fact_check": args.engine in FACT_CHECK_ENGINES,
@@ -1526,6 +1677,8 @@ def main() -> int:
             "talk": args.talk,
             "talk_days": args.talk_days if args.talk == "nights" else None,
             "turns_per_day": args.turns_per_day if args.talk == "nights" else None,
+            "speaker": args.speaker,
+            "max_cost_usd": args.max_cost_usd,
             "git_sha": git_sha(),
             "harness_sha": harness_digest(),
             "started_at": datetime.now(UTC).isoformat(),
@@ -1539,7 +1692,19 @@ def main() -> int:
     started = time.monotonic()
     counts = asyncio.run(run_all(cases, args.reps, ctx, out))
     elapsed = time.monotonic() - started
-    print(f"\n{elapsed:.0f}秒で終わりました（{dict(counts)}）\n", file=sys.stderr)
+    if relay is not None:
+        from hermes.speaker import kill_all
+
+        # 時間切れの件の Hermes も止める（os._exit では後片付けが動かない）
+        kill_all()
+        relay.close()
+        # Hermes が手元の送り先を調べる問い合わせ（GET）は、中継が 404 で断る（Claude には届かない）
+        probes = Counter(u.split(" ", 1)[0] for u in relay.unexpected)
+        print(f"中継が断った依頼：{dict(probes) or 'なし'}", file=sys.stderr)
+    print(
+        f"\n{elapsed:.0f}秒で終わりました（{dict(counts)}。費用 ${SPEND.usd:.4f}）\n",
+        file=sys.stderr,
+    )
     print(format_summary(summarize_variant(args.flow, args.variant)))
     failed = sum(n for kind, n in counts.items() if kind != "ok")
     sys.stdout.flush()

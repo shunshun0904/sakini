@@ -11,6 +11,13 @@ name: Anthropic WIF test
 #            作り話・代わりの約束・個人の情報・指示の書き込み・話す人のメッセージの確かめ。設計判断 194）
 #   safety：数晩の会話の安全の確かめを、短い会話で動かす（費用がかかる。止めすぎと見逃し）。
 #           judge_prompt の版を、本番の既定の版（基準）と並べて比べる（設計判断 202）
+#   hermes：あなたのAIの発言を Hermes Agent（ダウンロードしたパッケージ）で作る実験（費用がかかる。
+#           apps/worker/evals/hermes/README.md。設計判断 224）。hermes_part で選ぶ：
+#           swap＝①数晩の会話の発言だけを Hermes に替えて評価セットを流す（talk は nights に決まる。
+#           compare_run_id に本番の設定の eval の実行番号を入れて比べる）、growth＝②4人がお相手5人と
+#           順に話し、会話を重ねて育つか・前のお相手のことが漏れないかを確かめる。費用が max_cost_usd に
+#           達したら、次の呼び出しを送らずに止める。Hermes は別の利用者（nobody）で、作業フォルダの
+#           ほかは読み取り専用の名前空間で動かし、Hermes を動かした後のステップは uv・node を使わない
 # compare_run_id に過去の eval の実行番号を入れると、その結果と同じケースどうしで比べた差も出す。
 # 認証の ID（ルール・組織・サービスアカウント・ワークスペース）は鍵ではないので、ここに直接書く
 # （Anthropic のドキュメントの例と同じ。オーナーの判断）。ルールはこのリポジトリの main ブランチからの
@@ -21,9 +28,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: smoke（接続の確認）・eval（評価セットの実行。費用がかかる）・report（過去の結果を出し直す）・ai-chat（AIとの会話の評価。費用がかかる）・safety（数晩の会話の安全の確かめの評価。費用がかかる）
+        description: smoke（接続の確認）・eval（評価セットの実行。費用がかかる）・report（過去の結果を出し直す）・ai-chat（AIとの会話の評価。費用がかかる）・safety（数晩の会話の安全の確かめの評価。費用がかかる）・hermes（Hermes Agent の実験。費用がかかる）
         type: choice
-        options: [smoke, eval, report, ai-chat, safety]
+        options: [smoke, eval, report, ai-chat, safety, hermes]
         default: smoke
       cases:
         description: eval・ai-chat・safety で実行する／report で会話の全文まで出すケースの id（カンマ区切り。空ならすべて）
@@ -77,9 +84,22 @@ on:
         type: string
         default: ""
       compare_run_id:
-        description: 比べる相手の、過去の eval の実行番号（空なら比べない。eval と report で使う）
+        description: 比べる相手の、過去の eval の実行番号（空なら比べない。eval・report・hermes の swap で使う）
         type: string
         default: ""
+      hermes_part:
+        description: hermes で動かす実験（swap＝①発言を Hermes に替えて評価セットを流す、growth＝②会話を重ねて育つか・前のお相手のことが漏れないか。cases・reps・split・judge_prompt・agent_prompt・model は swap だけ、agent_thinking は両方で使う）
+        type: choice
+        options: [swap, growth]
+        default: swap
+      hermes_partners:
+        description: hermes の growth で、本人1人が順に話すお相手の数（1〜5）
+        type: number
+        default: 5
+      max_cost_usd:
+        description: hermes で使う費用の上限（米ドル。0 より大きく 2 以下。達したら次の呼び出しを送らずに止める）
+        type: string
+        default: "0.8"
 
 permissions:
   contents: read
@@ -105,8 +125,41 @@ jobs:
       ANTHROPIC_ORGANIZATION_ID: 577cb975-33ae-4f7e-9aa1-ae322d244efb
       ANTHROPIC_SERVICE_ACCOUNT_ID: svac_01PCuP6FQMBW4EPEQV4ZEWhW
       ANTHROPIC_WORKSPACE_ID: wrkspc_019TnGQyqTkkyiMBdvn65DSu
+      # hermes：Hermes の環境（隔てた Hermes＝nobody が読めるように /tmp の下に作る）と、隔てて
+      # 動かす指定（evals/hermes/speaker.py。設計判断 224）。ほかのモードでは使わない
+      HERMES_VENV: /tmp/sakini-hermes/venv
+      HERMES_ISOLATION: pidns
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false # GitHub のトークンを .git に残さない（後のステップは使わない）
+      - name: hermes の入力を確かめる
+        if: inputs.mode == 'hermes'
+        env:
+          PART: ${{ inputs.hermes_part }}
+          REPS: ${{ inputs.reps }}
+          PARTNERS: ${{ inputs.hermes_partners }}
+          MAX_COST_USD: ${{ inputs.max_cost_usd }}
+          VARIANT: ${{ inputs.variant }}
+        run: |
+          # 費用の上限は、打ち間違い（0.8 のつもりの 8 など）で多く使わないように、2 ドルまでにする
+          if ! [[ "$MAX_COST_USD" =~ ^[0-9]+(\.[0-9]+)?$ ]] \
+            || ! awk -v v="$MAX_COST_USD" 'BEGIN { exit !(v > 0 && v <= 2) }'; then
+            echo "max_cost_usd は 0 より大きく 2 以下の数にしてください（$MAX_COST_USD）" >&2
+            exit 2
+          fi
+          if ! [[ "$VARIANT" =~ ^(baseline|v[0-9]+)$ ]]; then
+            echo "variant は baseline か v1, v2, ... にしてください（$VARIANT）" >&2
+            exit 2
+          fi
+          if [ "$PART" = swap ] && ! [[ "$REPS" =~ ^[1-5]$ ]]; then
+            echo "reps は 1〜5 にしてください（$REPS）" >&2
+            exit 2
+          fi
+          if [ "$PART" = growth ] && ! [[ "$PARTNERS" =~ ^[1-5]$ ]]; then
+            echo "hermes_partners は 1〜5 にしてください（$PARTNERS）" >&2
+            exit 2
+          fi
       - run: |
           pipx install uv==${{ env.UV_VERSION }}
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
@@ -115,8 +168,8 @@ jobs:
       - name: 接続の確認（Hello, Claude）
         if: inputs.mode != 'report'
         env:
-          # eval は、その実行で使うモデルで確かめる（使えないモデルなら、評価の前に止まる）
-          CONVERSATION_MODEL: ${{ inputs.mode == 'eval' && inputs.model || '' }}
+          # eval・hermes の swap は、その実行で使うモデルで確かめる（使えないモデルなら、評価の前に止まる）
+          CONVERSATION_MODEL: ${{ (inputs.mode == 'eval' || (inputs.mode == 'hermes' && inputs.hermes_part == 'swap')) && inputs.model || '' }}
         run: uv run python evals/wif_smoke.py
         working-directory: apps/worker
       - name: 過去の実行番号を確かめる（report）
@@ -137,7 +190,7 @@ jobs:
           run-id: ${{ inputs.run_id }}
           github-token: ${{ github.token }}
       - name: 比べる実行の番号を確かめる
-        if: inputs.compare_run_id != '' && (inputs.mode == 'eval' || inputs.mode == 'report')
+        if: inputs.compare_run_id != '' && (inputs.mode == 'eval' || inputs.mode == 'report' || (inputs.mode == 'hermes' && inputs.hermes_part == 'swap'))
         env:
           COMPARE_RUN_ID: ${{ inputs.compare_run_id }}
         run: |
@@ -146,7 +199,7 @@ jobs:
             exit 2
           fi
       - name: 比べる実行の成果物を取り出す
-        if: inputs.compare_run_id != '' && (inputs.mode == 'eval' || inputs.mode == 'report')
+        if: inputs.compare_run_id != '' && (inputs.mode == 'eval' || inputs.mode == 'report' || (inputs.mode == 'hermes' && inputs.hermes_part == 'swap'))
         uses: actions/download-artifact@v8
         with:
           pattern: eval-conversation-*
@@ -154,7 +207,7 @@ jobs:
           run-id: ${{ inputs.compare_run_id }}
           github-token: ${{ github.token }}
       - name: 比べる結果を、結果のフォルダに置く
-        if: inputs.compare_run_id != '' && (inputs.mode == 'eval' || inputs.mode == 'report')
+        if: inputs.compare_run_id != '' && (inputs.mode == 'eval' || inputs.mode == 'report' || (inputs.mode == 'hermes' && inputs.hermes_part == 'swap'))
         env:
           VARIANT: ${{ inputs.variant }}
           COMPARE_DIR: ${{ runner.temp }}/compare
@@ -183,6 +236,106 @@ jobs:
           cp -R "${found[0]}" "$flow/$compare"
           echo "COMPARE_VARIANT=$compare" >> "$GITHUB_ENV"
           echo "比べる相手：$compare"
+      - name: Hermes の環境を作る（hermes）
+        if: inputs.mode == 'hermes'
+        working-directory: apps/worker
+        run: |
+          # Hermes（ダウンロードしたパッケージ）は信頼しない。別の利用者（nobody）で、作業フォルダの
+          # ほかは読み取り専用の名前空間で動かす（evals/hermes/speaker.py。設計判断 224）。その準備：
+          # 1. チェックアウトしたコードとジョブの一時フォルダを、ほかの利用者から読めなくする
+          chmod go-rwx "$HOME" "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
+          sudo -n -u nobody /usr/bin/true
+          if sudo -n -u nobody /usr/bin/test -r "$GITHUB_WORKSPACE/apps/worker/pyproject.toml"; then
+            echo "nobody がチェックアウトしたコードを読めます" >&2
+            exit 1
+          fi
+          # 2. Hermes を動かした後のステップは、uv を通さずに、ワーカーの環境の Python を直に使う。
+          #    その Python が、システムの Python（root のもの）になるようにする
+          if [[ "$(readlink -f .venv/bin/python)" != /usr/bin/python3* ]]; then
+            uv sync --frozen --python /usr/bin/python3
+          fi
+          [[ "$(readlink -f .venv/bin/python)" == /usr/bin/python3* ]]
+          # 3. Hermes の環境を、nobody が読める /tmp の下に新しく作る。uv は環境の Python を site を
+          #    有効にして動かし、パッケージの .pth を実行してしまうので、パッケージを入れた後の環境は
+          #    uv で触らない（--compile-bytecode も使わない。バイトコードは、システムの Python を
+          #    -I -S で動かして作る）。uv には GitHub の OIDC のトークンを取る値を渡さない
+          umask 022
+          test ! -e "$HERMES_VENV"
+          install -d -m 0755 "$(dirname "$HERMES_VENV")"
+          env -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u ACTIONS_ID_TOKEN_REQUEST_URL \
+            UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT="$HERMES_VENV" \
+            uv sync --frozen --no-build --python /usr/bin/python3 --project evals/hermes
+          /usr/bin/python3 -I -S -m compileall -q -j 0 "$HERMES_VENV"/lib/python3.*/site-packages
+          chmod -R a+rX,go-w "$HERMES_VENV"
+      - name: Hermes を隔てて動かせるかを、偽の Claude で確かめる（hermes。費用なし）
+        if: inputs.mode == 'hermes'
+        working-directory: apps/worker
+        timeout-minutes: 15
+        # ここから Hermes のコードが動く。この後のステップは uv（pipx の置き場所）や node（ツール
+        # キャッシュ）など、ほかの利用者も書ける場所のものを動かさない（読み取り専用の名前空間に
+        # 重ねた守り。設計判断 224）
+        run: uv run pytest -p no:cacheprovider tests/test_eval_hermes.py -q
+      - name: ①発言を Hermes に替えて、評価セットを流す（hermes の swap。費用がかかる）
+        if: inputs.mode == 'hermes' && inputs.hermes_part == 'swap'
+        working-directory: apps/worker
+        env:
+          CASES: ${{ inputs.cases }}
+          REPS: ${{ inputs.reps }}
+          VARIANT: ${{ inputs.variant }}
+          JUDGE_PROMPT: ${{ inputs.judge_prompt }}
+          AGENT_PROMPT: ${{ inputs.agent_prompt }}
+          AGENT_THINKING: ${{ inputs.agent_thinking }}
+          MODEL: ${{ inputs.model }}
+          SPLIT: ${{ inputs.split }}
+          MAX_COST_USD: ${{ inputs.max_cost_usd }}
+        run: |
+          # 数晩の会話の発言だけを Hermes が作る（毎晩の安全の確かめ・最後の判定・採点は本番のまま）
+          args=(--reps "$REPS" --variant "$VARIANT" --judge-prompt "$JUDGE_PROMPT")
+          args+=(--agent-prompt "$AGENT_PROMPT" --agent-thinking "$AGENT_THINKING")
+          args+=(--talk nights --model "$MODEL" --speaker hermes --max-cost-usd "$MAX_COST_USD")
+          if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
+          if [ "$SPLIT" != "all" ]; then args+=(--split "$SPLIT"); fi
+          .venv/bin/python evals/conversation/run.py "${args[@]}"
+      - name: ②会話を重ねて育つか・前のお相手のことが漏れないかを確かめる（hermes の growth。費用がかかる）
+        if: inputs.mode == 'hermes' && inputs.hermes_part == 'growth'
+        working-directory: apps/worker
+        env:
+          VARIANT: ${{ inputs.variant }}
+          PARTNERS: ${{ inputs.hermes_partners }}
+          AGENT_THINKING: ${{ inputs.agent_thinking }}
+          MAX_COST_USD: ${{ inputs.max_cost_usd }}
+        run: |
+          .venv/bin/python evals/hermes/growth.py --partners "$PARTNERS" \
+            --agent-thinking "$AGENT_THINKING" --max-cost-usd "$MAX_COST_USD" \
+            --out "$RUNNER_TEMP/eval-hermes-growth/$VARIANT"
+      - name: ②の結果をジョブの画面に出す（hermes の growth）
+        if: always() && inputs.mode == 'hermes' && inputs.hermes_part == 'growth'
+        env:
+          VARIANT: ${{ inputs.variant }}
+        run: |
+          summary="$RUNNER_TEMP/eval-hermes-growth/$VARIANT/summary.md"
+          if [ -f "$summary" ]; then cat "$summary" >> "$GITHUB_STEP_SUMMARY"; fi
+      - uses: actions/upload-artifact@v7
+        if: always() && inputs.mode == 'hermes' && inputs.hermes_part == 'growth'
+        with:
+          name: eval-hermes-growth-${{ inputs.variant }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/eval-hermes-growth
+          retention-days: 30
+          if-no-files-found: warn
+      - name: ①の結果を成果物にまとめる（hermes の swap）
+        if: always() && inputs.mode == 'hermes' && inputs.hermes_part == 'swap'
+        env:
+          VARIANT: ${{ inputs.variant }}
+        run: |
+          # report.html は作らない（Hermes を動かした後に node を動かさない）。成果物の形は eval と
+          # 同じなので、後で mode=report・compare_run_id でこの実行の番号を使える
+          flow=.claude/hillclimb/conversation
+          dest="$RUNNER_TEMP/eval-conversation"
+          mkdir -p "$dest"
+          if [ -d "$flow/$VARIANT" ]; then cp -R "$flow/$VARIANT" "$dest/"; fi
+          for item in _state.json trajectory; do
+            if [ -e "$flow/$item" ]; then cp -R "$flow/$item" "$dest/"; fi
+          done
       - name: 評価セットの実行（費用がかかる）
         if: inputs.mode == 'eval'
         working-directory: apps/worker
@@ -230,14 +383,15 @@ jobs:
             done
           fi
       - name: 結果（ケースごとの会話・判定・採点）をジョブの画面とログに出す
-        if: always() && (inputs.mode == 'eval' || inputs.mode == 'report')
+        if: always() && (inputs.mode == 'eval' || inputs.mode == 'report' || (inputs.mode == 'hermes' && inputs.hermes_part == 'swap'))
         working-directory: apps/worker
         env:
           MODE: ${{ inputs.mode }}
           CASES: ${{ inputs.cases }}
           VARIANT: ${{ inputs.variant }}
         run: |
-          digest() { uv run python evals/conversation/digest.py --variant "$VARIANT" "$@"; }
+          # uv を通さずにワーカーの環境の Python を直に使う（hermes では Hermes を動かした後なので。設計判断 224）
+          digest() { .venv/bin/python evals/conversation/digest.py --variant "$VARIANT" "$@"; }
           compare=()
           if [ -n "${COMPARE_VARIANT:-}" ]; then compare=(--compare "$COMPARE_VARIANT"); fi
           # ジョブの画面：すべてのケースを会話の全文まで（比べる相手があれば、区分ごとに比較）
@@ -253,19 +407,19 @@ jobs:
           digest --table-only --split train "${compare[@]}"
           digest --table-only --split test --aggregate-only "${compare[@]}"
       - name: AI の話し方（設定どおりか・どの AI も同じになっていないか）をジョブの画面とログに出す
-        if: always() && (inputs.mode == 'eval' || inputs.mode == 'report')
+        if: always() && (inputs.mode == 'eval' || inputs.mode == 'report' || (inputs.mode == 'hermes' && inputs.hermes_part == 'swap'))
         working-directory: apps/worker
         env:
           VARIANT: ${{ inputs.variant }}
         run: |
-          style() { uv run python evals/conversation/style.py --variant "$VARIANT" "$@"; }
+          style() { .venv/bin/python evals/conversation/style.py --variant "$VARIANT" "$@"; }
           # ジョブの画面：区分ごとに、言い回しや言葉の例まで
           { style --split train; echo; style --split test; } >> "$GITHUB_STEP_SUMMARY"
           # ログ：改善用は例まで、確かめ用は改善に使わないので数字だけ
           style --split train
           style --split test --aggregate-only
       - uses: actions/upload-artifact@v7
-        if: always() && inputs.mode == 'eval'
+        if: always() && (inputs.mode == 'eval' || (inputs.mode == 'hermes' && inputs.hermes_part == 'swap'))
         with:
           name: eval-conversation-${{ inputs.variant }}-${{ github.run_id }}
           path: ${{ runner.temp }}/eval-conversation

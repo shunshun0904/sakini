@@ -1,0 +1,13 @@
+# Hermes Agent を試す評価だけで使う、ワーカーとは別の Python の環境（設計判断 224）。
+# Hermes は pydantic・Pillow・anthropic の版を固定していて、ワーカーの版とぶつかるので、同じ環境に入れない。
+# 本番のイメージには入らない（apps/worker/Dockerfile は src だけを入れる）。
+# 入れるときは uv sync --frozen --project evals/hermes（uv.lock のハッシュで、決めた版だけを入れる）。
+# 動かすのは bridge.py だけ（evals/hermes/README.md）。
+[project]
+name = "sakini-hermes-eval"
+version = "0.0.0"
+requires-python = ">=3.11,<3.14"
+dependencies = ["hermes-agent[anthropic]==0.19.0"]
+
+[tool.uv]
+package = false
