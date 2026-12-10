@@ -332,9 +332,9 @@ variable "batch_concurrency" {
 }
 
 variable "batch_agent_thinking" {
-  description = "日次バッチの AI どうしの発言で考える量（Haiku 5.5 の adaptive thinking の effort。設計判断 219）。xhigh＝今の本番（評価で、人物像にない事実を話した発言が 17.6% から 1.6% に減り、費用は約1.7倍。オーナーの判断で切り替えた）。考えずに返す以前の設定に戻すときは off。ワーカーの常駐のサービス（サンプル会話。画面がワーカーを待つのは60秒まで）には渡さない。max は1晩が長すぎるので選べない"
+  description = "日次バッチの AI どうしの発言で考える量（Haiku 5.5 の adaptive thinking の effort。設計判断 219・222）。high＝今の本番（評価で、人物像にない事実を話した発言が 17.6% から 9.7% に減り、費用は約1.1倍。オーナーの判断で、厳密さと会話ののりの間をとった）。xhigh（2026-12-08〜10 の本番）は作り話がいちばん少ない（1.6%）が、「本人に聞いてみます」の保留が増え、1晩の時間は約3倍・費用は約2.1倍だった。考えずに返す以前の設定に戻すときは off。ワーカーの常駐のサービス（サンプル会話。画面がワーカーを待つのは60秒まで）には渡さない。max は1晩が長すぎるので選べない"
   type        = string
-  default     = "xhigh"
+  default     = "high"
 
   validation {
     condition     = contains(["off", "low", "medium", "high", "xhigh"], var.batch_agent_thinking)

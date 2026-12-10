@@ -30,8 +30,8 @@ LLM を呼ぶ処理（会話エンジン、ペルソナ生成）と日次バッ�
 | `ANTHROPIC_API_KEY` | | Claude の API キー（`.env` に書くか、環境変数で渡す） |
 
 - 会話の各発言はプロンプトキャッシュを使う。サンプル会話の発言は思考なし（既定の `AGENT_THINKING=off`）で、毎晩の
-  日次バッチの発言は、本番では `xhigh` で考える（Terraform の `batch_agent_thinking` で日次バッチのタスクにだけ渡す。
-  設計判断 219）。評価で比べるときは `low`・`medium`・`high`・`xhigh`・`max` で考えさせられる。考えた分は出力として
+  日次バッチの発言は、本番では `high` で考える（Terraform の `batch_agent_thinking` で日次バッチのタスクにだけ渡す。
+  設計判断 219・222。2026-12-08〜10 は `xhigh`）。評価で比べるときは `low`・`medium`・`high`・`xhigh`・`max` で考えさせられる。考えた分は出力として
   請求される。`high`・`xhigh`・`max` は考える分の余裕を 64000 取り、発言をストリーミングで受ける。`max` は1晩が
   長すぎるので評価だけで使う。思考なしの書き方はモデルで違い、Haiku 5.5 は `thinking: disabled`、Sonnet 5.5 は
   disabled を受け付けないので `between_tools` を送る（`thinking.py`。設計判断 218）
