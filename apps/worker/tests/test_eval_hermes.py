@@ -961,13 +961,33 @@ def test_isolation_runs_hermes_as_nobody_without_privileges(
 
 def test_sandbox_script_leaves_only_the_workdir_writable() -> None:
     script = hermes_speaker.SANDBOX_SCRIPT
-    assert "set -euo pipefail" in script  # どれかを読み取り専用にできなければ、Hermes を動かさない
+    assert "set -euo pipefail" in script  # どこかでしくじれば、続きの命令（Hermes）を動かさない
+    # 名前空間のマウントを、隠れたものも含めて、まとめて読み取り専用にする（システムの Python から
+    # mount_setattr を AT_RECURSIVE で呼ぶ）。Python の所は、そのまま動く形
+    assert "/usr/bin/python3 -I -S -B -X utf8 - <<'PY'\n" in script
+    start = script.index("<<'PY'\n") + len("<<'PY'\n")
+    python = script[start : script.index("\nPY\n", start)]
+    compile(python, "sakini-hermes-sandbox", "exec")
+    assert "ctypes.c_long(442)" in python and "ctypes.c_uint(0x8000)" in python
+    assert "(1, 0, 0, 0)" in python  # attr_set = MOUNT_ATTR_RDONLY
+    # 作業フォルダだけ、自分の上に bind して書けるようにし、今いるフォルダへ入り直す
     assert '/usr/bin/mount --bind -- "$workdir" "$workdir"' in script
-    assert '/usr/bin/mount -o remount,bind,ro -- "$target"' in script
-    assert 'cd -P -- "$(pwd -P)"' in script  # bind の後に、今いるフォルダへ入り直す
+    assert '/usr/bin/mount -o remount,bind,rw -- "$workdir"' in script
+    assert 'cd -P -- "$(pwd -P)"' in script
+    # 書けるマウントが作業フォルダの1つだけかを確かめてから、続きの命令を動かす
+    assert "< <(/usr/bin/findmnt -rno TARGET,VFS-OPTIONS)" in script
     assert script.rstrip().endswith('exec "$@"')
+    steps = [
+        "/usr/bin/python3",
+        "/usr/bin/mount --bind",
+        "remount,bind,rw",
+        "cd -P",
+        "/usr/bin/findmnt",
+        'exec "$@"',
+    ]
+    assert [script.index(step) for step in steps] == sorted(script.index(step) for step in steps)
     # 命令は置き場所を決めて呼ぶ（PATH をたどらない）
-    for command in ("realpath", "mount", "findmnt"):
+    for command in ("realpath", "mount", "findmnt", "python3"):
         assert f"/usr/bin/{command} " in script
         assert f" {command} " not in script.replace(f"/usr/bin/{command} ", "")
 
@@ -1161,6 +1181,82 @@ def test_isolated_hermes_that_ignores_its_input_is_stopped_as_root(
     (pids,) = used
     assert pids and all(not Path(f"/proc/{pid}").exists() for pid in pids)
     process.close()
+
+
+def _sandboxed(
+    workdir: Path, command: list[str], *, before: str = ""
+) -> subprocess.CompletedProcess[str]:
+    """隔てた名前空間（isolation_prefix）で command を動かす。before は、その外側に作る、この
+    テストだけの mount の名前空間で、root で先に動かす bash（外のマウントは変わらない）。"""
+    sudo = [] if os.geteuid() == 0 else ["/usr/bin/sudo", "-n"]
+    inner = hermes_speaker.isolation_prefix("pidns", workdir)[len(sudo) :]
+    outer = f'set -euo pipefail\n{before}\nexec "$@"\n'
+    return subprocess.run(
+        [
+            *sudo,
+            "/usr/bin/unshare",
+            "--mount",
+            "--propagation",
+            "private",
+            "/usr/bin/bash",
+            "-c",
+            outer,
+            "sakini-hermes-test",
+            *inner,
+            *command,
+        ],
+        cwd=workdir,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+@needs_isolation
+def test_isolation_makes_mounts_hidden_under_the_new_proc_read_only_too(
+    hermes_dir: Path,
+) -> None:
+    """/proc の下にマウントがあっても（GitHub の runner の binfmt_misc）隔てて動かせ、新しい
+    /proc の下に隠れたマウントも含めて、書けるマウントは作業フォルダだけ（道筋で1つずつ
+    remount していたときは、隠れたマウントに届かずに止まった）。"""
+    hidden = Path("/proc/sys/fs/binfmt_misc")
+    if not hidden.is_dir():
+        pytest.skip("この環境には /proc/sys/fs/binfmt_misc がない")
+    workdir = hermes_dir / "work"
+    workdir.mkdir()
+    done = _sandboxed(
+        workdir,
+        ["/usr/bin/findmnt", "-rno", "TARGET,FSTYPE,VFS-OPTIONS"],
+        before=f"/usr/bin/mount -t tmpfs -o size=1m sakini-hidden {hidden}",
+    )
+    assert done.returncode == 0, done.stderr
+    mounts = [line.split() for line in done.stdout.splitlines()]
+    # 外側で置いた tmpfs は、新しい /proc の下に隠れたまま、読み取り専用になっている
+    placed = [
+        options for target, kind, options in mounts if (target, kind) == (str(hidden), "tmpfs")
+    ]
+    assert [options.split(",")[0] for options in placed] == ["ro"]
+    writable = [target for target, _, options in mounts if options.split(",")[0] != "ro"]
+    assert writable == [str(workdir.resolve())]
+
+
+@needs_isolation
+def test_sandbox_stops_before_the_command_when_a_mount_stays_writable(
+    hermes_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """読み取り専用にし損ねたら（ここでは、その所を抜いた台本）、確かめで止まり、続きの命令を
+    動かさない（確かめ方が効いていることを見る）。"""
+    script = hermes_speaker.SANDBOX_SCRIPT
+    start = script.index("/usr/bin/python3")
+    end = script.index("\nPY\n") + len("\nPY\n")
+    monkeypatch.setattr(hermes_speaker, "SANDBOX_SCRIPT", script[:start] + script[end:])
+    workdir = hermes_dir / "work"
+    workdir.mkdir()
+    done = _sandboxed(workdir, ["/usr/bin/echo", "動いた"])
+    assert done.returncode == 1
+    assert "書けるマウントが作業フォルダだけでない" in done.stderr
+    assert "動いた" not in done.stdout
 
 
 def test_bridge_lists_only_the_tool_calls_hermes_made_in_this_turn() -> None:
