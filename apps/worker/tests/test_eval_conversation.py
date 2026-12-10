@@ -267,7 +267,46 @@ def test_failure_class_separates_transient_errors() -> None:
     assert eval_run.failure_class(eval_run._TransientCheckError("overloaded")) == "transient"
     assert eval_run.failure_class(eval_run.ServedModelMismatch("x")) == "serving_substitution"
     assert eval_run.failure_class(eval_run.HarnessError("x")) == "harness"
+    assert eval_run.failure_class(eval_run.BudgetExceeded("x")) == "budget"
     assert eval_run.failure_class(ValueError("x")) == "error"
+
+
+def test_spend_stops_sending_once_the_whole_run_reaches_the_cap(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """--max-cost-usd：上限に達したら、次の呼び出しは Claude に送らずに BudgetExceeded にする。"""
+    spend = eval_run.Spend()
+    monkeypatch.setattr(eval_run, "SPEND", spend)
+    sent: list[dict[str, object]] = []
+
+    class Messages:
+        def create(self, **kwargs: object) -> SimpleNamespace:
+            sent.append(kwargs)
+            usage = SimpleNamespace(
+                input_tokens=10_000,  # Haiku 5.5 で $0.001
+                output_tokens=0,
+                cache_creation_input_tokens=0,
+                cache_read_input_tokens=0,
+            )
+            text = SimpleNamespace(type="text", text="こんにちは")
+            return SimpleNamespace(
+                model="claude-haiku-5-5", stop_reason="end_turn", usage=usage, content=[text]
+            )
+
+    log = eval_run.CallLog()
+    messages = eval_run._RecordingMessages(Messages(), log)
+    request = {
+        "model": "claude-haiku-5-5",
+        "max_tokens": 10,
+        "messages": [{"role": "user", "content": "x"}],
+    }
+    messages.create(**request)  # 上限なし
+    spend.max_usd = 0.0015
+    messages.create(**request)  # $0.001 まで使ったので、まだ送る
+    with pytest.raises(eval_run.BudgetExceeded):
+        messages.create(**request)  # $0.002 に達した
+    assert len(sent) == 2 and len(log.snapshot()) == 2
+    assert spend.usd == pytest.approx(0.002)
 
 
 def test_cost_uses_cache_rates() -> None:
