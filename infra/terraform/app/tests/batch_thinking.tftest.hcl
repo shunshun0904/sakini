@@ -1,4 +1,4 @@
-# 日次バッチの AI どうしの発言で考える量（設計判断 219）：日次バッチのタスクにだけ渡し、ワーカーの常駐のサービス
+# 日次バッチの AI どうしの発言で考える量（設計判断 219・222）：日次バッチのタスクにだけ渡し、ワーカーの常駐のサービス
 # （サンプル会話。画面がワーカーを待つのは60秒まで）には渡さない。
 # AWS にはつながず、模擬のプロバイダーで、作られるものを確かめる（hardening.tftest.hcl と同じ模擬）
 mock_provider "aws" {
@@ -67,15 +67,15 @@ variables {
   redirect_www     = false
 }
 
-run "batch_thinking_xhigh_by_default" {
+run "batch_thinking_high_by_default" {
   command = plan
 
   assert {
     condition = [
       for env in jsondecode(aws_ecs_task_definition.batch.container_definitions)[0].environment : env.value
       if env.name == "AGENT_THINKING"
-    ] == ["xhigh"]
-    error_message = "日次バッチに、発言で考える量 xhigh を渡していない"
+    ] == ["high"]
+    error_message = "日次バッチに、発言で考える量 high を渡していない"
   }
   assert {
     condition = length([
@@ -109,6 +109,23 @@ run "batch_thinking_off" {
       if env.name == "AGENT_THINKING"
     ] == ["off"]
     error_message = "日次バッチの発言で考える量を off に戻せない"
+  }
+}
+
+# 前の本番（2026-12-08〜10）の xhigh にも戻せる
+run "batch_thinking_xhigh" {
+  command = plan
+
+  variables {
+    batch_agent_thinking = "xhigh"
+  }
+
+  assert {
+    condition = [
+      for env in jsondecode(aws_ecs_task_definition.batch.container_definitions)[0].environment : env.value
+      if env.name == "AGENT_THINKING"
+    ] == ["xhigh"]
+    error_message = "日次バッチの発言で考える量を xhigh にできない"
   }
 }
 
