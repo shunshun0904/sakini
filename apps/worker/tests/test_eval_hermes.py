@@ -1715,6 +1715,61 @@ def test_growth_summary_compares_each_rule_before_and_after_it_was_given() -> No
     )
     assert "| 直しを伝えたあと | 2/2（100%） | 2 | 0 | 1 |" in text
     assert "| 2 | 1（completed 1） | 1/1件（2発言） | 1件（2回） |" in text
+    assert "- みさき（match-01:a）：会話 3件\n" in text
+
+
+def test_growth_summary_counts_owner_steps_that_gave_no_rules() -> None:
+    # 読めない応答は記録に残らないので、本人役が直しを返さなかった回を本人ごとに出す
+    record = {
+        "subject": "match-05:a",
+        "name": "はると",
+        "answers": {},
+        "calls": [],
+        "rules": [{"rule": "質問は1つずつ", "after": 2}],
+        "conversations": [
+            _conversation(1, {}, owner={"status": "unparsed", "rules": [], "message": None}),
+            _conversation(
+                2,
+                {"1": "violated"},
+                owner={"status": "ok", "rules": ["質問は1つずつ"], "message": "質問は1つずつね。"},
+            ),
+            _conversation(3, {"1": "followed"}),
+        ],
+    }
+    text = hermes_growth.format_summary(
+        hermes_growth.make_result(
+            [record],
+            {"partners": 3, "agent_thinking": "high", "elapsed_s": 1.0},
+        )
+    )
+    assert "- はると（match-05:a）：会話 3件・本人役の直しなし（unparsed 1回）\n" in text
+
+
+def test_growth_owner_uses_the_grader_max_tokens(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Haiku 5.5 は既定で考え、その分も max_tokens に入るので、本人役も採点と同じ余裕にする
+    seen: dict[str, Any] = {}
+
+    def fake_call(*args: Any, **kwargs: Any) -> tuple[None, str]:
+        seen.update(kwargs)
+        return None, "unparsed"
+
+    monkeypatch.setattr(hermes_growth, "structured_call", fake_call)
+    ctx = SimpleNamespace(base_factory=lambda settings: None, settings=None, grader_model=MODEL)
+    conversation = {"messages": [{"turn": 0, "speaker": "a", "content": "こんにちは。"}]}
+    owner = hermes_growth._owner_step(
+        A,
+        SimpleNamespace(answers={"tone": "polite"}),
+        conversation,
+        [],
+        None,
+        MODEL,
+        ctx,
+        eval_run.CallLog(),
+    )
+    assert owner == {"status": "unparsed", "rules": [], "message": None}
+    assert seen["output_format"] is hermes_growth.OwnerFeedback
+    assert "max_tokens" not in seen  # 既定の GRADER_MAX_TOKENS を使う
+    assert hermes_growth.GRADER_MAX_TOKENS == 4000
 
 
 @needs_hermes
