@@ -1028,6 +1028,8 @@ def _owner_step(
     """本人役が直しを決め、Hermes が本人との会話として受け、その会話を振り返る。"""
     base = ctx.base_factory(ctx.settings)
     messages = turns_of(conversation["messages"])
+    # max_tokens は採点と同じ（GRADER_MAX_TOKENS）。考える設定を渡さないので、Haiku 5.5 の既定どおり
+    # 考え、その分も max_tokens に入る（1000 だった v36 では、16回のうち3回の応答が読めなかった）
     feedback, status = structured_call(
         base,
         log,
@@ -1036,7 +1038,6 @@ def _owner_step(
         system=OWNER_SYSTEM,
         content=owner_request(me, me_person.answers, messages, [r["rule"] for r in rules]),
         output_format=OwnerFeedback,
-        max_tokens=1000,
     )
     if feedback is None:
         return {"status": status, "rules": [], "message": None}
@@ -1341,6 +1342,15 @@ def format_summary(result: dict[str, Any]) -> str:
             status.append(f"失敗（{subject['error']['class']}：{subject['error']['message']}）")
         if subject.get("grading") not in (None, "ok"):
             status.append(f"採点なし（{subject['grading']}）")
+        # 本人役が直しを返さなかった回（読めない応答は記録に残らないので、ここで数える）
+        no_rules = Counter(
+            owner.get("status")
+            for owner in (c.get("owner") for c in subject.get("conversations") or [])
+            if owner and owner.get("status") != "ok"
+        )
+        if no_rules:
+            counts = "・".join(f"{key} {n}回" for key, n in sorted(no_rules.items()))
+            status.append(f"本人役の直しなし（{counts}）")
         done = len(subject.get("conversations") or [])
         lines.append(
             f"- {subject['name']}（{subject['subject']}）：会話 {done}件"
