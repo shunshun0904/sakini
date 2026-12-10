@@ -192,17 +192,22 @@ describe("1問ずつ進める質問票（設計判断 136）", () => {
     expect(backdropNames(female, 4)).toEqual(BACKDROPS.female.slice(4, 8));
     // 一周したら最初に戻る
     expect(backdropNames(female, BACKDROP_EVERY * 2)).toEqual(BACKDROPS.female.slice(0, 4));
-    // 画像が玉の数より少なければ、あるだけを出す（足りない分は、画面で写真のない玉にする）。
-    // 男性の画像を作り足しても通るように、枚数によらない形で確かめる
+    // 男性も8枚そろったので、女性と同じに替わる（設計判断 223）
+    expect(BACKDROPS.female).toHaveLength(8);
+    expect(BACKDROPS.male).toHaveLength(8);
     const male = { seeking_gender: "male" };
-    expect(backdropNames(male, 0)).toEqual(BACKDROPS.male.slice(0, BACKDROP_BUBBLES));
-    // 31問を通すと、どの組にも同じ写真は2つ入らず、（画像が足りれば）全部の写真を見られる
-    const sets = QUESTION_FLOW.map((_, i) => backdropNames(female, i));
-    for (const set of sets) expect(new Set(set).size).toBe(set.length);
+    expect(backdropNames(male, 0)).toEqual(BACKDROPS.male.slice(0, 4));
+    expect(backdropNames(male, 4)).toEqual(BACKDROPS.male.slice(4, 8));
+    expect(backdropNames(male, BACKDROP_EVERY * 2)).toEqual(BACKDROPS.male.slice(0, 4));
+    // 31問を通すと、どの組にも同じ写真は2つ入らず、男女とも全部の写真を見られる
     const slots = Math.ceil(QUESTION_FLOW.length / BACKDROP_EVERY);
-    expect(new Set(sets.flat()).size).toBe(
-      Math.min(BACKDROPS.female.length, slots * BACKDROP_BUBBLES),
-    );
+    for (const gender of ["female", "male"] as const) {
+      const sets = QUESTION_FLOW.map((_, i) => backdropNames({ seeking_gender: gender }, i));
+      for (const set of sets) expect(new Set(set).size).toBe(set.length);
+      expect(new Set(sets.flat()).size).toBe(
+        Math.min(BACKDROPS[gender].length, slots * BACKDROP_BUBBLES),
+      );
+    }
   });
 
   it("シャボン玉の場所は、写真の玉が一度に浮かべる数とそろい、どの玉も左か右の一方から置く（設計判断 173）", () => {
