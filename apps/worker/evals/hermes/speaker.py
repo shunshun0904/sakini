@@ -23,7 +23,8 @@ Hermes の動かし方（守りのため）：
   - 評価のジョブ（GitHub Actions）では、HERMES_ISOLATION=pidns で、ほかの処理から隔てて動かす：
     別の利用者（nobody。グループも nogroup だけ）で、別の PID と mount の名前空間（自分だけの
     /proc）に入れ、権限をすべて外し、取り直せなくする（no_new_privs。sudo も使えない）。
-    名前空間の中は、作業フォルダのほかをすべて読み取り専用にする（SANDBOX_SCRIPT）。
+    名前空間の中は、作業フォルダのほかのマウントを、隠れたものも含めてすべて読み取り専用にし、
+    書けるのが作業フォルダだけかを確かめてから動かす（SANDBOX_SCRIPT）。
     ジョブの利用者（runner）の処理の環境変数にある、GitHub の OIDC のトークンを取る値を読めず、
     runner のファイル（ワーカーの環境・リポジトリ）も、だれでも書ける場所（/tmp・ツールの置き場所。
     後のステップや後片付けが動かすものがある）も書き換えられない（そのトークンで、Claude や AWS の
@@ -142,22 +143,56 @@ ISOLATED_GID = 65534
 # 隔てた名前空間の中で、nobody に替える前に root で動かす：作業フォルダのほかを、すべて読み取り
 # 専用にする（この名前空間の中だけ。外のマウントは変わらない）。Hermes が作業フォルダの外
 # （/tmp・/dev/shm・ほかの利用者も書けるツールの置き場所など）に書いたものを、この後のステップ
-# （runner）が動かしてしまわないように。作業フォルダは自分の上に bind して書けるまま残す。今いる
-# フォルダは bind の前の下のマウントを指すので、入り直す。引数：作業フォルダ、続けて動かす命令
+# （runner）が動かしてしまわないように。引数：作業フォルダ、続けて動かす命令
+#   1. 名前空間のマウントを、まとめて読み取り専用にする（システムの Python から mount_setattr を
+#      AT_RECURSIVE で呼ぶ）。カーネルがマウントの木をたどるので、新しい /proc の下に隠れた
+#      マウントも含む。GitHub の runner は /proc の下に binfmt_misc があり、道筋で1つずつ remount
+#      すると、隠れたものに届かずに止まった。mount の ro=recursive は、Ubuntu 24.04 の util-linux
+#      （2.39.3）では mount(2) を使い、黙っていちばん上のマウントだけを読み取り専用にするので
+#      使わない
+#   2. 作業フォルダは、自分の上に bind して、そのマウントだけ書けるようにする
+#   3. 今いるフォルダは bind の前の下のマウントを指すので、入り直す
+#   4. 書けるマウントが作業フォルダの1つだけかを確かめる（違えば、続きの命令を動かさない）
 SANDBOX_SCRIPT = r"""
 set -euo pipefail
 workdir=$(/usr/bin/realpath -e -- "$1")
 shift
+/usr/bin/python3 -I -S -B -X utf8 - <<'PY'
+import ctypes
+import os
+import sys
+
+# mount_setattr の番号は、x86_64 と aarch64 で同じ（ほかの CPU では動かさない）
+machine = os.uname().machine
+if machine not in ("x86_64", "aarch64"):
+    sys.exit("sakini-hermes-sandbox: 知らない CPU：" + machine)
+libc = ctypes.CDLL(None, use_errno=True)
+attr = (ctypes.c_uint64 * 4)(1, 0, 0, 0)  # struct mount_attr（attr_set = MOUNT_ATTR_RDONLY）
+done = libc.syscall(
+    ctypes.c_long(442),  # mount_setattr
+    ctypes.c_int(-100),  # AT_FDCWD
+    b"/",
+    ctypes.c_uint(0x8000),  # AT_RECURSIVE
+    attr,
+    ctypes.c_size_t(ctypes.sizeof(attr)),
+)
+if done != 0:
+    sys.exit("sakini-hermes-sandbox: mount_setattr: " + os.strerror(ctypes.get_errno()))
+PY
 /usr/bin/mount --bind -- "$workdir" "$workdir"
-mapfile -t targets < <(/usr/bin/findmnt -rno TARGET)
-[ "${#targets[@]}" -gt 0 ]
-for target in "${targets[@]}"; do
-  target=$(printf '%b' "$target")
-  if [ "$target" != "$workdir" ]; then
-    /usr/bin/mount -o remount,bind,ro -- "$target"
-  fi
-done
+/usr/bin/mount -o remount,bind,rw -- "$workdir"
 cd -P -- "$(pwd -P)"
+writable=()
+while read -r target options; do
+  case $options in
+    ro | ro,*) ;;
+    *) writable+=("$(printf '%b' "$target")") ;;
+  esac
+done < <(/usr/bin/findmnt -rno TARGET,VFS-OPTIONS)
+if [ "${#writable[@]}" -ne 1 ] || [ "${writable[0]}" != "$workdir" ]; then
+  echo "sakini-hermes-sandbox: 書けるマウントが作業フォルダだけでない：${writable[*]:-なし}" >&2
+  exit 1
+fi
 exec "$@"
 """
 
