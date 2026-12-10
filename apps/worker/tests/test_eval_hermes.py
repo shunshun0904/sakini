@@ -904,6 +904,22 @@ def test_bridge_ends_as_soon_as_the_worker_closes_its_input(
     process.close()
 
 
+def test_bridge_ends_with_zero_on_quit_while_its_input_is_still_open(hermes_dir: Path) -> None:
+    """quit でも、依頼を読む処理（標準入力を読みかけ）を待たずに 0 で終わる。Python の後片付けに
+    入ると、標準入力の鍵を取れずに中止する（SIGABRT。CI で、閉じるのが遅れたときに起きた）。"""
+    process = _bridge_process(hermes_dir)
+    assert process._proc.stdin is not None
+    try:
+        process._proc.stdin.write(b'{"op": "quit"}\n')
+        process._proc.stdin.flush()
+        # 標準入力は閉じずに待つ（閉じると、読む処理の側の終わり方になり、確かめにならない）
+        assert process._proc.wait(timeout=30) == 0
+    finally:
+        with contextlib.suppress(OSError):
+            process._proc.stdin.close()
+        process.close()
+
+
 # ---------------------------------------------------------------- 隔てて動かす
 
 

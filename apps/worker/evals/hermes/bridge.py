@@ -13,7 +13,7 @@ JSON の依頼を受け、Hermes の AIAgent で答えを作り、元の標準�
   memory  覚えたこと（HERMES_HOME/memories の MEMORY.md と USER.md）を返す
   restore_memory
           覚えたことを、写しておいた中身（files）に戻す（一時的な失敗でやり直す前。空なら消す）
-  quit    終える
+  quit    終える（標準入力が閉じたときと同じく、Python の後片付けをせずに終える）
 
 記憶のファイルは、ワーカーが直接読み書きせず、この橋渡しが読み書きする（評価のジョブでは、Hermes を
 別の利用者で動かすので、Hermes が書いたファイルをワーカーは読めない。speaker.py）。
@@ -234,6 +234,13 @@ def main() -> None:
             }
         payload["warnings"] = warnings.records
         send(payload)
+    # quit。標準入力が閉じたときと同じく、Python の後片付けをせずに終える（依頼を読む処理が
+    # 標準入力を読みかけのまま後片付けに入ると、標準入力の鍵を取れずに Python が中止する。
+    # SIGABRT）。依頼ごとに Hermes のエージェントを閉じ、記憶も書き終えているので、
+    # 後片付けで残すものはない
+    protocol.close()
+    sys.stderr.flush()
+    os._exit(0)
 
 
 if __name__ == "__main__":
