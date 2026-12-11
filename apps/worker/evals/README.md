@@ -1047,4 +1047,5 @@ uv run python evals/ai_chat/summarize.py --flow /tmp/ai-chat-check --variant v1 
 - `--max-cost-usd`（run.py・growth.py）：実行全体の費用の上限。達したら、次の呼び出しを送らずに止める
 
 仕組み・Hermes を信頼しない前提の守り（別の環境・中継・別の利用者と読み取り専用の名前空間）・動かし方・結果は
-`hermes/README.md` にあります。
+`hermes/README.md` にあります。2026-12-10 の結果を見て、本番には入れないことにしました（2026-12-11。オーナーの判断）。
+実験の仕組みは、また比べるときのために残しています。
