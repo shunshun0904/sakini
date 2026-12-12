@@ -938,6 +938,15 @@ Actions の **Secrets** には、Expo のアクセストークン `EXPO_TOKEN`�
   変数を変えたら、新しいコミットを main に入れ、その CI が通ってから動かします（自動のデプロイを始めていれば、CI が通ると出ます。
   入れる変更がないときは、空のコミット（`git commit --allow-empty`）の PR でも構いません）。変えたのが `NEXT_PUBLIC_` だけなら、
   手で動かすときの `target` は `web` で足ります
+- main の CI が通らない間（直った版のない脆弱性で、依存パッケージの検査が落ちるときなど）に、変えた `NEXT_PUBLIC_` の値を
+  今のコミットのまま出すときは、ECR の `sakini/web` から、そのコミットのタグだけを人が消してから、`target` を `web` にして
+  動かします。同じコミットで画面のイメージを作り直して出します（2026-12-12 に GA の測定 ID で行いました）。消す前に、
+  そのイメージに `main` のタグも付いていることを確かめ（AWS CloudShell で
+  `aws ecr describe-images --region ap-northeast-1 --repository-name sakini/web --image-ids imageTag=main` の `imageTags`）、
+  `aws ecr batch-delete-image --region ap-northeast-1 --repository-name sakini/web --image-ids imageTag=<コミット（40桁）>`
+  で消します。`main` のタグが残るのでイメージは消えず、本番はそのまま動きます。ECR のコンソールの「削除」は、`main` の
+  タグごとイメージを消すので使いません。デプロイのロールには消す権限がありません。アプリの更新（3.15）も、同じ中身で
+  もう一度出ます
 - マイグレーションが失敗したとき：ワークフローのログ（「マイグレーションを当てる」）か、CloudWatch Logs の `/sakini/production/migrate`
   で原因を見ます。当てたマイグレーションは書き換えず、直すマイグレーションを足して main に入れます（その CI のあとに、もう一度当てる）。
   タスクが15分を超えたら止めて失敗にします（当てている途中の1本は、当てる前に戻る）
