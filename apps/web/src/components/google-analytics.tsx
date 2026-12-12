@@ -10,8 +10,8 @@ import { analyticsPageLocation, analyticsReferrer, isAnalyticsExcluded } from "@
  * 管理画面と運営者の二要素認証では、読み込みも送信もしない。
  * 自動の page_view は止め、画面が変わるたびに、番号・招待コード・問い合わせを消した URL で page_view を送る
  * （広告などのリンクに付いた utm の来た元・媒体・キャンペーンだけは残す。設計判断 129）。
- * GA の画面の「ブラウザの履歴イベントに基づくページの変更」はオフにする（オンだと、消す前の URL が送られる。
- * docs/deployment.md の 3.10）。
+ * GA の画面の拡張計測機能で、「ブラウザの履歴イベントに基づくページの変更」と「フォームの操作」はオフにする
+ * （オンだと、消す前の URL や、フォームの送り先として番号の入ったページの URL が送られる。docs/deployment.md の 3.10）。
  * ほかに送るのは、登録の質問票で何問目を開いたか（questionnaire_question。onboarding/profile/question-flow.tsx。
  * 答えの中身は送らない。設計判断 136）だけ
  */
