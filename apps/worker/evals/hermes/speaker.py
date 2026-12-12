@@ -59,7 +59,7 @@ from sakini_worker.engine.claude import (
     _strip_end_marker,
     _Usage,
 )
-from sakini_worker.engine.prompts import build_agent_talk_system_prompt
+from sakini_worker.engine.prompts import build_agent_talk_system_prompt, strictness_of
 from sakini_worker.thinking import thinking_off
 
 from .relay import Relay, Route, message_dict
@@ -790,7 +790,13 @@ class HermesTalkSpeaker:
             talk_days=cfg.talk_days,
             my_turns=my_turns,
         )
-        messages = engine._talk_history_for(side, other.display_name or "相手", transcript, cfg)
+        messages = engine._talk_history_for(
+            side,
+            other.display_name or "相手",
+            transcript,
+            cfg,
+            strictness=strictness_of(me.style),
+        )
         process, channel = self.agent(side, me)
         start = channel.mark()
         try:

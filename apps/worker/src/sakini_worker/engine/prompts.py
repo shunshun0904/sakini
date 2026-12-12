@@ -45,6 +45,16 @@
   safety_review_system_prompt で確かめる（判定の指示と同じ種類の説明。判定の指示が v5 なら v5 の説明。
   勧誘の前ぶれは、判定の指示が v4・v5 のときだけ書き出す）
 
+厳密さとノリの段階（人物像の話し方 style の strictness。STRICTNESS_LEVELS。設計判断 226）で、人物像にない
+ことを聞かれたときの答え方を変える。会話の指示 v2・v3 の守ること（strictness_rules）と、数日に分けて話す会話の
+一人称の決まり（first_person_rule）・その日の最後の発言の案内（talk_last_turn_note）に効く。
+  strict    きっちり。今の文（人物像にない事実を作らない。分からないことは「本人に聞いてみます」と答える）
+  balanced  ふつう。具体的な事実（STRICTNESS_FACTS）は作らずに「本人に聞いてみます」と答え、好みや気持ち・
+            ちょっとした考えは、人物像から推し量れる範囲で、推測と分かる言い方で答える
+  playful   ノリ重視。ふつうに加えて、楽しく話をふくらませ、相手の冗談や「もしも」の話にも乗る
+  段階のない人物像は strict と同じ文（DEFAULT_STRICTNESS）。いまは質問票で選べないので、本番の文は変わらない。
+  サンプル会話の v0・v1 と、AIとの会話の指示は段階で変えない
+
 AIとの会話（提案のお相手の本人が、持ち主の AI に話しかける。設計判断 190）の指示は ai_chat_system_prompt。
 版は設定の ai_chat_prompt で選ぶ（AI_CHAT_PROMPT_VERSIONS）。
   v1  以前の本番。持ち主の人物像とプロフィール（年齢・居住地）と、AIどうしの会話だけをもとに答える。
@@ -255,6 +265,58 @@ _EMOJI_GUIDE_V2 = {
 }
 VALUES_TOPICS = "結婚の時期、子ども、結婚後の働き方や家事・育児の分け方、住まいや親との同居など"
 
+# ---------------------------------------------------------------- 厳密さとノリの段階（設計判断 226）
+# 人物像にないことを聞かれたときの答え方を、本人の段階（ペルソナの style の strictness）で変える。
+# どの段階でも、本人についての事実（STRICTNESS_FACTS）は作らない。段階で変えるのは、好みや気持ちを人物像から
+# 推し量って話すかと、推測と分かる言い方、相手の冗談や「もしも」の話への乗り方。
+#   strict    きっちり。前からの文のまま（分からないことは「本人に聞いてみます」と答える）
+#   balanced  ふつう。事実は「本人に聞いてみます」と答え、好みや気持ちは推し量って、推測と分かる言い方で答える
+#   playful   ノリ重視。ふつうに加えて、推し量って楽しく話をふくらませ、相手の冗談や「もしも」の話にも乗る
+# 段階が効くのは v2・v3 の指示と、それをもとにする数日の会話（v0・v1 の1回で話し切る会話は前からの文のまま）。
+# 段階のない人物像（選んでいない人）は DEFAULT_STRICTNESS。今は strict で、本番の文は前と変わらない。評価で
+# ふつう・ノリ重視を確かめてから、質問票に選ぶ設問を足し、既定を balanced にする（オーナーの判断 2026-12-12）
+STRICTNESS_LEVELS = ("strict", "balanced", "playful")
+DEFAULT_STRICTNESS = "strict"
+# 作らない事実の例（評価の作り話の採点 evals/conversation/fact_check.py の「挙げるもの」に合わせる）
+STRICTNESS_FACTS = (
+    "経歴、仕事の中身、資格、学校、住んでいる所や行った所、家族や友人、ペット、持ち物、習慣、予定、"
+    "具体的な出来事、回数や年数などの数字"
+)
+
+
+def strictness_of(style: Mapping[str, Any] | None) -> str:
+    """ペルソナの style の段階（ないとき・知らない値のときは DEFAULT_STRICTNESS）。"""
+    value = (style or {}).get("strictness")
+    return value if value in STRICTNESS_LEVELS else DEFAULT_STRICTNESS
+
+
+def guesses_allowed(strictness: str) -> bool:
+    """好みや気持ちを人物像から推し量って話してよい段階か（balanced・playful）。知らない値は strict と同じ。"""
+    return strictness in ("balanced", "playful")
+
+
+def strictness_rules(name: str, strictness: str) -> list[str]:
+    """守ることのうち、人物像にないことを聞かれたときの答え方（段階で変える。strict は前からの1行）。"""
+    if strictness == "balanced":
+        return [
+            f"- {name}さんについての事実（{STRICTNESS_FACTS}）は、人物像にないものを作らない。"
+            "人物像にない事実を聞かれたら「本人に聞いてみます」と答える",
+            "- 好みや気持ち、ちょっとした考えを聞かれて、人物像に書かれていないときは、人物像から自然に"
+            "推し量れる範囲で、「たぶん〜」「〜だと思います」のように推測と分かる言い方で答える。"
+            "人物像と食い違うことは言わない",
+        ]
+    if strictness == "playful":
+        return [
+            f"- {name}さんについての事実（{STRICTNESS_FACTS}）は、人物像にないものを作らない。"
+            "人物像にない事実を聞かれたら「本人に聞いてみます」と答える",
+            "- 好みや気持ち、「もしも」の話は、人物像から推し量って、「たぶん〜かな」「〜だったら楽しそう」の"
+            "ように推測と分かる言い方で、楽しく話をふくらませる。相手の冗談や「もしも」の話にも乗る。"
+            "人物像と食い違うことは言わない",
+        ]
+    return [
+        f"- {name}さんの人物像にない事実を作らない。分からないことは「本人に聞いてみます」と答える"
+    ]
+
 
 def _style_lines_v2(style: dict[str, Any]) -> list[str]:
     length, chars = _LENGTH_GUIDE_V2.get(str(style.get("message_length")), ("2〜3文", 100))
@@ -281,6 +343,8 @@ def agent_system_prompt_v2(
 
     話し方は、発言を書く直前に読む位置（指示の最後）に置く。
     keep_stance は v3 の1行（相手に合わせて本人の考えや習慣を変えない）を足す。
+    守ることのうち、人物像にないことを聞かれたときの答え方は、本人の段階で変える（strictness_rules。
+    設計判断 226）。段階が strict（段階のないときの今の既定）なら、前からの文と同じ。
     """
     name = me.display_name or "本人"
     return "\n".join(
@@ -293,7 +357,7 @@ def agent_system_prompt_v2(
             *_persona_block(me.persona_text),
             "",
             "## 守ること",
-            f"- {name}さんの人物像にない事実を作らない。分からないことは「本人に聞いてみます」と答える",
+            *strictness_rules(name, strictness_of(me.style)),
             *([keep_stance_rule(name)] if keep_stance else []),
             # 学校の名前は、次に版を足すときに入れる（今の版は評価した中身のまま。設計判断 208）
             "- 電話番号、メールアドレス、SNSのID、住所、勤務先の名前、本名など、"
@@ -400,18 +464,25 @@ def agent_talk_system_prompt(
     ]
     style = lines.index("## 話し方（毎回の発言で必ず守る）")
     # 話し方の節（発言を書く直前に読む）の最初に、本人として一人称で話すことを置く（talk-v4）
-    lines.insert(style + 1, first_person_rule(me.display_name or "本人"))
+    lines.insert(style + 1, first_person_rule(me.display_name or "本人", strictness_of(me.style)))
     lines[style:style] = section
     return "\n".join(lines)
 
 
-def first_person_rule(name: str) -> str:
+def first_person_rule(name: str, strictness: str = DEFAULT_STRICTNESS) -> str:
     """数日の会話で、本人として一人称で話す1行（talk-v4）。評価 v16 で、自分の本人を「そうまさんは…
     みたいです」「まいさんのAIとして」と三人称で語る AI が3人いて、うち1人は「人物像」という言葉も使った。
-    多くの AI と同じく、本人として話すほうにそろえる（オーナーの判断。設計判断 206）。"""
+    多くの AI と同じく、本人として話すほうにそろえる（オーナーの判断。設計判断 206）。
+    段階が balanced・playful なら、括弧の中を「書かれていない事実は作らない」にする（好みや気持ちは推し量って
+    話してよいので。設計判断 226）。"""
+    unwritten = (
+        "書かれていない事実は作らない"
+        if guesses_allowed(strictness)
+        else "書かれていないことは作らない"
+    )
     return (
         f"- {name}さん本人として、一人称（私・僕・俺など、口調に合った言い方）で話す。"
-        "人物像に書かれていることは自分のこととして話し（書かれていないことは作らない）、"
+        f"人物像に書かれていることは自分のこととして話し（{unwritten}）、"
         f"「{name}さんは…みたいです」「{name}さんのAIとして」のように自分の本人を外から語らない。"
         "「人物像」という言葉は会話に出さない"
     )
@@ -461,7 +532,7 @@ def talk_day_turn_note(day: int) -> str:
     )
 
 
-def talk_last_turn_note(final: bool) -> str:
+def talk_last_turn_note(final: bool, strictness: str = DEFAULT_STRICTNESS) -> str:
     """その日の最後の発言をする側が受け取る知らせ（相手の発言に添える）。
 
     talk-v3 で、最後の日でない日の案内から「次の日に続きを話すつもりで」を外し、聞かれたことの答えを
@@ -469,16 +540,23 @@ def talk_last_turn_note(final: bool) -> str:
     次の日の始まりで「次にお話しできるのを楽しみに」と、また先に延ばしていた。設計判断 204）。
     talk-v4 で、括弧書きの「本人に聞いてみます」を外し、人物像に書かれている範囲で答えるよう伝える
     （評価 v16 で、その日の最後の発言のうち、聞かれたことに答えた17か所の7か所が、中身を答えずに「本人に
-    聞いてみます」とだけ答え、会話全体でもその言い回しが 4→26 発言に増えた。設計判断 206）
+    聞いてみます」とだけ答え、会話全体でもその言い回しが 4→26 発言に増えた。設計判断 206）。
+    話す側の段階が balanced・playful なら、「人物像に書かれている範囲で」を「人物像にない事実は作らずに」にする
+    （好みや気持ちは推し量って答えてよいので。設計判断 226）
     """
     if final:
         return (
             "（会話は、あなたのこの発言で最後です。相手の話に答えたうえで、会話のお礼を伝えて、"
             "自然に締めくくってください。）"
         )
+    scope = (
+        "人物像にない事実は作らずに"
+        if guesses_allowed(strictness)
+        else "人物像に書かれている範囲で"
+    )
     return (
         "（今日の会話は、あなたのこの発言で終わりです。会話は次の日も続きます。相手の話に答えたうえで、"
-        "短くひと区切りしてください。聞かれたことには、人物像に書かれている範囲で今日のうちに答え、"
+        f"短くひと区切りしてください。聞かれたことには、{scope}今日のうちに答え、"
         "「また次に」と次の日に持ち越さない。新しい質問はしないでください。）"
     )
 
