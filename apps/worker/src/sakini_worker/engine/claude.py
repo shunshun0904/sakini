@@ -50,6 +50,7 @@ from sakini_worker.engine.base import (
 )
 from sakini_worker.engine.prompts import (
     AGENT_PROMPT_VERSIONS,
+    DEFAULT_STRICTNESS,
     END_MARKER,
     JUDGE_PROMPT_VERSIONS,
     TALK_PROMPT_VERSION,
@@ -62,6 +63,7 @@ from sakini_worker.engine.prompts import (
     opening_user_message,
     safety_review_system_prompt,
     safety_review_user_message,
+    strictness_of,
     talk_day_start_prefix,
     talk_day_turn_note,
     talk_last_turn_note,
@@ -462,12 +464,19 @@ class SimpleClaudeEngine:
         )
 
     def _talk_history_for(
-        self, side: Speaker, other_name: str, transcript: list[Turn], cfg: NightConfig
+        self,
+        side: Speaker,
+        other_name: str,
+        transcript: list[Turn],
+        cfg: NightConfig,
+        *,
+        strictness: str = DEFAULT_STRICTNESS,
     ) -> list[dict[str, Any]]:
         """数日の会話で、side が次の発言（turn = len(transcript)）をするときの messages。
         自分の発言は assistant、相手の発言は user。日の切れ目の知らせと、その日の最後の発言の
         知らせは、相手の発言（user）に添える。並べ方はその日の中では変わらない
-        （プロンプトキャッシュが効くように）。"""
+        （プロンプトキャッシュが効くように）。strictness は話す側の段階（その日の最後の発言の
+        知らせの言い回しを変える。設計判断 226）。"""
         parts: list[list[str]] = []
 
         def add(role: str, content: str) -> None:
@@ -497,7 +506,7 @@ class SimpleClaudeEngine:
                 content = talk_day_start_prefix(day) + content
             add("user", content)
         if next_turn % cfg.turns == cfg.turns - 1:
-            add("user", talk_last_turn_note(cfg.final))
+            add("user", talk_last_turn_note(cfg.final, strictness))
         return [{"role": role, "content": content} for role, content in parts]
 
     def _speak_talk(
@@ -522,7 +531,13 @@ class SimpleClaudeEngine:
                 talk_days=cfg.talk_days,
                 my_turns=my_turns,
             ),
-            messages=self._talk_history_for(side, other.display_name or "相手", transcript, cfg),
+            messages=self._talk_history_for(
+                side,
+                other.display_name or "相手",
+                transcript,
+                cfg,
+                strictness=strictness_of(me.style),
+            ),
             cache_control={"type": "ephemeral"},
             **self._thinking_options(),
         )

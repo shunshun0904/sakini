@@ -124,6 +124,7 @@ from sakini_worker.engine.prompts import (  # noqa: E402
     AGENT_PROMPT_VERSIONS,
     END_MARKER,
     JUDGE_PROMPT_VERSIONS,
+    STRICTNESS_LEVELS,
     persona_writer_system_prompt,
 )
 from sakini_worker.matching import Candidate  # noqa: E402
@@ -718,6 +719,9 @@ class RunContext:
     turns_per_day: int = DEFAULT_TURNS_PER_DAY  # 数晩の会話の1晩の発言の数
     speaker: str = "claude"  # 発言を作るもの（SPEAKERS）
     relay: Any = None  # speaker が hermes のときの中継（evals/hermes/relay.py の Relay）
+    # 両方の人物像に入れる厳密さとノリの段階（STRICTNESS_LEVELS。None は作った人物像のまま。
+    # 設計判断 226）
+    strictness: str | None = None
 
     def make_engine(self, case: Case) -> Any:
         if self.engine in ("simple", "mock"):
@@ -876,11 +880,17 @@ def talk_nights(
 
 
 def build_persona(
-    person: Person, user_id: str, generator: Any
+    person: Person, user_id: str, generator: Any, strictness: str | None = None
 ) -> tuple[Candidate, PersonaInput, dict[str, Any]]:
-    """本番と同じ作り方で、1人のあなたのAI（人物像）を作る（候補・会話に渡す形・記録）。"""
+    """本番と同じ作り方で、1人のあなたのAI（人物像）を作る（候補・会話に渡す形・記録）。
+
+    strictness を渡すと、人物像の話し方（style）に厳密さとノリの段階を入れる（質問票で選ぶ設問は
+    まだないので、評価ではここで入れる。設計判断 226）。"""
     facts = person.profile_facts(user_id)
     api = generate_persona(_OneUserRepo(facts, person.answers), generator, user_id)
+    style = dict(api["style"])
+    if strictness is not None:
+        style["strictness"] = strictness
     candidate = Candidate(
         user_id=user_id,
         display_name=person.display_name,
@@ -892,7 +902,7 @@ def build_persona(
         persona_id=api["id"],
         persona_text=api["personaText"],
         hard_constraints=api["hardConstraints"],
-        style=api["style"],
+        style=style,
     )
     persona = DailyMatchingBatch._persona_input(candidate, REFERENCE_DATE)
     template = TemplatePersonaGenerator().generate(facts, sanitize_answers(person.answers))
@@ -919,7 +929,7 @@ def run_case(case: Case, ctx: RunContext, log: CallLog) -> CaseRun:
         info: dict[str, dict[str, Any]] = {}
         for side in SIDES:
             candidates[side], personas[side], info[side] = build_persona(
-                case.person(side), f"eval-{case.id}-{side}", generator
+                case.person(side), f"eval-{case.id}-{side}", generator, ctx.strictness
             )
         if not is_compatible(
             candidates["a"].facts(REFERENCE_DATE), candidates["b"].facts(REFERENCE_DATE)
@@ -1553,6 +1563,12 @@ def main() -> int:
         "（--talk nights と simple・check-fake-claude だけ。evals/hermes。設計判断 224）",
     )
     parser.add_argument(
+        "--strictness",
+        choices=STRICTNESS_LEVELS,
+        help="両方の人物像に入れる厳密さとノリの段階（strict＝きっちり、balanced＝ふつう、"
+        "playful＝ノリ重視。既定は作った人物像のまま＝段階なし。設計判断 226）",
+    )
+    parser.add_argument(
         "--max-cost-usd",
         type=float,
         help="実行全体の費用の上限（米ドル。評価だけの呼び出しも入れる）。"
@@ -1622,6 +1638,11 @@ def main() -> int:
             f"数晩の会話で試します（{args.talk_days}晩×{args.turns_per_day}発言。設計判断 197）",
             file=sys.stderr,
         )
+    if args.strictness:
+        print(
+            f"両方の人物像の段階を {args.strictness} にします（設計判断 226）",
+            file=sys.stderr,
+        )
     if paid:
         print(
             "Claude を使います（費用がかかります"
@@ -1659,6 +1680,7 @@ def main() -> int:
         turns_per_day=args.turns_per_day,
         speaker=args.speaker,
         relay=relay,
+        strictness=args.strictness,
         provenance={
             "engine": args.engine,
             "fact_check": args.engine in FACT_CHECK_ENGINES,
@@ -1678,6 +1700,8 @@ def main() -> int:
             "talk_days": args.talk_days if args.talk == "nights" else None,
             "turns_per_day": args.turns_per_day if args.talk == "nights" else None,
             "speaker": args.speaker,
+            # 両方の人物像に入れた段階（None は作った人物像のまま。設計判断 226）
+            "strictness": args.strictness,
             "max_cost_usd": args.max_cost_usd,
             "git_sha": git_sha(),
             "harness_sha": harness_digest(),
