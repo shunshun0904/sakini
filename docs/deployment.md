@@ -1053,6 +1053,10 @@ Web の画面の使われ方を、Google アナリティクス（GA4）で測り
 6. 確かめる：
    - GA のリアルタイムのレポートに自分の閲覧が出て、URL が `/proposals/[id]` のように番号を消した形になっている
    - 管理画面（`/admin`）と、アプリの中で開く Web の画面（`?view=app`）では、`www.googletagmanager.com` を読み込まない
+   - 測る画面のページのソース（ブラウザの「ページのソースを表示」）の `<head>` に、
+     `https://www.googletagmanager.com/gtag/js?id=G-…` のスクリプトが入っている（2026-12-12 の直しから。それより前の版は、
+     画面を開いたあとに読み込むため、ソースには入らない）。GA のデータストリームの「テスト」で検出されないときも、
+     リアルタイムのレポートに出ていれば計測はできている（「テスト」がどう調べるかは確かめていない）
    - 広告のリンク（`?utm_source=…`。3.12）から開くと、GA の集客のレポートに、その来た元とキャンペーンが出る
 
 - 送るもの・送らないものは `apps/web/src/lib/analytics.ts` で決めています。利用者 ID・メールアドレスは送りません。
@@ -1061,7 +1065,10 @@ Web の画面の使われ方を、Google アナリティクス（GA4）で測り
 - 登録の質問票を初めて答えるときは、開いた設問ごとに `questionnaire_question` のイベント（`question_number` は何問目、
   `questionnaire_step` は段の名前）を送ります。答えの中身は送りません（設計判断 136。アプリも同じイベント）。どこで離脱したかは、
   GA の「探索」のファネルや、イベントの数を `question_number` で分けて見ます（カスタム ディメンションに登録すると、レポートで分けられる）
-- CSP には、GA に計測を送る先だけを足します。script-src に googletagmanager.com は足しません（`apps/web/src/lib/csp.ts`）
+- gtag.js は、測る画面では最初の HTML の `<head>` に、CSP の nonce を付けて置きます（Google のヘルプのとおり。
+  `apps/web/src/app/layout.tsx`。どの画面に置くかは `apps/web/src/proxy.ts` が決める）。読み込まない画面から画面の中で
+  移ってきたときだけ、画面を開いたあとに読み込みます。CSP には、GA に計測を送る先だけを足します。script-src に
+  googletagmanager.com は足しません（`apps/web/src/lib/csp.ts`）
 - やめるときは、`NEXT_PUBLIC_GA_MEASUREMENT_ID` を外してデプロイし直します。プライバシーポリシーの記載も、
   解析ツールへ送っていない形に戻ります
 

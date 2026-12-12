@@ -9,6 +9,7 @@ import {
   normalizeReferralCode,
   wantsAppView,
 } from "@sakini/shared";
+import { GOOGLE_TAG_HEADER, GOOGLE_TAG_VALUE, isAnalyticsExcluded } from "@/lib/analytics";
 import { APP_VIEW_HEADER } from "@/lib/app-view";
 import {
   corporateContentSecurityPolicy,
@@ -104,6 +105,7 @@ export async function proxy(request: NextRequest) {
   // Content-Security-Policy（設計判断 67）。リクエストごとに nonce を作り、リクエストの見出しに載せると、
   // Next.js が描くときに自分のスクリプトへ同じ nonce を付ける（updateSession がこの見出しを引き継ぐ）
   const nonce = createNonce();
+  const googleAnalytics = publicEnv.gaMeasurementId !== "";
   const csp = contentSecurityPolicy({
     nonce,
     supabaseUrl: publicEnv.supabaseUrl,
@@ -111,7 +113,7 @@ export async function proxy(request: NextRequest) {
     isDev: process.env.NODE_ENV === "development",
     https: publicEnv.siteUrl.startsWith("https://"),
     turnstile: publicEnv.turnstileSiteKey !== "",
-    googleAnalytics: publicEnv.gaMeasurementId !== "",
+    googleAnalytics,
   });
   request.headers.set("x-nonce", nonce);
   request.headers.set("content-security-policy", csp);
@@ -120,6 +122,13 @@ export async function proxy(request: NextRequest) {
   request.headers.delete(APP_VIEW_HEADER);
   if (wantsAppView(request.nextUrl.pathname, request.nextUrl.searchParams)) {
     request.headers.set(APP_VIEW_HEADER, APP_VIEW_VALUE);
+  }
+
+  // Google タグを最初の HTML に置く印（設計判断 121）。読み込まない画面（管理画面など）には載せない。
+  // 外から送られた見出しは使わない（?view=app の画面には、layout が置かない）
+  request.headers.delete(GOOGLE_TAG_HEADER);
+  if (googleAnalytics && !isAnalyticsExcluded(request.nextUrl.pathname)) {
+    request.headers.set(GOOGLE_TAG_HEADER, GOOGLE_TAG_VALUE);
   }
 
   const { response, userId } = await updateSession(request);

@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
 import { GoogleAnalytics } from "@/components/google-analytics";
+import { GOOGLE_TAG_HEADER, GOOGLE_TAG_VALUE, gtagScriptUrl } from "@/lib/analytics";
 import { isAppView } from "@/lib/app-view";
 import { publicEnv } from "@/lib/env";
 import "./globals.css";
@@ -58,13 +59,28 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   await connection();
   // Google アナリティクス（設計判断 121）：測定 ID があるときだけ。アプリの中で開く Web の画面（?view=app）には置かない
   const gaId = publicEnv.gaMeasurementId;
+  const requestHeaders = await headers();
   const analytics =
     gaId && !(await isAppView())
-      ? { id: gaId, nonce: (await headers()).get("x-nonce") ?? undefined }
+      ? {
+          id: gaId,
+          nonce: requestHeaders.get("x-nonce") ?? undefined,
+          // 最初の HTML に Google タグを置くか（proxy.ts が、読み込まない画面のほかで印を付ける）
+          inHead: requestHeaders.get(GOOGLE_TAG_HEADER) === GOOGLE_TAG_VALUE,
+        }
       : null;
   return (
     <html lang="ja" className={`${zenKakuGothic.variable} ${cormorant.variable}`}>
       <body className="min-h-dvh antialiased">
+        {/*
+          Google タグ（gtag.js）は、Google のヘルプのとおり最初の HTML の <head> に置く（React は、async の外部
+          スクリプトを <head> に移し、同じ src を1つにまとめる）。next/script や @next/third-parties の GoogleAnalytics は
+          画面を開いたあとに読み込むため、最初の HTML に入らない。CSP の nonce を付け、script-src は広げない。
+          ここで読み込むのはタグだけで、送る内容（page_view など）は GoogleAnalytics が決める
+        */}
+        {analytics?.inHead ? (
+          <script async src={gtagScriptUrl(analytics.id)} nonce={analytics.nonce} />
+        ) : null}
         {/* 背景のオーロラ（ゆっくり流れる光。飾りなので読み上げない） */}
         <div className="aurora-backdrop" aria-hidden="true" />
         {children}
