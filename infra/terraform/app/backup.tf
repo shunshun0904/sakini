@@ -195,7 +195,7 @@ resource "aws_iam_role_policy" "backup_task" {
 
 resource "aws_ecs_task_definition" "backup" {
   count                    = var.enable_backup ? 1 : 0
-  family                   = "${local.name}-backup"
+  family                   = local.task_family.backup
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
   # 写真が増えて時間がかかるようになったら上げる（Sentry Crons が1時間で知らせる）

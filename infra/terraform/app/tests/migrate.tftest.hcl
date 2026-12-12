@@ -104,11 +104,7 @@ override_resource {
   override_during = plan
   values          = { arn = "arn:aws:ecs:ap-northeast-1:123456789012:cluster/sakini-production" }
 }
-override_resource {
-  target          = aws_ecs_task_definition.migrate
-  override_during = plan
-  values          = { arn_without_revision = "arn:aws:ecs:ap-northeast-1:123456789012:task-definition/sakini-production-migrate" }
-}
+# マイグレーションのタスク定義とサービスの ARN は与えない（デプロイのロールの権限は、それらを参照せず名前から組み立てる）
 
 run "migrate_task" {
   command = plan
@@ -211,6 +207,14 @@ run "deploy_role_can_run_migrations_only" {
   assert {
     condition     = contains(one([for statement in data.aws_iam_policy_document.github_deploy.statement : statement if statement.sid == "EcrPush"]).resources, "arn:aws:ecr:ap-northeast-1:123456789012:repository/sakini/migrate")
     error_message = "デプロイのロールが、マイグレーションのイメージを載せられない"
+  }
+  # 入れ替えられるのは、このクラスターの画面とワーカーのサービスだけ
+  assert {
+    condition = toset(one([for statement in data.aws_iam_policy_document.github_deploy.statement : statement if statement.sid == "EcsDeploy"]).resources) == toset([
+      "arn:aws:ecs:ap-northeast-1:123456789012:service/sakini-production/web",
+      "arn:aws:ecs:ap-northeast-1:123456789012:service/sakini-production/worker",
+    ])
+    error_message = "デプロイのロールが、このクラスターの画面とワーカーのほかのサービスを入れ替えられる（またはこの2つを入れ替えられない）"
   }
   # できる操作はこれだけ（秘密を読む・タスク定義やロールを書き換える・ほかのログを読む操作はない）
   assert {

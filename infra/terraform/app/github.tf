@@ -65,12 +65,14 @@ data "aws_iam_policy_document" "github_deploy" {
     resources = [for repo in aws_ecr_repository.app : repo.arn]
   }
 
+  # サービスとタスク定義の ARN は、それらを参照せず名前（ecs.tf の local.service_name・task_family）から組み立てる
+  # （参照すると、画面やワーカーの設定を変えてサービスを入れ替えるたびに、この権限が中身は同じまま plan に出る）
   statement {
     sid     = "EcsDeploy"
     actions = ["ecs:UpdateService", "ecs:DescribeServices"]
     resources = [
-      aws_ecs_service.web.id,
-      aws_ecs_service.worker.id,
+      for service in [local.service_name.web, local.service_name.worker] :
+      "arn:${local.partition}:ecs:${var.region}:${local.account_id}:service/${aws_ecs_cluster.main.name}/${service}"
     ]
   }
 
@@ -78,7 +80,7 @@ data "aws_iam_policy_document" "github_deploy" {
   statement {
     sid       = "RunMigrateTask"
     actions   = ["ecs:RunTask"]
-    resources = ["${aws_ecs_task_definition.migrate.arn_without_revision}:*"]
+    resources = ["arn:${local.partition}:ecs:${var.region}:${local.account_id}:task-definition/${local.task_family.migrate}:*"]
     condition {
       test     = "ArnEquals"
       variable = "ecs:cluster"

@@ -23,11 +23,16 @@ resource "aws_iam_role" "scheduler" {
 data "aws_iam_policy_document" "scheduler" {
   statement {
     actions = ["ecs:RunTask"]
-    resources = concat(
-      ["${aws_ecs_task_definition.batch.arn_without_revision}:*"],
-      [for task in aws_ecs_task_definition.backup : "${task.arn_without_revision}:*"],
-      [for task in aws_ecs_task_definition.age_check : "${task.arn_without_revision}:*"],
-    )
+    # どの版のタスク定義でも始められる。ARN はタスク定義を参照せず、名前（ecs.tf の local.task_family）から組み立てる
+    # （参照すると、日次バッチの設定を変えてタスク定義を作り直すたびに、この権限が中身は同じまま plan に出る）
+    resources = [
+      for family in concat(
+        [local.task_family.batch],
+        var.enable_backup ? [local.task_family.backup] : [],
+        local.age_check_task ? [local.task_family.age_check] : [],
+      ) :
+      "arn:${local.partition}:ecs:${var.region}:${local.account_id}:task-definition/${family}:*"
+    ]
     condition {
       test     = "ArnEquals"
       variable = "ecs:cluster"

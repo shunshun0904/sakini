@@ -1,6 +1,22 @@
 # ECS（Fargate）：画面（Next.js）、ワーカーの内部API、日次バッチ（ワーカーと同じイメージ）。
 # 画面からワーカーへは Service Connect（VPC の中だけの名前 worker）で呼ぶ。ワーカーは公開しない
 
+# 権限（scheduler.tf・github.tf）に書くタスク定義とサービスの名前。権限の data source は、タスク定義やサービスを
+# 直に参照せず、この名前から ARN を組み立てる。直に参照すると、それらに変更があるたびに Terraform が data source を
+# 読むのを apply まで延ばし、権限が中身は同じまま「書き換え」として plan に出る（日次バッチや画面の設定を変えるたび）
+locals {
+  task_family = {
+    batch     = "${local.name}-batch"
+    backup    = "${local.name}-backup"
+    age_check = "${local.name}-age-check"
+    migrate   = "${local.name}-migrate"
+  }
+  service_name = {
+    web    = "web"
+    worker = "worker"
+  }
+}
+
 resource "aws_ecs_cluster" "main" {
   name = local.name
 
@@ -221,7 +237,7 @@ resource "aws_ecs_task_definition" "worker" {
 }
 
 resource "aws_ecs_task_definition" "batch" {
-  family                   = "${local.name}-batch"
+  family                   = local.task_family.batch
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
   cpu                      = var.batch_cpu
@@ -267,7 +283,7 @@ locals {
 }
 
 resource "aws_ecs_service" "worker" {
-  name                               = "worker"
+  name                               = local.service_name.worker
   cluster                            = aws_ecs_cluster.main.id
   task_definition                    = aws_ecs_task_definition.worker.arn
   desired_count                      = var.worker_desired_count
@@ -313,7 +329,7 @@ resource "aws_ecs_service" "worker" {
 }
 
 resource "aws_ecs_service" "web" {
-  name                               = "web"
+  name                               = local.service_name.web
   cluster                            = aws_ecs_cluster.main.id
   task_definition                    = aws_ecs_task_definition.web.arn
   desired_count                      = var.web_min_count
