@@ -18,8 +18,9 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field, TextInput } from "@/components/ui/field";
-import { Turnstile } from "@/components/turnstile";
+import { useCaptcha } from "@/components/captcha";
 import { rememberLoginInBrowser } from "@/lib/last-login";
+import { CaptchaError } from "@/lib/captcha-waiter";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { LastLoginBadge } from "./last-login-badge";
 import { LineLoginButton } from "./line-login-button";
@@ -49,33 +50,38 @@ export function LoginForm({
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
-  const [captchaKey, setCaptchaKey] = useState(0);
-  const [captchaFailed, setCaptchaFailed] = useState(false);
+  // ロボットによる操作でないことの確認（設計判断 109）。画面を開いたら確かめ始め、送るときにトークンを受け取る
+  const captcha = useCaptcha(turnstileSiteKey, nonce);
 
   const origin = typeof window === "undefined" ? siteUrl : window.location.origin;
-  const captchaRequired = turnstileSiteKey !== "";
 
   async function sendLink(event: FormEvent) {
     event.preventDefault();
-    if (captchaRequired && !captchaToken) return;
     setError(null);
     setPending(true);
+    let captchaToken: string | undefined;
+    try {
+      // ボタンは確認を待たずに押せる。確認がまだなら、済むまで待ってから送る（設計判断 225）
+      captchaToken = await captcha.request();
+    } catch (requestError) {
+      // 続けて押して前の待ちをやめたときは、あとの方に任せる
+      if (requestError instanceof CaptchaError && requestError.reason === "superseded") return;
+      // 確かめられなかったことは、captcha.view が「もう一度確かめる」と一緒に知らせる
+      setPending(false);
+      return;
+    }
     const supabase = getSupabaseBrowserClient();
     const { error: signInError } = await supabase.auth.signInWithOtp({
       email,
       options: {
         shouldCreateUser: true,
         emailRedirectTo: `${origin}/auth/confirm?next=${encodeURIComponent(next)}`,
-        captchaToken: captchaToken ?? undefined,
+        captchaToken,
       },
     });
     setPending(false);
-    if (captchaRequired) {
-      // トークンは一度だけ使える。部品を置き直して、次に送るときのトークンを得る
-      setCaptchaToken(null);
-      setCaptchaKey((key) => key + 1);
-    }
+    // トークンは一度だけ使える。部品を置き直して、次に送るときのトークンを得る
+    captcha.reload();
     if (signInError) {
       setError(
         signInError.code === "captcha_failed"
@@ -187,25 +193,9 @@ export function LoginForm({
                 required
               />
             </Field>
-            {captchaRequired ? (
-              <Turnstile
-                siteKey={turnstileSiteKey}
-                nonce={nonce}
-                resetKey={captchaKey}
-                onToken={(token) => {
-                  setCaptchaToken(token);
-                  if (token) setCaptchaFailed(false);
-                }}
-                onError={() => setCaptchaFailed(true)}
-              />
-            ) : null}
-            {captchaFailed ? (
-              <Alert tone="danger">
-                ロボットによる操作でないことの確認を読み込めませんでした。ページを読み込み直してください。
-              </Alert>
-            ) : null}
+            {captcha.view}
             {error ? <Alert tone="danger">{error}</Alert> : null}
-            <Button type="submit" loading={pending} disabled={captchaRequired && !captchaToken}>
+            <Button type="submit" loading={pending}>
               ログイン用のリンクを送る
             </Button>
           </form>

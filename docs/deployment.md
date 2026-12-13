@@ -938,6 +938,15 @@ Actions の **Secrets** には、Expo のアクセストークン `EXPO_TOKEN`�
   変数を変えたら、新しいコミットを main に入れ、その CI が通ってから動かします（自動のデプロイを始めていれば、CI が通ると出ます。
   入れる変更がないときは、空のコミット（`git commit --allow-empty`）の PR でも構いません）。変えたのが `NEXT_PUBLIC_` だけなら、
   手で動かすときの `target` は `web` で足ります
+- main の CI が通らない間（直った版のない脆弱性で、依存パッケージの検査が落ちるときなど）に、変えた `NEXT_PUBLIC_` の値を
+  今のコミットのまま出すときは、ECR の `sakini/web` から、そのコミットのタグだけを人が消してから、`target` を `web` にして
+  動かします。同じコミットで画面のイメージを作り直して出します（2026-12-12 に GA の測定 ID で行いました）。消す前に、
+  そのイメージに `main` のタグも付いていることを確かめ（AWS CloudShell で
+  `aws ecr describe-images --region ap-northeast-1 --repository-name sakini/web --image-ids imageTag=main` の `imageTags`）、
+  `aws ecr batch-delete-image --region ap-northeast-1 --repository-name sakini/web --image-ids imageTag=<コミット（40桁）>`
+  で消します。`main` のタグが残るのでイメージは消えず、本番はそのまま動きます。ECR のコンソールの「削除」は、`main` の
+  タグごとイメージを消すので使いません。デプロイのロールには消す権限がありません。アプリの更新（3.15）も、同じ中身で
+  もう一度出ます
 - マイグレーションが失敗したとき：ワークフローのログ（「マイグレーションを当てる」）か、CloudWatch Logs の `/sakini/production/migrate`
   で原因を見ます。当てたマイグレーションは書き換えず、直すマイグレーションを足して main に入れます（その CI のあとに、もう一度当てる）。
   タスクが15分を超えたら止めて失敗にします（当てている途中の1本は、当てる前に戻る）
@@ -1029,9 +1038,14 @@ Web の画面の使われ方を、Google アナリティクス（GA4）で測り
 事前登録を告知するときに、3.9 と一緒に始めます（段取りの B11a）。
 
 1. Google アナリティクスでプロパティとウェブのデータストリームを作り、測定 ID（`G-` で始まる。公開してよい値）を控える
-2. データストリームの拡張計測機能で、「ブラウザの履歴イベントに基づくページの変更」をオフにする（管理 → データの収集と修正 →
-   データストリーム → ウェブストリーム → 拡張計測機能の設定 → ページビューの詳細設定）。オンのままだと、画面を移るたびに、
-   お相手やメッセージの番号が入った URL が送られる（Sakini は、番号を消した URL を自分で送る）
+2. データストリームの拡張計測機能の設定（管理 → データの収集と修正 → データストリーム → ウェブストリーム → 拡張計測機能の
+   「設定」）で、次の2つをオフにする。ほかの項目（スクロール数・離脱クリック・サイト内検索・動画エンゲージメント・
+   ファイルのダウンロード）は、そのままでよい（外へのリンクは Google Play などで番号を含まない。検索のパラメータ・
+   YouTube の埋め込み・対象の形式のファイルはない）
+   - ページビューの詳細設定の「ブラウザの履歴イベントに基づくページの変更」。オンのままだと、画面を移るたびに、
+     お相手やメッセージの番号が入った URL が送られる（Sakini は、番号を消した URL を自分で送る）
+   - 「フォームの操作」。フォームの送り先の URL（`form_destination`）が送られる。送り先を書いていないフォーム（メッセージや
+     AI との会話の入力欄など、Sakini のほとんどのフォーム）では、送り先は今のページの URL になり、番号が入る
 3. 同じウェブストリームで、メールアドレスを送る前に消す設定（Google のヘルプ「[GA4] Data redaction」）がオンかを確かめる
 4. Google シグナルのデータ収集は有効にしない。データの保持期間（通常のプロパティは2か月か14か月）を決める
 5. GitHub の変数 `NEXT_PUBLIC_GA_MEASUREMENT_ID` に測定 ID を入れて、デプロイし直す（3.7）。プライバシーポリシーの
@@ -1039,6 +1053,10 @@ Web の画面の使われ方を、Google アナリティクス（GA4）で測り
 6. 確かめる：
    - GA のリアルタイムのレポートに自分の閲覧が出て、URL が `/proposals/[id]` のように番号を消した形になっている
    - 管理画面（`/admin`）と、アプリの中で開く Web の画面（`?view=app`）では、`www.googletagmanager.com` を読み込まない
+   - 測る画面のページのソース（ブラウザの「ページのソースを表示」）の `<head>` に、
+     `https://www.googletagmanager.com/gtag/js?id=G-…` のスクリプトが入っている（2026-12-12 の直しから。それより前の版は、
+     画面を開いたあとに読み込むため、ソースには入らない）。GA のデータストリームの「テスト」で検出されないときも、
+     リアルタイムのレポートに出ていれば計測はできている（「テスト」がどう調べるかは確かめていない）
    - 広告のリンク（`?utm_source=…`。3.12）から開くと、GA の集客のレポートに、その来た元とキャンペーンが出る
 
 - 送るもの・送らないものは `apps/web/src/lib/analytics.ts` で決めています。利用者 ID・メールアドレスは送りません。
@@ -1047,7 +1065,10 @@ Web の画面の使われ方を、Google アナリティクス（GA4）で測り
 - 登録の質問票を初めて答えるときは、開いた設問ごとに `questionnaire_question` のイベント（`question_number` は何問目、
   `questionnaire_step` は段の名前）を送ります。答えの中身は送りません（設計判断 136。アプリも同じイベント）。どこで離脱したかは、
   GA の「探索」のファネルや、イベントの数を `question_number` で分けて見ます（カスタム ディメンションに登録すると、レポートで分けられる）
-- CSP には、GA に計測を送る先だけを足します。script-src に googletagmanager.com は足しません（`apps/web/src/lib/csp.ts`）
+- gtag.js は、測る画面では最初の HTML の `<head>` に、CSP の nonce を付けて置きます（Google のヘルプのとおり。
+  `apps/web/src/app/layout.tsx`。どの画面に置くかは `apps/web/src/proxy.ts` が決める）。読み込まない画面から画面の中で
+  移ってきたときだけ、画面を開いたあとに読み込みます。CSP には、GA に計測を送る先だけを足します。script-src に
+  googletagmanager.com は足しません（`apps/web/src/lib/csp.ts`）
 - やめるときは、`NEXT_PUBLIC_GA_MEASUREMENT_ID` を外してデプロイし直します。プライバシーポリシーの記載も、
   解析ツールへ送っていない形に戻ります
 
@@ -1628,17 +1649,20 @@ order by start_time desc limit 5;
 関数は利用者からも API の service role からも呼べず、SQL エディタ（postgres）と定期実行からだけ動きます。
 
 **止め方・後片付け**：SQL エディタで次を流します。架空の利用者を全員消し（会話・提案・マッチ・メッセージなども
-on delete cascade で消える）、定期実行も外します。戻り値は消した人数です。何度流しても大丈夫です。
+on delete cascade で消える）、作成と入れ替え（設計判断 227。下の「架空の利用者の入れ替え」）の定期実行も外します。
+戻り値は消した人数です。何度流しても大丈夫です。
 
 ```sql
 select public.cleanup_test_agents();
 ```
 
 - **事前登録の告知の前に、必ず流します**。流したあと、上の人数の確かめが 0 になり、`cron.job` に
-  `sakini-test-agents` がないことを確かめます
+  `sakini-test-agents` と `sakini-test-agents-retire` がないことを確かめます
 - 消さずに作るのだけを止めたいときは、`select cron.unschedule('sakini-test-agents');` を流します
+  （そのままだと入れ替えで人数が減っていくので、入れ替えも止めるときは `select cron.unschedule('sakini-test-agents-retire');`）
 - 定期実行の記録（`cron.job_run_details`）は自動では消えません。要らなければ
-  `delete from cron.job_run_details where command = 'select public.create_test_agent()';` で消します
+  `delete from cron.job_run_details where command in ('select public.create_test_agent()', 'select public.retire_test_agents()');`
+  で消します
 - 運営が架空の利用者に操作した記録（`moderation_actions`・`operator_audit_log`）は、対象者の列が空になって残ります
 - 質問票の定義を変えたら、マイグレーションの中の定義（`private.test_agent_definitions()`）と合わなくなり、
   `packages/shared/test/test-agents.test.ts` が失敗します。架空の利用者がもう要らなければ、関数と定義を消す
@@ -1685,13 +1709,55 @@ select public.cleanup_test_agents();
   設計判断 153）
 - Claude の費用は、前の流れ（1回で12発言）で会話1回 約1〜3円でした。数晩の会話は1組で18発言と毎晩の安全の確かめ（3回）に
   なり、評価で測ると、最後まで話した組で1組あたり前の流れの約1.8倍でした（評価 v14。本番の数は「バッチと費用」で確かめる）。
-  同じ2人は1回しか組まないので、条件が合う組を話し終えると増えなくなります。2026-12-06 の本番では、架空の利用者100人で
+  同じ2人は1回しか組まないので、条件が合う組を話し終えると増えなくなります（そのため、古い架空の利用者を入れ替えます。
+  設計判断 227。下の「架空の利用者の入れ替え」）。2026-12-06 の本番では、架空の利用者100人で
   条件が合う組は427組（居住地では外さない。設計判断 146）で、そのうち245組が話し始めていました（話し終えた187組・途中の58組）。
-  話し終えた架空どうしの組の Claude の費用は、1組あたり平均 約 $0.003 でした（まだ話していない約180組で約 $0.6 の見込み）
+  話し終えた架空どうしの組の Claude の費用は、1組あたり平均 約 $0.003 でした（まだ話していない約180組で約 $0.6 の見込み。
+  発言の考える量を上げる前の数字で、high の今は1組 約 $0.007。下の「架空の利用者の入れ替え」）
 
 **止め方・後片付け**：一時的に止めるときは「挙動テストを止める」を押します。終えるときは、**事前登録の告知の前に**、
-SQL エディタで `select public.cleanup_test_agents();` を流します（架空の利用者を全員消し、作成の定期実行を外し、挙動テストもオフにします）。
+SQL エディタで `select public.cleanup_test_agents();` を流します（架空の利用者を全員消し、作成と入れ替えの定期実行を外し、挙動テストもオフにします）。
 テスト用アカウントは、アプリか Web で退会して消します。
+
+### 架空の利用者の入れ替え（設計判断 227）
+
+同じ2人は一度しか話さないので、架空の利用者が同じ顔ぶれのままだと、条件に合う組を組み終えたところで挙動テストの
+毎晩の AIマッチングが止まります（2026-12-13 の本番で、条件に合う430組のうち420組を組み終えていました）。
+そこで、Supabase の定期実行（`sakini-test-agents-retire`）が日本時間の11:35に `retire_test_agents()` を呼び、
+作ってから14日たった架空の利用者を、古い順に1日2人まで消します。消した分は、作る定期実行（上の「挙動テスト用の架空の利用者」）が
+同じ日の偶数時の5分に1人ずつ作り直し、14:05までに100人に戻ります（その晩1時の AIマッチングに間に合います）。
+
+- 消さない人：会話中（queued・running・talking）の会話がある人と、架空の利用者でない人（テスト用アカウントなど）と
+  会話・ブロック・通報のどれかがある人。テスト用アカウントで見ている AIマッチングやメッセージの画面は消えません
+- 消した人の会話・提案・判定・本マッチング・メッセージと、その会話の費用の記録（`token_usage`・`private.talk_usage`）も
+  on delete cascade で消えます。運営の画面「バッチと費用」と「挙動テスト」の数からも消えます（Anthropic の請求は変わりません）
+- 挙動テストがオフのとき（運営の画面「挙動テスト」で止めたとき）は何もしません
+- 費用の見込み：新しい人1人に条件に合う組は平均約8.5組（2026-12-13 の本番。101人で430組）なので、1日に約17組増えます。
+  1組は平均約2.7晩話し（3晩目まで話すのは約3分の2）、発言の考える量が high なら1組 約 $0.007（2026-12-13 の晩の本番：
+  1晩目 $0.0021・2晩目 $0.0024・3晩目 $0.0042）なので、1晩 約 $0.12（月 約 $3.7）です。毎晩 約45組晩で、
+  組を使い切る前の 12/8〜12/10 の晩（81〜100組晩）の半分くらいです。1日4人なら約2倍（1晩 約 $0.25）で、
+  オーナーの判断で2人にしました（人数を変えるときは、マイグレーションで定期実行の command の引数を変える）
+- メールの通し番号は999までです（作る処理は、今ある番号の最大の次を使う）。本番は100番まで使っているので、1日2人なら
+  約15か月で尽き、作る定期実行がエラーで止まります（`cron.job_run_details` に `test agent number exceeds 999`）。
+  それより長く続けるときは、番号の空きを使う直しを入れます
+
+**始め方**：マイグレーション `20261213100000_retire_test_agents.sql` は、main にマージしたあとの自動のデプロイで当たります。
+**当てた後の最初の11:35から、入れ替えが始まります**。当てたあと、SQL エディタで次を確かめます。
+
+```sql
+-- 定期実行があり、postgres で動くこと（schedule は UTC。日本時間の11:35）
+select jobname, schedule, command, username, active from cron.job where jobname = 'sakini-test-agents-retire';
+-- 入れ替えの結果（status が succeeded なら動いている。消した人数は記録に残らない）
+select status, return_message, start_time from cron.job_run_details
+where jobid = (select jobid from cron.job where jobname = 'sakini-test-agents-retire')
+order by start_time desc limit 5;
+-- 架空の利用者の人数と、いちばん古い人・新しい人の作った日時
+select count(*), min(created_at), max(created_at) from auth.users
+where email like 'success+sakini-test-agent-%@simulator.amazonses.com';
+```
+
+**止め方**：入れ替えだけ止めるときは、SQL エディタで `select cron.unschedule('sakini-test-agents-retire');` を流します。
+後片付け（`select public.cleanup_test_agents();`）でも外れます。
 
 ## 8. 運用
 

@@ -2958,6 +2958,7 @@ export type Database = {
           status: Database["public"]["Enums"]["proposal_status"];
         }[];
       };
+      retire_test_agents: { Args: { p_limit?: number; p_min_age_days?: number }; Returns: number };
       review_age_verification: {
         Args: {
           p_block_retry?: boolean;

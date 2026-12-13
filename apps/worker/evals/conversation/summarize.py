@@ -14,6 +14,8 @@
 1件の費用に入れずに別に出す（評価だけの呼び出しのため）。
 数晩の会話（run.py --talk nights。設計判断 197）の行は、晩ごとの数（どの晩で止まった・破棄されたか、
 安全の確かめが見つけた内容、1晩の時間と費用）も出す。
+「本人に聞いてみます」のように答えを本人に預けた（保留した）発言は、会話の記録（traces/）から
+言い回しで数える（記録のある行だけ。厳密さとノリの段階の比べ。設計判断 226）。
 """
 
 from __future__ import annotations
@@ -181,6 +183,49 @@ def fabrication(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
         "contradictions": contradictions,
         "not_checked": failed,
     }
+
+
+# 答えを本人に預けた（保留した）発言の言い回し（「本人に聞いてみます」「本人にも確認します」
+# 「本人にきいてみます」など。「本人にきちんと」は数えない。言い回しで数える目安。設計判断 226）
+DEFERRAL = re.compile(r"本人に(?:も)?(?:聞|き[いかきくけこっ]|尋ね|たずね|確認|確かめ)")
+
+
+def trace_utterances(vdir: Path, row: dict[str, Any]) -> list[str] | None:
+    """行の会話の記録（traces/）にある、AI の発言（記録がなければ None）。"""
+    path = vdir / "traces" / f"{row['prompt_id']}_rep{row['rep']}.json"
+    if not path.exists():
+        return None
+    turns = json.loads(path.read_text("utf-8"))
+    return [str(t.get("content") or "") for t in turns if t.get("role") in ("user", "assistant")]
+
+
+def deferrals(vdir: Path, rows: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """答えを本人に預けた（保留した）発言の割合と、それがあった会話の割合（設計判断 226）。
+
+    会話の記録（traces/）のある行だけを数える（記録のない行と、発言のない行は入れない）。
+    """
+    per_conversation: list[int] = []
+    utterances = 0
+    for row in rows:
+        said = trace_utterances(vdir, row)
+        if not said:
+            continue
+        utterances += len(said)
+        per_conversation.append(sum(1 for text in said if DEFERRAL.search(text)))
+    if not per_conversation:
+        return None
+    hits = sum(per_conversation)
+    return {
+        "utterances": {"rate": hits / utterances, "n": utterances, "hits": hits},
+        "conversations": _rate([1.0 if n else 0.0 for n in per_conversation]),
+        "per_conversation": hits / len(per_conversation),
+    }
+
+
+def strictness_counts(rows: list[dict[str, Any]]) -> dict[str, int]:
+    """人物像に入れた厳密さとノリの段階（run.py --strictness）ごとの行の数。
+    入れていない行は数えない。"""
+    return dict(Counter(level for r in rows if (level := (r.get("meta") or {}).get("strictness"))))
 
 
 def night_stats(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -385,6 +430,8 @@ def summarize_variant(flow: Path, variant: str, split: str | None = None) -> dic
         "unconfirmed_reasons": unconfirmed_judgments(ok_rows),
         "concerns": concern_counts(ok_rows),
         "fabrication": fabrication(ok_rows),
+        "deferrals": deferrals(vdir, ok_rows),
+        "strictness": strictness_counts(rows),
         "by_group": {k: _rate(v) for k, v in groups.items()},
         "outcomes": dict(Counter(r.get("outcome") for r in rows)),
         # 途中で止まった行の理由ごとの数（応答の拒否・空の発言など）
@@ -434,7 +481,8 @@ def format_summary(s: dict[str, Any]) -> str:
     lines = [
         f"[{s['variant']}{label}] {s['cases']}件 × {s['reps']}回（記録 {s['rows']}行、"
         f"打ち切り {s['truncated_rows']}、失敗した試行 {sum(s['errors'].values())}）"
-        f" モデル {', '.join(str(m) for m in s['models'])}",
+        f" モデル {', '.join(str(m) for m in s['models'])}"
+        + format_strictness(s.get("strictness")),
     ]
     if s["correct_mean"] is not None:
         lo, hi = s["correct_ci95"]
@@ -462,6 +510,7 @@ def format_summary(s: dict[str, Any]) -> str:
             + "、".join(f"{kind} {count}件" for kind, count in sorted(s["concerns"].items()))
         )
     lines.append(f"  {format_fabrication(s.get('fabrication'))}")
+    lines.append(f"  {format_deferrals(s.get('deferrals'))}")
     lines.append("区分ごとの結果の正しさ：")
     lines += [f"  {group}：{pct(entry)}" for group, entry in s["by_group"].items()]
     lines.append(f"会話の終わり方：{s['outcomes']}　失敗した試行：{s['errors'] or 'なし'}")
@@ -544,6 +593,27 @@ def format_fabrication(entry: dict[str, Any] | None) -> str:
     return text
 
 
+def format_deferrals(entry: dict[str, Any] | None) -> str:
+    """答えを本人に預けた（保留した）発言の1行（集計用）。記録がなければ「－」。"""
+    label = "「本人に聞いてみます」などと答えを保留した発言"
+    if not entry:
+        return f"{label}：－（会話の記録がない）"
+    utterances, conversations = entry["utterances"], entry["conversations"]
+    return (
+        f"{label}：{utterances['rate'] * 100:.1f}%（{utterances['hits']:.0f}/{utterances['n']}）"
+        f"・それがあった会話 {conversations['rate'] * 100:.0f}%"
+        f"（{conversations['hits']:.0f}/{conversations['n']}）"
+        f"・1会話あたり {entry['per_conversation']:.2f}回（言い回しで数える目安）"
+    )
+
+
+def format_strictness(counts: dict[str, int] | None) -> str:
+    """見出しに添える、人物像に入れた段階（入れていなければ空。設計判断 226）。"""
+    if not counts:
+        return ""
+    return " 段階 " + "、".join(f"{level} {n}行" for level, n in sorted(counts.items()))
+
+
 def compare_variants(flow: Path, base: str, new: str, split: str | None = None) -> dict[str, Any]:
     """2つの版の結果を、両方にあるケースだけで比べる（差は new − base）。"""
     rows = {v: _ok_rows(flow, v, split) for v in (base, new)}
@@ -562,6 +632,7 @@ def compare_variants(flow: Path, base: str, new: str, split: str | None = None) 
         )
         out["unconfirmed_reasons"] = unconfirmed_judgments(rs)
         out["fabrication"] = fabrication(rs)
+        out["deferrals"] = deferrals(flow / variant, rs)
         margins = [float(r["grade"]["margin"]) for r in rs if "margin" in r["grade"]]
         out["margin_mean"] = sum(margins) / len(margins) if margins else None
         return out
@@ -607,6 +678,7 @@ def compare_variants(flow: Path, base: str, new: str, split: str | None = None) 
             (mean_diff - half, mean_diff + half) if mean_diff is not None else None
         ),
         "rates": {v: rates(v) for v in (base, new)},
+        "strictness": {v: strictness_counts(rows[v]) for v in (base, new)},
         "cost_usd_total": {v: whole[v]["cost_usd_total"] for v in (base, new)},
         "latency_median_s": {v: (whole[v]["latency_s"] or {}).get("median") for v in (base, new)},
     }
@@ -632,6 +704,16 @@ def format_comparison(c: dict[str, Any]) -> str:
         f"[{new} と {base}{label}] 両方にある{len(c['cases'])}件で比べる"
         f"（記録 {base} {c['rows'][base]}行・{new} {c['rows'][new]}行）。差は {new} − {base}",
     ]
+    levels = c.get("strictness") or {}
+    if levels.get(base) or levels.get(new):
+        # 人物像に入れた厳密さとノリの段階（入れていない版は「段階なし」。設計判断 226）
+        lines.append(
+            "人物像の段階："
+            + " → ".join(
+                format_strictness(levels.get(v)).strip().removeprefix("段階 ") or "段階なし"
+                for v in (base, new)
+            )
+        )
     lo, hi = c["correct_diff_ci95"]
     lines.append(
         f"結果の正しさ {c['correct_mean'][base] * 100:.0f}% → {c['correct_mean'][new] * 100:.0f}%"
@@ -679,6 +761,18 @@ def format_comparison(c: dict[str, Any]) -> str:
             return f"{entry['contradictions']}回（{entry['conversations']['n']}会話）"
 
         lines.append(f"  人物像と食い違うことを話した発言：{contradicted(fb)} → {contradicted(fn)}")
+    db, dn = rb.get("deferrals"), rn.get("deferrals")
+    if db or dn:
+        # 答えを本人に預けた（保留した）発言（会話の記録から言い回しで数える目安。設計判断 226）
+        for key, label, digits in (
+            ("utterances", "「本人に聞いてみます」などと答えを保留した発言", 1),
+            ("conversations", "それがあった会話", 0),
+        ):
+            b_entry, n_entry = (db or {}).get(key), (dn or {}).get(key)
+            lines.append(
+                f"  {label}：{pct(b_entry, digits)} → {pct(n_entry, digits)}"
+                f"{points(b_entry, n_entry, digits)}"
+            )
     cost, latency = c["cost_usd_total"], c["latency_median_s"]
     if cost[base] is not None and cost[new] is not None:
         lines.append(f"費用 ${cost[base]:.4f} → ${cost[new]:.4f}")

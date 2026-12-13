@@ -26,6 +26,23 @@ export function isAnalyticsExcluded(pathname: string): boolean {
   );
 }
 
+/**
+ * gtag.js の URL。最初の HTML に置く分（app/layout.tsx）と、画面を開いたあとに読み込む分
+ * （components/google-analytics.tsx）で同じにする（同じ src なら、React も1つにまとめる）
+ */
+export function gtagScriptUrl(measurementId: string): string {
+  return `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`;
+}
+
+/**
+ * Google タグ（gtag.js）を、画面の最初の HTML の <head> に置く印（設計判断 121）。ルートの layout はリクエストの
+ * パスを受け取れないので、proxy.ts が、測定 ID があり、読み込まない画面（isAnalyticsExcluded）でないときだけ、
+ * この見出しをリクエストに載せる（外から送られた同じ名前の見出しは、消してから載せ直す）。
+ * 見出しがなければ置かず、前と同じく画面を開いたあとに GoogleAnalytics が読み込む
+ */
+export const GOOGLE_TAG_HEADER = "x-sakini-google-tag";
+export const GOOGLE_TAG_VALUE = "head";
+
 /** URL に番号やコードが入る画面。決まった文字に置き換える */
 const DYNAMIC_ROUTES: readonly (readonly [RegExp, string])[] = [
   [/^\/proposals\/[^/]+/, "/proposals/[id]"],

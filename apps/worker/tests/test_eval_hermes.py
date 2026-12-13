@@ -461,18 +461,21 @@ def _earlier_night(turns: int = 6) -> list[Turn]:
     return [Turn(turn=t, speaker=speaker_of(t), content=f"発言{t}です。") for t in range(turns)]
 
 
+@pytest.mark.parametrize("level", ["strict", "playful"])
 @pytest.mark.parametrize("thinking", ["off", "high"])
 def test_hermes_gets_the_same_instructions_talk_and_settings_as_production(
-    thinking: str, monkeypatch: pytest.MonkeyPatch
+    thinking: str, level: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # 本番の発言（engine/claude.py の _speak_talk）が Claude に送るもの
+    # 本番の発言（engine/claude.py の _speak_talk）が Claude に送るもの。2日目の最後に話す
+    # みなとさん（B）の段階で、その日の最後の発言の知らせが変わる（設計判断 226）
     cfg = NightConfig(day=2, talk_days=3, turns=6)
+    b = dataclasses.replace(B, style={**B.style, "strictness": level})
     clean = SafetyReviewOutput(concerns=[])
     production = FakeMessages(
         reply=lambda n, _kwargs: text_response(f"発言{6 + n}です。"), judgments=[clean]
     )
     SimpleClaudeEngine(client=FakeAnthropic(production), agent_thinking=thinking).talk_night(
-        A, B, _earlier_night(), cfg
+        A, b, _earlier_night(), cfg
     )
     sent = production.stream_calls if thinking == "high" else production.create_calls
     assert len(sent) == 6
@@ -495,11 +498,13 @@ def test_hermes_gets_the_same_instructions_talk_and_settings_as_production(
     monkeypatch.setattr(talker, "agent", lambda _side, _me: (None, channel))
     talker.install()
     try:
-        night = engine.talk_night(A, B, _earlier_night(), cfg)
+        night = engine.talk_night(A, b, _earlier_night(), cfg)
     finally:
         talker.close()
 
     assert [m.content for m in night.messages] == [f"発言{n}です。" for n in range(6, 12)]
+    scope = "人物像に書かれている範囲で" if level == "strict" else "人物像にない事実は作らずに"
+    assert f"聞かれたことには、{scope}今日のうちに答え" in asked[-1]["messages"][-1]["content"]
     assert [(k["system"], k["messages"]) for k in asked] == [
         (k["system"], k["messages"]) for k in sent
     ]

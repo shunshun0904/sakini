@@ -9,6 +9,7 @@
 import asyncio
 import dataclasses
 import json
+import shutil
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -1666,3 +1667,176 @@ def test_summary_of_the_old_flow_has_no_nights(tmp_path: Path) -> None:
     assert summary["nights"] is None
     text = eval_summarize.format_summary(summary)
     assert "数晩の会話" not in text and "安全の確かめで止まらなかった" not in text
+
+
+# 厳密さとノリの段階（--strictness）と、答えを本人に預けた（保留した）発言の数（設計判断 226）
+
+
+def test_build_persona_puts_the_chosen_strictness_into_the_style() -> None:
+    generator = registry.get_persona_generator("template", Settings())
+    person = CASES[0].person("a")
+    plain, plain_persona, _ = eval_run.build_persona(person, "eval-x-a", generator)
+    assert "strictness" not in plain.style and "strictness" not in plain_persona.style
+    leveled, persona, _ = eval_run.build_persona(person, "eval-x-a", generator, "balanced")
+    # 話し方のほかの項目はそのままで、段階だけが入る
+    assert leveled.style == {**plain.style, "strictness": "balanced"}
+    assert persona.style == {**plain_persona.style, "strictness": "balanced"}
+
+
+def _agent_prompts(vdir: Path, case_id: str) -> list[str]:
+    trace = json.loads((vdir / "traces" / f"{case_id}_rep0.json").read_text("utf-8"))
+    return [t["content"] for t in trace if t["content"].startswith("会話するAIへの指示")]
+
+
+def test_runner_puts_the_strictness_into_both_agents_through_the_real_engine(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(registry, "_claude_client", eval_run._routed_claude_client)
+    fake = eval_run._SharedClient(lambda _s: eval_run._FakeClaude(lambda model: model))
+    base = _context("check-fake-claude", generator="claude", base_factory=fake)
+    ctx = dataclasses.replace(
+        base, strictness="playful", provenance={**base.provenance, "strictness": "playful"}
+    )
+    out = eval_run.Output(tmp_path / "v38")
+    assert asyncio.run(eval_run.run_all(CASES[:1], 1, ctx, out)) == {"ok": 1}
+    agents = _agent_prompts(tmp_path / "v38", CASES[0].id)
+    assert len(agents) == 2 and all("相手の冗談や「もしも」の話にも乗る" in a for a in agents)
+    (row,) = _rows(tmp_path / "v38")
+    assert row["meta"]["strictness"] == "playful"
+    # 段階を入れなければ、今の指示（きっちり）のまま
+    plain = eval_run.Output(tmp_path / "baseline")
+    assert asyncio.run(eval_run.run_all(CASES[:1], 1, base, plain)) == {"ok": 1}
+    agents = _agent_prompts(tmp_path / "baseline", CASES[0].id)
+    assert all("分からないことは「本人に聞いてみます」と答える" in a for a in agents)
+    assert not any("推測と分かる言い方" in a for a in agents)
+
+
+def test_runner_puts_the_strictness_into_the_talk_over_nights(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(registry, "_claude_client", eval_run._routed_claude_client)
+    fake = eval_run._SharedClient(lambda _s: eval_run._FakeClaude(lambda model: model))
+    ctx = dataclasses.replace(
+        _nights_context("check-fake-claude", generator="claude", base_factory=fake),
+        strictness="balanced",
+    )
+    out = eval_run.Output(tmp_path / "v37")
+    assert asyncio.run(eval_run.run_all(CASES[:1], 1, ctx, out)) == {"ok": 1}
+    agents = _agent_prompts(tmp_path / "v37", CASES[0].id)
+    # 晩ごと・話し手ごとの指示（3晩×2人）のどれにも、ふつうの段階の文と一人称の決まりが入る
+    assert len(agents) == 6
+    assert all(
+        "推測と分かる言い方で答える" in a and "書かれていない事実は作らない" in a for a in agents
+    )
+
+
+def test_deferral_phrases_are_counted_by_their_wording() -> None:
+    counted = [
+        "それは本人に聞いてみますね",
+        "本人にも確認しておきます",
+        "本人にきいてみます",
+        "本人に確かめてみますね",
+        "本人に尋ねてみます",
+    ]
+    not_counted = [
+        "本人にきちんと伝えておきます",
+        "本人の話では、山が好きだそうです",
+        "そうたさんに聞いてみたいことがあります",
+    ]
+    assert all(eval_summarize.DEFERRAL.search(text) for text in counted)
+    assert not any(eval_summarize.DEFERRAL.search(text) for text in not_counted)
+
+
+def _say(vdir: Path, case_id: str, rep: int, said: list[str]) -> None:
+    """会話の記録（traces/）を、指示（数えない）と発言だけで書く。"""
+    turns = [{"role": "system", "content": "会話するAIへの指示\n\n「本人に聞いてみます」と答える"}]
+    turns += [
+        {"role": "user" if i % 2 == 0 else "assistant", "content": text}
+        for i, text in enumerate(said)
+    ]
+    path = vdir / "traces" / f"{case_id}_rep{rep}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(turns, ensure_ascii=False), "utf-8")
+
+
+def test_deferrals_count_only_the_utterances_in_the_traces(tmp_path: Path) -> None:
+    _say(
+        tmp_path,
+        "match-01",
+        0,
+        [
+            "A：本人に聞いてみますね",
+            "B：週末は山に行きます",
+            "A：それも本人にも確認します",
+            "B：はい",
+        ],
+    )
+    _say(tmp_path, "match-01", 1, ["A：カフェが好きです", "B：いいですね"])
+    rows = [
+        {"prompt_id": "match-01", "rep": 0},
+        {"prompt_id": "match-01", "rep": 1},
+        {"prompt_id": "mismatch-01", "rep": 0},
+    ]
+    entry = eval_summarize.deferrals(tmp_path, rows)
+    # 記録のない mismatch-01 と、指示（system）の中の「本人に聞いてみます」は数えない
+    assert entry == {
+        "utterances": {"rate": 2 / 6, "n": 6, "hits": 2},
+        "conversations": {"rate": 0.5, "n": 2, "hits": 1.0},
+        "per_conversation": 1.0,
+    }
+    assert eval_summarize.format_deferrals(entry) == (
+        "「本人に聞いてみます」などと答えを保留した発言：33.3%（2/6）"
+        "・それがあった会話 50%（1/2）・1会話あたり 1.00回（言い回しで数える目安）"
+    )
+    assert eval_summarize.deferrals(tmp_path, rows[2:]) is None
+    assert eval_summarize.format_deferrals(None) == (
+        "「本人に聞いてみます」などと答えを保留した発言：－（会話の記録がない）"
+    )
+
+
+def test_summary_and_comparison_show_the_strictness_and_the_deferrals(tmp_path: Path) -> None:
+    picked = [c for c in CASES if c.id in ("match-01", "mismatch-01", "dealbreaker-01")]
+    base = eval_run.Output(tmp_path / "baseline")
+    asyncio.run(eval_run.run_all(picked, 1, _context("check-oracle"), base))
+    playful = dataclasses.replace(
+        _context("check-always-ok"),
+        strictness="playful",
+        provenance={"engine": "check-always-ok", "strictness": "playful"},
+    )
+    asyncio.run(eval_run.run_all(picked, 1, playful, eval_run.Output(tmp_path / "v38")))
+    # ノリ重視の版の1件だけ、答えを本人に預けた発言にする
+    path = tmp_path / "v38" / "traces" / "match-01_rep0.json"
+    trace = json.loads(path.read_text("utf-8"))
+    first = next(t for t in trace if t["role"] == "user")
+    first["content"] += "　それは本人に聞いてみますね"
+    path.write_text(json.dumps(trace, ensure_ascii=False), "utf-8")
+
+    summary = eval_summarize.summarize_variant(tmp_path, "v38")
+    assert summary["strictness"] == {"playful": 3}
+    assert summary["deferrals"]["utterances"]["hits"] == 1
+    assert summary["deferrals"]["conversations"] == {"rate": 1 / 3, "n": 3, "hits": 1.0}
+    text = eval_summarize.format_summary(summary)
+    assert text.splitlines()[0].endswith(" 段階 playful 3行")
+    assert f"  {eval_summarize.format_deferrals(summary['deferrals'])}" in text.splitlines()
+    plain = eval_summarize.summarize_variant(tmp_path, "baseline")
+    assert plain["strictness"] == {}
+    assert "段階" not in eval_summarize.format_summary(plain).splitlines()[0]
+
+    lines = eval_summarize.format_comparison(
+        eval_summarize.compare_variants(tmp_path, "baseline", "v38")
+    ).splitlines()
+    assert "人物像の段階：段階なし → playful 3行" in lines
+    held = next(line for line in lines if "答えを保留した発言" in line)
+    assert held.startswith("  「本人に聞いてみます」などと答えを保留した発言：0.0%（0/")
+    assert held.endswith("ポイント）")
+    assert "  それがあった会話：0%（0/3） → 33%（1/3）（+33ポイント）" in lines
+    # 会話の記録のない版は「－」（差は出さない）
+    shutil.rmtree(tmp_path / "baseline" / "traces")
+    lines = eval_summarize.format_comparison(
+        eval_summarize.compare_variants(tmp_path, "baseline", "v38")
+    ).splitlines()
+    assert "  それがあった会話：－ → 33%（1/3）" in lines
+    # ジョブの画面（digest）にも、段階と保留の行が出る
+    digest = eval_digest.render(tmp_path, "v38", sections=False, compare="baseline")
+    assert "人物像の段階：段階なし → playful 3行" in digest
+    assert "答えを保留した発言" in digest

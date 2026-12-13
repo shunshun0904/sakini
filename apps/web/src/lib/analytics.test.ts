@@ -3,6 +3,7 @@ import {
   analyticsPageLocation,
   analyticsPath,
   analyticsReferrer,
+  gtagScriptUrl,
   isAnalyticsExcluded,
   measurementIdOf,
 } from "./analytics";
@@ -30,6 +31,12 @@ describe("Google アナリティクスに送る内容（設計判断 121）", ()
     expect(isAnalyticsExcluded("/administrator")).toBe(false);
     expect(isAnalyticsExcluded("/home")).toBe(false);
     expect(isAnalyticsExcluded("/")).toBe(false);
+  });
+
+  it("gtag.js の URL は、最初の HTML の分と画面の中で読み込む分で同じ形にする", () => {
+    expect(gtagScriptUrl("G-ABC123XYZ9")).toBe(
+      "https://www.googletagmanager.com/gtag/js?id=G-ABC123XYZ9",
+    );
   });
 
   it("お相手・メッセージの番号と招待コードは、決まった文字に置き換える", () => {
