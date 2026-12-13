@@ -105,6 +105,15 @@ run "age_checks_off_by_default" {
     )
     error_message = "有効にしていないのに、年齢確認の機械の確認のタスク・予定・ロール・顔のコレクションを作っている"
   }
+  # 既定では、予定のロールが始められるのは日次バッチとバックアップのタスク定義（どの版でも）だけ
+  # （ARN はタスク定義を参照せず、名前から組み立てる。scheduler.tf）
+  assert {
+    condition = data.aws_iam_policy_document.scheduler.statement[0].resources == toset([
+      "arn:aws:ecs:ap-northeast-1:123456789012:task-definition/sakini-production-batch:*",
+      "arn:aws:ecs:ap-northeast-1:123456789012:task-definition/sakini-production-backup:*",
+    ])
+    error_message = "予定のロールが始められるタスク定義が、日次バッチとバックアップのほかを含む（またはどちらかを含まない）"
+  }
 }
 
 run "age_checks_on" {
@@ -114,22 +123,8 @@ run "age_checks_on" {
     enable_age_checks = true
   }
 
-  # 予定のロールが始められるタスクと渡せるロールを確かめるため、作るときに決まる ARN を計画の時点で決める
-  override_resource {
-    target          = aws_ecs_task_definition.batch
-    override_during = plan
-    values          = { arn_without_revision = "arn:aws:ecs:ap-northeast-1:123456789012:task-definition/sakini-production-batch" }
-  }
-  override_resource {
-    target          = aws_ecs_task_definition.backup
-    override_during = plan
-    values          = { arn_without_revision = "arn:aws:ecs:ap-northeast-1:123456789012:task-definition/sakini-production-backup" }
-  }
-  override_resource {
-    target          = aws_ecs_task_definition.age_check
-    override_during = plan
-    values          = { arn_without_revision = "arn:aws:ecs:ap-northeast-1:123456789012:task-definition/sakini-production-age-check" }
-  }
+  # 予定のロールが渡せるロールを確かめるため、作るときに決まるロールの ARN を計画の時点で決める
+  # （始められるタスク定義の ARN は名前から組み立てるので、値を与えない）
   override_resource {
     target          = aws_iam_role.execution
     override_during = plan
@@ -260,21 +255,6 @@ run "face_matching_only" {
     target          = aws_rekognition_collection.faces
     override_during = plan
     values          = { arn = "arn:aws:rekognition:ap-northeast-1:123456789012:collection/sakini-production-faces" }
-  }
-  override_resource {
-    target          = aws_ecs_task_definition.batch
-    override_during = plan
-    values          = { arn_without_revision = "arn:aws:ecs:ap-northeast-1:123456789012:task-definition/sakini-production-batch" }
-  }
-  override_resource {
-    target          = aws_ecs_task_definition.backup
-    override_during = plan
-    values          = { arn_without_revision = "arn:aws:ecs:ap-northeast-1:123456789012:task-definition/sakini-production-backup" }
-  }
-  override_resource {
-    target          = aws_ecs_task_definition.age_check
-    override_during = plan
-    values          = { arn_without_revision = "arn:aws:ecs:ap-northeast-1:123456789012:task-definition/sakini-production-age-check" }
   }
   override_resource {
     target          = aws_iam_role.execution

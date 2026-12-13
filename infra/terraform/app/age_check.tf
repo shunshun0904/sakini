@@ -104,7 +104,7 @@ resource "aws_iam_role_policy" "age_check_task" {
 
 resource "aws_ecs_task_definition" "age_check" {
   count                    = local.age_check_task ? 1 : 0
-  family                   = "${local.name}-age-check"
+  family                   = local.task_family.age_check
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
   # 画像はメモリの中だけで扱う（ファイルに書かない）。大きすぎる画像は広げる前にはじく（images.py の MAX_PIXELS）

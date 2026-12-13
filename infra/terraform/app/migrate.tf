@@ -11,7 +11,7 @@ locals {
 }
 
 resource "aws_ecs_task_definition" "migrate" {
-  family                   = "${local.name}-migrate"
+  family                   = local.task_family.migrate
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
   cpu                      = 256
