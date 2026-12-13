@@ -1,5 +1,6 @@
 # GitHub Actions からのデプロイ：鍵を置かず、OIDC で一時的な権限をもらう。
-# このリポジトリの main ブランチのワークフロー（.github/workflows/deploy-aws.yml）だけが使える。
+# このリポジトリの main ブランチの、デプロイのワークフロー（.github/workflows/deploy-aws.yml）のジョブだけが使える
+# （main のほかのワークフローのトークンでは入れない。設計判断 231）。
 # できるのは、イメージを載せること、マイグレーションのタスク（migrate.tf）を動かして結果を読むこと、
 # ECS のサービスを入れ替えることだけ（構成は変えられない。DB の接続先の秘密も読めない）
 
@@ -34,6 +35,13 @@ data "aws_iam_policy_document" "github_assume" {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
       values   = [var.github_oidc_subject]
+    }
+    # subject はブランチまでで、どのワークフローかを見ない。評価のワークフローのように、ダウンロードしたコードを
+    # 動かすワークフローのトークンで入れないよう、トークンを取ったジョブのワークフローも見る（設計判断 231）
+    condition {
+      test     = "StringEquals"
+      variable = "token.actions.githubusercontent.com:job_workflow_ref"
+      values   = [var.github_deploy_workflow_ref]
     }
   }
 }

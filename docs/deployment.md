@@ -958,6 +958,15 @@ Actions の **Secrets** には、Expo のアクセストークン `EXPO_TOKEN`�
   （列や表を消す・名前を変えるときは、先に使うのをやめたコードを出し、次のマイグレーションで消す）。戻す前に、変数 `AUTO_DEPLOY` を
   `false` にします（戻している間に新しいコミットの CI が通ると、戻したものの上に新しい版を出すため）。直したら `true` に戻します
 - 構成（タスクの数・CPU・設定の値など）を変えるときは、`terraform.tfvars` を直して `terraform apply` します。タスク定義が変わると、ECS が入れ替えます
+- デプロイのロール（`github.tf`）を取れるのは、このリポジトリの main の、このワークフロー（`deploy-aws.yml`）のジョブの
+  トークンだけです（トークンの `sub` と `job_workflow_ref` を見る。設計判断 231）。評価のワークフローなど、main のほかの
+  ワークフローのトークンでは取れません。これを入れた版をはじめて当てるときは、`terraform plan` で、変わるのが
+  デプロイのロールの信頼の条件（`job_workflow_ref` の1つが増える）と、まだ当てていないほかの変更だけであることを
+  確かめてから `terraform apply` し、このワークフローを `target` を `migrate` にして手で動かして、「AWS に OIDC で入る」が
+  通ることを確かめます。ワークフローのファイルの名前を変えたら、`github_deploy_workflow_ref` も変えて `terraform apply`
+  します。「AWS に OIDC で入る」が「デプロイのロールに入れませんでした」で止まったら、その上に出るトークンの `sub` と
+  `job_workflow_ref` を、ロールの信頼の条件（`github_oidc_subject`・`github_deploy_workflow_ref`）と見比べます
+  （戻すときは、1つ前の版の `github.tf` で `terraform apply`）
 - 毎晩の日次バッチの AI どうしの発言で考える量は `batch_agent_thinking`（既定 high。設計判断 219・222）です。変えるときは
   `terraform apply` だけで、次の日次バッチから効きます（日次バッチのタスク定義が新しい版になり、予定もそれを指します。
   イメージの作り直しは要りません）。サンプル会話（ワーカーの常駐のサービス）は、いつも考えずに返します

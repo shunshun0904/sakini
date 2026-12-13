@@ -212,9 +212,17 @@ jobs:
           set -euo pipefail
           token=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
-          creds=$(aws sts assume-role-with-web-identity --region "$AWS_REGION" \
+          if ! creds=$(aws sts assume-role-with-web-identity --region "$AWS_REGION" \
             --role-arn "$AWS_DEPLOY_ROLE_ARN" --role-session-name "github-deploy-$GITHUB_RUN_ID" \
-            --web-identity-token "$token" --duration-seconds 3600 --query Credentials --output json)
+            --web-identity-token "$token" --duration-seconds 3600 --query Credentials --output json); then
+            # ロールの信頼の条件（github.tf の github_oidc_subject・github_deploy_workflow_ref。設計判断 231）と
+            # 見比べられるよう、トークンの subject とワークフローだけを出す（トークンそのものは出さない）
+            payload=$(cut -d. -f2 <<<"$token" | tr '_-' '/+')
+            while [ $((${#payload} % 4)) -ne 0 ]; do payload="$payload="; done
+            base64 -d <<<"$payload" | jq '{sub, job_workflow_ref}' || true
+            echo "::error::デプロイのロールに入れませんでした。上の sub と job_workflow_ref を、ロールの信頼の条件と見比べてください（docs/deployment.md の 3.7）"
+            exit 1
+          fi
           for key in AccessKeyId SecretAccessKey SessionToken; do
             echo "::add-mask::$(jq -r ".$key" <<<"$creds")"
           done

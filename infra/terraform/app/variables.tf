@@ -578,3 +578,14 @@ variable "github_oidc_subject" {
   type        = string
   default     = "repo:shunshun0904@25298659/sakini@1468711743:ref:refs/heads/main"
 }
+
+variable "github_deploy_workflow_ref" {
+  description = "デプロイを許すワークフロー（トークンの job_workflow_ref。main の deploy-aws.yml だけ。ファイルの名前を変えたらここも変える。設計判断 231）"
+  type        = string
+  default     = "shunshun0904/sakini/.github/workflows/deploy-aws.yml@refs/heads/main"
+
+  validation {
+    condition     = can(regex("^[^/]+/[^/]+/\\.github/workflows/[^/@]+\\.ya?ml@refs/heads/main$", var.github_deploy_workflow_ref))
+    error_message = "github_deploy_workflow_ref は「持ち主/リポジトリ/.github/workflows/ファイル名.yml@refs/heads/main」の形にしてください（main のワークフローだけ）。"
+  }
+}
