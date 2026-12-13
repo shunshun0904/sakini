@@ -110,8 +110,8 @@ class ScriptedEngine:
         self.calls.append((a, b, list(history), cfg))
         key = pair(a.user_id, b.user_id)
         if self.api_down:
-            # Claude API が使えない（LangGraph の中で起きても、元の例外が残る）
-            raise RuntimeError("graph failed") from (
+            # Claude API が使えない（ほかの例外に包まれても、元の例外が残る）
+            raise RuntimeError("engine failed") from (
                 self.api_error or anthropic.APIConnectionError(request=API_REQUEST)
             )
         if key in self.fail or (key, cfg.day) in self.fail:

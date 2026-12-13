@@ -11,7 +11,6 @@ dependencies = [
     "pydantic-settings>=2.16,<3",
     "httpx>=0.28,<0.29",
     "anthropic==2.12.0",
-    "langgraph==1.2.24",
     "sentry-sdk[fastapi]==2.75.0",
     "boto3>=1.44,<2",
     "google-auth[requests]==2.63.1",
