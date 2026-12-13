@@ -14,7 +14,7 @@ LLM を呼ぶ処理（会話エンジン、ペルソナ生成）と日次バッ�
 
 | 設定 | 値 | 内容 |
 | --- | --- | --- |
-| `CONVERSATION_ENGINE` | `simple` | 設計書の簡易版 v0.1。LangGraph で agent_a と agent_b を交互に呼び、judge_a と judge_b が構造化出力で判定する。Claude は公式 SDK（anthropic）で呼ぶ |
+| `CONVERSATION_ENGINE` | `simple` | 設計書の簡易版 v0.1。a と b の発言を交互に作り（ふつうの繰り返し。LangGraph は使わない。設計判断 228）、a と b の側が1回ずつ構造化出力で判定する。Claude は公式 SDK（anthropic）で呼ぶ |
 | | `mock` | LLM を使わない仮のエンジン（テストとローカル開発用、同じ入力からは同じ結果） |
 | `PERSONA_GENERATOR` | `claude` | 質問票から人物像の文章を Claude で書く。譲れない条件と話し方はコードで決める |
 | | `template` | テンプレートで人物像の文章を作る（LLM を使わない） |

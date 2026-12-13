@@ -1,8 +1,10 @@
-"""会話エンジン 簡易版（v0.1）：Claude と LangGraph（設計書「会話エンジン（簡易版）」）。
+"""会話エンジン 簡易版（v0.1）：Claude（設計書「会話エンジン（簡易版）」）。
 
-* LangGraph の StateGraph で、ノード agent_a と agent_b を交互に呼ぶ。上限ターン数
-  （cfg.max_turns）に達するか、一方が終了を宣言したら判定へ進む
-* 判定ノード judge_a と judge_b は、それぞれ自分の本人のペルソナと会話ログを受け取り、
+* 1回で話し終える会話（run）は、a と b の発言を交互に作る。上限ターン数（cfg.max_turns）に
+  達するか、一方が終了を宣言したら判定へ進む。設計書は LangGraph の StateGraph で書くと
+  していたが、分かれ道のない交互の呼び出しなので、ふつうの繰り返しにした
+  （LangGraph とその依存を外した。設計判断 228）
+* 判定（a と b の側の1回ずつ）は、それぞれ自分の本人のペルソナと会話ログを受け取り、
   構造化出力（decision, score, reasons）を返す。判定の指示（judge_prompt。既定 v5）と会話の指示
   （agent_prompt。既定 v2）は版を選べる。v0 以外の版は、記録するエンジンの版に
   0.1.0+judge-v1.agent-v1 のように付ける
@@ -23,10 +25,9 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal
 
 import anthropic
-from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
 from sakini_worker.compatibility import one_way_conflicts
@@ -193,13 +194,6 @@ class _Usage:
         }
 
 
-class _State(TypedDict):
-    messages: list[Turn]
-    finished: bool
-    judgment_a: Judgment | None
-    judgment_b: Judgment | None
-
-
 _END_PATTERN = re.compile(r"\s*\[?会話終了\]?\s*$")
 
 
@@ -297,62 +291,31 @@ class SimpleClaudeEngine:
 
     def run(self, a: PersonaInput, b: PersonaInput, cfg: EngineConfig) -> SessionResult:
         usage = _Usage()
-        graph = self._build_graph(a, b, cfg, usage)
-        initial: _State = {
-            "messages": [],
-            "finished": False,
-            "judgment_a": None,
-            "judgment_b": None,
-        }
-        final = graph.invoke(initial, {"recursion_limit": cfg.max_turns + 10})
-        judgment_a, judgment_b = final["judgment_a"], final["judgment_b"]
-        if judgment_a is None or judgment_b is None:
-            raise EngineError("judgment missing")
+        messages = self._converse(a, b, cfg, usage)
+        judgment_a = self._judge(a, b, "a", messages, cfg, usage)
+        judgment_b = self._judge(b, a, "b", messages, cfg, usage)
         return SessionResult(
-            messages=list(final["messages"]),
+            messages=messages,
             judgment_a=judgment_a,
             judgment_b=judgment_b,
             token_usage=usage.as_dict(),
         )
 
-    def _build_graph(self, a: PersonaInput, b: PersonaInput, cfg: EngineConfig, usage: _Usage):
-        def agent(side: Literal["a", "b"]):
-            def node(state: _State) -> dict[str, Any]:
-                me, other = (a, b) if side == "a" else (b, a)
-                content, ended = self._speak(
-                    me, other, side, state["messages"], cfg.max_turns, usage
-                )
-                turn = Turn(turn=len(state["messages"]), speaker=side, content=content)
-                messages = [*state["messages"], turn]
-                return {"messages": messages, "finished": ended or len(messages) >= cfg.max_turns}
-
-            return node
-
-        def judge(side: Literal["a", "b"]):
-            def node(state: _State) -> dict[str, Any]:
-                me, other = (a, b) if side == "a" else (b, a)
-                judgment = self._judge(me, other, side, state["messages"], cfg, usage)
-                return {f"judgment_{side}": judgment}
-
-            return node
-
-        def after(next_agent: str):
-            def route(state: _State) -> str:
-                return "judge_a" if state["finished"] else next_agent
-
-            return route
-
-        graph = StateGraph(_State)
-        graph.add_node("agent_a", agent("a"))
-        graph.add_node("agent_b", agent("b"))
-        graph.add_node("judge_a", judge("a"))
-        graph.add_node("judge_b", judge("b"))
-        graph.add_edge(START, "agent_a")
-        graph.add_conditional_edges("agent_a", after("agent_b"), ["agent_b", "judge_a"])
-        graph.add_conditional_edges("agent_b", after("agent_a"), ["agent_a", "judge_a"])
-        graph.add_edge("judge_a", "judge_b")
-        graph.add_edge("judge_b", END)
-        return graph.compile()
+    def _converse(
+        self, a: PersonaInput, b: PersonaInput, cfg: EngineConfig, usage: _Usage
+    ) -> list[Turn]:
+        """a から交互に話す。上限ターン数（cfg.max_turns）に達するか、一方が終了を宣言したら終える
+        （少なくとも a が1回話す）。"""
+        messages: list[Turn] = []
+        side: Literal["a", "b"] = "a"
+        while True:
+            me, other = (a, b) if side == "a" else (b, a)
+            content, ended = self._speak(me, other, side, messages, cfg.max_turns, usage)
+            # 渡した会話ログを後から書き換えないように、発言ごとに新しいリストにする
+            messages = [*messages, Turn(turn=len(messages), speaker=side, content=content)]
+            if ended or len(messages) >= cfg.max_turns:
+                return messages
+            side = "b" if side == "a" else "a"
 
     # ------------------------------------------------------------------ 会話
 
