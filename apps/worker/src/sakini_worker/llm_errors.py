@@ -22,7 +22,7 @@ _UNAVAILABLE: tuple[type[BaseException], ...] = (
 
 
 def _chain(exc: BaseException | None) -> Iterator[BaseException]:
-    """例外と、その元（LangGraph などが包んだもの）を順にたどる。"""
+    """例外と、その元（ほかの例外に包まれたもの）を順にたどる。"""
     seen: set[int] = set()
     while exc is not None and id(exc) not in seen:
         seen.add(id(exc))
@@ -31,7 +31,7 @@ def _chain(exc: BaseException | None) -> Iterator[BaseException]:
 
 
 def is_api_unavailable(exc: BaseException | None) -> bool:
-    """Claude API が使えないための失敗か。LangGraph などが包んだ例外も、元をたどって見る。"""
+    """Claude API が使えないための失敗か。ほかの例外に包まれていても、元をたどって見る。"""
     for error in _chain(exc):
         if isinstance(error, _UNAVAILABLE):
             return True

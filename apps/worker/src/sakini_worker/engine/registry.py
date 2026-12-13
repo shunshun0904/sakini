@@ -3,7 +3,7 @@
 CONVERSATION_ENGINE / PERSONA_GENERATOR で切り替える（AIとの会話の返事は CONVERSATION_ENGINE）。
 
   mock    LLM を使わない仮のエンジン（テストとローカル開発用）
-  simple  設計書の簡易版 v0.1（Claude と LangGraph）
+  simple  設計書の簡易版 v0.1（Claude）
 
 全セッションに engine_name と engine_version を記録するので、同じペルソナの組で新旧エンジンを
 再実行して比較できる。研究開発で作ったエンジンはここに追加する。

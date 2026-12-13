@@ -43,7 +43,7 @@ def test_wrapped_errors_are_followed() -> None:
         try:
             raise anthropic.APIConnectionError(request=REQUEST)
         except anthropic.APIConnectionError as inner:
-            raise RuntimeError("graph failed") from inner
+            raise RuntimeError("engine failed") from inner
     except RuntimeError as outer:
         assert is_api_unavailable(outer)
 
@@ -77,7 +77,7 @@ def test_wrapped_spend_limit_is_followed() -> None:
         try:
             raise spend_limit_error()
         except anthropic.RateLimitError as inner:
-            raise RuntimeError("graph failed") from inner
+            raise RuntimeError("engine failed") from inner
     except RuntimeError as outer:
         assert is_spend_limit_reached(outer)
 
