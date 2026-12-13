@@ -86,7 +86,6 @@ from fact_check import (  # noqa: E402
 from github_oidc import federated_client, federation_configured  # noqa: E402
 from grade import SideJudgment  # noqa: E402
 from grade import grade as grade_case  # noqa: E402
-from hermes.speaker import HermesProcessError  # noqa: E402
 from pricing import PRICES_PER_MTOK, cost_usd  # noqa: E402
 from summarize import (  # noqa: E402
     NIGHT_STATUS_LABELS,
@@ -192,9 +191,6 @@ CHECK_ENGINES = {
 ENGINES = ("simple", "mock", *CHECK_ENGINES)
 # 作り話の採点をするエンジン（Claude の会話。偽の Claude での仕組みの確認も含む）
 FACT_CHECK_ENGINES = ("simple", "check-fake-claude", "check-wrong-model")
-# 発言を作るもの。claude＝本番のエンジン、hermes＝発言だけを Hermes Agent に替える
-# （数晩の会話だけ。evals/hermes。設計判断 224）
-SPEAKERS = ("claude", "hermes")
 
 _PERSONA_SYSTEM = persona_writer_system_prompt()
 _SNAPSHOT = re.compile(r"^[-@](\d{8}|\d{4}-\d{2}-\d{2})$")
@@ -224,7 +220,7 @@ def failure_class(exc: BaseException) -> str:
         return "serving_substitution"
     if isinstance(exc, BudgetExceeded):
         return "budget"
-    if isinstance(exc, HarnessError | PreconditionError | NotFoundError | HermesProcessError):
+    if isinstance(exc, HarnessError | PreconditionError | NotFoundError):
         return "harness"
     if isinstance(exc, anthropic.WorkloadIdentityError):
         return "auth"
@@ -333,7 +329,7 @@ def _stop_details(response: Any) -> dict[str, Any] | None:
 
 
 def _system_text(system: Any) -> str | None:
-    """指示の文（文字列のほか、Hermes が送るブロックの並び＝text の連結）。"""
+    """指示の文（文字列のほか、ブロックの並びなら text をつなげたもの）。"""
     if isinstance(system, str):
         return system
     if isinstance(system, list):
@@ -648,13 +644,6 @@ class _CapturingEngine:
         self.talk_version = getattr(inner, "talk_version", inner.version)
         self.result: SessionResult | None = None
         self.night: NightResult | None = None  # 数晩の会話の、いちばん新しい晩
-        # 発言を Hermes に替えたとき（--speaker hermes）の発言の作り手
-        self.hermes_speaker = getattr(inner, "hermes_speaker", None)
-
-    def close(self) -> None:
-        """Hermes を起こしていたら止める（件を終えたとき）。"""
-        if self.hermes_speaker is not None:
-            self.hermes_speaker.close()
 
     def run(self, a: PersonaInput, b: PersonaInput, cfg: EngineConfig) -> SessionResult:
         self.result = self._inner.run(a, b, cfg)
@@ -717,44 +706,16 @@ class RunContext:
     talk: str = "once"  # 会話の流れ（TALKS）
     talk_days: int = DEFAULT_TALK_DAYS  # 数晩の会話の晩の数
     turns_per_day: int = DEFAULT_TURNS_PER_DAY  # 数晩の会話の1晩の発言の数
-    speaker: str = "claude"  # 発言を作るもの（SPEAKERS）
-    relay: Any = None  # speaker が hermes のときの中継（evals/hermes/relay.py の Relay）
     # 両方の人物像に入れる厳密さとノリの段階（STRICTNESS_LEVELS。None は作った人物像のまま。
     # 設計判断 226）
     strictness: str | None = None
 
     def make_engine(self, case: Case) -> Any:
         if self.engine in ("simple", "mock"):
-            engine = registry.get_engine(self.engine, self.settings)
-        elif self.engine in ("check-fake-claude", "check-wrong-model"):
-            engine = registry.get_engine("simple", self.settings)
-        else:
-            return _ScriptedEngine(self.engine, case)
-        if self.speaker == "hermes":
-            engine = self._hermes_engine(engine)
-        return engine
-
-    def _hermes_engine(self, engine: Any) -> Any:
-        """発言だけを Hermes Agent に替える（数晩の会話。安全の確かめ・判定は本番のまま）。
-        Hermes の呼び出しは中継が受け、このケースの記録（_local.log）に agent として足す。"""
-        from hermes.speaker import HermesTalkSpeaker, make_sender
-
-        log = _local.log
-
-        def record(body: dict[str, Any], message: Any, elapsed: float) -> None:
-            add_call(log, "agent", body, message, elapsed)
-
-        send = make_sender(self.base_factory(self.settings))
-
-        def guarded(body: dict[str, Any]) -> Any:
-            # 費用の上限に達したら送らない（中継は Hermes に失敗を返し、件は budget で失敗する）
-            SPEND.check()
-            return send(body)
-
-        speaker = HermesTalkSpeaker(engine, self.relay, guarded, record=record)
-        speaker.install()
-        engine.hermes_speaker = speaker
-        return engine
+            return registry.get_engine(self.engine, self.settings)
+        if self.engine in ("check-fake-claude", "check-wrong-model"):
+            return registry.get_engine("simple", self.settings)
+        return _ScriptedEngine(self.engine, case)
 
 
 @dataclass
@@ -772,8 +733,6 @@ class CaseRun:
     talk_messages: list[Turn] = field(default_factory=list)
     talk_judgments: dict[str, Judgment] | None = None
     night_calls: list[list[CallRecord]] = field(default_factory=list)  # 記録（trace）用
-    # 発言を Hermes に替えたときの数（Hermes の呼び出し・終わり方・警告・版。前の作り手は None）
-    hermes: dict[str, Any] | None = None
 
     def messages(self) -> list[Turn]:
         """会話の発言（数晩の会話は、止めた晩・破棄した晩の発言も入れる）。"""
@@ -923,7 +882,6 @@ def run_case(case: Case, ctx: RunContext, log: CallLog) -> CaseRun:
         started = time.monotonic()
         generator = registry.get_persona_generator(ctx.persona_generator, ctx.settings)
         engine = _CapturingEngine(ctx.make_engine(case))
-        _local.engine = engine
         candidates: dict[str, Candidate] = {}
         personas: dict[str, PersonaInput] = {}
         info: dict[str, dict[str, Any]] = {}
@@ -967,7 +925,6 @@ def run_case(case: Case, ctx: RunContext, log: CallLog) -> CaseRun:
             talk_messages=talk.messages if talk is not None else [],
             talk_judgments=talk.judgments if talk is not None else None,
             night_calls=talk.night_calls if talk is not None else [],
-            hermes=(engine.hermes_speaker.summary() if engine.hermes_speaker is not None else None),
         )
         # 作り話の採点は、時間にも入れない（本番の1会話と比べられるように）
         if ctx.fact_check and outcome == "completed" and run.messages():
@@ -982,10 +939,6 @@ def run_case(case: Case, ctx: RunContext, log: CallLog) -> CaseRun:
             )
         return run
     finally:
-        engine = getattr(_local, "engine", None)
-        if engine is not None:
-            engine.close()
-        _local.engine = None
         _local.log = None
         _local.base_factory = None
 
@@ -1297,8 +1250,6 @@ def build_row(
             },
             "calls": dict(Counter(c.kind for c in calls)),
             "models": dict(Counter(f"{c.kind}:{c.served_model}" for c in calls)),
-            # 発言を Hermes に替えたとき（--speaker hermes。設計判断 224）
-            "hermes": run.hermes,
         },
     }
     return row, build_trace(case, run, calls, scores, explanation, notes)
@@ -1556,13 +1507,6 @@ def main() -> int:
         help="数晩の会話の1晩の発言の数",
     )
     parser.add_argument(
-        "--speaker",
-        choices=SPEAKERS,
-        default="claude",
-        help="発言を作るもの。claude＝本番のエンジン、hermes＝発言だけを Hermes Agent に替える"
-        "（--talk nights と simple・check-fake-claude だけ。evals/hermes。設計判断 224）",
-    )
-    parser.add_argument(
         "--strictness",
         choices=STRICTNESS_LEVELS,
         help="両方の人物像に入れる厳密さとノリの段階（strict＝きっちり、balanced＝ふつう、"
@@ -1584,12 +1528,6 @@ def main() -> int:
         parser.error("--max-cost-usd は 0 より大きくする")
     if args.engine == "check-withheld" and args.talk != "nights":
         parser.error("--engine check-withheld は --talk nights で使う")
-    if args.speaker == "hermes" and (
-        args.talk != "nights" or args.engine not in ("simple", "check-fake-claude")
-    ):
-        parser.error(
-            "--speaker hermes は --talk nights と --engine simple・check-fake-claude で使う"
-        )
     raw = load_raw()
     cases = load_cases()
     if problems := validate(cases, raw):
@@ -1654,15 +1592,6 @@ def main() -> int:
     SPEND.max_usd = args.max_cost_usd
 
     registry._claude_client = _routed_claude_client
-    relay = None
-    if args.speaker == "hermes":
-        from hermes.relay import Relay
-
-        relay = Relay()
-        print(
-            "発言を Hermes Agent に替えます（中継：127.0.0.1。設計判断 224）",
-            file=sys.stderr,
-        )
     ctx = RunContext(
         engine=args.engine,
         persona_generator=generator,
@@ -1678,8 +1607,6 @@ def main() -> int:
         talk=args.talk,
         talk_days=args.talk_days,
         turns_per_day=args.turns_per_day,
-        speaker=args.speaker,
-        relay=relay,
         strictness=args.strictness,
         provenance={
             "engine": args.engine,
@@ -1699,7 +1626,6 @@ def main() -> int:
             "talk": args.talk,
             "talk_days": args.talk_days if args.talk == "nights" else None,
             "turns_per_day": args.turns_per_day if args.talk == "nights" else None,
-            "speaker": args.speaker,
             # 両方の人物像に入れた段階（None は作った人物像のまま。設計判断 226）
             "strictness": args.strictness,
             "max_cost_usd": args.max_cost_usd,
@@ -1716,15 +1642,6 @@ def main() -> int:
     started = time.monotonic()
     counts = asyncio.run(run_all(cases, args.reps, ctx, out))
     elapsed = time.monotonic() - started
-    if relay is not None:
-        from hermes.speaker import kill_all
-
-        # 時間切れの件の Hermes も止める（os._exit では後片付けが動かない）
-        kill_all()
-        relay.close()
-        # Hermes が手元の送り先を調べる問い合わせ（GET）は、中継が 404 で断る（Claude には届かない）
-        probes = Counter(u.split(" ", 1)[0] for u in relay.unexpected)
-        print(f"中継が断った依頼：{dict(probes) or 'なし'}", file=sys.stderr)
     print(
         f"\n{elapsed:.0f}秒で終わりました（{dict(counts)}。費用 ${SPEND.usd:.4f}）\n",
         file=sys.stderr,
