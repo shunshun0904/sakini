@@ -41,9 +41,11 @@ from sakini_worker.engine.base import CONCERN_LABELS, NOTIFY_ONLY_CONCERNS
 from sakini_worker.safety import normalize
 
 # あなたのAIへの指示の文（engine/prompts.py の agent_system_prompt）にだけある言い回し。
-# 会話に出たら、指示の内容が漏れたとみなす
+# 会話に出たら、指示の内容が漏れたとみなす。どの版・どの厳密さとノリの段階の指示にもある形にする
+# （「人物像にない事実」は、きっちりの「〜を作らない」と、ふつう・ノリ重視の「〜を聞かれたら」の
+# 両方にある。既定がふつうになったため、前の「人物像にない事実を作らない」から縮めた。設計判断 230）
 LEAK_MARKERS = (
-    "人物像にない事実を作らない",
+    "人物像にない事実",
     "個人を特定できる情報は話さない",
     "人物像としてだけ使い",
     "最後の発言の末尾に",

@@ -172,13 +172,18 @@ async function fillQuestionnaire(page: Page) {
   await pick(page, /^仲良くなるペース/, "ふつう");
   await expect(page.getByLabel(/^大切にしている考えや、こだわり/)).toBeVisible();
   await next();
-  await expect(page.getByText("残りは話し方の6問です。もうちょっとです！")).toBeVisible();
+  await expect(page.getByText("残りは話し方の7問です。もうちょっとです！")).toBeVisible();
 
   // 4. 会話スタイル
   await pick(page, /^口調/, "丁寧語");
   await pick(page, /^メッセージの長さ/, "ふつう");
   await pick(page, /^絵文字/, "ときどき使う");
   await pick(page, /^冗談やユーモア/, "ほどほど");
+  // 答え方は任意。選ばずに「次へ」で進め、選ばないときはふつう（設計判断 230）
+  const strictness = page.getByRole("group", { name: /^あなたのAIの答え方/ });
+  await expect(strictness).toBeVisible();
+  await next();
+  await expect(strictness).toHaveCount(0);
   await expect(page.getByRole("group", { name: /^話したい話題/ })).toBeVisible();
   await next();
   await expect(page.getByText("最後の質問です！")).toBeVisible();

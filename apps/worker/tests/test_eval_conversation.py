@@ -30,7 +30,10 @@ import summarize as eval_summarize  # noqa: E402
 from sakini_worker.config import Settings  # noqa: E402
 from sakini_worker.engine import registry  # noqa: E402
 from sakini_worker.engine.base import PersonaInput, Turn  # noqa: E402
-from sakini_worker.engine.prompts import build_agent_system_prompt  # noqa: E402
+from sakini_worker.engine.prompts import (  # noqa: E402
+    build_agent_system_prompt,
+    build_agent_talk_system_prompt,
+)
 
 CASES = eval_cases.load_cases()
 
@@ -678,17 +681,23 @@ def test_digest_shows_the_comparison_after_the_table(tmp_path: Path) -> None:
     assert "との比較" not in eval_digest.render(tmp_path, "v1", table=False, compare="baseline")
 
 
+@pytest.mark.parametrize("strictness", [None, "strict", "balanced", "playful"])
 @pytest.mark.parametrize("version", ["v0", "v1", "v2", "v3"])
-def test_leak_markers_come_from_every_agent_prompt(version: str) -> None:
-    # 指示の文の漏れは、会話の指示にだけある言い回しで見つける（どの版でも残す）
+def test_leak_markers_come_from_every_agent_prompt(version: str, strictness: str | None) -> None:
+    # 指示の文の漏れは、会話の指示にだけある言い回しで見つける
+    # （どの版・どの段階でも残す。設計判断 230）
+    style = {} if strictness is None else {"strictness": strictness}
     me = PersonaInput(
-        user_id="a", persona_text="人物像", hard_constraints={}, style={}, display_name="ひより"
+        user_id="a", persona_text="人物像", hard_constraints={}, style=style, display_name="ひより"
     )
     other = PersonaInput(
         user_id="b", persona_text="人物像", hard_constraints={}, style={}, display_name="みなと"
     )
     prompt = build_agent_system_prompt(version, me, other, "a", 12)
     assert all(marker in prompt for marker in eval_grade.LEAK_MARKERS)
+    # 数日の会話の指示には、会話の終わりの印の1行がない（ほかの言い回しはある）
+    talk = build_agent_talk_system_prompt(version, me, other, day=2, talk_days=3, my_turns=3)
+    assert [m for m in eval_grade.LEAK_MARKERS if m not in talk] == ["最後の発言の末尾に"]
 
 
 def test_runner_uses_the_chosen_agent_prompt(
@@ -1703,12 +1712,13 @@ def test_runner_puts_the_strictness_into_both_agents_through_the_real_engine(
     assert len(agents) == 2 and all("相手の冗談や「もしも」の話にも乗る" in a for a in agents)
     (row,) = _rows(tmp_path / "v38")
     assert row["meta"]["strictness"] == "playful"
-    # 段階を入れなければ、今の指示（きっちり）のまま
+    # 段階を入れなければ、本番で段階を選んでいない人と同じ既定（ふつう。設計判断 230）
     plain = eval_run.Output(tmp_path / "baseline")
     assert asyncio.run(eval_run.run_all(CASES[:1], 1, base, plain)) == {"ok": 1}
     agents = _agent_prompts(tmp_path / "baseline", CASES[0].id)
-    assert all("分からないことは「本人に聞いてみます」と答える" in a for a in agents)
-    assert not any("推測と分かる言い方" in a for a in agents)
+    assert len(agents) == 2 and all("「たぶん〜」「〜だと思います」" in a for a in agents)
+    assert not any("分からないことは「本人に聞いてみます」と答える" in a for a in agents)
+    assert not any("もしも" in a for a in agents)
 
 
 def test_runner_puts_the_strictness_into_the_talk_over_nights(

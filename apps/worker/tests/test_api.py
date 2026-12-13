@@ -52,7 +52,7 @@ def test_generate_persona_creates_new_version(client: TestClient, repo: FakeRepo
     assert first.status_code == 200
     assert first.json()["persona"]["version"] == 1
     assert second.json()["persona"]["version"] == 2
-    assert second.json()["persona"]["generator"] == {"name": "template", "version": "0.1.0"}
+    assert second.json()["persona"]["generator"] == {"name": "template", "version": "0.2.0"}
     assert [p["is_active"] for p in repo.personas] == [False, True]
 
 

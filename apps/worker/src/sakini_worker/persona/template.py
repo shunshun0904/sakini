@@ -6,7 +6,7 @@
 from typing import Any
 
 from sakini_worker.persona.base import GeneratedPersona, ProfileFacts
-from sakini_worker.persona.questions import option_label, option_labels
+from sakini_worker.persona.questions import option_label, option_labels, questions_by_id
 from sakini_worker.prefectures import describe_prefectures
 
 
@@ -15,9 +15,17 @@ def _text(answers: dict[str, Any], key: str) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
+def _choice(answers: dict[str, Any], key: str) -> str | None:
+    """1つ選ぶ設問の答え（答えていないとき・質問票の選択肢にない値のときは None）。"""
+    value = answers.get(key)
+    options = (questions_by_id().get(key) or {}).get("options") or []
+    return value if any(option["value"] == value for option in options) else None
+
+
 class TemplatePersonaGenerator:
     name = "template"
-    version = "0.1.0"
+    # 0.2.0：話し方（style）に、厳密さとノリの段階（strictness）を入れる（設計判断 230）
+    version = "0.2.0"
 
     def generate(self, profile: ProfileFacts, answers: dict[str, Any]) -> GeneratedPersona:
         name = profile.display_name or _text(answers, "display_name") or "わたし"
@@ -108,6 +116,10 @@ class TemplatePersonaGenerator:
                 "marriage_intent": answers.get("marriage_intent"),
             },
         }
+        # 厳密さとノリの段階（任意の設問）。選んでいないときは入れず、会話の指示は既定の段階にする
+        # （engine/prompts.py の DEFAULT_STRICTNESS。設計判断 226・230）
+        if strictness := _choice(answers, "strictness"):
+            style["strictness"] = strictness
 
         return GeneratedPersona(
             persona_text="\n".join(lines), hard_constraints=hard_constraints, style=style

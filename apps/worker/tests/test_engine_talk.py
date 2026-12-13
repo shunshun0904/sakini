@@ -138,11 +138,13 @@ def test_each_day_tells_who_starts_and_who_ends_the_day() -> None:
     )
     # その日の最後の発言の側にだけ、ひと区切りの案内を添える（最後の日ではない）。
     # 聞かれたことの答えは次の日に持ち越さない（talk-v3。設計判断 204）。「本人に聞いてみます」とは
-    # 書かず、人物像に書かれている範囲で答えるよう伝える（talk-v4。設計判断 206）
+    # 書かない（talk-v4。設計判断 206）。段階を選んでいない人は既定のふつうなので、人物像にない
+    # 事実は作らずに答えるよう伝える（talk-v5。設計判断 230。きっちりの文は test_strictness.py で
+    # 確かめる）
     assert last_b["messages"][-1]["content"] == (
         "発言10です。\n\n（今日の会話は、あなたのこの発言で終わりです。会話は次の日も続きます。"
-        "相手の話に答えたうえで、短くひと区切りしてください。聞かれたことには、人物像に書かれている"
-        "範囲で今日のうちに答え、「また次に」と次の日に持ち越さない。新しい質問はしないでください。）"
+        "相手の話に答えたうえで、短くひと区切りしてください。聞かれたことには、人物像にない事実は"
+        "作らずに今日のうちに答え、「また次に」と次の日に持ち越さない。新しい質問はしないでください。）"
     )
     for call in messages.create_calls[:-1]:
         assert "あなたのこの発言で" not in call["messages"][-1]["content"]
@@ -431,7 +433,9 @@ def test_talk_prompt_asks_to_speak_as_the_person_in_the_first_person() -> None:
     rule = first_person_rule("ひより")
     assert rule.startswith("- ひよりさん本人として、一人称（私・僕・俺など")
     assert "「ひよりさんは…みたいです」「ひよりさんのAIとして」" in rule
-    assert "書かれていないことは作らない" in rule
+    # 段階を選んでいない人は既定のふつう（talk-v5。きっちりは「書かれていないことは作らない」。
+    # 設計判断 230）
+    assert "（書かれていない事実は作らない）" in rule
     assert "「人物像」という言葉は会話に出さない" in rule
     for day in (1, 2, 3):
         system = build_agent_talk_system_prompt("v2", A, B, day=day, talk_days=3, my_turns=3)

@@ -28,6 +28,7 @@ def test_uses_the_written_text_and_keeps_structured_fields() -> None:
     assert persona.persona_text == text
     assert persona.hard_constraints["partner_smoking"] == "non_smoker_only"
     assert persona.style["tone"] == "polite"
+    assert "strictness" not in persona.style  # 答え方を選んでいない（既定のふつう）
     call = messages.create_calls[0]
     assert call["model"] == "claude-haiku-5-5"
     assert call["thinking"] == {"type": "disabled"}
@@ -35,6 +36,17 @@ def test_uses_the_written_text_and_keeps_structured_fields() -> None:
     # 身バレの対策：勤務先と学校の名前は人物像に書かない（設計判断 208）
     assert "勤務先や学校の名前、本名は書かない" in call["system"]
     assert "旅行、グルメ・カフェ" in call["messages"][0]["content"]
+
+
+def test_keeps_the_chosen_strictness_in_the_style_without_telling_the_writer() -> None:
+    # 答え方の段階は話し方（style）にだけ入れ、人物像を書く Claude には渡さない（設計判断 230）
+    messages = FakeMessages(reply=lambda n, _k: text_response("ひよりさんは会社員です。"))
+    persona = ClaudePersonaGenerator(client=FakeAnthropic(messages)).generate(
+        PROFILE, complete_answers(strictness="playful")
+    )
+    assert persona.style["strictness"] == "playful"
+    assert "ノリ重視" not in messages.create_calls[0]["messages"][0]["content"]
+    assert ClaudePersonaGenerator.version == "0.3.0"
 
 
 def test_sonnet_5_5_turns_thinking_off_with_between_tools() -> None:

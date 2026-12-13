@@ -1,9 +1,9 @@
 """厳密さとノリの段階（設計判断 226）のテスト。
 
-段階は人物像の style の strictness（strict・balanced・playful）。段階のない人物像は
-DEFAULT_STRICTNESS（今は strict で、本番の文は前と変わらない）。段階が効くのは、AIどうしの会話
-（サンプル会話と数日の会話）の指示だけで、AIとの会話（人が相手のAIと話す）の指示は変えない
-（オーナーの判断 2026-12-12）。
+段階は人物像の style の strictness（strict・balanced・playful）。質問票の任意の設問で本人が選び、
+選んでいない人の人物像（段階のない人物像）は DEFAULT_STRICTNESS（ふつう。オーナーの判断 2026-12-13。
+設計判断 230）。段階が効くのは、AIどうしの会話（サンプル会話と数日の会話）の指示だけで、AIとの会話
+（人が相手のAIと話す）の指示は変えない（オーナーの判断 2026-12-12）。
 """
 
 from dataclasses import replace
@@ -45,8 +45,8 @@ def at(person: PersonaInput, strictness: str | None) -> PersonaInput:
 
 def test_strictness_of_reads_the_persona_style() -> None:
     assert STRICTNESS_LEVELS == ("strict", "balanced", "playful")
-    # 段階を選ぶ設問を足すまでは、段階のない人物像は前のまま（きっちり）
-    assert DEFAULT_STRICTNESS == "strict"
+    # 段階を選んでいない人は、ふつう（オーナーの判断 2026-12-13。設計判断 230）
+    assert DEFAULT_STRICTNESS == "balanced"
     for style in (None, {}, {"strictness": None}, {"strictness": "loose"}, {"strictness": 2}):
         assert strictness_of(style) == DEFAULT_STRICTNESS
     for level in STRICTNESS_LEVELS:
@@ -58,19 +58,34 @@ def test_strictness_of_reads_the_persona_style() -> None:
 
 @pytest.mark.parametrize("version", ["v2", "v3"])
 def test_strict_level_keeps_the_previous_prompt(version: str) -> None:
-    unset = at(A, None)
-    assert STRICT_RULE in build_agent_system_prompt(version, unset, B, "a", 12).split("\n")
-    assert build_agent_system_prompt(version, at(A, "strict"), B, "a", 12) == (
-        build_agent_system_prompt(version, unset, B, "a", 12)
+    # きっちりは、段階を入れる前（talk-v4 までの段階のない人物像）の文のまま
+    assert STRICT_RULE in build_agent_system_prompt(version, at(A, "strict"), B, "a", 12).split(
+        "\n"
+    )
+    assert strictness_rules("ひより", "strict") == [STRICT_RULE]
+    assert strictness_rules("ひより", "loose") == [STRICT_RULE]
+    assert "（書かれていないことは作らない）" in first_person_rule("ひより", "strict")
+    assert talk_last_turn_note(False, "strict").endswith(
+        "聞かれたことには、人物像に書かれている範囲で今日のうちに答え、"
+        "「また次に」と次の日に持ち越さない。新しい質問はしないでください。）"
+    )
+
+
+@pytest.mark.parametrize("version", ["v2", "v3"])
+def test_unset_level_uses_the_balanced_prompt(version: str) -> None:
+    # 段階を選んでいない人（設問を足す前に作った人物像も）は、ふつうと同じ文
+    # （talk-v5。設計判断 230）
+    unset, balanced = at(A, None), at(A, "balanced")
+    assert build_agent_system_prompt(version, unset, B, "a", 12) == (
+        build_agent_system_prompt(version, balanced, B, "a", 12)
     )
     for day in (1, 2, 3):
         assert build_agent_talk_system_prompt(
-            version, at(A, "strict"), B, day=day, talk_days=3, my_turns=3
-        ) == build_agent_talk_system_prompt(version, unset, B, day=day, talk_days=3, my_turns=3)
-    assert strictness_rules("ひより", "strict") == [STRICT_RULE]
-    assert strictness_rules("ひより", "loose") == [STRICT_RULE]
-    assert first_person_rule("ひより", "strict") == first_person_rule("ひより")
-    assert talk_last_turn_note(False, "strict") == talk_last_turn_note(False)
+            version, unset, B, day=day, talk_days=3, my_turns=3
+        ) == build_agent_talk_system_prompt(version, balanced, B, day=day, talk_days=3, my_turns=3)
+    assert STRICT_RULE not in build_agent_system_prompt(version, unset, B, "a", 12).split("\n")
+    assert first_person_rule("ひより") == first_person_rule("ひより", "balanced")
+    assert talk_last_turn_note(False) == talk_last_turn_note(False, "balanced")
 
 
 @pytest.mark.parametrize("level", ["balanced", "playful"])
@@ -157,7 +172,7 @@ def test_last_turn_note_follows_the_speakers_level(level: str) -> None:
 def test_last_turn_note_keeps_the_previous_text_for_the_strict_speaker() -> None:
     messages = day_messages(2, [CLEAN])
     talk(messages).talk_night(
-        at(A, "playful"), at(B, None), history_of(1), NightConfig(day=2, talk_days=3, turns=6)
+        at(A, "playful"), at(B, "strict"), history_of(1), NightConfig(day=2, talk_days=3, turns=6)
     )
     assert messages.create_calls[-1]["messages"][-1]["content"].endswith(
         "聞かれたことには、人物像に書かれている範囲で今日のうちに答え、"
@@ -168,9 +183,9 @@ def test_last_turn_note_keeps_the_previous_text_for_the_strict_speaker() -> None
 def test_sample_conversation_uses_each_speakers_level() -> None:
     messages = FakeMessages(judgments=[OK, OK])
     engine = SimpleClaudeEngine(client=FakeAnthropic(messages), agent_prompt="v2")
-    engine.run(at(A, "playful"), at(B, None), EngineConfig(max_turns=2))
+    engine.run(at(A, "playful"), at(B, "strict"), EngineConfig(max_turns=2))
     a_system, b_system = (call["system"] for call in messages.create_calls[:2])
-    assert a_system == build_agent_system_prompt("v2", at(A, "playful"), at(B, None), "a", 2)
+    assert a_system == build_agent_system_prompt("v2", at(A, "playful"), at(B, "strict"), "a", 2)
     assert "相手の冗談や「もしも」の話にも乗る" in a_system
     assert "- みなとさんの人物像にない事実を作らない。" in b_system
     assert "もしも" not in b_system
