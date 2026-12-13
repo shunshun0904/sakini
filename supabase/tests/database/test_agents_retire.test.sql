@@ -21,8 +21,8 @@ select ok(
 );
 select is(
   pg_get_function_arguments('public.retire_test_agents(integer, integer)'::regprocedure),
-  'p_min_age_days integer DEFAULT 14, p_limit integer DEFAULT 4',
-  '既定は、作ってから14日たった人を1回に4人まで'
+  'p_min_age_days integer DEFAULT 14, p_limit integer DEFAULT 2',
+  '既定は、作ってから14日たった人を1回に2人まで'
 );
 
 set local role authenticated;
@@ -36,7 +36,7 @@ select results_eq(
   '日本時間の11:35（UTC 2:35）に1日1回、入れ替えの定期実行がある'
 );
 
-select throws_ok($$ select public.retire_test_agents(0, 4) $$, '22023', null, '日数が0以下ならエラー');
+select throws_ok($$ select public.retire_test_agents(0, 2) $$, '22023', null, '日数が0以下ならエラー');
 select throws_ok($$ select public.retire_test_agents(14, null) $$, '22023', null, '人数が空ならエラー');
 
 -- ---------------------------------------------------------------------------
@@ -102,7 +102,7 @@ select is((select count(*)::integer from auth.users where id in (select id from 
 -- ---------------------------------------------------------------------------
 update public.service_settings set value = 'true'::jsonb where key = 'test_matching';
 
-select is(public.retire_test_agents(14, 2), 2, '上限の2人を消す');
+select is(public.retire_test_agents(), 2, '既定（14日・2人）で、上限の2人を消す');
 select is(
   (select array_agg(n order by n) from ag where not exists (select 1 from auth.users u where u.id = ag.id)),
   array[3, 4],
@@ -118,7 +118,7 @@ select is(
   '消した人の会話・提案・本マッチング・profiles・審査用の印も残らない'
 );
 
-select is(public.retire_test_agents(), 1, '既定（14日・4人）で、残りから消せるのは1人');
+select is(public.retire_test_agents(14, 4), 1, '上限を4人にしても、残りから消せるのは1人');
 select is(
   (select array_agg(n order by n) from ag where not exists (select 1 from auth.users u where u.id = ag.id)),
   array[3, 4, 5],

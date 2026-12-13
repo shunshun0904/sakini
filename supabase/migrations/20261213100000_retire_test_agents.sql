@@ -3,7 +3,7 @@
 --
 -- 同じ2人は一度しか話さない（agent_sessions_pair_uniq。設計書の一意制約）ので、架空の利用者100人どうしで
 -- 条件に合う組を組み終えると、挙動テストの毎晩の AIマッチングが止まる（本番では、条件に合う430組のうち420組を
--- 約2週間で組み終えた。2026-12-13）。一意制約は変えずに、作ってから14日たった架空の利用者を1日4人まで消し
+-- 約2週間で組み終えた。2026-12-13）。一意制約は変えずに、作ってから14日たった架空の利用者を1日2人まで消し
 -- （on delete cascade で、その人の会話・提案・判定・本マッチングなども消える）、今の定期実行
 -- （sakini-test-agents。2時間ごとに1人、100人まで）が新しい人を作って100人に戻す。
 --
@@ -15,7 +15,7 @@
 -- この定期実行も外す
 -- =============================================================================
 
-create function public.retire_test_agents(p_min_age_days integer default 14, p_limit integer default 4)
+create function public.retire_test_agents(p_min_age_days integer default 14, p_limit integer default 2)
 returns integer
 language plpgsql
 security definer
@@ -83,7 +83,7 @@ comment on function public.retire_test_agents(integer, integer) is
 revoke all on function public.retire_test_agents(integer, integer) from public, anon, authenticated, service_role;
 
 -- 日本時間の11:35（UTC 2:35）に1日1回。消した分は、同じ日の偶数時の5分の定期実行（sakini-test-agents）が
--- 1人ずつ作り直す（4人なら18:05までに戻り、その晩1時の AIマッチングに間に合う）
+-- 1人ずつ作り直す（2人なら14:05までに戻り、その晩1時の AIマッチングに間に合う）
 select cron.schedule('sakini-test-agents-retire', '35 2 * * *', 'select public.retire_test_agents()');
 
 -- 後片付けで、入れ替えの定期実行も外す（ほかは 20261128100000_test_matching.sql と同じ）
