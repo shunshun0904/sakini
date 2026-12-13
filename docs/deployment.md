@@ -1649,17 +1649,20 @@ order by start_time desc limit 5;
 関数は利用者からも API の service role からも呼べず、SQL エディタ（postgres）と定期実行からだけ動きます。
 
 **止め方・後片付け**：SQL エディタで次を流します。架空の利用者を全員消し（会話・提案・マッチ・メッセージなども
-on delete cascade で消える）、定期実行も外します。戻り値は消した人数です。何度流しても大丈夫です。
+on delete cascade で消える）、作成と入れ替え（設計判断 227。下の「架空の利用者の入れ替え」）の定期実行も外します。
+戻り値は消した人数です。何度流しても大丈夫です。
 
 ```sql
 select public.cleanup_test_agents();
 ```
 
 - **事前登録の告知の前に、必ず流します**。流したあと、上の人数の確かめが 0 になり、`cron.job` に
-  `sakini-test-agents` がないことを確かめます
+  `sakini-test-agents` と `sakini-test-agents-retire` がないことを確かめます
 - 消さずに作るのだけを止めたいときは、`select cron.unschedule('sakini-test-agents');` を流します
+  （そのままだと入れ替えで人数が減っていくので、入れ替えも止めるときは `select cron.unschedule('sakini-test-agents-retire');`）
 - 定期実行の記録（`cron.job_run_details`）は自動では消えません。要らなければ
-  `delete from cron.job_run_details where command = 'select public.create_test_agent()';` で消します
+  `delete from cron.job_run_details where command in ('select public.create_test_agent()', 'select public.retire_test_agents()');`
+  で消します
 - 運営が架空の利用者に操作した記録（`moderation_actions`・`operator_audit_log`）は、対象者の列が空になって残ります
 - 質問票の定義を変えたら、マイグレーションの中の定義（`private.test_agent_definitions()`）と合わなくなり、
   `packages/shared/test/test-agents.test.ts` が失敗します。架空の利用者がもう要らなければ、関数と定義を消す
@@ -1706,13 +1709,52 @@ select public.cleanup_test_agents();
   設計判断 153）
 - Claude の費用は、前の流れ（1回で12発言）で会話1回 約1〜3円でした。数晩の会話は1組で18発言と毎晩の安全の確かめ（3回）に
   なり、評価で測ると、最後まで話した組で1組あたり前の流れの約1.8倍でした（評価 v14。本番の数は「バッチと費用」で確かめる）。
-  同じ2人は1回しか組まないので、条件が合う組を話し終えると増えなくなります。2026-12-06 の本番では、架空の利用者100人で
+  同じ2人は1回しか組まないので、条件が合う組を話し終えると増えなくなります（そのため、古い架空の利用者を入れ替えます。
+  設計判断 227。下の「架空の利用者の入れ替え」）。2026-12-06 の本番では、架空の利用者100人で
   条件が合う組は427組（居住地では外さない。設計判断 146）で、そのうち245組が話し始めていました（話し終えた187組・途中の58組）。
   話し終えた架空どうしの組の Claude の費用は、1組あたり平均 約 $0.003 でした（まだ話していない約180組で約 $0.6 の見込み）
 
 **止め方・後片付け**：一時的に止めるときは「挙動テストを止める」を押します。終えるときは、**事前登録の告知の前に**、
-SQL エディタで `select public.cleanup_test_agents();` を流します（架空の利用者を全員消し、作成の定期実行を外し、挙動テストもオフにします）。
+SQL エディタで `select public.cleanup_test_agents();` を流します（架空の利用者を全員消し、作成と入れ替えの定期実行を外し、挙動テストもオフにします）。
 テスト用アカウントは、アプリか Web で退会して消します。
+
+### 架空の利用者の入れ替え（設計判断 227）
+
+同じ2人は一度しか話さないので、架空の利用者が同じ顔ぶれのままだと、条件に合う組を組み終えたところで挙動テストの
+毎晩の AIマッチングが止まります（2026-12-13 の本番で、条件に合う430組のうち420組を組み終えていました）。
+そこで、Supabase の定期実行（`sakini-test-agents-retire`）が日本時間の11:35に `retire_test_agents()` を呼び、
+作ってから14日たった架空の利用者を、古い順に1日4人まで消します。消した分は、作る定期実行（上の「挙動テスト用の架空の利用者」）が
+同じ日の偶数時の5分に1人ずつ作り直し、18:05までに100人に戻ります（その晩1時の AIマッチングに間に合います）。
+
+- 消さない人：会話中（queued・running・talking）の会話がある人と、架空の利用者でない人（テスト用アカウントなど）と
+  会話・ブロック・通報のどれかがある人。テスト用アカウントで見ている AIマッチングやメッセージの画面は消えません
+- 消した人の会話・提案・判定・本マッチング・メッセージと、その会話の費用の記録（`token_usage`・`private.talk_usage`）も
+  on delete cascade で消えます。運営の画面「バッチと費用」と「挙動テスト」の数からも消えます（Anthropic の請求は変わりません）
+- 挙動テストがオフのとき（運営の画面「挙動テスト」で止めたとき）は何もしません
+- 費用の見込み：新しい人1人に条件に合う組は平均約8.5組（2026-12-13 の本番。101人で430組）なので、1日に約34組増えます。
+  1組は平均約2.7晩話すので毎晩 約90組晩になり、high の1組1晩 $0.0031（2026-12-13 の本番）なら1晩 約 $0.28（月 約 $8.5）です。
+  組を使い切る前の 12/8〜12/10 の晩（81〜100組晩）と同じくらいに戻ります
+- メールの通し番号は999までです（作る処理は、今ある番号の最大の次を使う）。本番は100番まで使っているので、1日4人なら
+  約7か月で尽き、作る定期実行がエラーで止まります（`cron.job_run_details` に `test agent number exceeds 999`）。
+  それより長く続けるときは、番号の空きを使う直しを入れます
+
+**始め方**：マイグレーション `20261213100000_retire_test_agents.sql` は、main にマージしたあとの自動のデプロイで当たります。
+**当てた後の最初の11:35から、入れ替えが始まります**。当てたあと、SQL エディタで次を確かめます。
+
+```sql
+-- 定期実行があり、postgres で動くこと（schedule は UTC。日本時間の11:35）
+select jobname, schedule, command, username, active from cron.job where jobname = 'sakini-test-agents-retire';
+-- 入れ替えの結果（status が succeeded なら動いている。消した人数は記録に残らない）
+select status, return_message, start_time from cron.job_run_details
+where jobid = (select jobid from cron.job where jobname = 'sakini-test-agents-retire')
+order by start_time desc limit 5;
+-- 架空の利用者の人数と、いちばん古い人・新しい人の作った日時
+select count(*), min(created_at), max(created_at) from auth.users
+where email like 'success+sakini-test-agent-%@simulator.amazonses.com';
+```
+
+**止め方**：入れ替えだけ止めるときは、SQL エディタで `select cron.unschedule('sakini-test-agents-retire');` を流します。
+後片付け（`select public.cleanup_test_agents();`）でも外れます。
 
 ## 8. 運用
 

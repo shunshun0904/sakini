@@ -110,7 +110,9 @@ export default async function TestMatchingPage() {
         )}
         <p className="text-xs text-muted">
           Claude の費用は、架空どうしの1組（数晩の会話）で平均 約 $0.003 です（2026-12-06
-          時点の本番の記録）。同じ2人は1回しか話さないので、架空の利用者100人なら、条件が合う組（約430組）を話し終えると増えなくなります。会話の中身と費用は「バッチと費用」で見られます。
+          時点の本番の記録）。同じ2人は1回しか話さないので、作ってから14日たった架空の利用者を1日4人まで入れ替えて、新しい組を足します（設計判断
+          227。入れ替えた後は1晩 約 $0.3
+          の見込み）。会話の中身と費用は「バッチと費用」で見られます。
         </p>
         <TestMatchingSwitch enabled={enabled} />
         {testSwitch?.updated_at ? (
@@ -127,7 +129,8 @@ export default async function TestMatchingPage() {
         </p>
         <p className="text-xs text-muted">
           DB の定期実行が、日本時間の偶数時の5分に1人ずつ作ります（設計判断
-          139）。アプリを開かないので、しばらく開いていない人を外す決まりは当てません。
+          139）。アプリを開かないので、しばらく開いていない人を外す決まりは当てません。作ってから14日たった人は、日本時間の11:35に古い順に1日4人まで消して入れ替えます（会話中の人と、テスト用アカウントと会話・ブロック・通報のある人は消しません。消した人の会話は、下のテストの結果からも消えます。設計判断
+          227）。
         </p>
       </Card>
 
@@ -218,7 +221,7 @@ export default async function TestMatchingPage() {
         <ol className="list-decimal space-y-1 pl-5 text-sm">
           <li>
             Supabase の SQL エディタで <code>select public.cleanup_test_agents();</code>{" "}
-            を実行します。架空の利用者を全員消し、作成の定期実行を外し、挙動テストもオフにします。
+            を実行します。架空の利用者を全員消し、作成と入れ替えの定期実行を外し、挙動テストもオフにします。
           </li>
           <li>テスト用アカウントは、アプリか Web で退会して消します。</li>
         </ol>
