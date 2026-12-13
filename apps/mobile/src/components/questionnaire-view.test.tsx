@@ -92,7 +92,7 @@ function renderView(
   return { props, view: render(wrap(<QuestionnaireView {...props} />)) };
 }
 
-/** 「基本情報・1 / 31」の形の進み具合 */
+/** 「基本情報・1 / 32」の形の進み具合 */
 function progressText(flowIndex: number): string {
   const current = QUESTION_FLOW[flowIndex];
   const title = current ? QUESTIONNAIRE[current.stepIndex]?.title : "";
@@ -194,6 +194,23 @@ describe("QuestionnaireView：初めて答えるときは1問ずつ（設計判�
     await new Promise((resolve) => setTimeout(resolve, 500));
     expect(props.onSave).toHaveBeenCalledTimes(1);
     expect(screen.getByText(progressText(2))).toBeTruthy();
+  });
+
+  it("任意の1つ選ぶ設問（答え方）は、選ばずに「次へ」で進め、空を送って消す（選ばないときはふつう。設計判断 230）", async () => {
+    const { props, view } = renderView({ initialAnswers: answeredBefore("humor") });
+    await view;
+    const humor = QUESTION_FLOW[indexOf("humor")]?.question;
+    if (humor?.type !== "single") throw new Error("冗談やユーモアは1つ選ぶ設問");
+    await fireEvent.press(screen.getByRole("radio", { name: humor.options[0]?.label ?? "" }));
+    expect(await screen.findByText(progressText(indexOf("strictness")))).toBeTruthy();
+    const strictness = QUESTION_FLOW[indexOf("strictness")]?.question;
+    if (strictness?.type !== "single" || strictness.required)
+      throw new Error("答え方は任意の1つ選ぶ設問");
+    expect(screen.getByText(strictness.label)).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "次へ" }));
+    expect(await screen.findByText(progressText(indexOf("favorite_topics")))).toBeTruthy();
+    expect(props.onSave).toHaveBeenLastCalledWith({ strictness: [] });
+    expect(screen.queryByText("回答してください")).toBeNull();
   });
 
   it("閉じても、答えたところの次から始める（お相手の居住地は、住んでいる都道府県と、となりを選んだ状態から）", async () => {
@@ -333,8 +350,10 @@ describe("QuestionnaireView：登録のあとの直しは段ごと", () => {
     await view;
     expect(screen.getByText("4 / 5")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "保存して写真へ" }));
+    // 答えていない任意の設問は、空を送って消す（答え方は、選ばないときはふつう。設計判断 230）
     expect(props.onSave).toHaveBeenCalledWith({
       ...STYLE_ANSWERS,
+      strictness: [],
       favorite_topics: [],
       avoid_topics: "",
     });

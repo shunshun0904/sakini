@@ -125,6 +125,31 @@ describe("1問ずつ進める質問票（設計判断 136）", () => {
     expect(aiReaction(q("occupation"), "unknown")).toBeNull();
   });
 
+  it("答え方（厳密さとノリの段階）は任意の1つ選ぶ設問で、選べば話し方のひとこと、選ばなければ飛ばせる（設計判断 226）", () => {
+    const strictness = q("strictness");
+    expect(strictness).toMatchObject({ type: "single", required: false });
+    if (strictness.type !== "single") throw new Error("strictness");
+    expect(strictness.options.map((o) => [o.value, o.label])).toEqual([
+      ["strict", "きっちり"],
+      ["balanced", "ふつう"],
+      ["playful", "ノリ重視"],
+    ]);
+    // 話し方の段で、冗談やユーモアの次に聞く
+    const ids = QUESTION_FLOW.map((f) => f.question.id);
+    expect(ids.indexOf("strictness")).toBe(ids.indexOf("humor") + 1);
+    expect(advancesOnSelect(strictness)).toBe(true);
+    expect(aiReaction(strictness, "playful")).toBe("「ノリ重視」で話すようにします。");
+    // 選ばずに「次へ」で進んだときは、ひとことを返さない（既定のふつうで話す）
+    expect(aiReaction(strictness, undefined)).toBeNull();
+    expect(aiReaction(strictness, [])).toBeNull();
+    // 任意なので、続きから始める位置には数えない
+    const answered = filledAnswers();
+    expect(answered.strictness).toBeUndefined();
+    expect(resumeFlowIndex(answered)).toBe(QUESTION_FLOW.length - 1);
+    // 説明には、選ばないときの段階を書く
+    expect(strictness.help).toContain("選ばないときは「ふつう」です。");
+  });
+
   it("段を答え終えたら、あなたのAIが3回だけ励ます（基本情報・希望条件・価値観の終わり。設計判断 161）", () => {
     const lastOf = (id: string) =>
       QUESTION_FLOW.findLastIndex((q) => QUESTIONNAIRE[q.stepIndex]?.id === id);
@@ -199,7 +224,7 @@ describe("1問ずつ進める質問票（設計判断 136）", () => {
     expect(backdropNames(male, 0)).toEqual(BACKDROPS.male.slice(0, 4));
     expect(backdropNames(male, 4)).toEqual(BACKDROPS.male.slice(4, 8));
     expect(backdropNames(male, BACKDROP_EVERY * 2)).toEqual(BACKDROPS.male.slice(0, 4));
-    // 31問を通すと、どの組にも同じ写真は2つ入らず、男女とも全部の写真を見られる
+    // 全部の設問を通すと、どの組にも同じ写真は2つ入らず、男女とも全部の写真を見られる
     const slots = Math.ceil(QUESTION_FLOW.length / BACKDROP_EVERY);
     for (const gender of ["female", "male"] as const) {
       const sets = QUESTION_FLOW.map((_, i) => backdropNames({ seeking_gender: gender }, i));

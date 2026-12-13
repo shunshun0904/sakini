@@ -454,6 +454,20 @@ export const QUESTIONNAIRE: readonly QuestionnaireStep[] = [
         ],
       },
       {
+        // 厳密さとノリの段階（任意。選ばないときは STRICTNESS_DEFAULT。オーナーの判断 2026-12-13。設計判断 226・230）。
+        // 値はワーカーの STRICTNESS_LEVELS（engine/prompts.py）と合わせる。説明は、指示の中身のとおりのことだけ書く
+        id: "strictness",
+        type: "single",
+        label: "あなたのAIの答え方",
+        help: "質問票に書いていないことを、お相手のAIに聞かれたときの答え方です。きっちり：「本人に聞いてみます」と答えます。ふつう：好みや気持ちは、あなたの答えから推して「たぶん〜」と答えます。ノリ重視：推して、楽しく話をふくらませます。どれを選んでも、経歴・住まい・家族などの事実は作りません。選ばないときは「ふつう」です。",
+        required: false,
+        options: [
+          { value: "strict", label: "きっちり" },
+          { value: "balanced", label: "ふつう" },
+          { value: "playful", label: "ノリ重視" },
+        ],
+      },
+      {
         id: "favorite_topics",
         type: "multi",
         label: "話したい話題",

@@ -16,13 +16,10 @@ import {
  * 書き出してある。ここの定義と同じかを確かめる（ずれていると架空の利用者の回答が今の質問票と合わない）。
  *   書き出し直し：UPDATE_TEST_AGENTS_EXPORT=1 pnpm --filter @sakini/shared exec vitest run test/test-agents.test.ts
  *   ただし本番に当てたマイグレーションは書き換えず、新しいマイグレーションで関数を作り直して、target をそれにする
- *   （いまは 20261206110000_test_agent_self_intro_help.sql。設計判断 208 で自己紹介の注意書きを変えたため）
+ *   （いまは 20261213110000_test_agent_strictness.sql。設計判断 226 で会話スタイルに答え方の設問を足したため）
  */
 const target = fileURLToPath(
-  new URL(
-    "../../../supabase/migrations/20261206110000_test_agent_self_intro_help.sql",
-    import.meta.url,
-  ),
+  new URL("../../../supabase/migrations/20261213110000_test_agent_strictness.sql", import.meta.url),
 );
 const BLOCK = /(\$definitions\$\n)([\s\S]*?)(\n\$definitions\$)/;
 

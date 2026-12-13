@@ -37,7 +37,7 @@ export function questionnaireSize(): {
   };
 }
 
-/** 「質問は4つの段で31問（必須は27問）。…文章を書くのは、ニックネームと自己紹介の2つだけです。」 */
+/** 「質問は4つの段で32問（必須は27問）。…文章を書くのは、ニックネームと自己紹介の2つだけです。」 */
 export function questionnaireSizeText(): string {
   const size = questionnaireSize();
   const labels = size.requiredTextLabels;

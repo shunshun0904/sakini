@@ -706,8 +706,8 @@ class RunContext:
     talk: str = "once"  # 会話の流れ（TALKS）
     talk_days: int = DEFAULT_TALK_DAYS  # 数晩の会話の晩の数
     turns_per_day: int = DEFAULT_TURNS_PER_DAY  # 数晩の会話の1晩の発言の数
-    # 両方の人物像に入れる厳密さとノリの段階（STRICTNESS_LEVELS。None は作った人物像のまま。
-    # 設計判断 226）
+    # 両方の人物像に入れる厳密さとノリの段階（STRICTNESS_LEVELS。None は作った人物像のまま＝
+    # 段階なしで、会話の指示は既定のふつう。設計判断 226・230）
     strictness: str | None = None
 
     def make_engine(self, case: Case) -> Any:
@@ -843,8 +843,9 @@ def build_persona(
 ) -> tuple[Candidate, PersonaInput, dict[str, Any]]:
     """本番と同じ作り方で、1人のあなたのAI（人物像）を作る（候補・会話に渡す形・記録）。
 
-    strictness を渡すと、人物像の話し方（style）に厳密さとノリの段階を入れる（質問票で選ぶ設問は
-    まだないので、評価ではここで入れる。設計判断 226）。"""
+    strictness を渡すと、人物像の話し方（style）に厳密さとノリの段階を入れる（評価のケースの回答には
+    段階の設問がないので、ここで入れる。入れないときは段階なしで、会話の指示は既定のふつう。
+    設計判断 226・230）。"""
     facts = person.profile_facts(user_id)
     api = generate_persona(_OneUserRepo(facts, person.answers), generator, user_id)
     style = dict(api["style"])
@@ -1510,7 +1511,8 @@ def main() -> int:
         "--strictness",
         choices=STRICTNESS_LEVELS,
         help="両方の人物像に入れる厳密さとノリの段階（strict＝きっちり、balanced＝ふつう、"
-        "playful＝ノリ重視。既定は作った人物像のまま＝段階なし。設計判断 226）",
+        "playful＝ノリ重視。既定は作った人物像のまま＝段階なしで、会話の指示は既定のふつう。"
+        "設計判断 226・230）",
     )
     parser.add_argument(
         "--max-cost-usd",

@@ -34,6 +34,8 @@ from sakini_worker.engine.prompts import (
     build_agent_system_prompt,
     build_judge_system_prompt,
     judge_system_prompt,
+    strictness_of,
+    strictness_rules,
 )
 
 from .fake_anthropic import FakeAnthropic, FakeMessages, text_response, usage
@@ -759,9 +761,9 @@ def test_agent_prompt_v3_adds_only_the_keep_stance_rule_to_v2() -> None:
         "相手と違っても、相手に合わせて変えたり弱めたりしない"
     ]
     assert [line for line in v3 if line in v2] == v2  # ほかは v2 と同じ順で同じ
-    # 「人物像にない事実を作らない」のすぐ後に置く
+    # 人物像にないことを聞かれたときの答え方（厳密さとノリの段階の行。設計判断 226）のすぐ後に置く
     assert (
-        v3.index(added[0]) == v3.index(next(x for x in v3 if "人物像にない事実を作らない" in x)) + 1
+        v3.index(added[0]) == v3.index(strictness_rules("ひより", strictness_of(A.style))[-1]) + 1
     )
     engine = SimpleClaudeEngine(client=FakeAnthropic(FakeMessages()), agent_prompt="v3")
     assert engine.version == "0.1.0+judge-v5.agent-v3"

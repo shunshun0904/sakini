@@ -58,7 +58,7 @@ on:
         options: [once, nights]
         default: once
       strictness:
-        description: eval で、両方の人物像に入れる厳密さとノリの段階（none＝入れない。今の本番、strict＝きっちり。今の指示と同じ文、balanced＝ふつう。具体的な事実だけ「本人に聞いてみます」と保留し、好みや気持ちは推測と分かる言い方で答える、playful＝ノリ重視。ふつうに加えて、冗談や「もしも」の話に乗る。設計判断 226）
+        description: eval で、両方の人物像に入れる厳密さとノリの段階（none＝入れない。本番で段階を選んでいない人と同じで、指示は既定のふつう。v37 より前の版はきっちり。設計判断 230、strict＝きっちり。段階を入れる前の文、balanced＝ふつう。具体的な事実だけ「本人に聞いてみます」と保留し、好みや気持ちは推測と分かる言い方で答える、playful＝ノリ重視。ふつうに加えて、冗談や「もしも」の話に乗る。設計判断 226）
         type: choice
         options: [none, strict, balanced, playful]
         default: none

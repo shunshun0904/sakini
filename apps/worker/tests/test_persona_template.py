@@ -1,5 +1,10 @@
+from sakini_worker.engine.prompts import DEFAULT_STRICTNESS, STRICTNESS_LEVELS, strictness_of
 from sakini_worker.persona import ProfileFacts, TemplatePersonaGenerator
-from sakini_worker.persona.questions import missing_required, required_question_ids
+from sakini_worker.persona.questions import (
+    missing_required,
+    questions_by_id,
+    required_question_ids,
+)
 
 from .fakes import complete_answers
 
@@ -55,3 +60,29 @@ def test_partner_prefectures_are_summarized() -> None:
         PROFILE, complete_answers(partner_prefectures=kanto_and_yamanashi)
     )
     assert "茨城県・栃木県・群馬県・埼玉県・千葉県・東京都 ほか2件" in many.persona_text
+
+
+def test_style_keeps_the_chosen_strictness_only_when_it_is_an_option() -> None:
+    # 厳密さとノリの段階（任意の設問。設計判断 226・230）。選んだときだけ style に入れ、
+    # 選んでいない・選択肢にない値のときは入れない（会話の指示は既定のふつうになる）
+    generator = TemplatePersonaGenerator()
+    plain = generator.generate(PROFILE, complete_answers())
+    assert "strictness" not in plain.style
+    for level in STRICTNESS_LEVELS:
+        persona = generator.generate(PROFILE, complete_answers(strictness=level))
+        assert persona.style == {**plain.style, "strictness": level}
+        assert strictness_of(persona.style) == level
+        # 人物像の文章は変えない（話し方の表示は Web・アプリの personaStyleLabels）
+        assert persona.persona_text == plain.persona_text
+    for answer in (None, "", [], "loose", "STRICT", 1):
+        persona = generator.generate(PROFILE, complete_answers(strictness=answer))
+        assert "strictness" not in persona.style
+        assert strictness_of(persona.style) == DEFAULT_STRICTNESS == "balanced"
+
+
+def test_strictness_options_match_the_engine_levels() -> None:
+    # 質問票（packages/shared が正）の選択肢と、会話の指示の段階（engine/prompts.py）をそろえる
+    question = questions_by_id()["strictness"]
+    assert question["type"] == "single" and question["required"] is False
+    assert tuple(option["value"] for option in question["options"]) == STRICTNESS_LEVELS
+    assert "strictness" not in required_question_ids()

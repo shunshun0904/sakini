@@ -29,7 +29,7 @@ export function flowIndexOf(stepIndex: number, questionIndex: number): number {
   );
 }
 
-/** 「12 / 31・あと19問」の数 */
+/** 「12 / 32・あと20問」の数 */
 export function flowProgress(flowIndex: number): { number: number; total: number; left: number } {
   const total = QUESTION_FLOW.length;
   const number = Math.min(Math.max(flowIndex + 1, 1), total);
@@ -138,8 +138,8 @@ function labelOf(options: readonly ChoiceOption[], value: unknown): string | nul
   return options.find((o) => o.value === value)?.label ?? null;
 }
 
-/** 会話の話し方の設問（あなたのAIの話し方に使う） */
-const STYLE_QUESTIONS = new Set(["tone", "message_length", "emoji", "humor"]);
+/** 会話の話し方の設問（あなたのAIの話し方に使う。答え方は厳密さとノリの段階。設計判断 226） */
+const STYLE_QUESTIONS = new Set(["tone", "message_length", "emoji", "humor", "strictness"]);
 
 /**
  * 答えたときの、あなたのAIのひとこと（答えの中身はこの端末の中で組み立てるだけで、どこへも送らない）。
@@ -299,7 +299,7 @@ export const BACKDROP_BUBBLE_SPOTS: readonly BackdropBubbleSpot[] = [
   { size: 14, top: 24, left: 10, float: 8.8, delay: 2.1 },
 ];
 
-/** 背景の写真の組を替える間隔（何問ごとか。オーナーの判断 2026-11-28。31問で8回替わる） */
+/** 背景の写真の組を替える間隔（何問ごとか。オーナーの判断 2026-11-28。32問で8組を見せる） */
 export const BACKDROP_EVERY = 4;
 
 /** 背景の写真の表示（実在の人物・利用者ではないことを、見える大きさで書く） */
