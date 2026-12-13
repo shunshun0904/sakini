@@ -1,7 +1,8 @@
 # 手元の診断（設計判断 115）を受けた守り：ロードバランサーのアクセスの記録と、VPC の既定のセキュリティグループ。
 # 構成とリスクの資料から選んだ守り：コンテナの根のファイルシステムを読み取り専用にする（設計判断 149）、
 # 管理画面の入口を絞る（設計判断 150）、Supabase の secret キーを部品ごとに分ける（設計判断 152）、
-# 同じ IP からの多すぎるアクセスを WAF が止めたら運営へ知らせる（設計判断 183）。
+# 同じ IP からの多すぎるアクセスを WAF が止めたら運営へ知らせる（設計判断 183）、
+# デプロイのロールをデプロイのワークフローのジョブだけに絞る（設計判断 231）。
 # AWS にはつながず、模擬のプロバイダーで、作られるものを確かめる（www_redirect.tftest.hcl と同じ模擬）
 mock_provider "aws" {
   mock_data "aws_iam_policy_document" {
@@ -372,4 +373,43 @@ run "supabase_secret_keys_separated" {
     )
     error_message = "バックアップの実行のロールが、画面の鍵を読める（または自分の鍵を読めない）"
   }
+}
+
+# デプロイのロール（github.tf）は、このリポジトリの main の、デプロイのワークフロー（deploy-aws.yml）のジョブの
+# トークンだけで取れる（設計判断 231）。subject はブランチまでで、どのワークフローかを見ないので、ワークフローも条件に入れる
+run "github_deploy_role_trusts_deploy_workflow_only" {
+  command = plan
+
+  assert {
+    condition = (
+      length(data.aws_iam_policy_document.github_assume.statement) == 1
+      && toset(data.aws_iam_policy_document.github_assume.statement[0].actions) == toset(["sts:AssumeRoleWithWebIdentity"])
+    )
+    error_message = "デプロイのロールの信頼が、OIDC のトークンで入る1つの文になっていない"
+  }
+  assert {
+    condition = length(data.aws_iam_policy_document.github_assume.statement[0].condition) == 3 && alltrue([
+      for expected in [
+        { variable = "token.actions.githubusercontent.com:aud", value = "sts.amazonaws.com" },
+        { variable = "token.actions.githubusercontent.com:sub", value = "repo:shunshun0904@25298659/sakini@1468711743:ref:refs/heads/main" },
+        { variable = "token.actions.githubusercontent.com:job_workflow_ref", value = "shunshun0904/sakini/.github/workflows/deploy-aws.yml@refs/heads/main" },
+      ] :
+      anytrue([
+        for condition in data.aws_iam_policy_document.github_assume.statement[0].condition :
+        condition.test == "StringEquals" && condition.variable == expected.variable && length(condition.values) == 1 && contains(condition.values, expected.value)
+      ])
+    ])
+    error_message = "デプロイのロールを、main のデプロイのワークフロー（deploy-aws.yml）のジョブのほかのトークンでも取れる"
+  }
+}
+
+# main のほかのブランチのワークフローを許す値は受け付けない
+run "github_deploy_workflow_ref_must_be_main" {
+  command = plan
+
+  variables {
+    github_deploy_workflow_ref = "shunshun0904/sakini/.github/workflows/deploy-aws.yml@refs/heads/feature"
+  }
+
+  expect_failures = [var.github_deploy_workflow_ref]
 }

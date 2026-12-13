@@ -76,8 +76,10 @@ Supabase の secret キーを部品ごとに分けてあれば（`docs/deploymen
 | Google のログインのクライアントシークレット | Supabase の Authentication → Providers → Google | Google Cloud のコンソールの「認証情報」で、そのクライアントのシークレットを作り直し、Supabase に入れ直す                           |
 | オーナーの手元にある本番の鍵                | 運営のスクリプトを流したときの端末など          | 2.1 の表のとおり作り直す                                                                                                           |
 
-デプロイは GitHub の OIDC で AWS の役割を借りるので、GitHub に長く使える鍵を置いていません（`docs/deployment.md` の 3.6）。
-CI とデプロイのワークフローは、GitHub の Secrets を使っていません。
+デプロイは GitHub の OIDC で AWS の役割を借りるので、GitHub に長く使える AWS の鍵を置いていません（`docs/deployment.md` の 3.6）。
+その役割を借りられるのは、main のデプロイのワークフロー（`deploy-aws.yml`）のジョブだけです（設計判断 231）。
+GitHub の Secrets に置いているのは、試験用のアプリのビルドと更新に使う Expo のアクセストークン `EXPO_TOKEN` だけです
+（`docs/deployment.md` の 3.15）。漏れた疑いがあれば、Expo のサイトで消して作り直し、GitHub の Secrets を入れ替えます。
 
 ### 2.3 アカウントの乗っ取りの疑い
 
