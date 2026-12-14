@@ -966,7 +966,9 @@ Actions の **Secrets** には、Expo のアクセストークン `EXPO_TOKEN`�
   通ることを確かめます。ワークフローのファイルの名前を変えたら、`github_deploy_workflow_ref` も変えて `terraform apply`
   します。「AWS に OIDC で入る」が「デプロイのロールに入れませんでした」で止まったら、その上に出るトークンの `sub` と
   `job_workflow_ref` を、ロールの信頼の条件（`github_oidc_subject`・`github_deploy_workflow_ref`）と見比べます
-  （戻すときは、1つ前の版の `github.tf` で `terraform apply`）
+  （戻すときは、1つ前の版の `github.tf` で `terraform apply`）。本番では、2026-12-14 の 15:00 に当て（plan は 0 追加・
+  1 変更・0 削除。当てたあとの plan は変更なし）、続けて手で動かした回（`8407280`）で、「AWS に OIDC で入る」と
+  マイグレーションが通りました（ログは「Remote database is up to date.」で終わった）
 - 毎晩の日次バッチの AI どうしの発言で考える量は `batch_agent_thinking`（既定 high。設計判断 219・222）です。変えるときは
   `terraform apply` だけで、次の日次バッチから効きます（日次バッチのタスク定義が新しい版になり、予定もそれを指します。
   イメージの作り直しは要りません）。サンプル会話（ワーカーの常駐のサービス）は、いつも考えずに返します
