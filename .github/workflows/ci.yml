@@ -19,6 +19,12 @@ env:
   UV_VERSION: 0.11.32
   # ローカルの Supabase で使わないコンテナ（起動を速くする）
   SUPABASE_EXCLUDE: imgproxy,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
+  # ローカルの Supabase が待ち受ける番号（supabase/config.toml の 54320〜54329）。外向きの通信に自動で割り当てる
+  # 番号（一時ポート。Linux の既定は 32768〜60999）の中にあるので、ほかの通信がたまたま同じ番号を使っていると、
+  # supabase start が待ち受けを始められずに落ちる（CI で 54324 番が address already in use になった）。DB と E2E の
+  # ジョブの最初に、自動の割り当てから外す（決めた番号で待ち受けるのはそのまま。apps/web/e2e/x-login.spec.ts の
+  # 偽の X を一時ポートの範囲の外に置いたのと同じ理由）
+  SUPABASE_PORTS: 54320-54329
 
 jobs:
   checks:
@@ -203,6 +209,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
+      - name: ローカルの Supabase の番号を、自動で割り当てる番号から外す（SUPABASE_PORTS）
+        run: sudo sysctl -w "net.ipv4.ip_local_reserved_ports=$SUPABASE_PORTS"
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -256,6 +264,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
+      - name: ローカルの Supabase の番号を、自動で割り当てる番号から外す（SUPABASE_PORTS）
+        run: sudo sysctl -w "net.ipv4.ip_local_reserved_ports=$SUPABASE_PORTS"
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
