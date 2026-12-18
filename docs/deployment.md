@@ -1461,21 +1461,35 @@ Stripe は、オンラインのデート・マッチングを「制限付き業�
 
 DSN を入れたときだけ送ります（入れなければ何も送りません）。個人情報は送らない設定にしてあります（`docs/architecture.md` の51・93）。
 
+いまの置き場（2026-12-18 に作り直した）：組織 `individual-wau`（米国のリージョン）のチーム `individual` に、`sakini-web`（Next.js）・
+`sakini-worker`（Python）・`sakini-app`（React Native）を置く。DSN は、プロジェクトの設定の「Client Keys」で見る（リポジトリには
+書かない）。どのプロジェクトにも、作ったときに付く通知の決まり「Send a notification for high priority issues」がある。
+前の組織（DSN の `o4512497729011712`）は、この作業の環境の Sentry のコネクタから見えないので使わない（オーナーが見つけたら、
+消すかを決める）
+
 1. Sentry で、Web（Next.js）・ワーカー（Python）・アプリ（React Native）のプロジェクトを作り、それぞれの DSN を控える
-2. 画面：GitHub の変数 `NEXT_PUBLIC_SENTRY_DSN` に入れてデプロイし直す（`NEXT_PUBLIC_SENTRY_ENVIRONMENT` はワークフローが `production` にする）
+2. 画面：GitHub の変数 `NEXT_PUBLIC_SENTRY_DSN` に入れてデプロイし直す（`NEXT_PUBLIC_SENTRY_ENVIRONMENT` はワークフローが `production` にする）。
+   画面のイメージはコミットごとに一度だけ作るので、変数を変えたあとは新しいコミットの CI が通ってから出す（3.7）
 3. ワーカー（内部API と日次バッチの両方）：`terraform.tfvars` の `worker_sentry_dsn` に入れて `terraform apply`。
    日次バッチの時刻を変えたときは、`batch_schedule`（EventBridge Scheduler）と `batch_cron`（Sentry Crons の見張り。日本時間の crontab）を同じ時刻にする
 4. アプリ（設計判断 93）：公開用のビルドの環境変数に、次を入れる（EAS の環境 `production`。3.15）
    - `EXPO_PUBLIC_SENTRY_DSN`：アプリの DSN（アプリに埋め込まれる。DSN は公開してよい値）。入れなければ送らない。
      `EXPO_PUBLIC_SENTRY_ENVIRONMENT` を入れなければ、公開用のビルドは `production`
    - エラーの場所を元のソースで見るため、ビルドでソースマップを送る：`SENTRY_AUTH_TOKEN`（秘密。見える範囲を「Secret」にして入れ、
-     リポジトリや `app.json` には書かない）・`SENTRY_ORG`・`SENTRY_PROJECT`。トークンがないとビルドが送るところで止まるので、
-     まだ送らないときは `SENTRY_DISABLE_AUTO_UPLOAD=true` を入れる。マージごとの更新（EAS Update）のソースマップは、まだ送らない
+     リポジトリや `app.json` には書かない）・`SENTRY_ORG`（`individual-wau`）・`SENTRY_PROJECT`（`sakini-app`）。トークンは組織の
+     トークン（Organization Token。`https://sentry.io/orgredirect/organizations/individual-wau/settings/auth-tokens/` で作る）。
+     トークンがないとビルドが送るところで止まるので、まだ送らないときは `SENTRY_DISABLE_AUTO_UPLOAD=true` を入れる。
+     マージごとの更新（EAS Update）のソースマップは、まだ送らない
+   - DSN を替えたら、そのあとに出す更新（EAS Update。マージごとに出る）から新しい DSN になる（更新は、出すときの EAS の値で作る）
    - Google Play Console のデータ セーフティで、アプリのエラーの情報を集めることを申告する
      （データの種類「App info and performance」の「Crash logs」と「Diagnostics」。目的と共有の扱いは Play Console の案内に沿って選ぶ）
-5. 日次バッチの監視（Crons の `sakini-daily-matching`）は、最初の実行で自動で作られる。始まらない・4時間で終わらない・失敗したときに通知される
+5. 日次バッチ（Crons の `sakini-daily-matching`。1時）と毎晩のバックアップ（`sakini-nightly-backup`。4時）の見張りは、
+   最初の実行で自動で作られる。始まらない・決めた時間（日次バッチは4時間・バックアップは1時間）で終わらない・失敗したときに通知される。
+   無料で動く Crons の見張りは、どのプランでも1つだけで、2つ目からは有料のプランの従量の予算が要る（Sentry の資料
+   「Manage Your Cron and Uptime Monitors」）。無料のプランのうちは、日次バッチの見張りが動いていることを確かめる
+   （バックアップの失敗は、運営へのメール「定期のタスクの失敗」でも届く。10.1）
 6. 通知の設定で、新しいエラーと Crons の失敗をメールで受け取るようにする
-7. 死活監視：`https://<本番のドメイン>/api/health` を、Sentry の稼働監視や Route 53 のヘルスチェックなどで定期的に呼ぶ。
+7. 死活監視：`https://<本番のドメイン>/api/health` を、Sentry の稼働監視（無料で動くのは1つ）や Route 53 のヘルスチェックなどで定期的に呼ぶ。
    ワーカーの `/healthz` は外から届かないので、ECS のコンテナの見張り（タスク定義の healthCheck）で見る
 
 ## 6. 運営者を作る
@@ -2178,7 +2192,8 @@ select * from private.talk_night_stats_of((now() at time zone 'Asia/Tokyo')::dat
     発言570件の見える時刻は 12/7 6:00〜12/8 0:59 で、6時より前はなく、AIマッチングの始まりの知らせ
     （`proposals.opened_notified_at`）は見える時刻から10分以内に付いていた。Sentry は確かめられていない（この作業の環境の
     Sentry のコネクタからは Sakini のプロジェクトが見えない。前の版で「未解決のエラーは0件」と書いたのは、見えないまま
-    数えたもので誤り。2026-12-10 に直した。オーナーが sentry.io で確かめる）。6. の1晩の
+    数えたもので誤り。2026-12-10 に直した。オーナーが sentry.io で確かめる。2026-12-18 に、コネクタから見える組織に
+    プロジェクトを作り直した。5.）。6. の1晩の
     トークン（入力・キャッシュの読み書き・出力の合計）は、1晩目 平均 約1.5万・2晩目 約2.2万・3晩目（最後の判定を含む）
     約4.3万で、この回の合計は 約240万（日次の上限1000万の4分の1ほど）。上限と1晩の見込み（3万）は変えていない。
     同じ時刻に自動のデプロイ（文書だけの変更で、マイグレーションはなし）が重なったが、日次バッチは別のタスクで動くので
@@ -2352,7 +2367,7 @@ select * from private.talk_night_stats_of((now() at time zone 'Asia/Tokyo')::dat
 | **AWS の合計**                                            | **$140〜154** | 1ドル159円で約2.2〜2.4万円                                                                            |
 | Supabase Pro                                              | $25           | 計算資源 $10 分の枠が付き、いちばん小さい Micro が賄える。利用者（MAU）10万人・DB 8GB・通信250GB まで |
 | Claude API（Haiku 5.5）                                   | $17〜35       | 下を参照                                                                                              |
-| Sentry                                                    | $0            | 無料の Developer プラン（1人・エラーは月5,000件まで）                                                 |
+| Sentry                                                    | $0            | 無料の Developer プラン（1人・エラーは月5,000件まで・Crons と稼働監視の見張りは1つずつ）              |
 | **全体**                                                  | **$180〜214** | 約2.9〜3.4万円。Stripe は決済ごとの手数料だけ                                                         |
 
 - インターネットへの送信は、月100GBまでの無料枠に収まる見込み（超えた分は 1GB $0.114）
