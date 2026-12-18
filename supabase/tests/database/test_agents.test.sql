@@ -111,12 +111,19 @@ select ok(
   '名前と性別は、回答と profiles で同じ'
 );
 select ok(
-  (select is_active and generator_name = 'test-seed' and generator_version = '1' and version = 1
+  (select is_active and generator_name = 'test-seed' and generator_version = '2' and version = 1
           and persona_text like (select display_name from public.profiles
                                  where user_id = (select id from first_agent)) || 'さんの代わりに話すAIです。%'
           and hard_constraints ? 'age_range' and style ? 'values'
    from public.agent_personas where user_id = (select id from first_agent)),
-  '有効な人物像が1つある（型どおりの人物像の生成と同じ形）'
+  '有効な人物像が1つある（型どおりの人物像の生成と同じ形。段階が入るようになった版 2）'
+);
+select is(
+  (select style->>'strictness' from public.agent_personas
+   where user_id = (select id from first_agent) and is_active),
+  (select answer #>> '{}' from public.questionnaire_answers
+   where user_id = (select id from first_agent) and question_id = 'strictness'),
+  '人物像の話し方（style）に、答えた段階（strictness）が入る（設計判断 230）'
 );
 select ok(not public.persona_is_stale((select id from first_agent)), '人物像は質問票より新しい');
 select is(
@@ -191,6 +198,62 @@ select ok(
                        jsonb_array_elements(s.step->'questions') q) d on d.q->>'id' = a.question_id),
   '選ぶ設問は定義の選択肢から、数は minSelected〜maxSelected、自由記述は字数の範囲に収まる'
 );
+select is(
+  (select count(*)::integer from agents g
+   join public.questionnaire_answers a on a.user_id = g.user_id and a.question_id = 'strictness'
+   join public.agent_personas ap on ap.user_id = g.user_id and ap.is_active
+   where ap.style->>'strictness' = a.answer #>> '{}' and ap.generator_version = '2'),
+  40,
+  '40人とも段階に答え、人物像の段階は答えた段階と同じ'
+);
+
+-- ---------------------------------------------------------------------------
+-- 段階が入る前に作った人物像を直す（20261218100000_test_agent_strictness_style.sql。設計判断 230）
+-- ---------------------------------------------------------------------------
+select ok(
+  not has_function_privilege('anon', 'private.add_test_agent_strictness()', 'execute')
+  and not has_function_privilege('authenticated', 'private.add_test_agent_strictness()', 'execute')
+  and not has_function_privilege('service_role', 'private.add_test_agent_strictness()', 'execute'),
+  'add_test_agent_strictness は anon・authenticated・service_role から実行できない'
+);
+select is(private.add_test_agent_strictness(), 0, '段階の入った人物像だけなら、直す人はいない');
+
+-- 1人目の人物像を、前の関数で作った形（段階なし・版 1）にする
+select count(public.create_persona_version(
+  ap.user_id, ap.persona_text, ap.hard_constraints, ap.style - 'strictness', 'test-seed', '1'))
+from public.agent_personas ap
+where ap.user_id = (select id from first_agent) and ap.is_active;
+create temporary table old_persona as
+select * from public.agent_personas where user_id = (select id from first_agent) and is_active;
+
+select is(private.add_test_agent_strictness(), 1, '段階のない test-seed の人物像を、1人分直す');
+select ok(
+  (select ap.generator_name = 'test-seed' and ap.generator_version = '2' and ap.version = o.version + 1
+          and ap.persona_text = o.persona_text and ap.hard_constraints = o.hard_constraints
+          and ap.style - 'strictness' = o.style
+          and ap.style->>'strictness' = (select a.answer #>> '{}' from public.questionnaire_answers a
+                                         where a.user_id = ap.user_id and a.question_id = 'strictness')
+   from public.agent_personas ap join old_persona o on o.user_id = ap.user_id
+   where ap.is_active),
+  '新しい版は段階が増えただけで、人物像の文・譲れない条件・ほかの話し方はそのまま'
+);
+select is(private.add_test_agent_strictness(), 0, 'もう一度呼んでも、直す人はいない');
+
+-- ワーカーが作った人物像（test-seed でない）は直さない
+select count(public.create_persona_version(
+  ap.user_id, ap.persona_text, ap.hard_constraints, ap.style - 'strictness', 'template', '0.1.0'))
+from public.agent_personas ap
+where ap.user_id = (select id from first_agent) and ap.is_active;
+select is(private.add_test_agent_strictness(), 0, 'test-seed でない人物像は直さない');
+
+-- 答えが質問票の選択肢にない値なら、段階を入れない
+update public.questionnaire_answers set answer = '"unknown"'::jsonb
+where user_id = (select id from first_agent) and question_id = 'strictness';
+select count(public.create_persona_version(
+  ap.user_id, ap.persona_text, ap.hard_constraints, ap.style - 'strictness', 'test-seed', '1'))
+from public.agent_personas ap
+where ap.user_id = (select id from first_agent) and ap.is_active;
+select is(private.add_test_agent_strictness(), 0, '選択肢にない段階は入れない');
 
 -- ---------------------------------------------------------------------------
 -- 後片付けで全部消え、定期実行も外れる
