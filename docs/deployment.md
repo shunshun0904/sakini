@@ -1668,7 +1668,8 @@ select public.cleanup_test_agents();
 ```
 
 - **事前登録の告知の前に、必ず流します**。流したあと、上の人数の確かめが 0 になり、`cron.job` に
-  `sakini-test-agents` と `sakini-test-agents-retire` がないことを確かめます
+  `sakini-test-agents` と `sakini-test-agents-retire` がないことを確かめます（毎晩の数の記録の
+  `sakini-talk-night-stats` は残ります。下の「毎晩の数の記録」）
 - 消さずに作るのだけを止めたいときは、`select cron.unschedule('sakini-test-agents');` を流します
   （そのままだと入れ替えで人数が減っていくので、入れ替えも止めるときは `select cron.unschedule('sakini-test-agents-retire');`）
 - 定期実行の記録（`cron.job_run_details`）は自動では消えません。要らなければ
@@ -1741,7 +1742,8 @@ SQL エディタで `select public.cleanup_test_agents();` を流します（架
 - 消さない人：会話中（queued・running・talking）の会話がある人と、架空の利用者でない人（テスト用アカウントなど）と
   会話・ブロック・通報のどれかがある人。テスト用アカウントで見ている AIマッチングやメッセージの画面は消えません
 - 消した人の会話・提案・判定・本マッチング・メッセージと、その会話の費用の記録（`token_usage`・`private.talk_usage`）も
-  on delete cascade で消えます。運営の画面「バッチと費用」と「挙動テスト」の数からも消えます（Anthropic の請求は変わりません）
+  on delete cascade で消えます。運営の画面「バッチと費用」と「挙動テスト」の数からも消えます（Anthropic の請求は変わりません）。
+  その日の晩の数は、入れ替えの前の11:15に `private.talk_night_stats` に残します（下の「毎晩の数の記録」）
 - 挙動テストがオフのとき（運営の画面「挙動テスト」で止めたとき）は何もしません
 - 費用の見込み：新しい人1人に条件に合う組は平均約8.5組（2026-12-13 の本番。101人で430組）なので、1日に約17組増えます。
   1組は平均約2.7晩話し（3晩目まで話すのは約3分の2）、発言の考える量が high なら1組 約 $0.007（2026-12-13 の晩の本番：
@@ -1769,6 +1771,61 @@ where email like 'success+sakini-test-agent-%@simulator.amazonses.com';
 
 **止め方**：入れ替えだけ止めるときは、SQL エディタで `select cron.unschedule('sakini-test-agents-retire');` を流します。
 後片付け（`select public.cleanup_test_agents();`）でも外れます。
+
+### 毎晩の数の記録（設計判断 232）
+
+入れ替え（上）で消えた人の会話と費用の記録は、あとから数え直せません。そこで、Supabase の定期実行
+（`sakini-talk-night-stats`）が日本時間の11:15（入れ替えの11:35より前）に `private.record_talk_night_stats(p_replace => true)`
+を呼び、その日の1時のバッチの数を非公開の表 `private.talk_night_stats` に1日1行書きます。
+
+- 数えるのは、その日の1時のバッチ（`private.talk_usage` の run_date が今日）で話したすべての会話です。架空の利用者に
+  限りません（2人とも架空の利用者の組晩は `fictional_pair_nights` に分けます）
+- 残すのは数だけです：組晩（その日に話そうとした（会話, 何晩目）の数）と何晩目ごとの内訳・晩ごとの結果の数・Claude を
+  呼んだ回数とトークン（発言・安全の確かめ・AIの感想の種類ごとの内訳も）・1組1晩の所要・発言の数と文字数・
+  「本人に聞いてみます」などと保留した発言の数・答え方の段階ごとの数・AIの感想の数と点数・会話の状態ごとの数・
+  会話の指示の版。会話の中身・判定の理由・利用者や会話の ID は残しません。列の意味は、マイグレーションの列のコメントにあります
+- 表は人も会話も参照しないので、入れ替えや後片付け（`cleanup_test_agents()`）のあとも行は残ります。後片付けでも、
+  この定期実行は外れません
+- 費用（ドル）は残しません。読むときに、トークンと料金（`apps/web/src/lib/llm-cost.ts` と同じ）から出します（下の SQL）
+- 書いてある日を書き直すのは、`p_replace => true` を渡したときだけです（渡さないと
+  `talk night stats for … are already recorded` で止まり、前の行のままです）。入れ替えのあとに書き直すと、消えた人の分だけ
+  数が減ります。11:15 より後に同じ日のバッチを手で流したときは、その分は入りません（書き直すかは、減る分と比べて決めます）
+- まだ来ていない日は書きません。前の日も書けますが、入れ替えで消えた分は数えられません
+
+**始め方**：マイグレーション `20261218110000_talk_night_stats.sql` は、main にマージしたあとの自動のデプロイで当たります。
+**当てた後の最初の11:15から書き始めます**（それより前の晩は書きません）。当てたあと、SQL エディタで次を確かめます。
+
+```sql
+-- 定期実行があり、postgres で動くこと（schedule は UTC。日本時間の11:15）
+select jobname, schedule, command, username, active from cron.job where jobname = 'sakini-talk-night-stats';
+-- 書いた結果（status が succeeded なら動いている）
+select status, return_message, start_time from cron.job_run_details
+where jobid = (select jobid from cron.job where jobname = 'sakini-talk-night-stats')
+order by start_time desc limit 5;
+```
+
+**読み方**：SQL エディタで読みます（利用者と service role からは読めません）。
+
+```sql
+-- 毎晩の数（新しい順）。費用は Claude Haiku 5.5 の料金（100万トークンあたり、入力 $0.10・出力 $0.50・
+-- キャッシュの書き込み $0.125・読み出し $0.01。apps/web/src/lib/llm-cost.ts と同じ）で出す
+select run_date, pair_nights, pair_nights_by_day, fictional_pair_nights, outcomes,
+       round((input_tokens * 0.1 + output_tokens * 0.5 + cache_creation_input_tokens * 0.125
+              + cache_read_input_tokens * 0.01) / 1e6, 4) as usd,
+       round((input_tokens * 0.1 + output_tokens * 0.5 + cache_creation_input_tokens * 0.125
+              + cache_read_input_tokens * 0.01) / 1e6 / nullif(pair_nights, 0), 5) as usd_per_pair_night,
+       night_seconds_p50, night_seconds_max, judgments, judgments_ok
+from private.talk_night_stats order by run_date desc limit 14;
+-- 答え方の段階ごとの、保留した発言の割合（%。none は段階のない人物像で、既定のふつうで話す）
+select t.run_date, s.key as strictness, (s.value ->> 'messages')::int as messages,
+       round(100.0 * (s.value ->> 'deferring')::int / nullif((s.value ->> 'messages')::int, 0), 1) as deferring_pct
+from private.talk_night_stats t cross join lateral jsonb_each(t.messages_by_strictness) s
+order by t.run_date desc, s.key;
+-- まだ書いていない今日の数を、書かずに数える（入れ替えの前に読む）
+select * from private.talk_night_stats_of((now() at time zone 'Asia/Tokyo')::date);
+```
+
+**止め方**：SQL エディタで `select cron.unschedule('sakini-talk-night-stats');` を流します。書いた行はそのまま残ります。
 
 ## 8. 運用
 
