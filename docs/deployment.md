@@ -1253,7 +1253,8 @@ main の CI が通る → Deploy to AWS：マイグレーション → 画面と
    トークンより、ロボットのユーザーのトークンにする。漏れたときは、Expo のサイトで消して作り直す
 3. GitHub の変数（3.6）に `EAS_PROJECT_ID`（1. の ID）を入れる
 4. EAS の環境変数（プロジェクトの範囲、環境 `production`）に次を入れる。Expo のサイトのプロジェクトの環境変数の画面か、
-   `npx eas-cli@28.1.1 env:create production --name <名前> --value <値> --visibility plaintext` で入れる。見える範囲
+   `npx eas-cli@28.1.1 env:set production --name <名前> --value <値> --visibility plaintext --non-interactive` で入れる
+   （同じ名前があれば値を書き換える。`env:create` はこの版では古い書き方）。見える範囲
    （visibility）は「Plain text」にする（「Secret」にした値は、GitHub で更新を作るときに読めない）
 
    | 名前                                   | 値                                                                |
@@ -1471,6 +1472,8 @@ DSN を入れたときだけ送ります（入れなければ何も送りませ�
 2. 画面：GitHub の変数 `NEXT_PUBLIC_SENTRY_DSN` に入れてデプロイし直す（`NEXT_PUBLIC_SENTRY_ENVIRONMENT` はワークフローが `production` にする）。
    画面のイメージはコミットごとに一度だけ作るので、変数を変えたあとは新しいコミットの CI が通ってから出す（3.7）
 3. ワーカー（内部API と日次バッチの両方）：`terraform.tfvars` の `worker_sentry_dsn` に入れて `terraform apply`。
+   タスク定義（worker・batch、使っていれば backup・age_check）が作り直され、そのあとに始まるタスクから新しい DSN で送る
+   （動いているバッチは、前の版のまま最後まで動く。AWS の資料「DeregisterTaskDefinition」）。
    日次バッチの時刻を変えたときは、`batch_schedule`（EventBridge Scheduler）と `batch_cron`（Sentry Crons の見張り。日本時間の crontab）を同じ時刻にする
 4. アプリ（設計判断 93）：公開用のビルドの環境変数に、次を入れる（EAS の環境 `production`。3.15）
    - `EXPO_PUBLIC_SENTRY_DSN`：アプリの DSN（アプリに埋め込まれる。DSN は公開してよい値）。入れなければ送らない。
@@ -1480,14 +1483,19 @@ DSN を入れたときだけ送ります（入れなければ何も送りませ�
      トークン（Organization Token。`https://sentry.io/orgredirect/organizations/individual-wau/settings/auth-tokens/` で作る）。
      トークンがないとビルドが送るところで止まるので、まだ送らないときは `SENTRY_DISABLE_AUTO_UPLOAD=true` を入れる。
      マージごとの更新（EAS Update）のソースマップは、まだ送らない
-   - DSN を替えたら、そのあとに出す更新（EAS Update。マージごとに出る）から新しい DSN になる（更新は、出すときの EAS の値で作る）
+   - DSN を替えるときは `npx eas-cli@28.1.1 env:set production --name EXPO_PUBLIC_SENTRY_DSN --value <DSN> --visibility plaintext --non-interactive`。
+     替えたあとに出す更新（EAS Update。マージごとに出る）から新しい DSN になる（更新は、出すときの EAS の値で作る）
    - Google Play Console のデータ セーフティで、アプリのエラーの情報を集めることを申告する
      （データの種類「App info and performance」の「Crash logs」と「Diagnostics」。目的と共有の扱いは Play Console の案内に沿って選ぶ）
 5. 日次バッチ（Crons の `sakini-daily-matching`。1時）と毎晩のバックアップ（`sakini-nightly-backup`。4時）の見張りは、
    最初の実行で自動で作られる。始まらない・決めた時間（日次バッチは4時間・バックアップは1時間）で終わらない・失敗したときに通知される。
    無料で動く Crons の見張りは、どのプランでも1つだけで、2つ目からは有料のプランの従量の予算が要る（Sentry の資料
    「Manage Your Cron and Uptime Monitors」）。無料のプランのうちは、日次バッチの見張りが動いていることを確かめる
-   （バックアップの失敗は、運営へのメール「定期のタスクの失敗」でも届く。10.1）
+   （バックアップの失敗は、運営へのメール「定期のタスクの失敗」でも届く。10.1）。
+   見張りは、できたときに残りの枠で動かせるかが決まるので、無料の1つは先にできた見張りが使う。組織を替えるときは、
+   ワーカーの DSN を日次バッチの1時より前に替える（1時から4時の間に替えると、4時のバックアップの見張りが先にできる）。
+   バックアップの見張りが先に枠を取ったときは、Sentry の Alerts の画面（Alert Type で Cron に絞る）でバックアップの見張りを止め、
+   日次バッチの見張りを動かし直す（同じ請求の期間なら、止めた見張りの枠を使い回せる。同じ資料）
 6. 通知の設定で、新しいエラーと Crons の失敗をメールで受け取るようにする
 7. 死活監視：`https://<本番のドメイン>/api/health` を、Sentry の稼働監視（無料で動くのは1つ）や Route 53 のヘルスチェックなどで定期的に呼ぶ。
    ワーカーの `/healthz` は外から届かないので、ECS のコンテナの見張り（タスク定義の healthCheck）で見る
