@@ -52,15 +52,18 @@ from sakini_worker.engine.base import (
 from sakini_worker.engine.prompts import (
     AGENT_PROMPT_VERSIONS,
     DEFAULT_STRICTNESS,
+    DEFAULT_TALK_PROMPT,
     END_MARKER,
     JUDGE_PROMPT_VERSIONS,
-    TALK_PROMPT_VERSION,
+    TALK_PROMPTS_WITH_LENGTH_CHECK,
     build_agent_system_prompt,
     build_agent_talk_system_prompt,
     build_judge_system_prompt,
+    check_talk_prompt,
     concern_definitions,
     first_reply_prefix,
     judge_user_message,
+    message_length_of,
     opening_user_message,
     safety_review_system_prompt,
     safety_review_user_message,
@@ -68,6 +71,7 @@ from sakini_worker.engine.prompts import (
     talk_day_start_prefix,
     talk_day_turn_note,
     talk_last_turn_note,
+    talk_length_note,
 )
 from sakini_worker.thinking import thinking_off
 
@@ -250,6 +254,9 @@ class SimpleClaudeEngine:
         judge_prompt: str = "v5",
         agent_prompt: str = "v2",
         agent_thinking: str = "off",
+        # 数日の会話の版（本番は talk-v5。talk-v6 は字数の決まりを強めた版で、評価で選ぶ。
+        # 設計判断 233）
+        talk_prompt: str = DEFAULT_TALK_PROMPT,
     ) -> None:
         if judge_prompt not in JUDGE_PROMPT_VERSIONS:
             known = ", ".join(JUDGE_PROMPT_VERSIONS)
@@ -260,6 +267,7 @@ class SimpleClaudeEngine:
         if agent_thinking not in AGENT_THINKING_LEVELS:
             known = ", ".join(AGENT_THINKING_LEVELS)
             raise ValueError(f"unknown agent thinking: {agent_thinking} (known: {known})")
+        check_talk_prompt(talk_prompt)
         self._client = client if client is not None else anthropic.Anthropic()
         self.conversation_model = conversation_model
         self.judge_model = judge_model
@@ -268,6 +276,7 @@ class SimpleClaudeEngine:
         self.judge_prompt = judge_prompt
         self.agent_prompt = agent_prompt
         self.agent_thinking = agent_thinking
+        self.talk_prompt = talk_prompt
         # 指示の版を、会話の記録で見分けられるようにする（どちらも v0 なら 0.1.0 のまま）
         labels = [
             f"{kind}-{version}"
@@ -280,9 +289,7 @@ class SimpleClaudeEngine:
         if labels:
             self.version = f"{SimpleClaudeEngine.version}+{'.'.join(labels)}"
         # 数日の会話（設計判断 197）で記録する版。日に分けた指示と安全の確かめの版を足す
-        self.talk_version = (
-            f"{self.version}{'.' if '+' in self.version else '+'}{TALK_PROMPT_VERSION}"
-        )
+        self.talk_version = f"{self.version}{'.' if '+' in self.version else '+'}{talk_prompt}"
         # 安全の確かめで勧誘の前ぶれも書き出すか
         # （判定の指示を v3 以前に戻したときは、前ぶれを知らせない）
         self.review_signs = judge_prompt in ("v4", "v5")
@@ -434,12 +441,15 @@ class SimpleClaudeEngine:
         cfg: NightConfig,
         *,
         strictness: str = DEFAULT_STRICTNESS,
+        length: tuple[str, int] | None = None,
     ) -> list[dict[str, Any]]:
         """数日の会話で、side が次の発言（turn = len(transcript)）をするときの messages。
         自分の発言は assistant、相手の発言は user。日の切れ目の知らせと、その日の最後の発言の
         知らせは、相手の発言（user）に添える。並べ方はその日の中では変わらない
         （プロンプトキャッシュが効くように）。strictness は話す側の段階（その日の最後の発言の
-        知らせの言い回しを変える。設計判断 226）。"""
+        知らせの言い回しを変える。設計判断 226）。length は話す側の長さの設定（文の数と字数の上限。
+        talk-v6 だけ渡す）。渡すと、どの user の最後にも長さの知らせを添え、その日の最後の発言の
+        知らせに字数を入れる（設計判断 233）。"""
         parts: list[list[str]] = []
 
         def add(role: str, content: str) -> None:
@@ -468,8 +478,20 @@ class SimpleClaudeEngine:
             elif starts_day:
                 content = talk_day_start_prefix(day) + content
             add("user", content)
+        if length is not None:
+            # 発言を書く直前に読む位置に字数を置く。どの user にも同じ形で添えるので、その日の中では
+            # 前の発言の並びが変わらない（プロンプトキャッシュが効く）
+            note = talk_length_note(*length)
+            for part in parts:
+                if part[0] == "user":
+                    part[1] += "\n\n" + note
         if next_turn % cfg.turns == cfg.turns - 1:
-            add("user", talk_last_turn_note(cfg.final, strictness))
+            add(
+                "user",
+                talk_last_turn_note(
+                    cfg.final, strictness, chars=length[1] if length is not None else None
+                ),
+            )
         return [{"role": role, "content": content} for role, content in parts]
 
     def _speak_talk(
@@ -493,6 +515,7 @@ class SimpleClaudeEngine:
                 day=cfg.day,
                 talk_days=cfg.talk_days,
                 my_turns=my_turns,
+                talk_prompt=self.talk_prompt,
             ),
             messages=self._talk_history_for(
                 side,
@@ -500,6 +523,11 @@ class SimpleClaudeEngine:
                 transcript,
                 cfg,
                 strictness=strictness_of(me.style),
+                length=(
+                    message_length_of(me.style)
+                    if self.talk_prompt in TALK_PROMPTS_WITH_LENGTH_CHECK
+                    else None
+                ),
             ),
             cache_control={"type": "ephemeral"},
             **self._thinking_options(),

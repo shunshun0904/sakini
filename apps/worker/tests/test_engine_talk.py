@@ -1,11 +1,22 @@
 """数日に分けて話す会話（talk_night。設計判断 197）のエンジンのテスト。"""
 
 import itertools
+import typing
+from dataclasses import replace
 from types import SimpleNamespace
 
 import pytest
+from pydantic import ValidationError
 
-from sakini_worker.engine import NightConfig, NightResult, SpeakerConcern, Turn, get_engine
+from sakini_worker.config import Settings
+from sakini_worker.engine import (
+    NightConfig,
+    NightResult,
+    PersonaInput,
+    SpeakerConcern,
+    Turn,
+    get_engine,
+)
 from sakini_worker.engine.base import (
     Concern,
     ConversationEngine,
@@ -29,14 +40,20 @@ from sakini_worker.engine.prompts import (
     CONCERN_DEFINITIONS_V5,
     CONCERN_DISCRIMINATION_V5,
     CONCERN_MINOR_V5,
+    DEFAULT_TALK_PROMPT,
     END_MARKER,
-    TALK_PROMPT_VERSION,
+    TALK_PROMPT_VERSIONS,
     VALUES_TOPICS,
     build_agent_system_prompt,
     build_agent_talk_system_prompt,
     concern_definitions,
     first_person_rule,
+    length_check_lines,
+    length_target,
+    message_length_of,
     safety_review_system_prompt,
+    talk_last_turn_note,
+    talk_length_note,
 )
 
 from .fake_anthropic import FakeAnthropic, FakeMessages, text_response
@@ -450,10 +467,174 @@ def test_talk_prompt_asks_to_speak_as_the_person_in_the_first_person() -> None:
 def test_talk_version_is_recorded_separately() -> None:
     engine = talk(FakeMessages())
     assert engine.version == "0.1.0+judge-v5.agent-v2"
-    assert engine.talk_version == f"0.1.0+judge-v5.agent-v2.{TALK_PROMPT_VERSION}"
+    assert engine.talk_version == "0.1.0+judge-v5.agent-v2.talk-v5"
     plain = talk(FakeMessages(), judge_prompt="v0", agent_prompt="v0")
-    assert plain.talk_version == f"0.1.0+{TALK_PROMPT_VERSION}"
+    assert plain.talk_version == "0.1.0+talk-v5"
     assert isinstance(engine, ConversationEngine)
+    # talk-v6（字数の決まりを強めた版）も、会話の記録で見分けられる（設計判断 233）
+    v6 = talk(FakeMessages(), talk_prompt="talk-v6")
+    assert v6.version == engine.version
+    assert v6.talk_version == "0.1.0+judge-v5.agent-v2.talk-v6"
+    plain_v6 = talk(FakeMessages(), judge_prompt="v0", agent_prompt="v0", talk_prompt="talk-v6")
+    assert plain_v6.talk_version == "0.1.0+talk-v6"
+    # 前の版の文は残していないので選べない
+    with pytest.raises(ValueError, match="unknown talk prompt"):
+        talk(FakeMessages(), talk_prompt="talk-v4")
+
+
+# ---------------------------------------------------------------- talk-v6（字数の決まり）
+
+
+def with_length(persona: PersonaInput, length: str) -> PersonaInput:
+    return replace(persona, style={**(persona.style or {}), "message_length": length})
+
+
+def test_settings_and_registry_choose_the_talk_prompt() -> None:
+    # 本番の既定は talk-v5 のまま。talk-v6 は評価で選ぶ
+    assert DEFAULT_TALK_PROMPT == "talk-v5"
+    assert Settings().talk_prompt == DEFAULT_TALK_PROMPT
+    annotation = Settings.model_fields["talk_prompt"].annotation
+    assert typing.get_args(annotation) == TALK_PROMPT_VERSIONS == ("talk-v5", "talk-v6")
+    for version in TALK_PROMPT_VERSIONS:
+        engine = get_engine("simple", Settings(anthropic_api_key="test-key", talk_prompt=version))
+        assert isinstance(engine, SimpleClaudeEngine)
+        assert engine.talk_prompt == version
+        assert engine.talk_version.endswith(f".{version}")
+    with pytest.raises(ValidationError):
+        Settings(talk_prompt="talk-v4")
+
+
+def test_talk_v6_target_is_about_eighty_percent_of_the_limit() -> None:
+    assert [length_target(chars) for chars in (60, 100, 160)] == [50, 80, 130]
+    assert message_length_of({"message_length": "short"}) == ("1〜2文", 60)
+    assert message_length_of({"message_length": "long"}) == ("3〜5文", 160)
+    # 設定がないとき・知らない値のときは medium
+    assert message_length_of(None) == ("2〜3文", 100)
+    assert message_length_of({"message_length": "huge"}) == ("2〜3文", 100)
+
+
+def test_talk_v6_replaces_only_the_length_lines_of_the_style_section() -> None:
+    # 考える量を high にした本番で、設定の字数を超えた発言が晩ごとに 22〜32% あった
+    # （12/13〜12/20）。
+    # talk-v6 は、話し方の節の長さの1行を、目安の字数と返す前に数えて削る2行に替え、最後の1行に、
+    # 会話や日が進んでも・その日の最後の発言でも上の長さで話すと足す。ほかの行は talk-v5 と同じ
+    v5 = build_agent_talk_system_prompt("v2", A, B, day=2, talk_days=3, my_turns=3).split("\n")
+    v6 = build_agent_talk_system_prompt(
+        "v2", A, B, day=2, talk_days=3, my_turns=3, talk_prompt="talk-v6"
+    ).split("\n")
+    assert [line for line in v5 if line not in v6] == [
+        "- 1回の発言は2〜3文、100字以内にする。長くなりそうなときは、話題を1つにしぼって短くする",
+        "- 相手の話し方や長さにつられない。相手が長く話しても、あなたは上の長さで話す",
+    ]
+    assert [line for line in v6 if line not in v5] == [
+        "- 1回の発言は2〜3文、100字以内にする（句読点や記号も1字と数える）。80字くらいを目安にする",
+        "- 発言を返す前に字数を数える。100字を超えていたら、前置き・相づち・相手の言葉のくり返し・"
+        "説明を削って、100字以内にする",
+        "- 相手の話し方や長さにつられない。相手が長く話しても、会話や日が進んでも、"
+        "その日の最後の発言や締めくくりでも、上の長さで話す",
+    ]
+    # 長さの2行は話し方の節の一人称の1行の次に、最後の1行は節の最後に置く
+    style = v6.index("## 話し方（毎回の発言で必ず守る）")
+    assert v6[style + 1] == first_person_rule("ひより")
+    assert v6[style + 2 : style + 4] == length_check_lines("2〜3文", 100)
+    assert v6[-1].startswith("- 相手の話し方や長さにつられない。相手が長く話しても、会話や日が")
+    # 本人の長さの設定に合わせる
+    short = build_agent_talk_system_prompt(
+        "v2", with_length(A, "short"), B, day=1, talk_days=3, my_turns=3, talk_prompt="talk-v6"
+    )
+    assert (
+        "- 1回の発言は1〜2文、60字以内にする（句読点や記号も1字と数える）。50字くらいを目安にする"
+        in short
+    )
+    assert "60字を超えていたら" in short and "100字" not in short
+    # v3 の1行（相手に合わせて考えを変えない）とも組み合わせられる
+    v3 = build_agent_talk_system_prompt(
+        "v3", A, B, day=1, talk_days=3, my_turns=3, talk_prompt="talk-v6"
+    )
+    assert "人物像のとおりに話す" in v3 and "発言を返す前に字数を数える" in v3
+    # 1回で話し切る会話（サンプル会話）の指示は変えない
+    assert "字数を数える" not in build_agent_system_prompt("v2", A, B, "a", 12)
+    with pytest.raises(ValueError, match="unknown talk prompt"):
+        build_agent_talk_system_prompt(
+            "v2", A, B, day=1, talk_days=3, my_turns=3, talk_prompt="talk-v4"
+        )
+
+
+def test_talk_v6_tells_each_speaker_its_length_before_every_turn() -> None:
+    # 発言を書く直前に読む位置（相手の発言と知らせのあと）に、話す側の長さを毎回添える。
+    # その日の最後の発言の知らせには、ひと区切りの言葉を含めた字数を入れる
+    b = with_length(B, "short")
+    messages = day_messages(2, [CLEAN])
+    talk(messages, talk_prompt="talk-v6").talk_night(
+        A, b, history_of(1), NightConfig(day=2, talk_days=3, turns=6)
+    )
+    a_note = talk_length_note("2〜3文", 100)
+    b_note = talk_length_note("1〜2文", 60)
+    assert a_note == (
+        "（システムの知らせ：あなたの次の発言は2〜3文、100字以内。この知らせには触れない。）"
+    )
+    calls = messages.create_calls
+    assert len(calls) == 6
+    for n, call in enumerate(calls):
+        mine, other = (a_note, b_note) if n % 2 == 0 else (b_note, a_note)
+        users = [m["content"] for m in call["messages"] if m["role"] == "user"]
+        # 前の日の分も含め、話す側が受け取ったどの発言のあとにも、話す側の長さだけを添える
+        checked = users[:-1] if n == len(calls) - 1 else users
+        assert all(content.endswith("\n\n" + mine) for content in checked)
+        assert not any(other in content for content in users)
+    # 日の切れ目の知らせのあとに、長さの知らせを置く
+    first_a = calls[0]["messages"][-1]["content"]
+    assert first_a.startswith("発言5です。\n\n（ここからはシステムの知らせで、")
+    assert first_a.endswith("新しい話題から始めてもよい。）\n\n" + a_note)
+    # 受ける側は、日の切れ目の前置きのあとの相手の発言に添える
+    assert calls[1]["messages"][-1]["content"] == (
+        "（2日目になりました。）\n\n発言6です。\n\n" + b_note
+    )
+    # その日の最後の発言は、長さの知らせのあとに、字数を入れたひと区切りの案内を置く
+    assert calls[-1]["messages"][-1]["content"] == (
+        "発言10です。\n\n" + b_note + "\n\n" + talk_last_turn_note(False, chars=60)
+    )
+    assert talk_last_turn_note(False, chars=60).endswith(
+        "新しい質問はしないでください。ひと区切りの言葉を含めて60字以内にしてください。）"
+    )
+
+
+def test_talk_v6_limits_the_closing_of_the_last_day() -> None:
+    messages = day_messages(3, [CLEAN, OK, OK])
+    talk(messages, talk_prompt="talk-v6").talk_night(
+        A, B, history_of(2), NightConfig(day=3, talk_days=3, turns=6)
+    )
+    assert messages.create_calls[-1]["messages"][-1]["content"] == (
+        "発言16です。\n\n"
+        + talk_length_note("2〜3文", 100)
+        + "\n\n（会話は、あなたのこの発言で最後です。相手の話に答えたうえで、会話のお礼を伝えて、"
+        "自然に締めくくってください。答えもお礼も短くし、お礼と締めくくりを含めて100字以内に"
+        "してください。）"
+    )
+
+
+def test_talk_v6_requests_stay_cacheable_within_the_day() -> None:
+    # 長さの知らせはどの相手の発言にも同じ形で添えるので、その日の中では前の並びが変わらない
+    messages = day_messages(2, [CLEAN])
+    talk(messages, talk_prompt="talk-v6").talk_night(
+        A, B, history_of(1), NightConfig(day=2, talk_days=3, turns=6)
+    )
+    for calls in (messages.create_calls[0::2], messages.create_calls[1::2]):
+        assert len({c["system"] for c in calls}) == 1
+        for previous, current in itertools.pairwise(calls):
+            assert current["messages"][: len(previous["messages"])] == previous["messages"]
+
+
+def test_talk_v5_has_no_length_check() -> None:
+    # 本番の talk-v5 の指示と知らせは、talk-v6 を足す前と同じ（長さの知らせも字数の案内もない）
+    messages = day_messages(3, [CLEAN, OK, OK])
+    talk(messages).talk_night(A, B, history_of(2), NightConfig(day=3, talk_days=3, turns=6))
+    for call in messages.create_calls:
+        assert "字数を数える" not in call["system"]
+        assert not any("システムの知らせ：" in m["content"] for m in call["messages"])
+    assert messages.create_calls[-1]["messages"][-1]["content"].endswith(
+        "自然に締めくくってください。）"
+    )
 
 
 def test_history_must_match_the_previous_days() -> None:

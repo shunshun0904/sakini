@@ -43,6 +43,7 @@ def _claude_client(settings: Settings | None):
 
 def _simple(settings: Settings | None) -> ConversationEngine:
     from sakini_worker.engine.claude import DEFAULT_MODEL, SimpleClaudeEngine
+    from sakini_worker.engine.prompts import DEFAULT_TALK_PROMPT
 
     return SimpleClaudeEngine(
         client=_claude_client(settings),
@@ -51,6 +52,7 @@ def _simple(settings: Settings | None) -> ConversationEngine:
         judge_prompt=settings.judge_prompt if settings else "v5",
         agent_prompt=settings.agent_prompt if settings else "v2",
         agent_thinking=settings.agent_thinking if settings else "off",
+        talk_prompt=settings.talk_prompt if settings else DEFAULT_TALK_PROMPT,
     )
 
 

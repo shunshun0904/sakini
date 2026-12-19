@@ -1740,6 +1740,42 @@ def test_runner_puts_the_strictness_into_the_talk_over_nights(
     )
 
 
+def test_runner_uses_the_talk_prompt_from_the_settings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # --talk-prompt（字数の決まりを強めた talk-v6。設計判断 233）は、設定を通して
+    # 本番のエンジンに渡る
+    monkeypatch.setattr(registry, "_claude_client", eval_run._routed_claude_client)
+    fake = eval_run._SharedClient(lambda _s: eval_run._FakeClaude(lambda model: model))
+    ctx = _nights_context(
+        "check-fake-claude",
+        generator="claude",
+        base_factory=fake,
+        settings=Settings(talk_prompt="talk-v6"),
+    )
+    out = eval_run.Output(tmp_path / "v39")
+    assert asyncio.run(eval_run.run_all(CASES[:1], 1, ctx, out)) == {"ok": 1}
+    agents = _agent_prompts(tmp_path / "v39", CASES[0].id)
+    assert len(agents) == 6
+    assert all("発言を返す前に字数を数える" in a for a in agents)
+    # 既定（本番の talk-v5）には入らない
+    plain = eval_run.Output(tmp_path / "baseline")
+    base = _nights_context("check-fake-claude", generator="claude", base_factory=fake)
+    assert asyncio.run(eval_run.run_all(CASES[:1], 1, base, plain)) == {"ok": 1}
+    assert not any("字数を数える" in a for a in _agent_prompts(tmp_path / "baseline", CASES[0].id))
+
+
+def test_talk_prompt_is_only_for_the_talk_over_nights(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # 1回で話し終える前の流れは日に分けた指示を使わないので、talk-v6 を選んでも同じ結果になる
+    monkeypatch.setattr(sys, "argv", ["run.py", "--talk-prompt", "talk-v6"])
+    with pytest.raises(SystemExit) as exc:
+        eval_run.main()
+    assert exc.value.code == 2
+    assert "--talk-prompt は --talk nights で使う" in capsys.readouterr().err
+
+
 def test_deferral_phrases_are_counted_by_their_wording() -> None:
     counted = [
         "それは本人に聞いてみますね",

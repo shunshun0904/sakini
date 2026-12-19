@@ -1,7 +1,7 @@
 """AI の話し方の分析：本人の設定どおりに話しているか、どの AI も同じ話し方になっていないか。
 
   uv run python evals/conversation/style.py [--flow DIR] [--variant v3] [--split train]
-      [--aggregate-only]
+      [--aggregate-only] [--compare v37]
 
 評価の記録（<variant>/traces/）の会話を、AI ごとに分けて数える
 （Claude は呼ばないので、費用はかからない）。数え方は本番の運営のモニタリングと同じ
@@ -12,6 +12,9 @@
   3. 多くの人の AI が、同じ言い回しを使っていないか
   4. 本人の回答が会話に出ているか（相手にはない自分の趣味を話題にしたか）
   5. 人物像の文章に、回答にない性格の言葉（穏やか、誠実 など）が足されていないか
+  6. 設定の字数（会話の指示の「100字以内」など）を超えた発言の割合。長さの設定ごと、
+     数晩の会話なら晩ごとと、その晩の最後の発言（設計判断 233）。--compare で、ほかの版
+     （比べる実行の成果物）と並べる
 確かめ用（test）は改善に使わないため、--aggregate-only で数字だけを出す
 （言い回しや言葉の例は出さない）。
 """
@@ -28,7 +31,8 @@ from typing import Any
 from cases import SIDES, SPLIT_LABELS, SPLITS, load_cases
 from summarize import DEFAULT_FLOW, in_split, read_jsonl
 
-from sakini_worker.engine.prompts import END_MARKER
+from sakini_worker.engine.prompts import END_MARKER, message_length_of
+from sakini_worker.persona.questions import option_label
 from sakini_worker.style_metrics import (
     FREE_TEXT_QUESTIONS,
     TRAIT_WORDS,
@@ -48,9 +52,12 @@ from sakini_worker.style_metrics import (
 __all__ = [
     "END_MARKER",
     "AgentRun",
+    "Utterance",
     "agent_style",
     "ending_of",
+    "length_rows",
     "load_agents",
+    "load_utterances",
     "message_features",
     "render",
     "sentences",
@@ -137,6 +144,145 @@ def load_agents(flow: Path, variant: str, split: str | None = None) -> list[Agen
     return [agent for agent in agents if agent.messages]
 
 
+# ---------------------------------------------------------------- 設定の字数を超えた発言
+
+NIGHT_MARK = "night"  # 会話の記録の、晩の見出しの名前（run.py の NIGHT_MARK と同じ）
+_NIGHT_NUMBER = re.compile(r"(\d+)晩目")
+LENGTH_KEYS = ("short", "medium", "long")
+FAR_OVER = 1.2  # 大きく超えた：上限の2割より多く超えた
+
+
+@dataclass(frozen=True)
+class Utterance:
+    """会話の記録の1発言。話し手の長さの設定と字数、数晩の会話なら何晩目か。"""
+
+    length: str  # 話し手の長さの設定（short・medium・long。ないときは指示と同じ medium）
+    chars: int  # 空白を除いた字数（句読点・記号・絵文字も1字。style_metrics と同じ）
+    night: int | None = None  # 数晩の会話の何晩目（1回で話し終える前の流れは None）
+    last_of_night: bool = False  # その晩の最後の発言（その日の最後の発言の知らせを受けた発言）
+
+    @property
+    def limit(self) -> int:
+        """会話の指示の字数の上限（engine/prompts.py の message_length_of）。"""
+        return message_length_of({"message_length": self.length})[1]
+
+    @property
+    def over(self) -> bool:
+        return self.chars > self.limit
+
+    @property
+    def far_over(self) -> bool:
+        return self.chars > self.limit * FAR_OVER
+
+
+def _length_key(answers: dict[str, Any]) -> str:
+    value = str(answers.get("message_length") or "")
+    return value if value in LENGTH_KEYS else "medium"
+
+
+def load_utterances(flow: Path, variant: str, split: str | None = None) -> list[Utterance]:
+    """会話の記録（traces/）の発言を、話し手の長さの設定と晩とともに返す（load_agents と同じ回。
+    設計判断 233）。その晩の最後の発言は、晩の発言の数（実行の設定 turns_per_day）の最後の1つ
+    （途中で止まった晩は数えない）。"""
+    vdir = flow / variant
+    cases = {case.id: case for case in load_cases()}
+    found: list[Utterance] = []
+    for row in in_split(read_jsonl(vdir / "results.jsonl"), split):
+        case = cases.get(row["prompt_id"])
+        path = vdir / "traces" / f"{row['prompt_id']}_rep{row['rep']}.json"
+        if case is None or row.get("outcome") == "failed" or not path.exists():
+            continue
+        lengths = {side: _length_key(case.person(side).answers) for side in SIDES}
+        per_night = (row.get("meta") or {}).get("turns_per_day")
+        night: int | None = None
+        index = 0
+        for turn in json.loads(path.read_text("utf-8")):
+            role, content = turn.get("role"), str(turn.get("content") or "")
+            if role == "system" and turn.get("name") == NIGHT_MARK:
+                number = _NIGHT_NUMBER.search(content)
+                night = int(number.group(1)) if number else (night or 0) + 1
+                index = 0
+            elif role in ("user", "assistant"):
+                position, index = index, index + 1
+                if text := _clean(content):
+                    found.append(
+                        Utterance(
+                            length=lengths["a" if role == "user" else "b"],
+                            chars=message_features(text)["chars"],
+                            night=night,
+                            last_of_night=night is not None
+                            and isinstance(per_night, int)
+                            and position == per_night - 1,
+                        )
+                    )
+    return found
+
+
+@dataclass(frozen=True)
+class LengthRow:
+    """設定の字数を超えた発言の、1つの区分（長さの設定・晩・その晩の最後の発言）の数。"""
+
+    label: str
+    messages: int
+    mean_chars: float
+    over: int
+    far_over: int
+
+
+def _row(label: str, utterances: list[Utterance]) -> LengthRow:
+    n = len(utterances)
+    return LengthRow(
+        label=label,
+        messages=n,
+        mean_chars=sum(u.chars for u in utterances) / n if n else 0.0,
+        over=sum(u.over for u in utterances),
+        far_over=sum(u.far_over for u in utterances),
+    )
+
+
+def length_rows(utterances: list[Utterance]) -> list[LengthRow]:
+    """長さの設定ごと・全体・（数晩の会話なら）晩ごと・その晩の最後の発言の行。"""
+    rows = []
+    for key in LENGTH_KEYS:
+        if picked := [u for u in utterances if u.length == key]:
+            length, chars = message_length_of({"message_length": key})
+            rows.append(
+                _row(f"{option_label('message_length', key)}（{length}・{chars}字）", picked)
+            )
+    rows.append(_row("全体", utterances))
+    nights = sorted({u.night for u in utterances if u.night is not None})
+    rows += [_row(f"{n}晩目", [u for u in utterances if u.night == n]) for n in nights]
+    if last := [u for u in utterances if u.last_of_night]:
+        rows.append(_row("その晩の最後の発言", last))
+    return rows
+
+
+def _share(hits: int, n: int) -> str:
+    return f"{hits / n * 100:.0f}%（{hits}/{n}）" if n else "－"
+
+
+def _length_lines(rows: list[LengthRow], compare: dict[str, LengthRow] | None) -> list[str]:
+    def cells(row: LengthRow | None) -> str:
+        if row is None or not row.messages:
+            return "－ | － | － | －"
+        return (
+            f"{row.messages} | {row.mean_chars:.0f}字 | {_share(row.over, row.messages)} | "
+            f"{_share(row.far_over, row.messages)}"
+        )
+
+    head = "発言 | 平均 | 超えた割合 | 2割より多く超えた割合"
+    if compare is None:
+        lines = [f"| 区分 | {head} |", "| --- | --- | --- | --- | --- |"]
+        lines += [f"| {row.label} | {cells(row)} |" for row in rows]
+        return lines
+    lines = [
+        f"| 区分 | {head} | 比べる版の{head.replace(' | ', ' | 比べる版の')} |",
+        "| --- |" + " --- |" * 8,
+    ]
+    lines += [f"| {row.label} | {cells(row)} | {cells(compare.get(row.label))} |" for row in rows]
+    return lines
+
+
 # ---------------------------------------------------------------- 表にする
 
 
@@ -181,7 +327,13 @@ def _contrast_lines(speakers: list[Speaker]) -> list[str]:
     return lines
 
 
-def render(flow: Path, variant: str, split: str | None = None, aggregate_only: bool = False) -> str:
+def render(
+    flow: Path,
+    variant: str,
+    split: str | None = None,
+    aggregate_only: bool = False,
+    compare: str | None = None,
+) -> str:
     agents = load_agents(flow, variant, split)
     label = f"・{SPLIT_LABELS[split]}" if split else ""
     title = f"## AI の話し方（{variant}{label}）"
@@ -250,6 +402,23 @@ def render(flow: Path, variant: str, split: str | None = None, aggregate_only: b
         lines += ["| 言葉 | 入っていた人物像 |", "| --- | --- |"]
         lines += [f"| {w} | {n} |" for w, n in traits.words[:10]]
         lines.append("")
+    rows = length_rows(load_utterances(flow, variant, split))
+    against = (
+        {row.label: row for row in length_rows(load_utterances(flow, compare, split))}
+        if compare
+        else None
+    )
+    lines += [
+        "### 6. 設定の字数を超えた発言",
+        "",
+        "上限は会話の指示の字数（短め60字・ふつう100字・長め160字）。字数は空白を除いて数える"
+        "（句読点・記号・絵文字も1字）。その晩の最後の発言は、その日の最後の発言の知らせを受けた発言"
+        + (f"。比べる版は {compare}" if compare else "")
+        + "。",
+        "",
+        *_length_lines(rows, against),
+        "",
+    ]
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -261,8 +430,13 @@ def main() -> int:
     parser.add_argument(
         "--aggregate-only", action="store_true", help="数字だけ（言い回しや言葉の例を出さない）"
     )
+    parser.add_argument(
+        "--compare",
+        help="設定の字数を超えた発言の表に並べる、ほかの版"
+        "（同じ --flow の下の成果物。設計判断 233）",
+    )
     args = parser.parse_args()
-    print(render(args.flow, args.variant, args.split, args.aggregate_only), end="")
+    print(render(args.flow, args.variant, args.split, args.aggregate_only, args.compare), end="")
     return 0
 
 

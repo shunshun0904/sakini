@@ -124,6 +124,7 @@ from sakini_worker.engine.prompts import (  # noqa: E402
     END_MARKER,
     JUDGE_PROMPT_VERSIONS,
     STRICTNESS_LEVELS,
+    TALK_PROMPT_VERSIONS,
     persona_writer_system_prompt,
 )
 from sakini_worker.matching import Candidate  # noqa: E402
@@ -1499,6 +1500,12 @@ def main() -> int:
         "nights＝数晩の会話（今の本番。設計判断 197）",
     )
     parser.add_argument(
+        "--talk-prompt",
+        choices=TALK_PROMPT_VERSIONS,
+        help="数晩の会話の、日に分けた指示と知らせの版（既定は本番の設定＝talk-v5。"
+        "talk-v6 は字数の決まりを強めた版。--talk nights で使う。設計判断 233）",
+    )
+    parser.add_argument(
         "--talk-days", type=int, default=DEFAULT_TALK_DAYS, help="数晩の会話の晩の数"
     )
     parser.add_argument(
@@ -1530,6 +1537,9 @@ def main() -> int:
         parser.error("--max-cost-usd は 0 より大きくする")
     if args.engine == "check-withheld" and args.talk != "nights":
         parser.error("--engine check-withheld は --talk nights で使う")
+    if args.talk_prompt and args.talk_prompt != "talk-v5" and args.talk != "nights":
+        # 1回で話し終える前の流れは、日に分けた指示を使わないので、版を変えても同じ結果になる
+        parser.error("--talk-prompt は --talk nights で使う")
     raw = load_raw()
     cases = load_cases()
     if problems := validate(cases, raw):
@@ -1561,6 +1571,8 @@ def main() -> int:
         overrides["agent_prompt"] = args.agent_prompt
     if args.agent_thinking:
         overrides["agent_thinking"] = args.agent_thinking
+    if args.talk_prompt:
+        overrides["talk_prompt"] = args.talk_prompt
     settings = Settings(**overrides)
     fake = args.engine in ("check-fake-claude", "check-wrong-model")
     if fake:
@@ -1575,7 +1587,8 @@ def main() -> int:
     paid = not fake and (args.engine == "simple" or generator == "claude")
     if args.talk == "nights":
         print(
-            f"数晩の会話で試します（{args.talk_days}晩×{args.turns_per_day}発言。設計判断 197）",
+            f"数晩の会話で試します（{args.talk_days}晩×{args.turns_per_day}発言、"
+            f"{settings.talk_prompt}。設計判断 197）",
             file=sys.stderr,
         )
     if args.strictness:
@@ -1628,6 +1641,8 @@ def main() -> int:
             "talk": args.talk,
             "talk_days": args.talk_days if args.talk == "nights" else None,
             "turns_per_day": args.turns_per_day if args.talk == "nights" else None,
+            # 数晩の会話の指示と知らせの版（設計判断 233）
+            "talk_prompt": settings.talk_prompt if args.talk == "nights" else None,
             # 両方の人物像に入れた段階（None は作った人物像のまま。設計判断 226）
             "strictness": args.strictness,
             "max_cost_usd": args.max_cost_usd,
