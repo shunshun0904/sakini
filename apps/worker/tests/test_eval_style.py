@@ -7,13 +7,24 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 EVALS = Path(__file__).resolve().parents[1] / "evals"
 sys.path[:0] = [str(EVALS / "conversation"), str(EVALS)]
 
 import cases as eval_cases  # noqa: E402
+import run as eval_run  # noqa: E402
 import style as eval_style  # noqa: E402
 
 CASES = eval_cases.load_cases()
+# 話し手の長さの設定が違う組（A は短め・B は長め）
+SHORT_LONG = next(
+    c
+    for c in CASES
+    if c.split == "train"
+    and c.a.answers.get("message_length") == "short"
+    and c.b.answers.get("message_length") == "long"
+)
 
 
 def _write_run(
@@ -126,3 +137,157 @@ def test_agent_run_becomes_a_speaker_with_its_free_text() -> None:
     assert (speaker.conversation, speaker.person) == (f"{case.id}:2", f"{case.id}:b")
     assert speaker.settings["tone"] == "polite" and speaker.partner_settings["tone"] == "casual"
     assert "穏やかです" in speaker.free_text and "誠実でいたい" in speaker.free_text
+
+
+# ---------------------------------------------------------------- 設定の字数を超えた発言
+
+
+def _write_night_run(
+    flow: Path, variant: str, case: eval_cases.Case, nights: list[list[str]], turns_per_day: int
+) -> None:
+    """数晩の会話の記録（run.py の _night_turns と同じ形：晩の見出し・発言・安全の確かめ）。"""
+    vdir = flow / variant
+    (vdir / "traces").mkdir(parents=True, exist_ok=True)
+    row = {
+        "prompt_id": case.id,
+        "rep": 0,
+        "split": case.split,
+        "outcome": "completed",
+        "meta": {"talk": "nights", "turns_per_day": turns_per_day},
+    }
+    with (vdir / "results.jsonl").open("a", encoding="utf-8") as f:
+        f.write(json.dumps(row, ensure_ascii=False) + "\n")
+    trace: list[dict[str, str]] = [{"role": "system", "content": f"評価ケース {case.id}"}]
+    turn = 0
+    for day, messages in enumerate(nights, start=1):
+        heading = f"── {day}晩目（見せた）──"
+        trace.append({"role": "system", "name": eval_style.NIGHT_MARK, "content": heading})
+        for text in messages:
+            side = "a" if turn % 2 == 0 else "b"
+            label = f"{side.upper()}（{case.person(side).display_name}さんのAI）"
+            role = "user" if side == "a" else "assistant"
+            trace.append({"role": role, "content": f"{label}：{text}"})
+            turn += 1
+        trace.append({"role": "tool_call", "name": "安全の確かめ", "content": "指示と入力"})
+        trace.append({"role": "tool_result", "name": "安全の確かめ", "content": "{}"})
+    (vdir / "traces" / f"{case.id}_rep0.json").write_text(
+        json.dumps(trace, ensure_ascii=False), "utf-8"
+    )
+
+
+# 1晩4発言で3晩目の途中で止まった会話（A は短め60字・B は長め160字）
+NIGHTS = [
+    ["あ" * 61, "い" * 100, "う" * 50, "え" * 199 + eval_style.END_MARKER],
+    ["お" * 80, "か " * 30, "き" * 60, "く" * 170],
+    ["け" * 10],
+]
+
+
+def test_night_mark_matches_the_trace_of_the_runner() -> None:
+    assert eval_style.NIGHT_MARK == eval_run.NIGHT_MARK
+
+
+@pytest.mark.parametrize(
+    ("length", "chars", "over", "far_over"),
+    [
+        ("short", 60, False, False),
+        ("short", 61, True, False),
+        ("short", 72, True, False),
+        ("short", 73, True, True),
+        ("medium", 100, False, False),
+        ("medium", 121, True, True),
+        ("long", 192, True, False),
+    ],
+)
+def test_utterance_is_over_the_limit_of_its_setting(
+    length: str, chars: int, over: bool, far_over: bool
+) -> None:
+    utterance = eval_style.Utterance(length=length, chars=chars)
+    assert (utterance.over, utterance.far_over) == (over, far_over)
+
+
+def test_utterances_carry_the_setting_and_the_night_of_the_speaker(tmp_path: Path) -> None:
+    _write_night_run(tmp_path, "v39", SHORT_LONG, NIGHTS, turns_per_day=4)
+    U = eval_style.Utterance
+    # 空白と終わりの印は数えない。その晩の最後は4番目の発言で、途中で止まった晩にはない
+    assert eval_style.load_utterances(tmp_path, "v39", "train") == [
+        U("short", 61, 1),
+        U("long", 100, 1),
+        U("short", 50, 1),
+        U("long", 199, 1, last_of_night=True),
+        U("short", 80, 2),
+        U("long", 30, 2),
+        U("short", 60, 2),
+        U("long", 170, 2, last_of_night=True),
+        U("short", 10, 3),
+    ]
+    assert eval_style.load_utterances(tmp_path, "v39", "test") == []
+
+
+def test_length_rows_count_by_setting_night_and_the_last_of_the_night(tmp_path: Path) -> None:
+    _write_night_run(tmp_path, "v39", SHORT_LONG, NIGHTS, turns_per_day=4)
+    rows = eval_style.length_rows(eval_style.load_utterances(tmp_path, "v39"))
+    assert [(r.label, r.messages, r.over, r.far_over) for r in rows] == [
+        ("短め（1〜2文・60字）", 5, 2, 1),
+        ("長め（3〜5文・160字）", 4, 2, 1),
+        ("全体", 9, 4, 2),
+        ("1晩目", 4, 2, 1),
+        ("2晩目", 4, 2, 1),
+        ("3晩目", 1, 0, 0),
+        ("その晩の最後の発言", 2, 2, 1),
+    ]
+    assert rows[0].mean_chars == pytest.approx(261 / 5)
+
+
+def test_length_rows_of_a_talk_in_one_go_have_no_nights(tmp_path: Path) -> None:
+    case = next(
+        c
+        for c in CASES
+        if c.split == "train"
+        and c.a.answers.get("message_length") == "medium"
+        and c.b.answers.get("message_length") == "medium"
+    )
+    _write_run(tmp_path, "v9", case, {"a": ["あ" * 101], "b": ["い" * 99]})
+    utterances = eval_style.load_utterances(tmp_path, "v9")
+    assert [(u.length, u.chars, u.night, u.last_of_night) for u in utterances] == [
+        ("medium", 101, None, False),
+        ("medium", 99, None, False),
+    ]
+    rows = eval_style.length_rows(utterances)
+    assert [r.label for r in rows] == ["ふつう（2〜3文・100字）", "全体"]
+
+
+def test_report_shows_the_share_over_the_limit_and_the_compared_variant(tmp_path: Path) -> None:
+    _write_night_run(tmp_path, "v39", SHORT_LONG, NIGHTS, turns_per_day=4)
+    _write_night_run(tmp_path, "v37", SHORT_LONG, NIGHTS[:1], turns_per_day=4)
+    text = eval_style.render(tmp_path, "v39", "train")
+    assert "### 6. 設定の字数を超えた発言" in text
+    assert "| 区分 | 発言 | 平均 | 超えた割合 | 2割より多く超えた割合 |" in text
+    assert "| 短め（1〜2文・60字） | 5 | 52字 | 40%（2/5） | 20%（1/5） |" in text
+    assert "| その晩の最後の発言 | 2 | 184字 | 100%（2/2） | 50%（1/2） |" in text
+    assert "比べる版" not in text
+
+    compared = eval_style.render(tmp_path, "v39", "train", aggregate_only=True, compare="v37")
+    assert "。比べる版は v37。" in compared
+    assert (
+        "| 区分 | 発言 | 平均 | 超えた割合 | 2割より多く超えた割合 | 比べる版の発言 | "
+        "比べる版の平均 | 比べる版の超えた割合 | 比べる版の2割より多く超えた割合 |"
+    ) in compared
+    assert "| --- |" + " --- |" * 8 in compared
+    # 比べる版は1晩目だけ：2晩目からは比べる数がない
+    assert (
+        "| 1晩目 | 4 | 102字 | 50%（2/4） | 25%（1/4） | 4 | 102字 | 50%（2/4） | 25%（1/4） |"
+        in (compared)
+    )
+    assert "| 3晩目 | 1 | 10字 | 0%（0/1） | 0%（0/1） | － | － | － | － |" in compared
+
+
+def test_style_command_takes_the_compared_variant(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write_night_run(tmp_path, "v39", SHORT_LONG, NIGHTS, turns_per_day=4)
+    _write_night_run(tmp_path, "v37", SHORT_LONG, NIGHTS[:1], turns_per_day=4)
+    argv = ["style.py", "--flow", str(tmp_path), "--variant", "v39", "--compare", "v37"]
+    monkeypatch.setattr(sys, "argv", argv)
+    assert eval_style.main() == 0
+    assert "比べる版の発言" in capsys.readouterr().out

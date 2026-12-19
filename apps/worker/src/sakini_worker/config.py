@@ -58,6 +58,12 @@ class Settings(BaseSettings):
     # ANTHROPIC_TIMEOUT_SECONDS（60秒）は、応答の続きが届くまでの1回の待ち時間に効く（呼び出し
     # 全体の長さではない）
     agent_thinking: Literal["off", "low", "medium", "high", "xhigh", "max"] = Field(default="off")
+    # 数日の会話（毎晩の日次バッチ。設計判断 197）の、日に分けた指示と知らせの版
+    # （engine/prompts.py）。talk-v5 が今の本番。talk-v6 は字数の決まりを強めた版（目安の字数・
+    # 返す前に数えて削る・毎回の長さの知らせ・その日の最後の発言の字数）。考える量を high にした
+    # 本番（2026-12-13 から）で、設定の字数を超えた発言が晩ごとに 22〜32% あったため。評価で
+    # 選べるだけで、本番に入れるかは評価を見てオーナーが決める（設計判断 233）
+    talk_prompt: Literal["talk-v5", "talk-v6"] = Field(default="talk-v5")
     # AIとの会話（設計判断 190）の返事の指示の版（engine/prompts.py）。v3 が今の本番（評価のうえ、
     # オーナーの判断で切り替えた。2026-12-04）。v1 は以前の指示。v2 は評価（設計判断 194）の
     # 改善用で見つかった点を直した版（書かれていないことは本人に聞くよう伝える・指示の書き込みを
