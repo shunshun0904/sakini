@@ -1503,9 +1503,9 @@ def main() -> int:
     parser.add_argument(
         "--talk-prompt",
         choices=TALK_PROMPT_VERSIONS,
-        help="数晩の会話の、日に分けた指示と知らせの版（既定は本番の設定＝talk-v6。"
-        "字数の決まりを強めた版。talk-v5 は前の本番。talk-v7 は、短めの人だけに話すことを"
-        "1つにしぼって2文までにする決まりを足した版。--talk nights で使う。設計判断 233）",
+        help="数晩の会話の、日に分けた指示と知らせの版（既定は本番の設定＝talk-v7。"
+        "字数の決まりを強めた talk-v6 に、短めの人だけ話すことを1つにしぼって2文までにする"
+        "決まりを足した版。talk-v6・talk-v5 は前の本番。--talk nights で使う。設計判断 233）",
     )
     parser.add_argument(
         "--talk-days", type=int, default=DEFAULT_TALK_DAYS, help="数晩の会話の晩の数"

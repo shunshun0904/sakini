@@ -1757,7 +1757,7 @@ def test_runner_uses_the_talk_prompt_from_the_settings(
     agents = _agent_prompts(tmp_path / "v37", CASES[0].id)
     assert len(agents) == 6
     assert not any("字数を数える" in a for a in agents)
-    # 既定（本番の talk-v6。字数の決まりを強めた版）には入る
+    # 既定（本番の talk-v7。talk-v6 と同じく字数の決まりを強めた版）には入る
     plain = eval_run.Output(tmp_path / "baseline")
     base = _nights_context("check-fake-claude", generator="claude", base_factory=fake)
     assert asyncio.run(eval_run.run_all(CASES[:1], 1, base, plain)) == {"ok": 1}
@@ -1768,7 +1768,7 @@ def test_runner_uses_the_talk_prompt_from_the_settings(
 def test_talk_prompt_is_only_for_the_talk_over_nights(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # 1回で話し終える前の流れは日に分けた指示を使わないので、既定（本番の talk-v6）のほかの版を
+    # 1回で話し終える前の流れは日に分けた指示を使わないので、既定（本番の talk-v7）のほかの版を
     # 選んでも同じ結果になる
     monkeypatch.setattr(sys, "argv", ["run.py", "--talk-prompt", "talk-v5"])
     with pytest.raises(SystemExit) as exc:
