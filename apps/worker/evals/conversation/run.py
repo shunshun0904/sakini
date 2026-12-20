@@ -121,6 +121,7 @@ from sakini_worker.engine.claude import (  # noqa: E402
 )
 from sakini_worker.engine.prompts import (  # noqa: E402
     AGENT_PROMPT_VERSIONS,
+    DEFAULT_TALK_PROMPT,
     END_MARKER,
     JUDGE_PROMPT_VERSIONS,
     STRICTNESS_LEVELS,
@@ -1502,8 +1503,8 @@ def main() -> int:
     parser.add_argument(
         "--talk-prompt",
         choices=TALK_PROMPT_VERSIONS,
-        help="数晩の会話の、日に分けた指示と知らせの版（既定は本番の設定＝talk-v5。"
-        "talk-v6 は字数の決まりを強めた版。--talk nights で使う。設計判断 233）",
+        help="数晩の会話の、日に分けた指示と知らせの版（既定は本番の設定＝talk-v6。"
+        "字数の決まりを強めた版。talk-v5 は前の本番。--talk nights で使う。設計判断 233）",
     )
     parser.add_argument(
         "--talk-days", type=int, default=DEFAULT_TALK_DAYS, help="数晩の会話の晩の数"
@@ -1537,7 +1538,7 @@ def main() -> int:
         parser.error("--max-cost-usd は 0 より大きくする")
     if args.engine == "check-withheld" and args.talk != "nights":
         parser.error("--engine check-withheld は --talk nights で使う")
-    if args.talk_prompt and args.talk_prompt != "talk-v5" and args.talk != "nights":
+    if args.talk_prompt and args.talk_prompt != DEFAULT_TALK_PROMPT and args.talk != "nights":
         # 1回で話し終える前の流れは、日に分けた指示を使わないので、版を変えても同じ結果になる
         parser.error("--talk-prompt は --talk nights で使う")
     raw = load_raw()

@@ -5,7 +5,7 @@ name: Anthropic WIF test
 #   smoke：短い呼び出しで、認証と接続を確かめる（費用はごくわずか）
 #   eval ：毎晩の会話と相性の判定の評価セットを動かす（費用がかかる。apps/worker/evals/README.md）
 #          talk で会話の流れを選ぶ（once＝1回で話してから判定する前の流れ、nights＝数晩の会話。設計判断 197）
-#          talk_prompt で数晩の会話の指示と知らせの版を選ぶ（talk-v6＝字数の決まりを強めた版。設計判断 233）
+#          talk_prompt で数晩の会話の指示と知らせの版を選ぶ（talk-v6＝今の本番、talk-v5＝前の本番。設計判断 233）
 #          model で会話・判定・人物像のモデルを選ぶ（作り話の採点は Haiku 5.5 のまま。設計判断 218）
 #   report：過去の eval の成果物（run_id）から、集計とケースごとの判定をログに出し直す（Claude は呼ばない）
 #   ai-chat：AIとの会話（話す人の質問への、相手の AI の返事）の評価セットを動かす（費用がかかる。
@@ -59,10 +59,10 @@ on:
         options: [once, nights]
         default: once
       talk_prompt:
-        description: eval の数晩の会話（talk が nights）の指示と知らせの版（talk-v5＝今の本番、talk-v6＝字数の決まりを強めた版。目安の字数・返す前に数えて削る・毎回の長さの知らせ・その日の最後の発言の字数。設計判断 233。talk が once なら talk-v5 のまま）
+        description: eval の数晩の会話（talk が nights）の指示と知らせの版（talk-v6＝今の本番。字数の決まりを強めた版で、目安の字数・返す前に数えて削る・毎回の長さの知らせ・その日の最後の発言の字数、talk-v5＝前の本番。設計判断 233。talk が once なら talk-v6 のまま）
         type: choice
         options: [talk-v5, talk-v6]
-        default: talk-v5
+        default: talk-v6
       strictness:
         description: eval で、両方の人物像に入れる厳密さとノリの段階（none＝入れない。本番で段階を選んでいない人と同じで、指示は既定のふつう。v37 より前の版はきっちり。設計判断 230、strict＝きっちり。段階を入れる前の文、balanced＝ふつう。具体的な事実だけ「本人に聞いてみます」と保留し、好みや気持ちは推測と分かる言い方で答える、playful＝ノリ重視。ふつうに加えて、冗談や「もしも」の話に乗る。設計判断 226）
         type: choice
@@ -218,7 +218,7 @@ jobs:
           fi
           args=(--reps "$REPS" --variant "$VARIANT" --judge-prompt "$JUDGE_PROMPT")
           args+=(--agent-prompt "$AGENT_PROMPT" --agent-thinking "$AGENT_THINKING")
-          # talk-v5 のほかは数晩の会話だけ（run.py が確かめて止める）
+          # 既定（今の本番の talk-v6）のほかは数晩の会話だけ（run.py が確かめて止める）
           args+=(--talk "$TALK" --talk-prompt "$TALK_PROMPT" --model "$MODEL")
           if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
           if [ "$SPLIT" != "all" ]; then args+=(--split "$SPLIT"); fi
