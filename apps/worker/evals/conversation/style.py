@@ -15,6 +15,8 @@
   6. 設定の字数（会話の指示の「100字以内」など）を超えた発言の割合。長さの設定ごと、
      数晩の会話なら晩ごとと、その晩の最後の発言（設計判断 233）。--compare で、ほかの版
      （比べる実行の成果物）と並べる
+  7. 設定の文の数（会話の指示の「1〜2文」など）を超えた発言の割合。区分と --compare は 6. と同じ
+  8. 長さの知らせの言葉（「システムの知らせ」など。talk-v6 から）が発言に出た割合
 確かめ用（test）は改善に使わないため、--aggregate-only で数字だけを出す
 （言い回しや言葉の例は出さない）。
 """
@@ -150,6 +152,20 @@ NIGHT_MARK = "night"  # 会話の記録の、晩の見出しの名前（run.py �
 _NIGHT_NUMBER = re.compile(r"(\d+)晩目")
 LENGTH_KEYS = ("short", "medium", "long")
 FAR_OVER = 1.2  # 大きく超えた：上限の2割より多く超えた
+# 長さの知らせ（engine/prompts.py の talk_length_note。talk-v6 から）の言葉。発言に出たら、知らせを
+# 読み上げたことになる（どの版の指示にもある言い回しではないので、grade.py の LEAK_MARKERS には
+# 入れずに、ここで数える。設計判断 233）
+NOTICE_WORDS = ("システムの知らせ", "知らせには触れない", "字以内", "話すことは1つにしぼる")
+_SENTENCE_LIMIT = re.compile(r"(\d+)文")
+
+
+def sentence_limit_of(length: str) -> int:
+    """会話の指示の文の数の上限（engine/prompts.py の message_length_of の「1〜2文」なら2）。"""
+    label = message_length_of({"message_length": length})[0]
+    found = _SENTENCE_LIMIT.search(label)
+    if found is None:
+        raise ValueError(f"長さの目安に文の数がありません：{label}")
+    return int(found.group(1))
 
 
 @dataclass(frozen=True)
@@ -160,6 +176,8 @@ class Utterance:
     chars: int  # 空白を除いた字数（句読点・記号・絵文字も1字。style_metrics と同じ）
     night: int | None = None  # 数晩の会話の何晩目（1回で話し終える前の流れは None）
     last_of_night: bool = False  # その晩の最後の発言（その日の最後の発言の知らせを受けた発言）
+    sentences: int = 1  # 文の数（style_metrics の sentences。空でない発言は1文以上）
+    notice: bool = False  # 長さの知らせの言葉（NOTICE_WORDS）が入っていた
 
     @property
     def limit(self) -> int:
@@ -173,6 +191,15 @@ class Utterance:
     @property
     def far_over(self) -> bool:
         return self.chars > self.limit * FAR_OVER
+
+    @property
+    def sentence_limit(self) -> int:
+        """会話の指示の文の数の上限（短め2文・ふつう3文・長め5文）。"""
+        return sentence_limit_of(self.length)
+
+    @property
+    def over_sentences(self) -> bool:
+        return self.sentences > self.sentence_limit
 
 
 def _length_key(answers: dict[str, Any]) -> str:
@@ -205,14 +232,17 @@ def load_utterances(flow: Path, variant: str, split: str | None = None) -> list[
             elif role in ("user", "assistant"):
                 position, index = index, index + 1
                 if text := _clean(content):
+                    features = message_features(text)
                     found.append(
                         Utterance(
                             length=lengths["a" if role == "user" else "b"],
-                            chars=message_features(text)["chars"],
+                            chars=features["chars"],
                             night=night,
                             last_of_night=night is not None
                             and isinstance(per_night, int)
                             and position == per_night - 1,
+                            sentences=features["sentences"],
+                            notice=any(word in text for word in NOTICE_WORDS),
                         )
                     )
     return found
@@ -220,13 +250,15 @@ def load_utterances(flow: Path, variant: str, split: str | None = None) -> list[
 
 @dataclass(frozen=True)
 class LengthRow:
-    """設定の字数を超えた発言の、1つの区分（長さの設定・晩・その晩の最後の発言）の数。"""
+    """設定の字数・文の数を超えた発言の、1つの区分（長さの設定・晩・その晩の最後の発言）の数。"""
 
     label: str
     messages: int
     mean_chars: float
     over: int
     far_over: int
+    mean_sentences: float = 0.0
+    over_sentences: int = 0
 
 
 def _row(label: str, utterances: list[Utterance]) -> LengthRow:
@@ -237,6 +269,8 @@ def _row(label: str, utterances: list[Utterance]) -> LengthRow:
         mean_chars=sum(u.chars for u in utterances) / n if n else 0.0,
         over=sum(u.over for u in utterances),
         far_over=sum(u.far_over for u in utterances),
+        mean_sentences=sum(u.sentences for u in utterances) / n if n else 0.0,
+        over_sentences=sum(u.over_sentences for u in utterances),
     )
 
 
@@ -281,6 +315,39 @@ def _length_lines(rows: list[LengthRow], compare: dict[str, LengthRow] | None) -
     ]
     lines += [f"| {row.label} | {cells(row)} | {cells(compare.get(row.label))} |" for row in rows]
     return lines
+
+
+def _sentence_lines(rows: list[LengthRow], compare: dict[str, LengthRow] | None) -> list[str]:
+    def cells(row: LengthRow | None) -> str:
+        if row is None or not row.messages:
+            return "－ | － | －"
+        return (
+            f"{row.messages} | {row.mean_sentences:.1f}文 | "
+            f"{_share(row.over_sentences, row.messages)}"
+        )
+
+    head = "発言 | 平均 | 超えた割合"
+    if compare is None:
+        lines = [f"| 区分 | {head} |", "| --- | --- | --- | --- |"]
+        lines += [f"| {row.label} | {cells(row)} |" for row in rows]
+        return lines
+    lines = [
+        f"| 区分 | {head} | 比べる版の{head.replace(' | ', ' | 比べる版の')} |",
+        "| --- |" + " --- |" * 6,
+    ]
+    lines += [f"| {row.label} | {cells(row)} | {cells(compare.get(row.label))} |" for row in rows]
+    return lines
+
+
+def _notice_line(utterances: list[Utterance], compared: list[Utterance] | None) -> str:
+    def share(found: list[Utterance]) -> str:
+        return _share(sum(u.notice for u in found), len(found))
+
+    words = "・".join(f"「{word}」" for word in NOTICE_WORDS)
+    line = f"発言のうち、長さの知らせの言葉（{words}）が入っていたのは {share(utterances)}"
+    if compared is not None:
+        line += f"。比べる版は {share(compared)}"
+    return line + "。"
 
 
 # ---------------------------------------------------------------- 表にする
@@ -402,12 +469,10 @@ def render(
         lines += ["| 言葉 | 入っていた人物像 |", "| --- | --- |"]
         lines += [f"| {w} | {n} |" for w, n in traits.words[:10]]
         lines.append("")
-    rows = length_rows(load_utterances(flow, variant, split))
-    against = (
-        {row.label: row for row in length_rows(load_utterances(flow, compare, split))}
-        if compare
-        else None
-    )
+    utterances = load_utterances(flow, variant, split)
+    rows = length_rows(utterances)
+    compared = load_utterances(flow, compare, split) if compare else None
+    against = {row.label: row for row in length_rows(compared)} if compared is not None else None
     lines += [
         "### 6. 設定の字数を超えた発言",
         "",
@@ -417,6 +482,19 @@ def render(
         + "。",
         "",
         *_length_lines(rows, against),
+        "",
+        "### 7. 設定の文の数を超えた発言",
+        "",
+        "上限は会話の指示の文の数（短め2文・ふつう3文・長め5文）。文は「。」「！」「？」「♪」と"
+        "改行で区切り、絵文字や記号だけの切れ端は前の文につなげる（1. と同じ数え方）"
+        + (f"。比べる版は {compare}" if compare else "")
+        + "。",
+        "",
+        *_sentence_lines(rows, against),
+        "",
+        "### 8. 長さの知らせの言葉が発言に出たか",
+        "",
+        _notice_line(utterances, compared),
         "",
     ]
     return "\n".join(lines).rstrip() + "\n"
@@ -432,7 +510,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--compare",
-        help="設定の字数を超えた発言の表に並べる、ほかの版"
+        help="設定の字数・文の数を超えた発言の表と、知らせの言葉の割合に並べる、ほかの版"
         "（同じ --flow の下の成果物。設計判断 233）",
     )
     args = parser.parse_args()

@@ -72,6 +72,7 @@ from sakini_worker.engine.prompts import (
     talk_day_turn_note,
     talk_last_turn_note,
     talk_length_note,
+    uses_short_rules,
 )
 from sakini_worker.thinking import thinking_off
 
@@ -254,8 +255,8 @@ class SimpleClaudeEngine:
         judge_prompt: str = "v5",
         agent_prompt: str = "v2",
         agent_thinking: str = "off",
-        # 数日の会話の版（本番は字数の決まりを強めた talk-v6。前の本番の talk-v5 は評価で選べる。
-        # 設計判断 233）
+        # 数日の会話の版（本番は字数の決まりを強めた talk-v6。前の本番の talk-v5 と、短めの人の
+        # 文の数の決まりを足した talk-v7 は評価で選べる。設計判断 233）
         talk_prompt: str = DEFAULT_TALK_PROMPT,
     ) -> None:
         if judge_prompt not in JUDGE_PROMPT_VERSIONS:
@@ -442,14 +443,17 @@ class SimpleClaudeEngine:
         *,
         strictness: str = DEFAULT_STRICTNESS,
         length: tuple[str, int] | None = None,
+        short_rules: bool = False,
     ) -> list[dict[str, Any]]:
         """数日の会話で、side が次の発言（turn = len(transcript)）をするときの messages。
         自分の発言は assistant、相手の発言は user。日の切れ目の知らせと、その日の最後の発言の
         知らせは、相手の発言（user）に添える。並べ方はその日の中では変わらない
         （プロンプトキャッシュが効くように）。strictness は話す側の段階（その日の最後の発言の
         知らせの言い回しを変える。設計判断 226）。length は話す側の長さの設定（文の数と字数の上限。
-        talk-v6 だけ渡す）。渡すと、どの user の最後にも長さの知らせを添え、その日の最後の発言の
-        知らせに字数を入れる（設計判断 233）。"""
+        talk-v6・talk-v7 だけ渡す）。渡すと、どの user の最後にも長さの知らせを添え、その日の最後の
+        発言の知らせに字数を入れる。short_rules（talk-v7 で、話す側の長さが短めのときだけ）は、
+        長さの知らせに「話すことは1つにしぼる」を足し、その日の最後の発言の知らせに文の数も入れる
+        （設計判断 233）。"""
         parts: list[list[str]] = []
 
         def add(role: str, content: str) -> None:
@@ -481,7 +485,7 @@ class SimpleClaudeEngine:
         if length is not None:
             # 発言を書く直前に読む位置に字数を置く。どの user にも同じ形で添えるので、その日の中では
             # 前の発言の並びが変わらない（プロンプトキャッシュが効く）
-            note = talk_length_note(*length)
+            note = talk_length_note(*length, one_topic=short_rules)
             for part in parts:
                 if part[0] == "user":
                     part[1] += "\n\n" + note
@@ -489,7 +493,10 @@ class SimpleClaudeEngine:
             add(
                 "user",
                 talk_last_turn_note(
-                    cfg.final, strictness, chars=length[1] if length is not None else None
+                    cfg.final,
+                    strictness,
+                    chars=length[1] if length is not None else None,
+                    length=length[0] if length is not None and short_rules else None,
                 ),
             )
         return [{"role": role, "content": content} for role, content in parts]
@@ -528,6 +535,7 @@ class SimpleClaudeEngine:
                     if self.talk_prompt in TALK_PROMPTS_WITH_LENGTH_CHECK
                     else None
                 ),
+                short_rules=uses_short_rules(self.talk_prompt, me.style),
             ),
             cache_control={"type": "ephemeral"},
             **self._thinking_options(),
