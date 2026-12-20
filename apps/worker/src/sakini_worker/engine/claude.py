@@ -255,8 +255,8 @@ class SimpleClaudeEngine:
         judge_prompt: str = "v5",
         agent_prompt: str = "v2",
         agent_thinking: str = "off",
-        # 数日の会話の版（本番は字数の決まりを強めた talk-v6。前の本番の talk-v5 と、短めの人の
-        # 文の数の決まりを足した talk-v7 は評価で選べる。設計判断 233）
+        # 数日の会話の版（本番は、字数の決まりを強めた talk-v6 に短めの人の文の数の決まりを足した
+        # talk-v7。前の本番の talk-v6・talk-v5 は評価で選べる。設計判断 233）
         talk_prompt: str = DEFAULT_TALK_PROMPT,
     ) -> None:
         if judge_prompt not in JUDGE_PROMPT_VERSIONS:

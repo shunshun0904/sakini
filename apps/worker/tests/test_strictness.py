@@ -155,7 +155,8 @@ def test_last_turn_note_follows_the_speakers_level(level: str) -> None:
         at(A, "strict"), at(B, level), history_of(1), NightConfig(day=2, talk_days=3, turns=6)
     )
     a_calls, b_calls = messages.create_calls[0::2], messages.create_calls[1::2]
-    # 今の本番の talk-v6 は、長さの知らせの後に、字数を入れた区切りの案内を置く（設計判断 233）
+    # 今の本番の talk-v7 は、talk-v6 と同じく、長さの知らせの後に、字数を入れた区切りの案内を置く
+    # （ふつう・長めの人は talk-v6 と同じ文。設計判断 233）
     length, chars = message_length_of(at(B, level).style)
     note = talk_last_turn_note(False, level, chars=chars)
     assert "聞かれたことには、人物像にない事実は作らずに今日のうちに答え" in note
