@@ -16,6 +16,8 @@ import cases as eval_cases  # noqa: E402
 import run as eval_run  # noqa: E402
 import style as eval_style  # noqa: E402
 
+from sakini_worker.engine.prompts import talk_length_note  # noqa: E402
+
 CASES = eval_cases.load_cases()
 # 話し手の長さの設定が違う組（A は短め・B は長め）
 SHORT_LONG = next(
@@ -280,6 +282,82 @@ def test_report_shows_the_share_over_the_limit_and_the_compared_variant(tmp_path
         in (compared)
     )
     assert "| 3晩目 | 1 | 10字 | 0%（0/1） | 0%（0/1） | － | － | － | － |" in compared
+
+
+# ---------------------------------------------------------------- 設定の文の数を超えた発言
+
+# 1晩2発言の2晩（A は短め・2文まで、B は長め・5文まで）。B の1晩目は、知らせの言葉を書いて
+# しまった発言。A の2晩目の絵文字だけの切れ端は、前の文につなげる（1文）
+SENTENCE_NIGHTS = [
+    [
+        "そうなんですね。私も好きです。週末は何をしていますか？",
+        "いいですね。この知らせには触れないでおきます。",
+    ],
+    ["楽しみです！😊", "一。二。三。四。五。六。"],
+]
+
+
+def test_sentence_limit_is_the_upper_end_of_the_length_guide() -> None:
+    assert [eval_style.sentence_limit_of(key) for key in eval_style.LENGTH_KEYS] == [2, 3, 5]
+    # 知らない値は、会話の指示と同じくふつう
+    assert eval_style.sentence_limit_of("huge") == 3
+    assert eval_style.Utterance(length="short", chars=40, sentences=3).over_sentences
+    assert not eval_style.Utterance(length="long", chars=40, sentences=5).over_sentences
+
+
+def test_notice_words_are_the_words_of_the_length_note() -> None:
+    # 長さの知らせ（talk-v6 から。talk-v7 の短めの人は「話すことは1つにしぼる。」も入る）の言葉
+    note = talk_length_note("1〜2文", 60, one_topic=True)
+    assert all(word in note for word in eval_style.NOTICE_WORDS)
+
+
+def test_utterances_carry_the_sentences_and_the_notice_words(tmp_path: Path) -> None:
+    _write_night_run(tmp_path, "v40", SHORT_LONG, SENTENCE_NIGHTS, turns_per_day=2)
+    utterances = eval_style.load_utterances(tmp_path, "v40")
+    assert [(u.length, u.sentences, u.over_sentences, u.notice) for u in utterances] == [
+        ("short", 3, True, False),
+        ("long", 2, False, True),
+        ("short", 1, False, False),
+        ("long", 6, True, False),
+    ]
+    rows = eval_style.length_rows(utterances)
+    assert [(r.label, r.messages, r.mean_sentences, r.over_sentences) for r in rows] == [
+        ("短め（1〜2文・60字）", 2, 2.0, 1),
+        ("長め（3〜5文・160字）", 2, 4.0, 1),
+        ("全体", 4, 3.0, 2),
+        ("1晩目", 2, 2.5, 1),
+        ("2晩目", 2, 3.5, 1),
+        ("その晩の最後の発言", 2, 4.0, 1),
+    ]
+
+
+def test_report_shows_the_share_over_the_sentences_and_the_notice_words(tmp_path: Path) -> None:
+    _write_night_run(tmp_path, "v40", SHORT_LONG, SENTENCE_NIGHTS, turns_per_day=2)
+    _write_night_run(tmp_path, "v39", SHORT_LONG, SENTENCE_NIGHTS[:1], turns_per_day=2)
+    text = eval_style.render(tmp_path, "v40", "train")
+    lines = text.splitlines()
+    assert "### 7. 設定の文の数を超えた発言" in lines
+    assert "| 区分 | 発言 | 平均 | 超えた割合 |" in lines
+    assert "| --- | --- | --- | --- |" in lines
+    assert "| 短め（1〜2文・60字） | 2 | 2.0文 | 50%（1/2） |" in lines
+    assert "| 長め（3〜5文・160字） | 2 | 4.0文 | 50%（1/2） |" in lines
+    assert "| その晩の最後の発言 | 2 | 4.0文 | 50%（1/2） |" in lines
+    assert "### 8. 長さの知らせの言葉が発言に出たか" in lines
+    assert "が入っていたのは 25%（1/4）。" in text
+    assert "比べる版" not in text
+
+    compared = eval_style.render(tmp_path, "v40", "train", aggregate_only=True, compare="v39")
+    lines = compared.splitlines()
+    assert "（1. と同じ数え方）。比べる版は v39。" in compared
+    assert (
+        "| 区分 | 発言 | 平均 | 超えた割合 | 比べる版の発言 | 比べる版の平均 | "
+        "比べる版の超えた割合 |"
+    ) in lines
+    assert "| --- |" + " --- |" * 6 in lines
+    assert "| 1晩目 | 2 | 2.5文 | 50%（1/2） | 2 | 2.5文 | 50%（1/2） |" in lines
+    # 比べる版は1晩目だけ：2晩目からは比べる数がない
+    assert "| 2晩目 | 2 | 3.5文 | 50%（1/2） | － | － | － |" in lines
+    assert "が入っていたのは 25%（1/4）。比べる版は 50%（1/2）。" in compared
 
 
 def test_style_command_takes_the_compared_variant(

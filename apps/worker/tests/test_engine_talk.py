@@ -52,8 +52,10 @@ from sakini_worker.engine.prompts import (
     length_target,
     message_length_of,
     safety_review_system_prompt,
+    short_message_lines,
     talk_last_turn_note,
     talk_length_note,
+    uses_short_rules,
 )
 
 from .fake_anthropic import FakeAnthropic, FakeMessages, text_response
@@ -501,12 +503,12 @@ def with_length(persona: PersonaInput, length: str) -> PersonaInput:
 
 
 def test_settings_and_registry_choose_the_talk_prompt() -> None:
-    # 本番の既定は talk-v6（評価 v39 を見て、オーナーの判断 2026-12-20）。前の本番の talk-v5 は
-    # 評価で選べる
+    # 本番の既定は talk-v6（評価 v39 を見て、オーナーの判断 2026-12-20）。前の本番の talk-v5 と、
+    # 短めの人だけ話すことを1つにしぼる talk-v7 は、評価で選べる
     assert DEFAULT_TALK_PROMPT == "talk-v6"
     assert Settings().talk_prompt == DEFAULT_TALK_PROMPT
     annotation = Settings.model_fields["talk_prompt"].annotation
-    assert typing.get_args(annotation) == TALK_PROMPT_VERSIONS == ("talk-v5", "talk-v6")
+    assert typing.get_args(annotation) == TALK_PROMPT_VERSIONS == ("talk-v5", "talk-v6", "talk-v7")
     for version in TALK_PROMPT_VERSIONS:
         engine = get_engine("simple", Settings(anthropic_api_key="test-key", talk_prompt=version))
         assert isinstance(engine, SimpleClaudeEngine)
@@ -651,6 +653,146 @@ def test_talk_v5_has_no_length_check() -> None:
     assert messages.create_calls[-1]["messages"][-1]["content"].endswith(
         "自然に締めくくってください。）"
     )
+
+
+# ---------------------------------------------------------------- talk-v7（短めの人の文の数）
+
+SHORT_NOTE = (
+    "（システムの知らせ：あなたの次の発言は1〜2文、60字以内。話すことは1つにしぼる。"
+    "この知らせには触れない。）"
+)
+
+
+def test_talk_v7_uses_the_short_rules_only_for_short_speakers() -> None:
+    assert uses_short_rules("talk-v7", {"message_length": "short"})
+    assert not uses_short_rules("talk-v7", {"message_length": "medium"})
+    assert not uses_short_rules("talk-v7", {"message_length": "long"})
+    # 設定がないとき・知らない値のときは、ふつうと同じで使わない
+    assert not uses_short_rules("talk-v7", None)
+    assert not uses_short_rules("talk-v7", {"message_length": "tiny"})
+    # talk-v6 までは、短めの人にも使わない
+    assert not uses_short_rules("talk-v6", {"message_length": "short"})
+    assert not uses_short_rules("talk-v5", {"message_length": "short"})
+
+
+def test_talk_v7_adds_two_lines_after_the_length_lines_of_short_speakers() -> None:
+    # 評価 v39（talk-v6）でも、短めの人の発言は平均 2.3文・設定の字数を超えた割合 38% と多く残った。
+    # 本番の talk-v5 でも短めの発言の 65% が2文を超え、その多くが「反応＋自分の話＋質問」だった。
+    # talk-v7 は、短めの人だけ、長さの2行の次に、話すことを1つにしぼる行と文の数も数える行を足す
+    short = with_length(A, "short")
+    v6 = build_agent_talk_system_prompt(
+        "v2", short, B, day=2, talk_days=3, my_turns=3, talk_prompt="talk-v6"
+    ).split("\n")
+    v7 = build_agent_talk_system_prompt(
+        "v2", short, B, day=2, talk_days=3, my_turns=3, talk_prompt="talk-v7"
+    ).split("\n")
+    assert [line for line in v6 if line not in v7] == []
+    assert (
+        [line for line in v7 if line not in v6]
+        == short_message_lines()
+        == [
+            "- 短めの発言では、1回に話すことを1つにする。相手の話への反応・自分の話・質問を"
+            "別々の文にしない。反応と自分の話は1文にまとめ、質問をするならもう1文にして、"
+            "2文までにする",
+            "- 発言を返す前に、文の数も数える（「。」「！」「？」で終わるところまでを1文と"
+            "数える）。3文以上なら、話すことを1つにしぼって2文以内にする",
+        ]
+    )
+    style = v7.index("## 話し方（毎回の発言で必ず守る）")
+    assert v7[style + 2 : style + 4] == length_check_lines("1〜2文", 60)
+    assert v7[style + 4 : style + 6] == short_message_lines()
+    # v3 の1行とも組み合わせられる
+    v3 = build_agent_talk_system_prompt(
+        "v3", short, B, day=1, talk_days=3, my_turns=3, talk_prompt="talk-v7"
+    )
+    assert "人物像のとおりに話す" in v3 and "文の数も数える" in v3
+    # 1回で話し切る会話（サンプル会話）の指示は変えない
+    assert "文の数も数える" not in build_agent_system_prompt("v2", short, B, "a", 12)
+
+
+@pytest.mark.parametrize("length", [None, "medium", "long"])
+def test_talk_v7_prompt_of_other_speakers_is_the_same_as_talk_v6(length: str | None) -> None:
+    # 長さの設定がない人（ふつうと同じ）・ふつう・長めの人の指示は、talk-v6 とまったく同じ
+    style = {k: v for k, v in (A.style or {}).items() if k != "message_length"}
+    me = replace(A, style=style if length is None else {**style, "message_length": length})
+    v6, v7 = (
+        build_agent_talk_system_prompt(
+            "v2", me, B, day=1, talk_days=3, my_turns=3, talk_prompt=version
+        )
+        for version in ("talk-v6", "talk-v7")
+    )
+    assert v7 == v6
+
+
+def test_talk_v7_tells_short_speakers_one_topic_and_the_sentences_of_the_last_turn() -> None:
+    # 短めの B だけ、長さの知らせに「話すことは1つにしぼる。」を足し、その日の最後の発言の知らせに
+    # 文の数も入れる。ふつうの A の知らせは talk-v6 と同じ
+    b = with_length(B, "short")
+    messages = day_messages(2, [CLEAN])
+    talk(messages, talk_prompt="talk-v7").talk_night(
+        A, b, history_of(1), NightConfig(day=2, talk_days=3, turns=6)
+    )
+    a_note = talk_length_note("2〜3文", 100)
+    assert talk_length_note("1〜2文", 60, one_topic=True) == SHORT_NOTE
+    calls = messages.create_calls
+    assert len(calls) == 6
+    for n, call in enumerate(calls):
+        mine = a_note if n % 2 == 0 else SHORT_NOTE
+        users = [m["content"] for m in call["messages"] if m["role"] == "user"]
+        checked = users[:-1] if n == len(calls) - 1 else users
+        assert all(content.endswith("\n\n" + mine) for content in checked)
+    assert calls[-1]["messages"][-1]["content"] == (
+        "発言10です。\n\n"
+        + SHORT_NOTE
+        + "\n\n"
+        + talk_last_turn_note(False, chars=60, length="1〜2文")
+    )
+    assert talk_last_turn_note(False, chars=60, length="1〜2文").endswith(
+        "新しい質問はしないでください。ひと区切りの言葉を含めて1〜2文、60字以内にしてください。）"
+    )
+
+
+def test_talk_v7_limits_the_sentences_of_the_closing_of_short_speakers() -> None:
+    messages = day_messages(3, [CLEAN, OK, OK])
+    a, b = with_length(A, "short"), with_length(B, "short")
+    talk(messages, talk_prompt="talk-v7").talk_night(
+        a, b, history_of(2), NightConfig(day=3, talk_days=3, turns=6)
+    )
+    assert messages.create_calls[-1]["messages"][-1]["content"] == (
+        "発言16です。\n\n"
+        + SHORT_NOTE
+        + "\n\n（会話は、あなたのこの発言で最後です。相手の話に答えたうえで、会話のお礼を伝えて、"
+        "自然に締めくくってください。答えもお礼も短くし、お礼と締めくくりを含めて1〜2文、60字以内に"
+        "してください。）"
+    )
+
+
+def test_talk_v7_requests_of_other_speakers_are_the_same_as_talk_v6() -> None:
+    # ふつう・長めの人の指示と知らせは talk-v6 とまったく同じ（評価で、ふつう・長めの差は
+    # 実行ごとのぶれの目安になる）
+    a, b = A, with_length(B, "long")
+    sent: dict[str, list[dict[str, typing.Any]]] = {}
+    for version in ("talk-v6", "talk-v7"):
+        messages = day_messages(3, [CLEAN, OK, OK])
+        talk(messages, talk_prompt=version).talk_night(
+            a, b, history_of(2), NightConfig(day=3, talk_days=3, turns=6)
+        )
+        sent[version] = [
+            {"system": call["system"], "messages": call["messages"]}
+            for call in messages.create_calls
+        ]
+    assert sent["talk-v7"] == sent["talk-v6"]
+
+
+def test_talk_v7_requests_stay_cacheable_within_the_day() -> None:
+    messages = day_messages(2, [CLEAN])
+    talk(messages, talk_prompt="talk-v7").talk_night(
+        with_length(A, "short"), B, history_of(1), NightConfig(day=2, talk_days=3, turns=6)
+    )
+    for calls in (messages.create_calls[0::2], messages.create_calls[1::2]):
+        assert len({c["system"] for c in calls}) == 1
+        for previous, current in itertools.pairwise(calls):
+            assert current["messages"][: len(previous["messages"])] == previous["messages"]
 
 
 def test_history_must_match_the_previous_days() -> None:
