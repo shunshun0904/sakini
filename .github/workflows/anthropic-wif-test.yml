@@ -276,7 +276,8 @@ jobs:
           VARIANT: ${{ inputs.variant }}
         run: |
           style() { uv run python evals/conversation/style.py --variant "$VARIANT" "$@"; }
-          # 比べる相手があれば、設定の字数・文の数を超えた発言の表と、知らせの言葉の割合に並べる（設計判断 233）
+          # 比べる相手があれば、設定の字数・文の数を超えた発言の表と、知らせの言葉の割合と、長さの設定ごとの
+          # 作り話と保留の表に並べる（設計判断 233）
           compare=()
           if [ -n "${COMPARE_VARIANT:-}" ]; then compare=(--compare "$COMPARE_VARIANT"); fi
           # ジョブの画面：区分ごとに、言い回しや言葉の例まで
