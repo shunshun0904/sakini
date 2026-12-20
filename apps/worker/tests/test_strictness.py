@@ -21,9 +21,11 @@ from sakini_worker.engine.prompts import (
     build_agent_talk_system_prompt,
     first_person_rule,
     guesses_allowed,
+    message_length_of,
     strictness_of,
     strictness_rules,
     talk_last_turn_note,
+    talk_length_note,
 )
 
 from .fake_anthropic import FakeAnthropic, FakeMessages
@@ -153,9 +155,13 @@ def test_last_turn_note_follows_the_speakers_level(level: str) -> None:
         at(A, "strict"), at(B, level), history_of(1), NightConfig(day=2, talk_days=3, turns=6)
     )
     a_calls, b_calls = messages.create_calls[0::2], messages.create_calls[1::2]
-    note = talk_last_turn_note(False, level)
+    # 今の本番の talk-v6 は、長さの知らせの後に、字数を入れた区切りの案内を置く（設計判断 233）
+    length, chars = message_length_of(at(B, level).style)
+    note = talk_last_turn_note(False, level, chars=chars)
     assert "聞かれたことには、人物像にない事実は作らずに今日のうちに答え" in note
-    assert b_calls[-1]["messages"][-1]["content"] == f"発言10です。\n\n{note}"
+    assert b_calls[-1]["messages"][-1]["content"] == (
+        f"発言10です。\n\n{talk_length_note(length, chars)}\n\n{note}"
+    )
     # 指示は話す人ごとに、その日の中で変わらない（プロンプトキャッシュが効く）
     days = {"day": 2, "talk_days": 3, "my_turns": 3}
     assert {call["system"] for call in a_calls} == {
@@ -176,7 +182,8 @@ def test_last_turn_note_keeps_the_previous_text_for_the_strict_speaker() -> None
     )
     assert messages.create_calls[-1]["messages"][-1]["content"].endswith(
         "聞かれたことには、人物像に書かれている範囲で今日のうちに答え、"
-        "「また次に」と次の日に持ち越さない。新しい質問はしないでください。）"
+        "「また次に」と次の日に持ち越さない。新しい質問はしないでください。"
+        "ひと区切りの言葉を含めて100字以内にしてください。）"
     )
 
 
