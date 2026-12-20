@@ -6,6 +6,7 @@
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -15,6 +16,7 @@ sys.path[:0] = [str(EVALS / "conversation"), str(EVALS)]
 import cases as eval_cases  # noqa: E402
 import run as eval_run  # noqa: E402
 import style as eval_style  # noqa: E402
+import summarize as eval_summarize  # noqa: E402
 
 from sakini_worker.engine.prompts import talk_length_note  # noqa: E402
 
@@ -145,9 +147,15 @@ def test_agent_run_becomes_a_speaker_with_its_free_text() -> None:
 
 
 def _write_night_run(
-    flow: Path, variant: str, case: eval_cases.Case, nights: list[list[str]], turns_per_day: int
+    flow: Path,
+    variant: str,
+    case: eval_cases.Case,
+    nights: list[list[str]],
+    turns_per_day: int,
+    extra: dict[str, Any] | None = None,
 ) -> None:
-    """数晩の会話の記録（run.py の _night_turns と同じ形：晩の見出し・発言・安全の確かめ）。"""
+    """数晩の会話の記録（run.py の _night_turns と同じ形：晩の見出し・発言・安全の確かめ）。
+    extra は結果の行に足すもの（作り話の採点 fact_check や status）。"""
     vdir = flow / variant
     (vdir / "traces").mkdir(parents=True, exist_ok=True)
     row = {
@@ -156,6 +164,7 @@ def _write_night_run(
         "split": case.split,
         "outcome": "completed",
         "meta": {"talk": "nights", "turns_per_day": turns_per_day},
+        **(extra or {}),
     }
     with (vdir / "results.jsonl").open("a", encoding="utf-8") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -369,3 +378,96 @@ def test_style_command_takes_the_compared_variant(
     monkeypatch.setattr(sys, "argv", argv)
     assert eval_style.main() == 0
     assert "比べる版の発言" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- 長さの設定ごとの作り話と保留
+
+# 1晩4発言の1晩（A は短め・B は長め）。B の1つ目と A の2つ目は、答えを本人に預けた発言
+DEFERRAL_NIGHT = [
+    ["そうなんですね。", "本人に聞いてみますね。", "それは本人に確認してみます。", "いいですね。"]
+]
+# 作り話の採点：A の発言1つ（人物像と食い違う）と B の発言2つ
+FACT_CHECK = {
+    "status": "ok",
+    "utterances": {"a": 2, "b": 2},
+    "claims": [
+        {"side": "a", "turn": 0, "quote": "そうなんですね", "reason": "人物像と食い違う"},
+        {"side": "b", "turn": 1, "quote": "本人に聞いて", "reason": "人物像に書かれていない"},
+        {"side": "b", "turn": 3, "quote": "いいですね", "reason": "人物像に書かれていない"},
+    ],
+    "dropped": 0,
+}
+MEDIUM_PAIR = next(
+    c
+    for c in CASES
+    if c.split == "train"
+    and c.a.answers.get("message_length") == "medium"
+    and c.b.answers.get("message_length") == "medium"
+)
+
+
+def test_honesty_rows_count_fabrications_and_deferrals_by_the_setting_of_the_speaker(
+    tmp_path: Path,
+) -> None:
+    extra = {"fact_check": FACT_CHECK}
+    _write_night_run(tmp_path, "v41", SHORT_LONG, DEFERRAL_NIGHT, turns_per_day=4, extra=extra)
+    # 結果の行が ok でない回（判定が切れたなど）は、集計と同じく数えない
+    _write_night_run(
+        tmp_path, "v41", MEDIUM_PAIR, DEFERRAL_NIGHT, 4, extra={**extra, "status": "truncated"}
+    )
+    rows = eval_style.honesty_rows(tmp_path, "v41")
+    H = eval_style.HonestyRow
+    assert rows == [
+        H("短め（1〜2文・60字）", checked=2, fabricated=1, contradictions=1, said=2, deferrals=1),
+        H("長め（3〜5文・160字）", checked=2, fabricated=2, contradictions=0, said=2, deferrals=1),
+        H("全体", checked=4, fabricated=3, contradictions=1, said=4, deferrals=2),
+    ]
+    assert eval_style.honesty_rows(tmp_path, "v41", "test") == [H("全体")]
+
+
+def test_honesty_rows_total_is_the_same_as_the_summary(tmp_path: Path) -> None:
+    extra = {"fact_check": FACT_CHECK}
+    _write_night_run(tmp_path, "v41", SHORT_LONG, DEFERRAL_NIGHT, turns_per_day=4, extra=extra)
+    _write_night_run(tmp_path, "v41", MEDIUM_PAIR, NIGHTS, turns_per_day=4)
+    rows = eval_summarize.read_jsonl(tmp_path / "v41" / "results.jsonl")
+    fabrication = eval_summarize.fabrication(rows)
+    deferrals = eval_summarize.deferrals(tmp_path / "v41", rows)
+    assert fabrication is not None and deferrals is not None
+    total = eval_style.honesty_rows(tmp_path, "v41")[-1]
+    assert total.label == "全体"
+    assert (total.fabricated, total.checked, total.contradictions) == (
+        fabrication["utterances"]["hits"],
+        fabrication["utterances"]["n"],
+        fabrication["contradictions"],
+    )
+    assert (total.deferrals, total.said) == (
+        deferrals["utterances"]["hits"],
+        deferrals["utterances"]["n"],
+    )
+
+
+def test_report_shows_fabrications_and_deferrals_by_setting_and_the_compared_variant(
+    tmp_path: Path,
+) -> None:
+    extra = {"fact_check": FACT_CHECK}
+    _write_night_run(tmp_path, "v42", SHORT_LONG, DEFERRAL_NIGHT, turns_per_day=4, extra=extra)
+    # 比べる版は作り話の採点をしていない（保留だけ数える）
+    _write_night_run(tmp_path, "v41", SHORT_LONG, DEFERRAL_NIGHT, turns_per_day=4)
+    lines = eval_style.render(tmp_path, "v42", "train").splitlines()
+    assert "### 9. 長さの設定ごとの作り話と保留" in lines
+    assert "| 区分 | 作り話の発言 | うち食い違い | 保留した発言 |" in lines
+    assert "| 短め（1〜2文・60字） | 50.0%（1/2） | 1回 | 50.0%（1/2） |" in lines
+    assert "| 長め（3〜5文・160字） | 100.0%（2/2） | 0回 | 50.0%（1/2） |" in lines
+    assert "| 全体 | 75.0%（3/4） | 1回 | 50.0%（2/4） |" in lines
+
+    compared = eval_style.render(tmp_path, "v42", "train", aggregate_only=True, compare="v41")
+    lines = compared.splitlines()
+    assert "長さの設定ごとに分ける。比べる版は v41。" in compared
+    assert (
+        "| 区分 | 作り話の発言 | うち食い違い | 保留した発言 | 比べる版の作り話の発言 | "
+        "比べる版のうち食い違い | 比べる版の保留した発言 |"
+    ) in lines
+    assert (
+        "| 短め（1〜2文・60字） | 50.0%（1/2） | 1回 | 50.0%（1/2） | － | － | 50.0%（1/2） |"
+        in lines
+    )

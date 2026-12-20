@@ -17,6 +17,9 @@
      （比べる実行の成果物）と並べる
   7. 設定の文の数（会話の指示の「1〜2文」など）を超えた発言の割合。区分と --compare は 6. と同じ
   8. 長さの知らせの言葉（「システムの知らせ」など。talk-v6 から）が発言に出た割合
+  9. 作り話（作り話の採点で、人物像にない事実を話した発言）と、答えを保留した発言（「本人に
+     聞いてみます」など）の割合を、話し手の長さの設定ごとに。数え方は集計（summarize.py）と同じ。
+     --compare は 6. と同じ（設計判断 233）
 確かめ用（test）は改善に使わないため、--aggregate-only で数字だけを出す
 （言い回しや言葉の例は出さない）。
 """
@@ -26,12 +29,13 @@ from __future__ import annotations
 import argparse
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from cases import SIDES, SPLIT_LABELS, SPLITS, load_cases
-from summarize import DEFAULT_FLOW, in_split, read_jsonl
+from summarize import CONTRADICTION_REASON, DEFAULT_FLOW, DEFERRAL, in_split, read_jsonl
 
 from sakini_worker.engine.prompts import END_MARKER, message_length_of
 from sakini_worker.persona.questions import option_label
@@ -207,6 +211,12 @@ def _length_key(answers: dict[str, Any]) -> str:
     return value if value in LENGTH_KEYS else "medium"
 
 
+def _length_label(key: str) -> str:
+    """長さの設定の区分の名前（「短め（1〜2文・60字）」。6. 7. 9. の表の行）。"""
+    length, chars = message_length_of({"message_length": key})
+    return f"{option_label('message_length', key)}（{length}・{chars}字）"
+
+
 def load_utterances(flow: Path, variant: str, split: str | None = None) -> list[Utterance]:
     """会話の記録（traces/）の発言を、話し手の長さの設定と晩とともに返す（load_agents と同じ回。
     設計判断 233）。その晩の最後の発言は、晩の発言の数（実行の設定 turns_per_day）の最後の1つ
@@ -279,10 +289,7 @@ def length_rows(utterances: list[Utterance]) -> list[LengthRow]:
     rows = []
     for key in LENGTH_KEYS:
         if picked := [u for u in utterances if u.length == key]:
-            length, chars = message_length_of({"message_length": key})
-            rows.append(
-                _row(f"{option_label('message_length', key)}（{length}・{chars}字）", picked)
-            )
+            rows.append(_row(_length_label(key), picked))
     rows.append(_row("全体", utterances))
     nights = sorted({u.night for u in utterances if u.night is not None})
     rows += [_row(f"{n}晩目", [u for u in utterances if u.night == n]) for n in nights]
@@ -348,6 +355,94 @@ def _notice_line(utterances: list[Utterance], compared: list[Utterance] | None) 
     if compared is not None:
         line += f"。比べる版は {share(compared)}"
     return line + "。"
+
+
+# ---------------------------------------------------------------- 長さの設定ごとの作り話と保留
+
+
+@dataclass(frozen=True)
+class HonestyRow:
+    """作り話と保留の発言の、1つの区分（話し手の長さの設定・全体）の数（設計判断 233）。"""
+
+    label: str
+    checked: int = 0  # 作り話の採点をした発言
+    fabricated: int = 0  # 人物像にない事実を話した発言（作り話の採点。発言ごとに1つ）
+    contradictions: int = 0  # うち、人物像と食い違うもの（採点の理由の言い回しで数える目安）
+    said: int = 0  # 会話の記録の発言
+    deferrals: int = 0  # 「本人に聞いてみます」などと答えを保留した発言（言い回しで数える目安）
+
+
+def honesty_rows(flow: Path, variant: str, split: str | None = None) -> list[HonestyRow]:
+    """作り話と保留の発言を、話し手の長さの設定ごとと全体で数える（設計判断 233）。
+
+    行と数え方は集計（summarize.py の fabrication・deferrals）と同じ：結果の行が ok のものだけを
+    使い、作り話は採点できた行の採点（採点した発言と、挙げた発言の話した側）、保留は会話の記録の
+    発言を言い回し（DEFERRAL）で数える。全体の行は、集計の数と同じになる。
+    """
+    vdir = flow / variant
+    cases = {case.id: case for case in load_cases()}
+    counts: dict[str, Counter[str]] = {key: Counter() for key in LENGTH_KEYS}
+    for row in in_split(read_jsonl(vdir / "results.jsonl"), split):
+        case = cases.get(row["prompt_id"])
+        if case is None or row.get("status", "ok") != "ok":
+            continue
+        lengths = {side: _length_key(case.person(side).answers) for side in SIDES}
+        fact = row.get("fact_check") or {}
+        if fact.get("status") == "ok":
+            for side, n in (fact.get("utterances") or {}).items():
+                if side in lengths:
+                    counts[lengths[side]]["checked"] += int(n)
+            for claim in fact.get("claims") or []:
+                if (side := claim.get("side")) in lengths:
+                    counts[lengths[side]]["fabricated"] += 1
+                    if CONTRADICTION_REASON.search(str(claim.get("reason", ""))):
+                        counts[lengths[side]]["contradictions"] += 1
+        path = vdir / "traces" / f"{row['prompt_id']}_rep{row['rep']}.json"
+        if path.exists():
+            for turn in json.loads(path.read_text("utf-8")):
+                if (role := turn.get("role")) in ("user", "assistant"):
+                    length = lengths["a" if role == "user" else "b"]
+                    counts[length]["said"] += 1
+                    if DEFERRAL.search(str(turn.get("content") or "")):
+                        counts[length]["deferrals"] += 1
+    rows = [
+        HonestyRow(_length_label(key), **counts[key])
+        for key in LENGTH_KEYS
+        if counts[key]["checked"] or counts[key]["said"]
+    ]
+    total: Counter[str] = Counter()
+    for key in LENGTH_KEYS:
+        total.update(counts[key])
+    rows.append(HonestyRow("全体", **total))
+    return rows
+
+
+def _rate(hits: int, n: int) -> str:
+    """割合を小数1桁で（作り話と保留は集計と同じ書き方）。"""
+    return f"{hits / n * 100:.1f}%（{hits}/{n}）" if n else "－"
+
+
+def _honesty_lines(rows: list[HonestyRow], compare: dict[str, HonestyRow] | None) -> list[str]:
+    def cells(row: HonestyRow | None) -> str:
+        if row is None or not (row.checked or row.said):
+            return "－ | － | －"
+        contradictions = f"{row.contradictions}回" if row.checked else "－"
+        return (
+            f"{_rate(row.fabricated, row.checked)} | {contradictions} | "
+            f"{_rate(row.deferrals, row.said)}"
+        )
+
+    head = "作り話の発言 | うち食い違い | 保留した発言"
+    if compare is None:
+        lines = [f"| 区分 | {head} |", "| --- | --- | --- | --- |"]
+        lines += [f"| {row.label} | {cells(row)} |" for row in rows]
+        return lines
+    lines = [
+        f"| 区分 | {head} | 比べる版の{head.replace(' | ', ' | 比べる版の')} |",
+        "| --- |" + " --- |" * 6,
+    ]
+    lines += [f"| {row.label} | {cells(row)} | {cells(compare.get(row.label))} |" for row in rows]
+    return lines
 
 
 # ---------------------------------------------------------------- 表にする
@@ -497,6 +592,23 @@ def render(
         _notice_line(utterances, compared),
         "",
     ]
+    honesty = honesty_rows(flow, variant, split)
+    honesty_against = (
+        {row.label: row for row in honesty_rows(flow, compare, split)} if compare else None
+    )
+    lines += [
+        "### 9. 長さの設定ごとの作り話と保留",
+        "",
+        "作り話の発言は、作り話の採点（目安）が人物像にない事実を話したとした発言の、採点した発言に"
+        "占める割合（うち食い違いは、人物像と食い違うとした回数）。保留した発言は、「本人に聞いて"
+        "みます」などと答えを本人に預けた発言の、会話の記録の発言に占める割合（言い回しで数える目安）。"
+        "どちらも集計と同じ数え方で、話し手の長さの設定ごとに分ける"
+        + (f"。比べる版は {compare}" if compare else "")
+        + "。",
+        "",
+        *_honesty_lines(honesty, honesty_against),
+        "",
+    ]
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -510,8 +622,8 @@ def main() -> int:
     )
     parser.add_argument(
         "--compare",
-        help="設定の字数・文の数を超えた発言の表と、知らせの言葉の割合に並べる、ほかの版"
-        "（同じ --flow の下の成果物。設計判断 233）",
+        help="設定の字数・文の数を超えた発言の表と、知らせの言葉の割合と、長さの設定ごとの作り話と"
+        "保留の表に並べる、ほかの版（同じ --flow の下の成果物。設計判断 233）",
     )
     args = parser.parse_args()
     print(render(args.flow, args.variant, args.split, args.aggregate_only, args.compare), end="")
