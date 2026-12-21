@@ -19,10 +19,14 @@
   （a と b が交互。終わりの印が出ても途中で止めない）、本人に見せる前に、その日の発言を
   安全の確かめ（1回の呼び出し）で確かめる。最後の日は、見せてはいけない内容がなければ、
   会話の全部から双方の判定（AIの感想）を作る
+* 数晩の会話の発言は、作るたびに機械で確かめる（turn_check.py）。作業の跡・知らせの言葉・
+  長さの上限の3倍を超える長さがあれば、その発言を捨てて同じ求めで1回だけ作り直す。2回とも
+  だめなら、ほかの失敗と同じくその晩を失敗にする（設計判断 234）
 """
 
 from __future__ import annotations
 
+import logging
 import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -74,9 +78,15 @@ from sakini_worker.engine.prompts import (
     talk_length_note,
     uses_short_rules,
 )
+from sakini_worker.engine.turn_check import turn_problem
 from sakini_worker.thinking import thinking_off
 
+logger = logging.getLogger(__name__)
+
 DEFAULT_MODEL = "claude-haiku-5-5"
+
+# 数晩の会話の1つの発言を作る回数の上限（機械の確かめで捨てたら、もう1回だけ作る。設計判断 234）
+TALK_TURN_ATTEMPTS = 2
 
 
 class EngineError(RuntimeError):
@@ -512,10 +522,10 @@ class SimpleClaudeEngine:
     ) -> str:
         start = (cfg.day - 1) * cfg.turns
         my_turns = sum(1 for t in range(start, start + cfg.turns) if speaker_of(t) == side)
-        response = self._call_turn(
-            model=self.conversation_model,
+        request: dict[str, Any] = {
+            "model": self.conversation_model,
             # 指示はその日の中で変えない（プロンプトキャッシュが効くように）
-            system=build_agent_talk_system_prompt(
+            "system": build_agent_talk_system_prompt(
                 self.agent_prompt,
                 me,
                 other,
@@ -524,7 +534,7 @@ class SimpleClaudeEngine:
                 my_turns=my_turns,
                 talk_prompt=self.talk_prompt,
             ),
-            messages=self._talk_history_for(
+            "messages": self._talk_history_for(
                 side,
                 other.display_name or "相手",
                 transcript,
@@ -537,17 +547,40 @@ class SimpleClaudeEngine:
                 ),
                 short_rules=uses_short_rules(self.talk_prompt, me.style),
             ),
-            cache_control={"type": "ephemeral"},
+            "cache_control": {"type": "ephemeral"},
             **self._thinking_options(),
+        }
+        _length, max_chars = message_length_of(me.style)
+        problem: str | None = None
+        for attempt in range(1, TALK_TURN_ATTEMPTS + 1):
+            response = self._call_turn(**request)
+            if response.stop_reason == "refusal":
+                usage.add(self.conversation_model, response.usage, "agent")
+                raise EngineError("conversation turn was refused")
+            # 終わりの印は指示に書いていないが、書かれても本文から外す（日の発言の数は変えない）
+            text, _ended = _strip_end_marker(_text_of(response))
+            problem = turn_problem(text, max_chars) if text else None
+            # 捨てた発言は別の種類で数える（毎晩の数の記録と運営の画面で、作り直しの回数と費用が
+            # 分かるように。設計判断 234）
+            usage.add(
+                self.conversation_model, response.usage, "agent_discarded" if problem else "agent"
+            )
+            if not text:
+                raise EngineError("empty conversation turn")
+            if problem is None:
+                return text
+            # 発言の中身はログに出さない（設計判断 84）
+            logger.warning(
+                "talk turn discarded by the turn check (%s): day %s, side %s, attempt %s of %s",
+                problem,
+                cfg.day,
+                side,
+                attempt,
+                TALK_TURN_ATTEMPTS,
+            )
+        raise EngineError(
+            f"conversation turn failed the turn check {TALK_TURN_ATTEMPTS} times ({problem})"
         )
-        usage.add(self.conversation_model, response.usage, "agent")
-        if response.stop_reason == "refusal":
-            raise EngineError("conversation turn was refused")
-        # 終わりの印は指示に書いていないが、書かれても本文から外す（日の発言の数は変えない）
-        text, _ended = _strip_end_marker(_text_of(response))
-        if not text:
-            raise EngineError("empty conversation turn")
-        return text
 
     def _review(
         self,

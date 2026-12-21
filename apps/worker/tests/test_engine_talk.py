@@ -123,6 +123,8 @@ def test_first_day_makes_the_turns_and_reviews_them_before_they_are_shown() -> N
     assert usage["by_kind"]["agent"]["llm_calls"] == 6
     assert usage["by_kind"]["review"]["llm_calls"] == 1
     assert "judge" not in usage["by_kind"]
+    # 機械の確かめで捨てた発言はない（設計判断 234）
+    assert "agent_discarded" not in usage["by_kind"]
 
 
 def test_each_day_tells_who_starts_and_who_ends_the_day() -> None:
@@ -336,6 +338,72 @@ def test_refused_turn_fails_the_day() -> None:
     with pytest.raises(EngineError):
         talk(messages).talk_night(A, B, [], NightConfig(day=1, talk_days=3, turns=6))
     assert messages.parse_calls == []
+
+
+# ------------------------------------------------------- 発言の機械の確かめ（設計判断 234）
+
+# 作業の跡が残った発言（テストのために作った例）
+WORK_LEFT = "Draft: 週末は何をしていますか？\nCount: 14字・1文"
+
+
+def test_turn_with_work_left_in_it_is_made_again_with_the_same_request(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def reply(n: int, _kwargs: dict) -> SimpleNamespace:
+        # 3回目の呼び出し（a の2つ目の発言の1回目）だけ、作業の跡が残る
+        return text_response(WORK_LEFT if n == 2 else f"発言{n}です。")
+
+    messages = FakeMessages(reply=reply, judgments=[CLEAN])
+    with caplog.at_level("WARNING", logger="sakini_worker.engine.claude"):
+        result = talk(messages).talk_night(A, B, [], NightConfig(day=1, talk_days=3, turns=6))
+
+    # 作業の跡の発言は捨てて、同じ求めでもう1回だけ作る。その日の発言の数と順は変わらない
+    assert [m.content for m in result.messages] == [f"発言{n}です。" for n in (0, 1, 3, 4, 5, 6)]
+    assert [m.speaker for m in result.messages] == ["a", "b", "a", "b", "a", "b"]
+    assert len(messages.create_calls) == 7
+    assert messages.create_calls[3] == messages.create_calls[2]
+    # 捨てた発言は、安全の確かめにも渡さない
+    (review_call,) = messages.parse_calls
+    assert "Draft" not in str(review_call["messages"])
+    # 捨てた分は別の種類で数える（毎晩の数の記録と運営の画面で、作り直しの回数と費用が分かる）
+    usage = result.token_usage
+    assert usage["llm_calls"] == 8
+    assert usage["by_kind"]["agent"]["llm_calls"] == 6
+    assert usage["by_kind"]["agent_discarded"]["llm_calls"] == 1
+    # ログには理由と晩・話し手だけを残し、発言の中身は出さない（設計判断 84）
+    (record,) = [r for r in caplog.records if "turn check" in r.getMessage()]
+    assert "work_label" in record.getMessage() and "day 1, side a" in record.getMessage()
+    assert "Draft" not in caplog.text and "週末" not in caplog.text
+
+
+def test_turn_that_fails_the_check_twice_fails_the_day() -> None:
+    too_long = "週末は公園を散歩しています。" * 22  # 308字（ふつうの上限 100字の3倍を超える）
+
+    def reply(n: int, _kwargs: dict) -> SimpleNamespace:
+        return text_response(too_long if n >= 2 else f"発言{n}です。")
+
+    messages = FakeMessages(reply=reply, judgments=[CLEAN])
+    with pytest.raises(EngineError, match=r"turn check 2 times \(too_long\)"):
+        talk(messages).talk_night(A, B, [], NightConfig(day=1, talk_days=3, turns=6))
+    # 作り直しは1回だけ（3回目は作らない）。見せる前の安全の確かめにも進まない
+    # （日次バッチは、ほかの失敗と同じくその晩をやり直しに回す）
+    assert len(messages.create_calls) == 4
+    assert messages.parse_calls == []
+
+
+def test_turn_check_uses_the_speakers_own_length() -> None:
+    long_turn = "週末は公園を散歩しています。" * 13  # 182字
+    short_a = replace(A, style={**A.style, "message_length": "short"})
+
+    def reply(n: int, _kwargs: dict) -> SimpleNamespace:
+        # a（短め・上限 60字）の1つ目の1回目と、b（ふつう・上限 100字）の1つ目が 182字
+        return text_response(long_turn if n in (0, 2) else f"発言{n}です。")
+
+    messages = FakeMessages(reply=reply, judgments=[CLEAN])
+    result = talk(messages).talk_night(short_a, B, [], NightConfig(day=1, talk_days=3, turns=6))
+    # 短めの人の 182字は上限の3倍（180字）を超えるので作り直し、ふつうの人の 182字はそのまま
+    assert [m.content for m in result.messages[:2]] == ["発言1です。", long_turn]
+    assert result.token_usage["by_kind"]["agent_discarded"]["llm_calls"] == 1
 
 
 def test_review_concerns_are_cleaned_before_they_are_kept() -> None:

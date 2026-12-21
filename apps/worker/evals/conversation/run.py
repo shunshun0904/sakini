@@ -310,6 +310,15 @@ def _usage_dict(usage: Any) -> dict[str, int]:
     return {key: int(getattr(usage, key, 0) or 0) for key in _USAGE_KEYS}
 
 
+def redone_turns(result: NightResult | None) -> int:
+    """その晩に、機械の確かめで捨てて作り直した発言の数（エンジンの記録の agent_discarded。
+    設計判断 234）。エンジンの記録がない晩（途中で止まった晩・仕組みの確認用のエンジン）は 0。"""
+    if result is None:
+        return 0
+    discarded = ((result.token_usage or {}).get("by_kind") or {}).get("agent_discarded") or {}
+    return int(discarded.get("llm_calls", 0))
+
+
 def _output_text(response: Any) -> str:
     text = "".join(
         block.text for block in getattr(response, "content", None) or [] if block.type == "text"
@@ -774,7 +783,8 @@ def talk_nights(
     """本番の日次バッチ（batch._run_night）と同じく、1晩ずつ話して確かめる（設計判断 197）。
 
     晩ごとに、状態（shown＝見せた・withheld＝止めた・discarded＝破棄・failed＝失敗）、
-    見つかった内容（安全の確かめと、最後の晩の判定。話した側つき）、時間、呼び出しとトークンを残す。
+    見つかった内容（安全の確かめと、最後の晩の判定。話した側つき）、時間、呼び出しとトークン、
+    機械の確かめで捨てて作り直した発言の数（redone_turns。設計判断 234）を残す。
     """
     talk = _Talk()
     history: list[Turn] = []
@@ -812,6 +822,9 @@ def talk_nights(
             "latency_s": round(time.monotonic() - started, 3),
             "llm_calls": len(calls),
             "usage": sum_usage(calls),
+            # 機械の確かめで捨てて作り直した発言の数（設計判断 234）。2回とも捨てて止まった晩は、
+            # エンジンの記録が返らないので 0 になり、止まった理由の文で分かる
+            "redone_turns": redone_turns(result),
         }
         if status == "failed" and calls:
             # 途中で止まった晩は、最後に記録した呼び出し（断った・空の応答など）を残す

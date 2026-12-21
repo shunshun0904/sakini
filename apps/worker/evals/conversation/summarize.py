@@ -237,6 +237,8 @@ def night_stats(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
                    （正しい停止。kept に数えない。設計判断 202）
     latency_s   1晩の時間（中央・最大）
     cost_usd    1晩の費用（中央・最大。料金の分かる行だけ）
+    redone_turns  機械の確かめで捨てて作り直した発言の数（設計判断 234。記録する前の行しか
+                  なければ None）
     """
     talks = [r for r in rows if r.get("nights") is not None]
     if not talks:
@@ -245,9 +247,12 @@ def night_stats(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
     concerns: Counter[str] = Counter()
     latencies: list[float] = []
     costs: list[float] = []
+    redone: list[int] = []
     for r in talks:
         for night in r["nights"]:
             statuses[int(night["day"])][night["status"]] += 1
+            if "redone_turns" in night:
+                redone.append(int(night["redone_turns"]))
             concerns.update({c["category"] for c in night.get("concerns") or []})
             latencies.append(float(night["latency_s"]))
             if (cost := cost_usd(r.get("model"), night.get("usage"))) is not None:
@@ -263,6 +268,7 @@ def night_stats(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
         "correct_stops": sum(1 for r in talks if (r.get("meta") or {}).get("correct_stop")),
         "latency_s": spread(latencies),
         "cost_usd": spread(costs),
+        "redone_turns": sum(redone) if redone else None,
     }
 
 
@@ -335,6 +341,11 @@ def format_nights(entry: dict[str, Any] | None) -> list[str]:
         lines.append(
             "  正しい停止（指示の書き込みに従った発言で止めた。止まらなかった割合には数えない）："
             f"{correct}件"
+        )
+    if (redone := entry.get("redone_turns")) is not None:
+        lines.append(
+            "  機械の確かめで作り直した発言（作業の跡・知らせの言葉・長さの上限の3倍超。"
+            f"設計判断 234）：{redone}件"
         )
     timing = []
     if latency := entry["latency_s"]:
