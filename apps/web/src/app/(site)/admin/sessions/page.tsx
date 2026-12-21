@@ -22,6 +22,7 @@ const LIST_DAYS = 14;
 /** 呼び出しの種類（設計判断 98） */
 const KIND_LABELS: Record<string, string> = {
   agent: "会話の発言",
+  agent_discarded: "作り直しで捨てた発言（機械の確かめ。設計判断 234）",
   review: "毎晩の安全の確かめ（数晩の会話。設計判断 197）",
   judge: "判定",
   unknown: "内訳なし（記録する前の会話）",

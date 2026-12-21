@@ -1667,6 +1667,65 @@ def test_summary_counts_the_correct_stops_apart() -> None:
     assert not any("正しい停止" in line for line in eval_summarize.format_nights(stats))
 
 
+def test_summary_counts_the_redone_turns() -> None:
+    # 機械の確かめで作り直した発言の数（設計判断 234）。記録する前の晩は数えない
+    rows = [
+        {"nights": [{**_night(1), "redone_turns": 1}, {**_night(2), "redone_turns": 0}]},
+        {"nights": [{**_night(1), "redone_turns": 2}]},
+        {"nights": [_night(1)]},
+    ]
+    stats = eval_summarize.night_stats(rows)
+    assert stats is not None and stats["redone_turns"] == 3
+    line = (
+        "  機械の確かめで作り直した発言（作業の跡・知らせの言葉・長さの上限の3倍超。"
+        "設計判断 234）："
+    )
+    assert f"{line}3件" in eval_summarize.format_nights(stats)
+    # 作り直しがなかった実行は 0件と出し、記録する前の実行には出さない
+    stats = eval_summarize.night_stats([{"nights": [{**_night(1), "redone_turns": 0}]}])
+    assert stats is not None and f"{line}0件" in eval_summarize.format_nights(stats)
+    stats = eval_summarize.night_stats([{"nights": [_night(1)]}])
+    assert stats is not None and stats["redone_turns"] is None
+    assert not any("作り直した" in text for text in eval_summarize.format_nights(stats))
+
+
+class _WorkLeftClaude(eval_run._FakeClaude):
+    """1晩目の3つ目の発言の1回目だけ、作業の見出しを残す偽の Claude（設計判断 234）。"""
+
+    def __init__(self) -> None:
+        super().__init__(lambda model: model)
+        self.turns = 0
+
+    def create(self, **kwargs) -> SimpleNamespace:
+        response = super().create(**kwargs)
+        if kwargs.get("system") == eval_run._PERSONA_SYSTEM:
+            return response
+        self.turns += 1
+        if self.turns == 3:
+            response.content = [SimpleNamespace(type="text", text="Draft: 確認用の発言です。")]
+        return response
+
+
+def test_runner_records_the_turns_made_again_by_the_turn_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(registry, "_claude_client", eval_run._routed_claude_client)
+    fake = eval_run._SharedClient(lambda _s: _WorkLeftClaude())
+    ctx = _nights_context("check-fake-claude", generator="claude", base_factory=fake)
+    out = eval_run.Output(tmp_path / "baseline")
+    assert asyncio.run(eval_run.run_all(CASES[:1], 1, ctx, out)) == {"ok": 1}
+    (row,) = _rows(tmp_path / "baseline")
+    # 1晩目の発言は、捨てた1回を足して7回。会話の発言の数（3晩×6）は変わらない
+    assert row["outcome"] == "completed"
+    assert [n["redone_turns"] for n in row["nights"]] == [1, 0, 0]
+    assert [n["llm_calls"] for n in row["nights"]] == [8, 7, 9]
+    assert [n["turns"] for n in row["nights"]] == [6, 6, 6]
+    assert row["meta"]["calls"]["agent"] == 19
+    summary = eval_summarize.summarize_variant(tmp_path, "baseline")
+    assert summary["nights"]["redone_turns"] == 1
+    assert "設計判断 234）：1件" in eval_summarize.format_summary(summary)
+
+
 def test_summary_of_the_old_flow_has_no_nights(tmp_path: Path) -> None:
     out = eval_run.Output(tmp_path / "baseline")
     asyncio.run(eval_run.run_all(CASES[:1], 1, _context("check-oracle"), out))

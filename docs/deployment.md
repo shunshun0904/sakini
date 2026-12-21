@@ -1821,6 +1821,13 @@ select t.run_date, s.key as strictness, (s.value ->> 'messages')::int as message
        round(100.0 * (s.value ->> 'deferring')::int / nullif((s.value ->> 'messages')::int, 0), 1) as deferring_pct
 from private.talk_night_stats t cross join lateral jsonb_each(t.messages_by_strictness) s
 order by t.run_date desc, s.key;
+-- 機械の確かめ（設計判断 234）で捨てて作り直した発言の数。agent は使った発言を作った呼び出し、agent_discarded は
+-- 捨てた発言の呼び出し（その日の分だけ。2回とも捨てた晩は retry（やり直しの上限なら failed）に入り、
+-- その晩のトークンはほかの失敗と同じく残らない）
+select run_date, (usage_by_kind -> 'agent' ->> 'llm_calls')::int as agent_calls,
+       coalesce((usage_by_kind -> 'agent_discarded' ->> 'llm_calls')::int, 0) as discarded_calls,
+       (outcomes ->> 'retry')::int as retry, (outcomes ->> 'failed')::int as failed
+from private.talk_night_stats order by run_date desc limit 14;
 -- まだ書いていない今日の数を、書かずに数える（入れ替えの前に読む）
 select * from private.talk_night_stats_of((now() at time zone 'Asia/Tokyo')::date);
 ```
