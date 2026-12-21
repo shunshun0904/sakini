@@ -30,3 +30,7 @@ overrides:
   "@grpc/grpc-js@<1.13.6": ~1.13.7 # GHSA-m9gg-hp2v-232j・GHSA-f596-whhp-79r4
   # 同じく Firebase の JS SDK の Realtime Database が使う WebSocket（faye-websocket の中。アプリは使わない）
   "websocket-driver@<0.8.3": 0.8.3 # GHSA-j7r2-xppq-m353・GHSA-mxfr-rg9v-vp3c・GHSA-pgmr-8h6h-x8vv
+  # Expo（@expo/config-plugins の xcode）が iOS の設定ファイルを読む simple-plist の中（作るときだけ使う。いまは Android だけ）
+  "plist@<5.0.1": ^5.2.2 # GHSA-rwwr-mcmf-whxp
+  # テストのときだけ使う jsdom と、その型（@types/jsdom）の中
+  "parse5@>=7.0.0 <8.1.1": ^8.1.1 # GHSA-wp8c-jm64-5g84
