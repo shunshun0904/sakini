@@ -13,12 +13,15 @@ import "./globals.css";
  * 文字（設計判断 155）：高級感を出すため、全体を細めのゴシック（Zen Kaku Gothic New）にし、ロゴと大きな数字を
  * 欧文のセリフ（Cormorant Garamond）にする。どちらも Google Fonts（SIL Open Font License 1.1）。
  * next/font がビルドのときに取り込み、自分のサーバーから配る（CSP の font-src 'self' のまま）。日本語は文字の範囲ごとに
- * 分かれていて、ページで使う文字の分だけ読み込まれる。先読みは欧文の分だけ。CSS 変数は <html> に付け、globals.css で使う
+ * 分かれていて、ページで使う文字の分だけ読み込まれる。CSS 変数は <html> に付け、globals.css で使う。
+ * Zen Kaku Gothic New は先読みしない（設計判断 235）：subsets に latin だけを書いても、先読みを止めないと、使わない
+ * 文字の分まで約200個のファイルが先読みされる（画面ごとの数は e2e/fonts.spec.ts で見張る）
  */
 const zenKakuGothic = Zen_Kaku_Gothic_New({
   weight: ["400", "500", "700"],
   subsets: ["latin"],
   display: "swap",
+  preload: false,
   variable: "--font-zen-kaku",
 });
 const cormorant = Cormorant_Garamond({
