@@ -32,6 +32,8 @@ export * from "./matching-limits";
 export * from "./ai-promise";
 export * from "./no-candidates";
 export * from "./membership-terms";
+export * from "./chat-outbox";
+export * from "./chat-topics";
 export * from "./messages";
 export * from "./persona-style";
 export * from "./onboarding";

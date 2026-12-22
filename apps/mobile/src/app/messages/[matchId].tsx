@@ -100,13 +100,15 @@ function ChatRoom({
 }) {
   const router = useRouter();
   const { supabase, api } = useServices();
-  const { messages, send } = useChatRoom({
+  const { messages, pending, hasOlder, loadOlder, outbox } = useChatRoom({
     supabase,
     api,
     matchId: data.matchId,
     me,
     initialMessages: data.messages,
+    initialHasOlder: data.hasOlder,
     locked: data.locked,
+    onEnded: onChanged,
   });
   // 鍵の画面の申し込み（Google Play。設計判断 106）。有料会員になったら読み直す
   const membership = useMembershipPurchase(api, data.locked, onChanged);
@@ -117,13 +119,18 @@ function ChatRoom({
       data={data}
       me={me}
       messages={messages}
+      pending={pending}
+      hasOlder={hasOlder}
       onBack={onBack}
       onOpenProfile={
         proposalId
           ? () => router.push({ pathname: "/proposals/[id]", params: { id: proposalId } })
           : null
       }
-      onSend={send}
+      onSend={outbox.send}
+      onRetry={outbox.retry}
+      onDiscard={outbox.discard}
+      onLoadOlder={loadOlder}
       membership={
         membership.selected
           ? {

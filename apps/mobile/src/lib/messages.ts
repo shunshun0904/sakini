@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { CHAT_MESSAGE_COLUMNS, toReasons, type ChatMessage, type Database } from "@sakini/shared";
+import {
+  CHAT_MESSAGE_COLUMNS,
+  CHAT_PAGE_SIZE,
+  toReasons,
+  type ChatMessage,
+  type Database,
+} from "@sakini/shared";
 import { avatarPhotoUrls } from "./photos";
 import type { AppSupabase } from "./supabase";
 
@@ -67,8 +73,12 @@ export type ChatData = {
   proposalId: string | null;
   /** 「AIの感想」の相性がよさそうな点（AIどうしの会話を終えて、あなたのAIが感じたこと。最初のメッセージの話題のヒント） */
   topics: string[];
-  /** 新しい200件（古い順） */
+  /** 新しいほうから CHAT_PAGE_SIZE 件（古い順） */
   messages: ChatMessage[];
+  /** 読んだ分より前のメッセージがありそうか */
+  hasOlder: boolean;
+  /** 読んだ時刻（やり取りが止まっているかを見る） */
+  openedAt: number;
   closed: boolean;
   /** 読む・送る権利がない（正式公開で、女性以外の有料会員でない人）。本文の代わりに鍵の画面を出す */
   locked: boolean;
@@ -104,7 +114,7 @@ export async function loadChat(
         .select(CHAT_MESSAGE_COLUMNS)
         .eq("match_id", matchId)
         .order("created_at", { ascending: false })
-        .limit(200),
+        .limit(CHAT_PAGE_SIZE),
       // お相手のプロフィール（提案の画面）へ移るときに使う、自分宛ての提案
       supabase
         .from("proposals")
@@ -135,6 +145,8 @@ export async function loadChat(
     proposalId: proposal.data?.id ?? null,
     topics: toReasons(judgment.data?.[0]?.reasons),
     messages: [...(latest.data ?? [])].reverse(),
+    hasOlder: (latest.data ?? []).length === CHAT_PAGE_SIZE,
+    openedAt: Date.now(),
     closed: detail.status !== "active",
     locked: !(access.data?.[0]?.allowed ?? false),
     lockedUnread: (matchList.data ?? []).find((m) => m.match_id === matchId)?.unread_count ?? 0,

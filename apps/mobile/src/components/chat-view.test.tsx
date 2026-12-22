@@ -2,10 +2,12 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import { useState } from "react";
 import { StyleSheet, type ViewStyle } from "react-native";
 import {
+  CHAT_TEXT,
   END_MATCH_TEXT,
   MESSAGE_CAUTION_NOTES,
   type ChatMessage,
   type MembershipPlanMonths,
+  type OutgoingMessage,
 } from "@sakini/shared";
 import type { ChatData } from "@/lib/messages";
 import { SCREEN_MAX_WIDTH, space } from "@/theme";
@@ -35,6 +37,8 @@ const base: ChatData = {
   proposalId: "p1",
   topics: ["休日の過ごし方が近い"],
   messages: [],
+  hasOlder: false,
+  openedAt: Date.parse("2026-11-24T03:00:00Z"),
   closed: false,
   locked: false,
   lockedUnread: 0,
@@ -57,18 +61,30 @@ function message(
 async function renderChat(
   data: ChatData,
   messages: ChatMessage[] = [],
-  onSend: jest.Mock = jest.fn(async () => null),
+  more: { pending?: OutgoingMessage[]; hasOlder?: boolean; onLoadOlder?: jest.Mock } = {},
 ) {
   const handlers = {
     onBack: jest.fn(),
     onOpenProfile: jest.fn(),
-    onSend,
+    onSend: jest.fn(),
+    onRetry: jest.fn(),
+    onDiscard: jest.fn(),
+    onLoadOlder: more.onLoadOlder ?? jest.fn(async () => true),
     onReport: jest.fn(async () => undefined),
     onBlock: jest.fn(async () => undefined),
     onEndMatch: jest.fn(async () => undefined),
     onSendFeedback: jest.fn(async () => undefined),
   };
-  await render(<ChatView data={data} me="u1" messages={messages} {...handlers} />);
+  await render(
+    <ChatView
+      data={data}
+      me="u1"
+      messages={messages}
+      pending={more.pending ?? []}
+      hasOlder={more.hasOlder ?? false}
+      {...handlers}
+    />,
+  );
   return handlers;
 }
 
@@ -108,24 +124,85 @@ describe("ChatView", () => {
     expect(onSend).toHaveBeenCalledWith(expect.stringContaining("はじめまして、ゆうたです！"));
   });
 
-  it("送ると入力欄を空にし、送れなければ理由を出して入力を残す", async () => {
-    const onSend = jest
-      .fn()
-      .mockResolvedValueOnce(null)
-      .mockResolvedValueOnce("続けて送信しています。少し時間をおいてから送ってください。");
-    await renderChat(base, [], onSend);
+  it("送るとすぐ入力欄を空にする（結果は待たない。設計判断 253）", async () => {
+    const { onSend } = await renderChat(base);
     const input = () => screen.getByLabelText("メッセージを入力");
     await fireEvent.changeText(input(), "  こんにちは  ");
     await fireEvent.press(screen.getByRole("button", { name: "送信" }));
-    expect(onSend).toHaveBeenLastCalledWith("こんにちは");
+    expect(onSend).toHaveBeenCalledWith("こんにちは");
     expect(input().props.value).toBe("");
-
-    await fireEvent.changeText(input(), "もう一通");
     await fireEvent.press(screen.getByRole("button", { name: "送信" }));
-    expect(
-      screen.getByText("続けて送信しています。少し時間をおいてから送ってください。"),
-    ).toBeTruthy();
-    expect(input().props.value).toBe("もう一通");
+    expect(onSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("送っている途中の文もすぐ出し、送れなければ理由と、送り直す・取り消すを出す", async () => {
+    const outgoing = { created_at: "2026-11-24T03:00:00Z", error: null };
+    const { onRetry, onDiscard } = await renderChat(base, [], {
+      pending: [
+        { ...outgoing, id: "p1", body: "1通目", error: "送信できませんでした。" },
+        { ...outgoing, id: "p2", body: "2通目" },
+      ],
+    });
+    expect(screen.getByLabelText("あなた：1通目")).toBeTruthy();
+    expect(screen.getByLabelText("あなた：2通目")).toBeTruthy();
+    expect(screen.getAllByText(CHAT_TEXT.sending)).toHaveLength(1);
+    expect(screen.getByText("送信できませんでした。")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: CHAT_TEXT.retry }));
+    expect(onRetry).toHaveBeenCalledWith("p1");
+    await fireEvent.press(screen.getByRole("button", { name: CHAT_TEXT.discard }));
+    expect(onDiscard).toHaveBeenCalledWith("p1");
+  });
+
+  it("前のメッセージがありそうなら読み込みのボタンを出し、読めなければ知らせる", async () => {
+    const messages = [message("a", "u2", "こんにちは", "2026-11-24T02:00:00Z")];
+    const onLoadOlder = jest.fn(async () => false);
+    await renderChat(base, messages, { hasOlder: true, onLoadOlder });
+    await fireEvent.press(screen.getByRole("button", { name: CHAT_TEXT.older }));
+    expect(onLoadOlder).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(CHAT_TEXT.olderFailed)).toBeTruthy();
+    expect(screen.getByRole("button", { name: CHAT_TEXT.older })).toBeTruthy();
+  });
+
+  it("1日止まっていれば話題の案を出し、押すと書きかけの文の下に足す。終わっていれば出さない", async () => {
+    const messages = [message("a", "u2", "こんにちは", "2026-11-23T01:00:00Z")];
+    await renderChat(base, messages);
+    expect(screen.getByText(/返事に迷ったら/)).toBeTruthy();
+    const input = () => screen.getByLabelText("メッセージを入力");
+    await fireEvent.changeText(input(), "お返事遅くなりました");
+    const idea = screen.getAllByRole("button", { name: /？$|！$/ })[0]!;
+    await fireEvent.press(idea);
+    expect(input().props.value).toMatch(/^お返事遅くなりました\n.+/);
+
+    await screen.unmount();
+    await renderChat({ ...base, closed: true }, messages);
+    expect(screen.queryByText(/返事に迷ったら/)).toBeNull();
+  });
+
+  it("前のほうを読んでいる間にお相手から届いたら、動かさずに知らせる", async () => {
+    const first = message("a", "u2", "こんにちは", "2026-11-24T02:00:00Z");
+    const props = await renderChat(base, [first]);
+    const list = () => screen.getByTestId("chat-scroll");
+    await fireEvent(list(), "contentSizeChange", 390, 2000);
+    await fireEvent.scroll(list(), {
+      nativeEvent: {
+        contentOffset: { x: 0, y: 100 },
+        contentSize: { width: 390, height: 2000 },
+        layoutMeasurement: { width: 390, height: 600 },
+      },
+    });
+    await screen.rerender(
+      <ChatView
+        {...props}
+        data={base}
+        me="u1"
+        // 送れなかった文が残っていても知らせる
+        pending={[{ id: "p1", body: "1通目", created_at: first.created_at, error: "理由" }]}
+        hasOlder={false}
+        messages={[first, message("b", "u2", "もう1通", "2026-11-24T02:30:00Z")]}
+      />,
+    );
+    await fireEvent(list(), "contentSizeChange", 390, 2060);
+    expect(screen.getByRole("button", { name: `${CHAT_TEXT.newer} ↓` })).toBeTruthy();
   });
 
   it("やり取りは日付で区切り、運営が非表示にしたものもそのまま出す", async () => {
@@ -174,7 +251,12 @@ describe("ChatView", () => {
         messages={[]}
         onBack={jest.fn()}
         onOpenProfile={null}
-        onSend={jest.fn(async () => null)}
+        pending={[]}
+        hasOlder={false}
+        onSend={jest.fn()}
+        onRetry={jest.fn()}
+        onDiscard={jest.fn()}
+        onLoadOlder={jest.fn(async () => true)}
         onReport={jest.fn(async () => undefined)}
         onBlock={jest.fn(async () => undefined)}
         onEndMatch={jest.fn(async () => undefined)}
