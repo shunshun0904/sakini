@@ -1,7 +1,9 @@
-import { ScrollView, View, useWindowDimensions } from "react-native";
+import { useState } from "react";
+import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 import {
   AI_CHAT_TEXT,
   COMPATIBILITY_TEXT,
+  COUNTERPART_PROFILE_TEXT,
   TALK_TEXT,
   formatJstMoment,
   likesOpen,
@@ -19,6 +21,7 @@ import { AiReportAction } from "./ai-report";
 import { ConversationLog } from "./conversation-log";
 import { LiveDot } from "./motion";
 import { ProfilePhoto } from "./photo";
+import { PhotoViewer } from "./photo-viewer";
 import { SafetyActions, type ReportInput } from "./safety-actions";
 import { Button, Card, Muted, Notice } from "./ui";
 import { Text } from "./text";
@@ -66,7 +69,8 @@ export function ProposalDetailView({
   const received = aiChat?.received ?? [];
   return (
     <View style={styles.stack}>
-      <Photos name={name} urls={data.photoUrls} />
+      {/* 住まいが返らないお相手（見えなくなった人）には、写真がないとは書かない（設計判断 236） */}
+      <Photos name={name} urls={data.photoUrls} note={data.area !== null} />
 
       <View style={styles.headline}>
         {/* 相性の目安は、下の「AIの感想」に、意味の説明と一緒に出す */}
@@ -88,6 +92,13 @@ export function ProposalDetailView({
               </Text>
             ))}
           </View>
+        ) : null}
+        {/* さがすの一覧と同じ項目（設計判断 243） */}
+        {data.priorities.length > 0 ? (
+          <Fact label={COUNTERPART_PROFILE_TEXT.priorities} value={data.priorities.join("・")} />
+        ) : null}
+        {data.marriageIntent ? (
+          <Fact label={COUNTERPART_PROFILE_TEXT.marriage} value={data.marriageIntent} />
         ) : null}
       </View>
 
@@ -229,42 +240,69 @@ export function ProposalDetailView({
   );
 }
 
-/** 写真（2枚以上なら横に送って見る） */
-function Photos({ name, urls }: { name: string; urls: string[] }) {
+/** 見出しと値の1行（まとめて読み上げる） */
+function Fact({ label, value }: { label: string; value: string }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.fact} accessible accessibilityLabel={`${label}：${value}`}>
+      <Text style={styles.area}>{label}</Text>
+      <Text style={[styles.body, styles.flex]}>{value}</Text>
+    </View>
+  );
+}
+
+/** 写真（2枚以上なら横に送って見る）。押すと、切り抜かずに大きく見られる（設計判断 243） */
+function Photos({ name, urls, note }: { name: string; urls: string[]; note: boolean }) {
+  const [open, setOpen] = useState<number | null>(null);
   const styles = useStyles();
   const { width } = useWindowDimensions();
-  if (urls.length <= 1) {
+  const viewer = <PhotoViewer name={name} urls={urls} start={open} onClose={() => setOpen(null)} />;
+  const first = urls[0];
+  if (first === undefined) {
     return (
-      <ProfilePhoto
-        name={name}
-        url={urls[0] ?? null}
-        label={urls[0] ? `${name}さんの写真 1` : undefined}
-        aspectRatio={urls[0] ? 4 / 5 : 4 / 3}
-        style={styles.photo}
-      />
+      <ProfilePhoto name={name} url={null} aspectRatio={4 / 3} note={note} style={styles.photo} />
+    );
+  }
+  if (urls.length === 1) {
+    return (
+      <>
+        <Pressable
+          accessibilityRole="imagebutton"
+          accessibilityLabel={COUNTERPART_PROFILE_TEXT.openPhoto(name, 1)}
+          onPress={() => setOpen(0)}
+        >
+          <ProfilePhoto name={name} url={first} style={styles.photo} />
+        </Pressable>
+        {viewer}
+      </>
     );
   }
   // 大きい画面でも、スマホの幅の画面と同じ大きさにする（画面の中身の幅に上限がある。設計判断 187）
   const itemWidth = Math.round(Math.min(width, SCREEN_MAX_WIDTH) * 0.8);
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      snapToInterval={itemWidth + space.sm}
-      decelerationRate="fast"
-      accessibilityLabel={`${name}さんの写真`}
-      contentContainerStyle={styles.photoRow}
-    >
-      {urls.map((url, i) => (
-        <ProfilePhoto
-          key={url}
-          name={name}
-          url={url}
-          label={`${name}さんの写真 ${i + 1}`}
-          style={[styles.photo, { width: itemWidth }]}
-        />
-      ))}
-    </ScrollView>
+    <>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        snapToInterval={itemWidth + space.sm}
+        decelerationRate="fast"
+        accessibilityLabel={`${name}さんの写真`}
+        contentContainerStyle={styles.photoRow}
+      >
+        {urls.map((url, i) => (
+          <Pressable
+            key={url}
+            accessibilityRole="imagebutton"
+            accessibilityLabel={COUNTERPART_PROFILE_TEXT.openPhoto(name, i + 1)}
+            onPress={() => setOpen(i)}
+            style={{ width: itemWidth }}
+          >
+            <ProfilePhoto name={name} url={url} style={styles.photo} />
+          </Pressable>
+        ))}
+      </ScrollView>
+      {viewer}
+    </>
   );
 }
 
@@ -364,6 +402,7 @@ const useStyles = makeStyles((colors) => ({
   name: { color: colors.ink, fontSize: font.title, fontWeight: "800", lineHeight: 32 },
   age: { fontSize: 18, fontWeight: "700" },
   area: { color: colors.muted, fontSize: font.small },
+  fact: { flexDirection: "row", gap: space.md },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 6, paddingTop: space.xs },
   chip: {
     fontSize: 12,

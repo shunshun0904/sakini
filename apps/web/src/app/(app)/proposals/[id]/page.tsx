@@ -6,13 +6,16 @@ import { z } from "zod";
 import {
   AI_CHAT_TEXT,
   COMPATIBILITY_TEXT,
+  COUNTERPART_PROFILE_TEXT,
   PATHS,
   TALK_TEXT,
   compatibilityPercent,
   areaWithDistance,
   formatJstMoment,
   likesOpen,
+  marriageIntentLabel,
   prefectureName,
+  priorityLabels,
   proposalView,
   talkNextNote,
   talkStatus,
@@ -26,6 +29,7 @@ import { CompatibilityBadge } from "@/components/compatibility-badge";
 import { ConversationLog } from "@/components/conversation-log";
 import { CheckIcon, ChevronLeftIcon, HeartIcon, SparkleIcon } from "@/components/icons";
 import { LiveDot } from "@/components/live-dot";
+import { PhotoGallery } from "@/components/photo-gallery";
 import { RefreshAt } from "@/components/refresh-at";
 import { SafetyActions } from "@/components/safety-actions";
 import { Alert } from "@/components/ui/alert";
@@ -149,6 +153,8 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
     label: interestLabels([value])[0],
     common: myInterests.has(value),
   }));
+  const priorities = priorityLabels(counterpart.priorities);
+  const marriageIntent = marriageIntentLabel(counterpart.marriage_intent);
   const labels =
     counterpart.my_side === "a"
       ? { a: "あなたのAI", b: `${name}さんのAI` }
@@ -165,45 +171,16 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
       </Link>
 
       {photoUrls.length > 0 ? (
-        <ul
-          className="-mx-4 flex snap-x snap-mandatory gap-2 overflow-x-auto px-4"
-          aria-label={`${name}さんの写真`}
-        >
-          {photoUrls.map((url, i) => {
-            const photo = (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={url}
-                alt={`${name}さんの写真 ${i + 1}`}
-                // 2枚目からは、横に送って近づいてから読む
-                loading={i === 0 ? "eager" : "lazy"}
-                fetchPriority={i === 0 ? "high" : "auto"}
-                decoding="async"
-                className="aspect-[4/5] w-full rounded-[var(--radius-card)] bg-line object-cover"
-              />
-            );
-            return (
-              <li key={url} className="w-[88%] shrink-0 snap-center">
-                {/* 1枚目は、カードの写真がそのまま広がってくる（components/proposal-card.tsx） */}
-                {i === 0 ? (
-                  <ViewTransition
-                    name={proposalPhotoName(proposal.id)}
-                    share="morph"
-                    default="none"
-                  >
-                    {photo}
-                  </ViewTransition>
-                ) : (
-                  photo
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        <PhotoGallery
+          name={name}
+          urls={photoUrls}
+          transitionName={proposalPhotoName(proposal.id)}
+        />
       ) : (
         <ViewTransition name={proposalPhotoName(proposal.id)} share="morph" default="none">
           <PhotoPlaceholder
             name={name}
+            note={counterpart.prefecture !== null}
             className="aspect-[4/3] w-full rounded-[var(--radius-card)]"
           />
         </ViewTransition>
@@ -242,6 +219,23 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
                 </li>
               ))}
           </ul>
+        ) : null}
+        {/* さがすの一覧と同じ項目（設計判断 243） */}
+        {priorities.length > 0 || marriageIntent ? (
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 pt-1 text-sm">
+            {priorities.length > 0 ? (
+              <>
+                <dt className="text-muted">{COUNTERPART_PROFILE_TEXT.priorities}</dt>
+                <dd>{priorities.join("・")}</dd>
+              </>
+            ) : null}
+            {marriageIntent ? (
+              <>
+                <dt className="text-muted">{COUNTERPART_PROFILE_TEXT.marriage}</dt>
+                <dd>{marriageIntent}</dd>
+              </>
+            ) : null}
+          </dl>
         ) : null}
       </section>
 

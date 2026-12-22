@@ -6,7 +6,7 @@ import { QuestionnaireView, type SaveResult } from "@/components/questionnaire-v
 import { RegistrationFrame } from "@/components/registration-frame";
 import { chooseFromLibrary, takePhoto } from "@/lib/images";
 import { routeAfterStep } from "@/lib/onboarding";
-import { addPhoto, loadProfileData, removePhoto } from "@/lib/profile";
+import { addPhoto, loadProfileData, makeFirstPhoto, removePhoto } from "@/lib/profile";
 import { useServices } from "@/lib/services";
 import { useRegistrationScreen, type RegistrationContext } from "@/lib/use-registration";
 
@@ -82,11 +82,12 @@ export default function ProfileScreen() {
           onSave={save}
           onCountMatches={countMatches}
           onPickPhoto={(source) => (source === "camera" ? takePhoto("back") : chooseFromLibrary())}
-          onUploadPhoto={async (uri, sortOrder) =>
+          onUploadPhoto={async (uri, current) =>
             userId
-              ? addPhoto(supabase, userId, uri, sortOrder)
+              ? addPhoto(supabase, userId, uri, current)
               : { ok: false, message: "ログインし直してください。" }
           }
+          onMakeFirstPhoto={(photo) => makeFirstPhoto(supabase, photo.id)}
           onRemovePhoto={(photo) => removePhoto(supabase, photo)}
           onOpenSettings={() => void Linking.openSettings()}
           onFinish={(next) => finish(data.alreadyCompleted, next)}

@@ -84,6 +84,7 @@ function renderView(
     onCountMatches: jest.fn().mockResolvedValue(null),
     onPickPhoto: jest.fn(),
     onUploadPhoto: jest.fn(),
+    onMakeFirstPhoto: jest.fn(),
     onRemovePhoto: jest.fn(),
     onOpenSettings: jest.fn(),
     onFinish: jest.fn().mockResolvedValue(undefined),

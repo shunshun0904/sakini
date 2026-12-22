@@ -173,7 +173,7 @@ export default async function ProposalsPage() {
                           className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                         />
                       ) : (
-                        <PhotoPlaceholder name={name} className="h-full w-full text-5xl" />
+                        <PhotoPlaceholder name={name} note={false} className="h-full w-full" />
                       )}
                       <span
                         className={`absolute left-2 top-2 rounded-full px-2 py-0.5 text-[11px] font-bold ${PILL[p.view]}`}

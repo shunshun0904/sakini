@@ -1,5 +1,6 @@
+import { COUNTERPART_PROFILE_TEXT } from "@sakini/shared";
 import { Image, View, type StyleProp, type ViewStyle } from "react-native";
-import { makeStyles, useColors } from "@/theme";
+import { makeStyles, space, useColors } from "@/theme";
 import { Text } from "./text";
 
 function initial(name: string): string {
@@ -50,12 +51,16 @@ export function Avatar({
   );
 }
 
-/** 大きい写真（お相手のカードとプロフィール）。写真がないときは頭文字を大きく出す */
+/**
+ * 大きい写真（お相手のカードとプロフィール）。写真がないときは、やわらかい地に頭文字の丸を置き、
+ * 写真を登録していないだけと分かるようにひとこと添える（設計判断 243）
+ */
 export function ProfilePhoto({
   name,
   url,
   label,
   aspectRatio = 4 / 5,
+  note = true,
   style,
 }: {
   name: string;
@@ -63,6 +68,8 @@ export function ProfilePhoto({
   /** 読み上げる説明（「〇〇さんの写真 1」など）。なければ読み上げで飛ばす */
   label?: string;
   aspectRatio?: number;
+  /** 「写真はまだありません」を出すか（関係が終わって見えないときと、小さいカードでは出さない） */
+  note?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const styles = useStyles();
@@ -82,12 +89,25 @@ export function ProfilePhoto({
     );
   }
   return (
-    <View
-      style={[styles.frame, styles.placeholder, { aspectRatio }, style]}
-      accessible={false}
-      importantForAccessibility="no-hide-descendants"
-    >
-      <Text style={styles.bigInitial}>{initial(name)}</Text>
+    <View style={[styles.frame, { aspectRatio }, style]}>
+      <PhotoPlaceholder name={name} note={note} />
+    </View>
+  );
+}
+
+/** 写真がないときの大きな背景（Web の components/avatar.tsx の PhotoPlaceholder と同じ）。枠いっぱいに広がる */
+export function PhotoPlaceholder({ name, note = true }: { name: string; note?: boolean }) {
+  const styles = useStyles();
+  return (
+    <View style={[styles.fill, styles.empty]}>
+      <View
+        style={styles.emptyCircle}
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+      >
+        <Text style={styles.emptyInitial}>{initial(name)}</Text>
+      </View>
+      {note ? <Text style={styles.emptyNote}>{COUNTERPART_PROFILE_TEXT.noPhoto}</Text> : null}
     </View>
   );
 }
@@ -102,5 +122,20 @@ const useStyles = makeStyles((colors) => ({
   initial: { color: colors.white, fontWeight: "800" },
   frame: { width: "100%", overflow: "hidden", backgroundColor: colors.line },
   fill: { width: "100%", height: "100%" },
-  bigInitial: { color: colors.white, fontSize: 72, fontWeight: "800" },
+  empty: {
+    alignItems: "center",
+    justifyContent: "center",
+    gap: space.sm,
+    backgroundColor: colors.brandSoft,
+  },
+  emptyCircle: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.brand,
+  },
+  emptyInitial: { color: colors.white, fontSize: 36, fontWeight: "800" },
+  emptyNote: { color: colors.brandStrong, fontSize: 12, fontWeight: "700" },
 }));

@@ -1,7 +1,7 @@
 import { TERMS_VERSION } from "@sakini/shared";
 import { prepareJpeg, uploadJpeg } from "./images";
 import type { LoadedState } from "./onboarding";
-import { addPhoto, loadProfileData, removePhoto } from "./profile";
+import { addPhoto, loadProfileData, makeFirstPhoto, removePhoto, type OwnPhoto } from "./profile";
 import type { AppSupabase } from "./supabase";
 
 jest.mock("./images", () => ({
@@ -34,7 +34,9 @@ function state(completed: boolean): LoadedState {
 function fakeSupabase({
   insertError = null,
   deleteError = null,
-}: { insertError?: unknown; deleteError?: unknown } = {}) {
+  rpcError = null,
+}: { insertError?: unknown; deleteError?: unknown; rpcError?: unknown } = {}) {
+  const calls: unknown[][] = [];
   const removed: string[][] = [];
   const inserted: unknown[] = [];
   const tables: Record<string, unknown[]> = {
@@ -68,7 +70,10 @@ function fakeSupabase({
   };
   const supabase = {
     from,
-    rpc: async () => ({ data: ["13", "14"], error: null }),
+    rpc: async (...args: unknown[]) => {
+      calls.push(args);
+      return { data: ["13", "14"], error: rpcError };
+    },
     storage: {
       from: () => ({
         createSignedUrls: async (paths: string[]) => ({
@@ -86,7 +91,7 @@ function fakeSupabase({
       }),
     },
   } as unknown as AppSupabase;
-  return { supabase, removed, inserted };
+  return { supabase, removed, inserted, calls };
 }
 
 describe("loadProfileData", () => {
@@ -110,7 +115,14 @@ describe("loadProfileData", () => {
   });
 });
 
-describe("addPhoto・removePhoto", () => {
+const own = (id: string): OwnPhoto => ({
+  id,
+  storagePath: `u1/${id}.jpg`,
+  reviewStatus: "approved",
+  signedUrl: null,
+});
+
+describe("addPhoto・makeFirstPhoto・removePhoto", () => {
   beforeEach(() => {
     mockedPrepare.mockReset();
     mockedUpload.mockReset();
@@ -119,8 +131,8 @@ describe("addPhoto・removePhoto", () => {
   it("JPEG に整えて送り、並びの位置を付けて登録する", async () => {
     mockedPrepare.mockResolvedValue(new ArrayBuffer(8));
     mockedUpload.mockResolvedValue("u1/new.jpg");
-    const { supabase, inserted } = fakeSupabase();
-    expect(await addPhoto(supabase, "u1", "file:///new.jpg", 1)).toEqual({
+    const { supabase, inserted, calls } = fakeSupabase();
+    expect(await addPhoto(supabase, "u1", "file:///new.jpg", [own("p1")])).toEqual({
       ok: true,
       photo: {
         id: "p2",
@@ -131,6 +143,8 @@ describe("addPhoto・removePhoto", () => {
     });
     expect(mockedPrepare).toHaveBeenCalledWith("file:///new.jpg", 1600);
     expect(mockedUpload.mock.calls[0]?.[1]).toBe("photos");
+    // 削除で空いた番号を詰めてから、最後に並べる
+    expect(calls).toEqual([["set_first_photo", { p_photo_id: "p1" }]]);
     expect(inserted).toEqual([{ user_id: "u1", storage_path: "u1/new.jpg", sort_order: 1 }]);
   });
 
@@ -138,7 +152,7 @@ describe("addPhoto・removePhoto", () => {
     mockedPrepare.mockResolvedValue(new ArrayBuffer(8));
     mockedUpload.mockResolvedValue("u1/new.jpg");
     const { supabase, removed } = fakeSupabase({ insertError: { hint: "photo_limit" } });
-    expect(await addPhoto(supabase, "u1", "file:///new.jpg", 6)).toEqual({
+    expect(await addPhoto(supabase, "u1", "file:///new.jpg", [])).toEqual({
       ok: false,
       message: "写真は6枚までです。",
     });
@@ -148,13 +162,21 @@ describe("addPhoto・removePhoto", () => {
   it("画像を読めない・送れないときは、それぞれの文言を返す", async () => {
     const { supabase } = fakeSupabase();
     mockedPrepare.mockRejectedValueOnce(new Error("broken"));
-    expect(await addPhoto(supabase, "u1", "file:///x.jpg", 0)).toMatchObject({ ok: false });
+    expect(await addPhoto(supabase, "u1", "file:///x.jpg", [])).toMatchObject({ ok: false });
     mockedPrepare.mockResolvedValue(new ArrayBuffer(8));
     mockedUpload.mockResolvedValue(null);
-    expect(await addPhoto(supabase, "u1", "file:///x.jpg", 0)).toEqual({
+    expect(await addPhoto(supabase, "u1", "file:///x.jpg", [])).toEqual({
       ok: false,
       message: "写真をアップロードできませんでした。",
     });
+  });
+
+  it("1枚目を選ぶ。できなければ false を返す", async () => {
+    const ok = fakeSupabase();
+    expect(await makeFirstPhoto(ok.supabase, "p2")).toBe(true);
+    expect(ok.calls).toEqual([["set_first_photo", { p_photo_id: "p2" }]]);
+    const failing = fakeSupabase({ rpcError: { code: "P0002" } });
+    expect(await makeFirstPhoto(failing.supabase, "p2")).toBe(false);
   });
 
   it("消すときは行を消してから画像を消す。行を消せなければ画像は残す", async () => {

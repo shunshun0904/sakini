@@ -6,6 +6,7 @@ select no_plan();
 -- 手元に残ったデータの影響を受けないよう、このトランザクションの中だけ消す（最後に rollback する）
 delete from public.agent_sessions;
 delete from public.blocks;
+delete from public.photo_thumbnails;
 
 -- 利用者：A（見る側）、B（見られる側）、C（関係のない人）
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -28,7 +29,7 @@ from (values
 ) as v(id, name, gender, seeking)
 where p.user_id = v.id::uuid;
 select public.create_persona_version('b2360000-0000-0000-0000-000000000002', 'みなとの人物像', '{}',
-                                     '{"interests": ["登山"]}', 'template', '0.1.0');
+                                     '{"interests": ["登山"], "values": {"life_priorities": ["family", "work"], "marriage_intent": "undecided"}}', 'template', '0.1.0');
 insert into public.photos (user_id, storage_path, review_status) values
   ('b2360000-0000-0000-0000-000000000002', 'b2360000-0000-0000-0000-000000000002/ok.jpg', 'approved'),
   ('b2360000-0000-0000-0000-000000000002', 'b2360000-0000-0000-0000-000000000002/wait.jpg', 'pending');
@@ -65,7 +66,8 @@ begin
     'thumbs=' || (select count(*) from public.photo_thumbnails),
     'detail=' || coalesce((
       select concat_ws('/', c.display_name, coalesce(c.age::text, '-'), coalesce(c.prefecture, '-'),
-                       coalesce(c.persona_text, '-'), cardinality(c.interests))
+                       coalesce(c.persona_text, '-'), cardinality(c.interests),
+                       array_to_string(c.priorities, '+'), coalesce(c.marriage_intent, '-'))
       from public.get_proposal_counterpart('e2360000-0000-0000-0000-000000000005') c), 'none'),
     'list=' || coalesce((
       select concat_ws('/', l.counterpart_name, coalesce(l.counterpart_age::text, '-'),
@@ -77,8 +79,8 @@ begin
   return v;
 end $$;
 create temporary table expected as
-select 'photos=1 objects=1 thumbs=1 detail=みなと/' || a || '/14/みなとの人物像/1 list=みなと/' || a || '/14/1/' || (enum_range(null::public.distance_band))[1] as shown,
-       'photos=0 objects=0 thumbs=0 detail=みなと/-/-/-/0 list=みなと/-/-/0/-'::text as hidden
+select 'photos=1 objects=1 thumbs=1 detail=みなと/' || a || '/14/みなとの人物像/1/family+work/undecided list=みなと/' || a || '/14/1/' || (enum_range(null::public.distance_band))[1] as shown,
+       'photos=0 objects=0 thumbs=0 detail=みなと/-/-/-/0//- list=みなと/-/-/0/-'::text as hidden
 from (select extract(year from age((now() at time zone 'Asia/Tokyo')::date, '1993-08-15'::date))::int as a) x;
 
 -- -----------------------------------------------------------------------------
@@ -204,6 +206,36 @@ select is(
   0::bigint,
   '写真の登録を消したあとは、画像も消せる（画面とアプリの消し方）');
 reset role;
+
+-- -----------------------------------------------------------------------------
+-- 自分の写真の1枚目を選ぶ（設計判断 243）
+-- -----------------------------------------------------------------------------
+savepoint first_photo;
+insert into public.photos (id, user_id, storage_path, sort_order) values
+  ('aa430000-0000-0000-0000-000000000001', 'b2360000-0000-0000-0000-000000000002', 'b2360000-0000-0000-0000-000000000002/second.jpg', 1),
+  ('aa430000-0000-0000-0000-000000000002', 'b2360000-0000-0000-0000-000000000002', 'b2360000-0000-0000-0000-000000000002/third.jpg', 5),
+  ('aa430000-0000-0000-0000-000000000003', 'a2360000-0000-0000-0000-000000000001', 'a2360000-0000-0000-0000-000000000001/a.jpg', 3);
+set local role authenticated;
+select lives_ok($$ select public.set_first_photo('aa430000-0000-0000-0000-000000000002') $$, '自分の写真を1枚目にできる');
+select is(
+  (select string_agg(split_part(storage_path, '/', 2) || sort_order, ' ' order by sort_order) from public.photos
+   where user_id = 'b2360000-0000-0000-0000-000000000002'),
+  'third.jpg0 ok.jpg1 second.jpg2',
+  '選んだ写真が先頭になり、残りは元の順のまま並ぶ');
+select throws_ok(
+  $$ select public.set_first_photo('aa430000-0000-0000-0000-000000000003') $$,
+  'P0002', null, 'ほかの人の写真は選べない');
+reset role;
+select is(
+  (select sort_order from public.photos where id = 'aa430000-0000-0000-0000-000000000003'), 3::smallint,
+  'ほかの人の写真の並びは変わらない');
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
+set local role anon;
+select throws_ok(
+  $$ select public.set_first_photo('aa430000-0000-0000-0000-000000000002') $$,
+  '42501', null, 'ログインしていない人は使えない');
+reset role;
+rollback to savepoint first_photo;
 
 -- -----------------------------------------------------------------------------
 -- 顔写真の小さな写し：見える範囲は写真と同じ（上の thumbs）。利用者は書けず、承認を外す・消すと消える

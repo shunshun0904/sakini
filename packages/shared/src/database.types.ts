@@ -2610,9 +2610,11 @@ export type Database = {
           counterpart_id: string;
           display_name: string;
           interests: string[];
+          marriage_intent: string;
           my_side: Database["public"]["Enums"]["session_side"];
           persona_text: string;
           prefecture: string;
+          priorities: string[];
           talk_days: number;
           talk_next_at: string;
         }[];
@@ -3045,6 +3047,7 @@ export type Database = {
         Args: { p_enjoyed: boolean; p_proposal_id: string };
         Returns: undefined;
       };
+      set_first_photo: { Args: { p_photo_id: string }; Returns: undefined };
       set_service_phase: { Args: { p_operator: string; p_phase: string }; Returns: string };
       sign_out_all_devices: { Args: Record<PropertyKey, never>; Returns: undefined };
       skip_picks: { Args: { p_ids: string[] }; Returns: number };

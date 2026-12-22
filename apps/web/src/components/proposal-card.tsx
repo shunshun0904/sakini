@@ -57,7 +57,10 @@ export function ProposalCard({
       className="group ai-ring block rounded-[var(--radius-card)] transition-transform duration-300 ease-out hover:-translate-y-0.5 active:scale-[0.99]"
     >
       <div className="glass sheen overflow-hidden rounded-[inherit]">
-        <div className="relative aspect-[4/5] w-full overflow-hidden">
+        {/* 写真がないときは、空いた場所を大きく取らない */}
+        <div
+          className={`relative w-full overflow-hidden ${photoUrl ? "aspect-[4/5]" : "aspect-[4/3]"}`}
+        >
           <ViewTransition name={proposalPhotoName(proposalId)} share="morph" default="none">
             {photoUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -69,7 +72,12 @@ export function ProposalCard({
                 className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
               />
             ) : (
-              <PhotoPlaceholder name={name} className="h-full w-full" />
+              // 住まいが返らないお相手（見えなくなった人）には、写真がないとは書かない（設計判断 236）
+              <PhotoPlaceholder
+                name={name}
+                note={area !== undefined}
+                className="h-full w-full pb-10"
+              />
             )}
           </ViewTransition>
           <span className="glass absolute left-3 top-3 flex items-center gap-1 rounded-full px-3 py-1 text-xs font-bold text-brand-strong">

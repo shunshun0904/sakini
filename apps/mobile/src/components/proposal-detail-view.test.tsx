@@ -7,6 +7,12 @@ import { SCREEN_MAX_WIDTH } from "@/theme";
 import type { AiChatActions } from "./ai-chat-talk";
 import { ProposalDetailView } from "./proposal-detail-view";
 
+// 大きく見る写真の画面（photo-viewer.tsx）が、端末のふちの余白を読む
+jest.mock(
+  "react-native-safe-area-context",
+  () => jest.requireActual("react-native-safe-area-context/jest/mock").default,
+);
+
 // 画面の大きさ（大きい画面のテストだけ替え、テストのたびにスマホの幅へ戻す）
 const mockWindow = { width: 390, height: 844, scale: 3, fontScale: 1 };
 jest.mock("react-native/Libraries/Utilities/useWindowDimensions", () => ({
@@ -28,6 +34,8 @@ const base: ProposalDetail = {
     { value: "travel", label: "旅行", common: true },
     { value: "gourmet", label: "グルメ・カフェ", common: false },
   ],
+  priorities: ["家族"],
+  marriageIntent: "まだわからない",
   personaText: "都内で働いています。",
   reasons: ["休日の過ごし方が近い"],
   compatibility: 83,
@@ -410,11 +418,46 @@ describe("ProposalDetailView", () => {
     expect(onReportAi).toHaveBeenCalledWith({ source: "ai_chat", turnId: 5, category: "sexual" });
   });
 
+  it("大切にしていることと結婚についての考えを出す。なければ項目ごと出さない（設計判断 243）", async () => {
+    await renderDetail({
+      ...base,
+      priorities: ["家族", "仕事"],
+      marriageIntent: "いい人がいれば結婚したい",
+    });
+    expect(screen.getByLabelText("大切にしていること：家族・仕事")).toBeTruthy();
+    expect(screen.getByLabelText("結婚についての考え：いい人がいれば結婚したい")).toBeTruthy();
+    await renderDetail({ ...base, priorities: [], marriageIntent: null });
+    expect(screen.queryByText("大切にしていること")).toBeNull();
+    expect(screen.queryByText("結婚についての考え")).toBeNull();
+  });
+
+  it("写真がない人には、そのことを書く。見えなくなった人（住まいが返らない）には書かない", async () => {
+    await renderDetail({ ...base, photoUrls: [] });
+    expect(screen.getByText("写真はまだありません")).toBeTruthy();
+    await renderDetail({ ...base, photoUrls: [], area: null });
+    expect(screen.queryByText("写真はまだありません")).toBeNull();
+  });
+
+  it("写真を押すと大きく見られ、前後に送って閉じられる（設計判断 243）", async () => {
+    await renderDetail({
+      ...base,
+      photoUrls: ["https://example.com/1.jpg", "https://example.com/2.jpg"],
+    });
+    expect(screen.queryByRole("button", { name: "閉じる" })).toBeNull();
+    await fireEvent.press(screen.getByLabelText("あやねさんの写真 2 を大きく見る"));
+    expect(screen.getByText("2 / 2")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "次の写真" })).toBeDisabled();
+    await fireEvent.press(screen.getByRole("button", { name: "前の写真" }));
+    expect(screen.getByText("1 / 2")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "閉じる" }));
+    expect(screen.queryByText("1 / 2")).toBeNull();
+  });
+
   it("写真は、大きい画面でもスマホの幅の画面と同じ大きさで横に並べる（設計判断 187）", async () => {
     const photoUrls = ["https://example.com/1.jpg", "https://example.com/2.jpg"];
     const photoWidth = () =>
       StyleSheet.flatten(
-        screen.getByLabelText("あやねさんの写真 1").parent?.props.style as ViewStyle,
+        screen.getByLabelText("あやねさんの写真 1 を大きく見る").props.style as ViewStyle,
       )?.width;
     await renderDetail({ ...base, photoUrls });
     expect(photoWidth()).toBe(Math.round(390 * 0.8));

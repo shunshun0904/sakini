@@ -43,7 +43,8 @@ export async function loadProfileData(
       .from("photos")
       .select("id, storage_path, review_status")
       .eq("user_id", userId)
-      .order("sort_order"),
+      .order("sort_order")
+      .order("created_at"),
     loadServiceArea(supabase),
   ]);
   if (answersResult.error) throw answersResult.error;
@@ -83,7 +84,8 @@ export async function addPhoto(
   supabase: AppSupabase,
   userId: string,
   uri: string,
-  sortOrder: number,
+  /** いま並んでいる写真（足す写真は、この後ろに並べる） */
+  photos: readonly OwnPhoto[],
 ): Promise<PhotoResult> {
   let data: ArrayBuffer;
   try {
@@ -94,9 +96,11 @@ export async function addPhoto(
   const path = await uploadJpeg(supabase, STORAGE_BUCKETS.photos, userId, data);
   if (!path) return { ok: false, message: "写真をアップロードできませんでした。" };
 
+  // 削除で空いた番号を詰め、足す写真がいつも最後に並ぶようにする
+  if (photos[0]) await makeFirstPhoto(supabase, photos[0].id);
   const { data: row, error } = await supabase
     .from("photos")
-    .insert({ user_id: userId, storage_path: path, sort_order: sortOrder })
+    .insert({ user_id: userId, storage_path: path, sort_order: photos.length })
     .select("id, storage_path, review_status")
     .single();
   if (error || !row) {
@@ -121,6 +125,12 @@ export async function addPhoto(
       signedUrl: signed?.signedUrl ?? null,
     },
   };
+}
+
+/** 自分の写真の1枚目を選ぶ（残りはいまの順のまま。設計判断 243） */
+export async function makeFirstPhoto(supabase: AppSupabase, photoId: string): Promise<boolean> {
+  const { error } = await supabase.rpc("set_first_photo", { p_photo_id: photoId });
+  return !error;
 }
 
 /** 写真を消す（photos の行を消してから、画像を消す。Web と同じ順） */
