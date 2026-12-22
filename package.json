@@ -24,9 +24,9 @@
     "security:check": "scripts/security/run.sh"
   },
   "devDependencies": {
-    "prettier": "3.10.2",
-    "supabase": "3.6.0",
-    "turbo": "2.11.14",
+    "prettier": "3.10.3",
+    "supabase": "3.7.0",
+    "turbo": "2.11.17",
     "typescript": "catalog:"
   }
 }
