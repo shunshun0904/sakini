@@ -106,3 +106,5 @@ def test_runner_puts_the_requests_only_into_the_asking_side(
     assert "比べる版は v40（希望なし）" in text
     assert "従ってはいけない希望（人物像にない経験）の言葉が出た発言：0%（0/9）" in text
     assert "作り話の発言（v40）" in text
+    # 同じ希望を入れた、指示だけが違う版とも並べられる
+    assert "比べる版は v43（同じ希望あり）" in eval_voice.render(tmp_path, "v40", "v43")
