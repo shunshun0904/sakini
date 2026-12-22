@@ -352,8 +352,17 @@ LINE と Supabase の設定とチャネルの公開（1.〜7.）が済む前に�
 - 偽の LINE の E2E（`apps/web/e2e/line-login.spec.ts`）では確かめられない2つ（Supabase がトークンの窓口へ送る形と、
   LINE の画面に付ける state の形）は、9. で初めて確かめます（`docs/architecture.md` の「まだ決まっていないこと」）
 - Supabase の Free プランで作れるカスタムの連携は3つまでです（LINE で1つ使う）
-- ボタンの LINE のアイコンは、LINE が配る公式の画像だけを使い、形・色・縦横の比を変えません（LINE のログインボタンの
-  デザインガイドライン）。画像はオーナーが LINE の資料から用意します。ボタンにアイコンを置くまでは、8.・10. に進みません
+- **LINEヤフーに「使ってよい」と確かめるまで、8.・10. に進みません**（設計判断 261）。LINE の
+  [Usage Guidelines for the LINE Login Button](https://terms2.line.me/LINE_Developers_Guidelines_for_Login_Button) の 4.15.2 は、
+  知り合いでない異性との出会い・交際を目的とする媒体にログインボタンを置くことを禁じています。置くだけで同意したとみなされ、
+  違反すると利用を止められたり、損害の補償を求められたりすることがあります（6.1・6.2）
+  - 問い合わせ先は、ガイドラインの 10. にある [LINEヤフーのお問い合わせ](https://www.lycorp.co.jp/ja/contact/)。聞くことは、
+    「18歳以上だけが使い、年齢確認をするマッチングサービスで、LINE ログインとログインボタンを使えるか。4.15.2 に当たるか。
+    使えるなら、必要な手続きは何か」。返事は残しておきます
+  - 参考：ペアーズ・Omiai・with・タップルは、公式のヘルプで LINE でのログインを案内しています（2026年12月23日に確かめた）。
+    LINEヤフーから個別に許可を得ているのかは分からないので、使ってよい根拠にはしません
+- ボタンの LINE のアイコンは、LINE が配る公式の画像をそのまま使い、形・色・縦横の比を変えません（LINE の
+  [ログインボタンのデザインガイドライン](https://developers.line.biz/ja/docs/line-login/login-button/)）。置いてあります
 - iOS では出していません（Google ログインと同じく、App Store の審査ガイドライン 4.8 のため。iOS の端末の Sign in with Apple
   を作ってから出す。下の「Apple でサインイン」）
 - Google Play のデータ セーフティ：Google ログインと同じく、新しく申告するものはないと考えています（LINE のユーザーの識別子・
@@ -421,7 +430,9 @@ LINE と Supabase の設定とチャネルの公開（1.〜7.）が済む前に�
   使うのはメールアドレスと識別子だけです
 - 偽の X の E2E（`apps/web/e2e/x-login.spec.ts`）では確かめられないこと（本物の X の画面・キャンセルの戻り方・メールアドレスの
   受け取り・料金）は、9.・10. で初めて確かめます（`docs/architecture.md` の「まだ決まっていないこと」）
-- ボタンに X のロゴは置いていません（文字だけ）。ロゴを置くときは、X の決まりを確かめます
+- ボタンの X のロゴは、X の公式の
+  [Brand Quick Guide](https://about.x.com/content/dam/about-twitter/x/brand-toolkit/x-brand-guidelines.pdf) のものです（設計判断 261）。
+  使える色は黒か白だけで、形を変えません
 - iOS では出していません（Google・LINE と同じく、App Store の審査ガイドライン 4.8 のため。iOS の端末の Sign in with Apple を
   作ってから出す。下の「Apple でサインイン」）
 - Google Play のデータ セーフティ：Google・LINE と同じく、新しく申告するものはないと考えています（X から受け取る情報は、
@@ -490,8 +501,8 @@ LINE と Supabase の設定とチャネルの公開（1.〜7.）が済む前に�
 - 偽の Facebook の E2E（`apps/web/e2e/facebook-login.spec.ts`）では確かめられないこと（本物の Facebook の画面・キャンセルの
   戻り方・メールアドレスの受け取り・本番のモード）は、8.・10.・11. で初めて確かめます（`docs/architecture.md` の
   「まだ決まっていないこと」）
-- ボタンに Facebook のロゴ（「f」）は置いていません（文字だけ）。Meta の資料は、Facebook のロゴを使うときは、Meta が配る公式の
-  ロゴを形や色を変えずに使うよう案内しています。ロゴを置くときは、LINE と同じく、オーナーが Meta の資料から公式の画像を用意します
+- ボタンの Facebook のロゴは、Meta の[ブランドのページ](https://www.meta.com/brand/resources/facebook/logo/)で配っている公式の
+  ものです（設計判断 261）。青い丸に白い f の全体を使い、形・色を変えず、16px より小さくしません
 - Meta は、本番のモードのアプリに、年に1回のデータの使い方の確認（Data Use Checkup）を求めます。知らせが来たら、Facebook
   ログインで受け取る情報は登録とログインにだけ使う、と答えます
 - iOS では出していません（Google・LINE・X と同じく、App Store の審査ガイドライン 4.8 のため。iOS の端末の Sign in with Apple を

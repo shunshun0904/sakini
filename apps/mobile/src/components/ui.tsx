@@ -161,10 +161,13 @@ type ButtonProps = {
   disabled?: boolean;
   /** danger：取り消せない操作（退会など） */
   variant?: "primary" | "secondary" | "text" | "danger";
+  /** 文字の前に置く絵（ログインのボタンの公式のロゴ。設計判断 261）。読み上げには渡さないものだけにする */
+  icon?: ReactNode;
 };
 
 export function Button({
   children,
+  icon,
   onPress,
   loading = false,
   disabled = false,
@@ -177,6 +180,18 @@ export function Button({
   const filled = variant === "primary" || variant === "danger";
   // 塗りの上の文字：主はティールの上の白、取り消せない操作は赤の上の文字の色（ダークでは濃い色）
   const onFill = variant === "danger" ? colors.onDanger : colors.white;
+  const label = (
+    <PhraseText
+      style={[
+        styles.buttonLabel,
+        filled ? { color: onFill } : styles.buttonLabelSecondary,
+        variant === "text" && styles.buttonLabelText,
+        icon ? styles.buttonLabelWithIcon : null,
+      ]}
+    >
+      {children}
+    </PhraseText>
+  );
   return (
     <Pressable
       accessibilityRole="button"
@@ -207,15 +222,14 @@ export function Button({
       ) : (
         // 塗りとすりガラスのボタンには地があるので、写真の上でも文字にふちを付けない（設計判断 162）
         <OnPhoto.Provider value={variant === "text" && onPhoto}>
-          <PhraseText
-            style={[
-              styles.buttonLabel,
-              filled ? { color: onFill } : styles.buttonLabelSecondary,
-              variant === "text" && styles.buttonLabelText,
-            ]}
-          >
-            {children}
-          </PhraseText>
+          {icon ? (
+            <View style={styles.buttonWithIcon}>
+              {icon}
+              {label}
+            </View>
+          ) : (
+            label
+          )}
         </OnPhoto.Provider>
       )}
     </Pressable>
@@ -627,6 +641,8 @@ const useStyles = makeStyles((colors) => ({
   buttonText: { minHeight: 44, backgroundColor: "transparent" },
   buttonDanger: { backgroundColor: colors.danger },
   buttonDimmed: { opacity: 0.6 },
+  buttonWithIcon: { flexDirection: "row", alignItems: "center", gap: space.md },
+  buttonLabelWithIcon: { flexShrink: 1 },
   buttonLabel: { fontSize: font.lead, fontWeight: "700", letterSpacing: font.lead * 0.1 },
   buttonLabelPrimary: { color: colors.white },
   buttonLabelSecondary: { color: colors.brandStrong },

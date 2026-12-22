@@ -14,6 +14,15 @@ import type { OAuthSignInResult } from "@/lib/oauth-sign-in";
 import { palettes } from "@/theme";
 import { OAuthSignInButtons } from "./oauth-sign-in-buttons";
 
+let mockScheme: "light" | "dark" = "light";
+jest.mock("react-native/Libraries/Utilities/useColorScheme", () => ({
+  __esModule: true,
+  default: () => mockScheme,
+}));
+beforeEach(() => {
+  mockScheme = "light";
+});
+
 const BOTH: OAuthLoginProvider[] = ["line", "google"];
 const lineButton = () => screen.getByRole("button", { name: LINE_LOGIN_TEXT.button });
 const googleButton = () => screen.getByRole("button", { name: GOOGLE_LOGIN_TEXT.button });
@@ -41,7 +50,51 @@ function signedIn() {
   }));
 }
 
+/** ボタンの中の絵（読み上げに渡さないので、名前では探せない） */
+function iconsIn(button: ReturnType<typeof lineButton>) {
+  return within(button)
+    .queryAllByTestId(/^oauth-icon-/, { includeHiddenElements: true })
+    .map((icon) => ({
+      id: icon.props.testID as string,
+      source: icon.props.source,
+      style: StyleSheet.flatten(icon.props.style),
+    }));
+}
+
 describe("OAuthSignInButtons（設計判断 210・212・213・214・215）", () => {
+  it("LINE・X・Facebook だけ、文字の前に公式のアイコンを置く。読み上げの名前は文字のまま（設計判断 261）", async () => {
+    await render(
+      <OAuthSignInButtons
+        providers={["line", "apple", "google", "x", "facebook"]}
+        signIn={signedIn()}
+      />,
+    );
+    expect(iconsIn(lineButton())).toMatchObject([
+      { id: "oauth-icon-line", style: { width: 44, height: 44 } },
+    ]);
+    expect(iconsIn(xButton())).toMatchObject([
+      { id: "oauth-icon-x", style: { width: 20, height: 20 } },
+    ]);
+    expect(iconsIn(facebookButton())).toMatchObject([
+      { id: "oauth-icon-facebook", style: { width: 24, height: 24 } },
+    ]);
+    expect(iconsIn(appleButton())).toEqual([]);
+    expect(iconsIn(googleButton())).toEqual([]);
+    // 公式の色のまま出す（色を付け直さない）
+    for (const button of [lineButton(), xButton(), facebookButton()]) {
+      expect(iconsIn(button)[0]!.style.tintColor).toBeUndefined();
+    }
+  });
+
+  it("X のロゴは、明るい地に黒、暗い地に白を出す（設計判断 261）", async () => {
+    mockScheme = "light";
+    const view = await render(<OAuthSignInButtons providers={["x"]} signIn={signedIn()} />);
+    expect(iconsIn(xButton())[0]!.source).toBe(require("../../assets/login/x-black.png"));
+    mockScheme = "dark";
+    await view.rerender(<OAuthSignInButtons providers={["x"]} signIn={signedIn()} />);
+    expect(iconsIn(xButton())[0]!.source).toBe(require("../../assets/login/x-white.png"));
+  });
+
   it("「または」と、LINE・Google の順のボタンを出し、押したサービスで signIn を呼ぶ", async () => {
     const signIn = signedIn();
     // RNTL 14 では render と fireEvent が非同期（await する）
@@ -154,6 +207,8 @@ describe("OAuthSignInButtons（設計判断 210・212・213・214・215）", () 
     expect(signIn).toHaveBeenCalledWith("line");
     expect(lineButton().props.accessibilityState).toMatchObject({ disabled: true, busy: true });
     expect(background()).toBe(palettes.light.white);
+    // 押せない間は、アイコンも文字と同じ LINE の決めた色にする
+    expect(iconsIn(lineButton())[0]!.style.tintColor).toBe(palettes.light.lineLoginDisabledText);
     expect(googleButton().props.accessibilityState).toMatchObject({ disabled: true });
 
     await act(async () => finish({ status: "signed-in" }));

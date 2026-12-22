@@ -14,6 +14,7 @@ import {
   type OAuthLoginProvider,
   verifyCodeErrorText,
 } from "@sakini/shared";
+import { Phrases } from "@/components/phrases";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -24,6 +25,7 @@ import { CaptchaError } from "@/lib/captcha-waiter";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { LastLoginBadge } from "./last-login-badge";
 import { LineLoginButton } from "./line-login-button";
+import { OAuthIcon } from "./oauth-icon";
 
 export function LoginForm({
   next,
@@ -216,7 +218,8 @@ export function LoginForm({
                   variant="secondary"
                   onClick={() => void signInWithOAuth(provider)}
                 >
-                  {OAUTH_LOGIN_TEXT[provider].button}
+                  <OAuthIcon provider={provider} />
+                  <Phrases text={OAUTH_LOGIN_TEXT[provider].button} />
                 </Button>
               )}
             </div>
