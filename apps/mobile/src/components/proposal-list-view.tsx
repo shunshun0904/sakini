@@ -102,7 +102,13 @@ function ProposalCard({ item, onPress }: { item: ProposalItem; onPress: () => vo
       style={({ pressed }) => [styles.freshCard, pressed && styles.pressed]}
     >
       <View>
-        <ProfilePhoto name={item.name} url={item.photoUrl} />
+        {/* 写真がないときは、空いた場所を大きく取らない。見えなくなった人には、写真がないとは書かない */}
+        <ProfilePhoto
+          name={item.name}
+          url={item.photoUrl}
+          aspectRatio={item.photoUrl ? 4 / 5 : 4 / 3}
+          note={item.area !== null}
+        />
         <View style={styles.badge}>
           <Text style={styles.badgeLabel}>✦ AIマッチング</Text>
         </View>
@@ -170,7 +176,7 @@ function PastCard({ item, onPress }: { item: ProposalItem; onPress: () => void }
       style={({ pressed }) => [styles.pastCard, pressed && styles.pressed]}
     >
       <View>
-        <ProfilePhoto name={item.name} url={item.photoUrl} aspectRatio={1} />
+        <ProfilePhoto name={item.name} url={item.photoUrl} aspectRatio={1} note={false} />
         <Text style={[styles.pill, strong ? styles.pillStrong : styles.pillSoft]}>
           {PROPOSAL_VIEW_LABELS[item.view]}
         </Text>

@@ -19,6 +19,7 @@ import { RiseIn } from "./motion";
 import { SafetyActions, type ReportInput } from "./safety-actions";
 import { SelectField, type SelectOption } from "./select-field";
 import { Button, Card, Field, Muted, Notice, SectionTitle, TextLink } from "./ui";
+import { PhotoPlaceholder } from "./photo";
 import { Text } from "./text";
 
 type Props = {
@@ -243,11 +244,11 @@ function Filters({
   );
 }
 
-/** ぼかした写真（写真がなければ、名前の頭文字）。名前を横に出すので、読み上げでは飛ばす */
+/** ぼかした写真（写真がなければ、頭文字の丸と「写真はまだありません」）。名前を横に出すので、読み上げでは飛ばす */
 function BlurredPhoto({ uri, name }: { uri: string | null; name: string }) {
   const styles = useStyles();
   return (
-    <View style={styles.photoFrame} {...HIDDEN}>
+    <View style={[styles.photoFrame, !uri && styles.photoFrameEmpty]} {...(uri ? HIDDEN : {})}>
       {uri ? (
         <Image
           testID="discover-photo"
@@ -257,9 +258,7 @@ function BlurredPhoto({ uri, name }: { uri: string | null; name: string }) {
           blurRadius={12}
         />
       ) : (
-        <View style={[styles.fill, styles.placeholder]}>
-          <Text style={styles.bigInitial}>{initial(name)}</Text>
-        </View>
+        <PhotoPlaceholder name={name} />
       )}
     </View>
   );
@@ -508,11 +507,12 @@ const useStyles = makeStyles((colors) => ({
     overflow: "hidden",
     backgroundColor: colors.line,
   },
+  // 写真がないときは、空いた場所を大きく取らない
+  photoFrameEmpty: { aspectRatio: 4 / 3 },
   // ふちのぼけが見えないよう、少し大きく広げる
   photo: { width: "100%", height: "100%", transform: [{ scale: 1.1 }] },
   fill: { width: "100%", height: "100%" },
   placeholder: { backgroundColor: colors.brand, alignItems: "center", justifyContent: "center" },
-  bigInitial: { color: colors.white, fontSize: 72, fontWeight: "800" },
   caption: {
     position: "absolute",
     left: 0,

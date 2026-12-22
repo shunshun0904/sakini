@@ -27,7 +27,8 @@ export default async function ProfilePage(props: PageProps<"/onboarding/profile"
       .from("photos")
       .select("id, storage_path, review_status")
       .eq("user_id", user.id)
-      .order("sort_order"),
+      .order("sort_order")
+      .order("created_at"),
     getServiceArea(),
   ]);
   if (answersResult.error) throw answersResult.error;

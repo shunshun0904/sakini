@@ -235,7 +235,7 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await expect(page.getByText("写真 0枚")).toBeVisible();
     await expect(page.getByRole("button", { name: "あなたのAIを作る" })).toBeEnabled();
     await page.locator('input[type="file"]').setInputFiles("e2e/fixtures/sample-photo.jpg");
-    await expect(page.getByText("審査待ち")).toBeVisible();
+    await expect(page.getByText("審査待ち", { exact: true })).toBeVisible();
     await expect(page.getByText("写真 1枚")).toBeVisible();
     await page.getByRole("button", { name: "あなたのAIを作る" }).click();
 

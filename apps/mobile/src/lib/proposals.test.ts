@@ -253,6 +253,8 @@ describe("loadProposalDetail", () => {
     age: 30,
     prefecture: "13",
     interests: ["travel", "gourmet", "unknown"],
+    priorities: ["family", "unknown"],
+    marriage_intent: "undecided",
     persona_text: "都内で働いています。",
     my_side: "b",
   };
@@ -271,6 +273,9 @@ describe("loadProposalDetail", () => {
         { value: "travel", label: "旅行", common: true },
         { value: "gourmet", label: "グルメ・カフェ", common: false },
       ],
+      // 知らない値は出さない
+      priorities: ["家族"],
+      marriageIntent: "まだわからない",
       personaText: "都内で働いています。",
       reasons: ["わたしの側の理由"],
       compatibility: 75,

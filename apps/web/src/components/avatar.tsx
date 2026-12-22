@@ -1,3 +1,5 @@
+import { COUNTERPART_PROFILE_TEXT } from "@sakini/shared";
+
 /**
  * 丸い顔写真。写真がないときは、名前の頭文字をティールの丸に出す。
  * 名前を横に表示するので、画像の代替テキストは空にする（読み上げの重複を避ける）。
@@ -50,14 +52,35 @@ export function NewMatchAvatar({ name, url }: { name: string; url?: string | nul
   );
 }
 
-/** 写真がないときの大きな背景（お相手のカードとプロフィール） */
-export function PhotoPlaceholder({ name, className = "" }: { name: string; className?: string }) {
+/**
+ * 写真がないときの大きな背景（お相手のカードとプロフィール）。やわらかい地に、頭文字の丸を置く。
+ * 写真を登録していないだけと分かるように、ひとこと添える（設計判断 243）
+ */
+export function PhotoPlaceholder({
+  name,
+  note = true,
+  className = "",
+}: {
+  name: string;
+  /** 「写真はまだありません」を出すか（関係が終わって見えないときと、小さいカードでは出さない） */
+  note?: boolean;
+  className?: string;
+}) {
   return (
     <div
-      aria-hidden="true"
-      className={`flex items-center justify-center bg-gradient-to-br from-brand-light to-brand text-7xl font-bold text-white/90 ${className}`}
+      className={`flex flex-col items-center justify-center gap-2 bg-[radial-gradient(circle_at_30%_20%,color-mix(in_srgb,var(--color-glow-1)_28%,transparent),transparent_60%),radial-gradient(circle_at_80%_85%,color-mix(in_srgb,var(--color-glow-3)_24%,transparent),transparent_60%)] bg-brand-soft ${className}`}
     >
-      {name.slice(0, 1) || "？"}
+      <span
+        aria-hidden="true"
+        className="flex size-20 items-center justify-center rounded-full bg-gradient-to-br from-brand-light to-brand text-4xl font-bold text-white"
+      >
+        {name.slice(0, 1) || "？"}
+      </span>
+      {note ? (
+        <span className="text-xs font-bold text-brand-strong">
+          {COUNTERPART_PROFILE_TEXT.noPhoto}
+        </span>
+      ) : null}
     </div>
   );
 }

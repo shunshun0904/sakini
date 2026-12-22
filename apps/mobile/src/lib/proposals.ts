@@ -3,6 +3,8 @@ import {
   compatibilityPercent,
   interestLabels,
   areaWithDistance,
+  marriageIntentLabel,
+  priorityLabels,
   prefectureName,
   proposalNote,
   proposalSection,
@@ -159,6 +161,9 @@ export type ProposalDetail = {
   area: string | null;
   /** common：あなたのAIの趣味と同じ */
   interests: { value: string; label: string; common: boolean }[];
+  /** 大切にしていること・結婚についての考え（関係が終わって見えないときは空。設計判断 243） */
+  priorities: string[];
+  marriageIntent: string | null;
   personaText: string | null;
   reasons: string[];
   /** 相性の目安（％。設計判断 90）。null なら出さない */
@@ -269,6 +274,8 @@ export async function loadProposalDetail(
         null)
       : null,
     interests,
+    priorities: priorityLabels(counterpart.priorities),
+    marriageIntent: marriageIntentLabel(counterpart.marriage_intent),
     personaText: counterpart.persona_text ?? null,
     // AIの感想（あなたの AI の判定の理由と、相性の目安）は、会話が終わってから
     reasons: talk === "talking" ? [] : toReasons(judgmentResult.data?.reasons),

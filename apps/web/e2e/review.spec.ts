@@ -672,7 +672,7 @@ test("写真を却下されたら、却下と表示されてメールが届き�
   await loginWithEmail(page, email);
   await page.goto("/onboarding/profile?step=photos");
   await page.locator('input[type="file"]').setInputFiles("e2e/fixtures/sample-photo.jpg");
-  await expect(page.getByText("審査待ち")).toBeVisible();
+  await expect(page.getByText("審査待ち", { exact: true })).toBeVisible();
 
   // 運営者が却下する
   const operatorContext = await browser.newContext();
@@ -693,7 +693,7 @@ test("写真を却下されたら、却下と表示されてメールが届き�
   await page.reload();
   await expect(page.getByText("却下", { exact: true })).toBeVisible();
   await page.locator('input[type="file"]').setInputFiles("e2e/fixtures/sample-photo.jpg");
-  await expect(page.getByText("審査待ち")).toBeVisible();
+  await expect(page.getByText("審査待ち", { exact: true })).toBeVisible();
   const { data: rows } = await adminClient()
     .from("photos")
     .select("review_status")

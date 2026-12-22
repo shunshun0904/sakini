@@ -57,6 +57,7 @@ export function QuestionnaireView({
   onCountMatches,
   onPickPhoto,
   onUploadPhoto,
+  onMakeFirstPhoto,
   onRemovePhoto,
   onOpenSettings,
   onFinish,
@@ -72,7 +73,8 @@ export function QuestionnaireView({
   /** 保存した条件に合う人数（少なければ null。初めて答えるときに出す） */
   onCountMatches: () => Promise<number | null>;
   onPickPhoto: (source: "camera" | "library") => Promise<PickResult>;
-  onUploadPhoto: (uri: string, sortOrder: number) => Promise<PhotoResult>;
+  onUploadPhoto: (uri: string, photos: readonly OwnPhoto[]) => Promise<PhotoResult>;
+  onMakeFirstPhoto: (photo: OwnPhoto) => Promise<boolean>;
   onRemovePhoto: (photo: OwnPhoto) => Promise<boolean>;
   onOpenSettings: () => void;
   /** 写真の段を終えたとき（next は最後に保存したときの「次の画面」） */
@@ -261,6 +263,7 @@ export function QuestionnaireView({
               initialPhotos={photos}
               onPick={onPickPhoto}
               onUpload={onUploadPhoto}
+              onMakeFirst={onMakeFirstPhoto}
               onRemove={onRemovePhoto}
               onOpenSettings={onOpenSettings}
               onChange={(list) =>

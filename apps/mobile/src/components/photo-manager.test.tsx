@@ -17,6 +17,7 @@ function renderManager(overrides: Partial<Parameters<typeof PhotoManager>[0]> = 
       image: { uri: "file:///new.jpg", width: 3000, height: 4000 },
     }),
     onUpload: jest.fn().mockResolvedValue({ ok: true, photo: photo("new") }),
+    onMakeFirst: jest.fn().mockResolvedValue(true),
     onRemove: jest.fn().mockResolvedValue(true),
     onOpenSettings: jest.fn(),
     onChange: jest.fn(),
@@ -31,7 +32,7 @@ describe("PhotoManager", () => {
     await view;
     await fireEvent.press(screen.getByRole("button", { name: "撮影して追加する" }));
     expect(props.onPick).toHaveBeenCalledWith("camera");
-    expect(props.onUpload).toHaveBeenCalledWith("file:///new.jpg", 1);
+    expect(props.onUpload).toHaveBeenCalledWith("file:///new.jpg", [photo("a", "approved")]);
     expect(await screen.findByLabelText("プロフィール写真 2")).toBeTruthy();
     expect(screen.getByText("審査待ち")).toBeTruthy();
     expect(props.onChange).toHaveBeenLastCalledWith([photo("a", "approved"), photo("new")]);
@@ -47,17 +48,53 @@ describe("PhotoManager", () => {
     expect(props.onUpload).not.toHaveBeenCalled();
   });
 
-  it("消すと一覧から外す。足せなければ理由を出す", async () => {
+  it("消す前に確かめ、消すと一覧から外す。足せなければ理由を出す", async () => {
     const { props, view } = renderManager({
       initialPhotos: [photo("a"), photo("b")],
       onUpload: jest.fn().mockResolvedValue({ ok: false, message: "写真は6枚までです。" }),
     });
     await view;
     await fireEvent.press(screen.getByRole("button", { name: "プロフィール写真 1 を削除" }));
+    expect(props.onRemove).not.toHaveBeenCalled();
+    expect(screen.getByText("1枚目の写真を削除しますか？")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "やめる" }));
+    expect(screen.queryByText("1枚目の写真を削除しますか？")).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "プロフィール写真 1 を削除" }));
+    await fireEvent.press(screen.getByRole("button", { name: "削除する" }));
     expect(props.onRemove).toHaveBeenCalledWith(photo("a"));
     expect(props.onChange).toHaveBeenLastCalledWith([photo("b")]);
     await fireEvent.press(screen.getByRole("button", { name: "撮影して追加する" }));
     expect(await screen.findByText("写真は6枚までです。")).toBeTruthy();
+  });
+
+  it("1枚目を選ぶと先頭に並べ、残りは元の順のまま。承認されなかった写真は選べない", async () => {
+    const { props, view } = renderManager({
+      initialPhotos: [photo("a"), photo("b", "rejected"), photo("c", "approved")],
+    });
+    await view;
+    expect(screen.getAllByText("1枚目")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "プロフィール写真 1 を1枚目にする" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "プロフィール写真 2 を1枚目にする" })).toBeNull();
+    await fireEvent.press(screen.getByRole("button", { name: "プロフィール写真 3 を1枚目にする" }));
+    expect(props.onMakeFirst).toHaveBeenCalledWith(photo("c", "approved"));
+    expect(props.onChange).toHaveBeenLastCalledWith([
+      photo("c", "approved"),
+      photo("a"),
+      photo("b", "rejected"),
+    ]);
+  });
+
+  it("1枚目を変えられなければ、並びを変えずに理由を出す", async () => {
+    const { props, view } = renderManager({
+      initialPhotos: [photo("a"), photo("b")],
+      onMakeFirst: jest.fn().mockResolvedValue(false),
+    });
+    await view;
+    await fireEvent.press(screen.getByRole("button", { name: "プロフィール写真 2 を1枚目にする" }));
+    expect(
+      await screen.findByText("1枚目を変えられませんでした。もう一度お試しください。"),
+    ).toBeTruthy();
+    expect(props.onChange).not.toHaveBeenCalled();
   });
 
   it("6枚あれば追加のボタンを出さない。カメラが使えなければ設定を案内する", async () => {

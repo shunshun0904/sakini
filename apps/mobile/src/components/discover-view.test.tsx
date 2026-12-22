@@ -125,10 +125,11 @@ describe("DiscoverView", () => {
     expect(photo.props.blurRadius).toBeGreaterThan(0);
     expect(first.queryByTestId("discover-photo")).toBeNull();
 
-    // 写真・年齢・居住地などがない人は、名前の頭文字だけ
+    // 写真・年齢・居住地などがない人は、名前の頭文字と「写真はまだありません」
     const second = card("u-mio");
     expect(second.queryByTestId("discover-photo", hidden)).toBeNull();
     expect(second.getByText("み", hidden)).toBeTruthy();
+    expect(second.getByText("写真はまだありません")).toBeTruthy();
     expect(second.queryByText(/歳/)).toBeNull();
     expect(second.queryByText(/大切にしていること/)).toBeNull();
   });

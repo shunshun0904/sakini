@@ -36,7 +36,9 @@ function errorMessage(error: unknown): string {
  */
 function BlurredPhoto({ src, name }: { src: string | null; name: string }) {
   return (
-    <div className="relative aspect-[4/5] w-full overflow-hidden rounded-t-[inherit] bg-line">
+    <div
+      className={`relative w-full overflow-hidden rounded-t-[inherit] bg-line ${src ? "aspect-[4/5]" : "aspect-[4/3]"}`}
+    >
       {src ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
@@ -46,7 +48,7 @@ function BlurredPhoto({ src, name }: { src: string | null; name: string }) {
           className="h-full w-full scale-110 object-cover blur-md"
         />
       ) : (
-        <PhotoPlaceholder name={name} className="h-full w-full" />
+        <PhotoPlaceholder name={name} className="h-full w-full pb-10" />
       )}
     </div>
   );
