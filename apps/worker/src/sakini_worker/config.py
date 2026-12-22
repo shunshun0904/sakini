@@ -105,6 +105,9 @@ class Settings(BaseSettings):
     # EXPO_ACCESS_TOKEN は、Expo のプッシュ通知の安全の設定を強めたときに要る（秘密の値）
     push_enabled: bool = Field(default=False)
     expo_access_token: str = Field(default="")
+    # iPhone への通知（Web のプッシュ通知。設計判断 252）に署名する鍵（P-256。32バイトの base64url。
+    # 秘密の値。画面と同じ値）。空なら送らない
+    vapid_private_key: str = Field(default="")
     # Google Play の課金の同期（設計判断 106。python -m sakini_worker.google_play）。パッケージ名と
     # サービスアカウントの鍵（JSON。秘密の値）がそろったときだけ動く。Pub/Sub のサブスクリプション
     # （projects/<プロジェクト>/subscriptions/<名前>）があれば、Google Play の通知も取りに行く

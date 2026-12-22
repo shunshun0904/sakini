@@ -41,6 +41,7 @@ import { InviteCard } from "@/components/invite-card";
 import { ProfileCompletenessNudge } from "@/components/profile-completeness";
 import { NoCandidatesCard } from "@/components/no-candidates-card";
 import { ProposalCard } from "@/components/proposal-card";
+import { WebPushCard } from "@/components/web-push-card";
 import { Alert } from "@/components/ui/alert";
 import { formatChatListTime, formatDate } from "@/lib/format";
 import { interestLabels, toReasons } from "@/lib/interests";
@@ -48,6 +49,7 @@ import { requirePageAccess } from "@/lib/onboarding";
 import { avatarPhotoUrls, firstPhotoUrls } from "@/lib/photos";
 import { loadProfileCompleteness } from "@/lib/profile-completeness";
 import { loadReferralSummary } from "@/lib/referral-rewards";
+import { webPushPublicKey } from "@/lib/push-settings";
 import { getServicePhase } from "@/lib/service-phase";
 
 export const metadata: Metadata = { title: "ホーム" };
@@ -208,6 +210,8 @@ export default async function HomePage() {
     </Alert>
   ) : null;
 
+  const webPushKey = !paused && !prelaunch ? webPushPublicKey() : null;
+
   return (
     <div className="space-y-8">
       <PhaseBadge phase={phase} />
@@ -294,6 +298,9 @@ export default async function HomePage() {
 
       {/* その日に初めて開くと、さがすで選べる人数が1人分たまる（設計判断 123。付いたときだけ出す） */}
       {!paused && !prelaunch ? <LoginBonus linkToDiscover /> : null}
+
+      {/* iPhone への通知の案内（設計判断 252）。まだ受け取っていない iPhone・iPad だけに出て、閉じられる */}
+      {webPushKey ? <WebPushCard publicKey={webPushKey} place="home" /> : null}
 
       {paused ? (
         <Alert tone="warn" title="お相手探しはお休み中です">

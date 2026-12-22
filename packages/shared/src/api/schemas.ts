@@ -28,6 +28,7 @@ import { SERVICE_PHASES } from "../phase";
 import { normalizeReferralCode } from "../referral";
 import { REPORT_CATEGORY_VALUES, reportNeedsReason } from "../report";
 import { WITHDRAWAL_CHOICES } from "../withdrawal";
+import { WEB_PUSH_PREFIX, WEB_PUSH_TOKEN_MAX_LENGTH, parseWebPushToken } from "../web-push";
 
 /**
  * 利用者向けAPI（設計書「API一覧」の Next.js 側）のリクエストとレスポンス。
@@ -380,14 +381,28 @@ export function isExpoPushToken(token: string): boolean {
   );
 }
 
-const pushTokenSchema = z.string().trim().max(200).refine(isExpoPushToken, {
-  error: "プッシュ通知の宛先の形が正しくありません",
-});
+/** アプリの宛先（Expo）か、iPhone の Web の宛先（設計判断 252） */
+const pushTokenSchema = z
+  .string()
+  .trim()
+  .max(WEB_PUSH_TOKEN_MAX_LENGTH)
+  .refine(
+    (token) =>
+      token.startsWith(WEB_PUSH_PREFIX)
+        ? parseWebPushToken(token) !== null
+        : token.length <= 200 && isExpoPushToken(token),
+    { error: "プッシュ通知の宛先の形が正しくありません" },
+  );
 
-export const pushTokenRequestSchema = z.object({
-  token: pushTokenSchema,
-  platform: z.enum(["android", "ios"]),
-});
+export const pushTokenRequestSchema = z
+  .object({
+    token: pushTokenSchema,
+    platform: z.enum(["android", "ios", "web"]),
+  })
+  .refine((v) => (v.platform === "web") === v.token.startsWith(WEB_PUSH_PREFIX), {
+    path: ["platform"],
+    error: "端末の種類と宛先の形が合いません",
+  });
 export type PushTokenRequest = z.infer<typeof pushTokenRequestSchema>;
 
 export const pushTokenDeleteRequestSchema = z.object({ token: pushTokenSchema });

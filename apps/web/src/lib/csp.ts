@@ -67,6 +67,8 @@ export function contentSecurityPolicy(options: CspOptions): string {
     `font-src 'self'`,
     `connect-src ${sources("'self'", supabase, realtime, sentry, ...gaConnect)}`,
     ...(turnstile ? [`frame-src ${turnstile}`] : []),
+    // 通知を受け取るサービスワーカー（/sw.js。設計判断 252）。書かないと script-src の strict-dynamic で止まる
+    `worker-src 'self'`,
     `object-src 'none'`,
     `base-uri 'self'`,
     `form-action 'self'`,

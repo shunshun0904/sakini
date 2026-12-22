@@ -27,6 +27,9 @@ import { EmailChange } from "./email-change";
 import { LocationSettings } from "./location-settings";
 import { ResearchSetting } from "./research-setting";
 import { SettingsToggles } from "./settings-toggles";
+import { SignOutForm } from "@/components/sign-out-form";
+import { WebPushCard } from "@/components/web-push-card";
+import { webPushPublicKey } from "@/lib/push-settings";
 
 export const metadata: Metadata = { title: "設定" };
 
@@ -74,6 +77,8 @@ export default async function SettingsPage(props: PageProps<"/settings">) {
       ? { enabled: true, maxDistanceKm: data.max_distance_km, updatedAt: data.updated_at }
       : { enabled: false, maxDistanceKm: null, updatedAt: null };
   }
+
+  const webPushKey = webPushPublicKey();
 
   return (
     <div className="space-y-6">
@@ -138,6 +143,8 @@ export default async function SettingsPage(props: PageProps<"/settings">) {
           discoverable={profile.discoverable}
           autoMatching={profile.auto_matching}
         />
+        {/* iPhone への通知（設計判断 252）。鍵を入れて使い始めてから、iPhone・iPad だけに出る */}
+        {webPushKey ? <WebPushCard publicKey={webPushKey} place="settings" /> : null}
       </section>
 
       {showAiChat ? (
@@ -181,25 +188,25 @@ export default async function SettingsPage(props: PageProps<"/settings">) {
       </section>
 
       <section className="space-y-2">
-        <form action="/auth/signout" method="post">
+        <SignOutForm action="/auth/signout">
           <button
             type="submit"
             className="w-full rounded-full border border-line bg-surface py-3 font-bold"
           >
             ログアウト
           </button>
-        </form>
+        </SignOutForm>
       </section>
 
       <section className="space-y-2">
         <h2 className="text-lg font-bold">{SIGN_OUT_ALL_TEXT.title}</h2>
         <p className="text-sm text-muted">{SIGN_OUT_ALL_TEXT.description}</p>
         {signOutFailed ? <Alert tone="danger">{SIGN_OUT_ALL_TEXT.failed}</Alert> : null}
-        <form action="/auth/signout?scope=all" method="post">
+        <SignOutForm action="/auth/signout?scope=all">
           <Button type="submit" variant="secondary">
             {SIGN_OUT_ALL_TEXT.submit}
           </Button>
-        </form>
+        </SignOutForm>
       </section>
 
       <section className="space-y-2">

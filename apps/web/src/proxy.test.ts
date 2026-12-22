@@ -123,7 +123,13 @@ describe("proxy を通す道（matcher。設計判断 181）", () => {
     for (const url of ["/", "/login", "/api/health", "/robots.txt", "/sitemap.xml"]) {
       expect(matches(url), url).toBe(true);
     }
-    for (const url of ["/favicon.svg", "/favicon.ico", "/manifest.webmanifest", "/styles.css"]) {
+    for (const url of [
+      "/favicon.svg",
+      "/favicon.ico",
+      "/manifest.webmanifest",
+      "/sw.js",
+      "/styles.css",
+    ]) {
       expect(matches(url), url).toBe(true);
     }
     expect(matches("/corporate/favicon.svg")).toBe(true);

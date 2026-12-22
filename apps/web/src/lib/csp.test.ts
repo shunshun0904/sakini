@@ -28,6 +28,7 @@ describe("Content-Security-Policy", () => {
     expect(csp.get("img-src")).toBe("'self' blob: data: https://example.supabase.co");
     expect(csp.get("frame-ancestors")).toBe("'none'");
     expect(csp.get("object-src")).toBe("'none'");
+    expect(csp.get("worker-src")).toBe("'self'");
     expect(csp.has("upgrade-insecure-requests")).toBe(true);
     // DSN の鍵（publickey）は CSP に載せない
     expect([...csp.values()].join(" ")).not.toContain("publickey");

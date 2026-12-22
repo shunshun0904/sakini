@@ -9,6 +9,7 @@ import { readLastLogin } from "@/lib/last-login";
 import { enabledOAuthProviders } from "@/lib/oauth-login";
 import { requirePageAccess } from "@/lib/onboarding";
 import { EmailRegistration } from "./email-registration";
+import { SignOutForm } from "@/components/sign-out-form";
 
 export const metadata: Metadata = { title: EMAIL_REGISTRATION_TEXT.title };
 
@@ -36,11 +37,11 @@ export default async function EmailRegistrationPage() {
           設定へ
         </Link>
       </p>
-      <form action="/auth/signout" method="post">
+      <SignOutForm action="/auth/signout">
         <Button type="submit" variant="secondary">
           {EMAIL_REGISTRATION_TEXT.signOut}
         </Button>
-      </form>
+      </SignOutForm>
     </div>
   );
 }

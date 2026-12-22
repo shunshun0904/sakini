@@ -79,4 +79,11 @@ export const serverEnv = {
   get expoAccessToken(): string {
     return process.env.EXPO_ACCESS_TOKEN?.trim() ?? "";
   },
+  /**
+   * iPhone への通知（Web のプッシュ通知。設計判断 252）に署名する秘密鍵（P-256。32バイトの base64url）。
+   * ワーカーと同じ値にする。空のあいだは、画面に出さず、何も送らない
+   */
+  get vapidPrivateKey(): string {
+    return process.env.VAPID_PRIVATE_KEY?.trim() ?? "";
+  },
 };

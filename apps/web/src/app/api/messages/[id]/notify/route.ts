@@ -6,7 +6,7 @@ import { requireRequestAuth } from "@/lib/auth";
 import { HttpError, jsonResponse, withErrorHandling } from "@/lib/http";
 import { pushNewMessage } from "@/lib/message-push";
 import { enforceRateLimit } from "@/lib/rate-limit";
-import { serverEnv } from "@/lib/server-env";
+import { pushSettings } from "@/lib/push-settings";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const idSchema = z.uuid();
@@ -24,13 +24,14 @@ export const POST = withErrorHandling(
     const { user, supabase } = await requireRequestAuth(request);
     const { id } = await ctx.params;
     if (!idSchema.safeParse(id).success) throw new HttpError("not_found");
-    if (!serverEnv.pushEnabled) return jsonResponse<OkResponse>({ ok: true });
+    const push = pushSettings();
+    if (!push) return jsonResponse<OkResponse>({ ok: true });
     await enforceRateLimit(supabase, "messagePush");
 
     const admin = createSupabaseAdminClient();
     after(async () => {
       try {
-        await pushNewMessage(admin, user.id, id, { accessToken: serverEnv.expoAccessToken });
+        await pushNewMessage(admin, user.id, id, { settings: push });
       } catch (error) {
         // 応答はもう返したので、ここでログと Sentry に残す（記録を取れていなければ、10分ごとのジョブが送る）
         console.error("[push] instant message push failed", redactError(error));

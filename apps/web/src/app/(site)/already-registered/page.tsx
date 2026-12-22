@@ -3,6 +3,7 @@ import { ALREADY_REGISTERED_TEXT, PATHS } from "@sakini/shared";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card, PageTitle } from "@/components/ui/card";
 import { requirePageAccess } from "@/lib/onboarding";
+import { SignOutForm } from "@/components/sign-out-form";
 
 export const metadata: Metadata = { title: ALREADY_REGISTERED_TEXT.title };
 
@@ -20,9 +21,9 @@ export default async function AlreadyRegisteredPage() {
         <p className="text-sm">{ALREADY_REGISTERED_TEXT.body}</p>
         <p className="mt-3 text-sm text-muted">{ALREADY_REGISTERED_TEXT.help}</p>
       </Card>
-      <form action="/auth/signout" method="post">
+      <SignOutForm action="/auth/signout">
         <Button type="submit">{ALREADY_REGISTERED_TEXT.signOut}</Button>
-      </form>
+      </SignOutForm>
       <ButtonLink href={PATHS.contact} variant="secondary">
         お問い合わせ
       </ButtonLink>
