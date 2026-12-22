@@ -173,6 +173,8 @@ export type ProposalDetail = {
   /** 相性の目安（％。設計判断 90）。null なら出さない */
   compatibility: number | null;
   messages: LogMessage[];
+  /** 「私らしくない」で、もう希望を残した発言の番号（設計判断 251） */
+  voicedTurns: number[];
   mySide: "a" | "b";
   labels: { a: string; b: string };
   view: ProposalView;
@@ -224,7 +226,7 @@ export async function loadProposalDetail(
   const counterpart = counterpartResult.data?.[0];
   if (!proposal || !counterpart) return null;
 
-  const [messagesResult, judgmentResult, matchResult, personaResult, photoUrls, myPhotos] =
+  const [messagesResult, judgmentResult, matchResult, personaResult, photoUrls, myPhotos, voice] =
     await Promise.all([
       // 本人に見えるのは、見える時刻を過ぎた発言だけ（RLS。設計判断 197）
       supabase
@@ -251,6 +253,7 @@ export async function loadProposalDetail(
         .maybeSingle(),
       approvedPhotoUrls(supabase, proposal.counterpart_id),
       avatarPhotoUrls(supabase, [userId], { approvedOnly: false }),
+      supabase.from("voice_requests").select("turn").eq("session_id", proposal.session_id),
     ]);
   if (messagesResult.error) throw messagesResult.error;
 
@@ -285,6 +288,7 @@ export async function loadProposalDetail(
     reasons: talk === "talking" ? [] : toReasons(judgmentResult.data?.reasons),
     compatibility: talk === "talking" ? null : compatibilityPercent(proposal.compatibility),
     messages,
+    voicedTurns: (voice.data ?? []).map((row) => row.turn),
     mySide: counterpart.my_side,
     labels:
       counterpart.my_side === "a"

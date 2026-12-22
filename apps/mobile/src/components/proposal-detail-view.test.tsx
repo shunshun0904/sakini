@@ -1,7 +1,13 @@
 import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { StyleSheet, type ViewStyle } from "react-native";
 import { ApiError } from "@sakini/api-client";
-import { AI_CHAT_TEXT, COMPATIBILITY_TEXT, TALK_TEXT, type AiChatResponse } from "@sakini/shared";
+import {
+  VOICE_REQUEST_TEXT,
+  AI_CHAT_TEXT,
+  COMPATIBILITY_TEXT,
+  TALK_TEXT,
+  type AiChatResponse,
+} from "@sakini/shared";
 import type { ProposalDetail } from "@/lib/proposals";
 import { SCREEN_MAX_WIDTH } from "@/theme";
 import type { AiChatActions } from "./ai-chat-talk";
@@ -44,6 +50,7 @@ const base: ProposalDetail = {
     speaker: i % 2 === 0 ? ("a" as const) : ("b" as const),
     content: `発言${i + 1}`,
   })),
+  voicedTurns: [],
   mySide: "b",
   labels: { a: "あやねさんのAI", b: "あなたのAI" },
   view: "awaiting_you",
@@ -118,12 +125,14 @@ async function renderDetail(
     onReport = jest.fn(async () => undefined),
     onReportAi = jest.fn(async () => undefined),
     onBlock = jest.fn(async () => undefined),
+    onVoiceRequest = jest.fn(async () => undefined),
     chat = null,
     now = NOW,
   }: {
     onReport?: jest.Mock;
     onReportAi?: jest.Mock;
     onBlock?: jest.Mock;
+    onVoiceRequest?: jest.Mock;
     chat?: AiChatResponse | null;
     now?: Date;
   } = {},
@@ -137,11 +146,12 @@ async function renderDetail(
       onReport={onReport}
       onReportAi={onReportAi}
       onBlock={onBlock}
+      onVoiceRequest={onVoiceRequest}
       onOpenChat={onOpenChat}
       now={now}
     />,
   );
-  return { onReport, onReportAi, onBlock, onOpenChat };
+  return { onReport, onReportAi, onBlock, onVoiceRequest, onOpenChat };
 }
 
 describe("ProposalDetailView", () => {
@@ -465,5 +475,19 @@ describe("ProposalDetailView", () => {
     mockWindow.width = 1024;
     await renderDetail({ ...base, photoUrls });
     expect(photoWidth()).toBe(Math.round(SCREEN_MAX_WIDTH * 0.8));
+  });
+
+  it("「私らしくない」は、自分のAIの発言だけに出し、残した発言には残したことを出す（設計判断 251）", async () => {
+    const { onVoiceRequest } = await renderDetail({ ...base, voicedTurns: [4] });
+    expect(
+      screen.queryByRole("button", { name: VOICE_REQUEST_TEXT.openLabel("発言1") }),
+    ).toBeNull();
+    expect(screen.getByText(VOICE_REQUEST_TEXT.saved)).toBeTruthy();
+    await fireEvent.press(
+      screen.getByRole("button", { name: VOICE_REQUEST_TEXT.openLabel("発言2") }),
+    );
+    await fireEvent.changeText(screen.getByLabelText(VOICE_REQUEST_TEXT.label), "くだけて話して");
+    await fireEvent.press(screen.getByRole("button", { name: VOICE_REQUEST_TEXT.submit }));
+    expect(onVoiceRequest).toHaveBeenCalledWith(2, "くだけて話して");
   });
 });

@@ -2132,6 +2132,49 @@ export type Database = {
           },
         ];
       };
+      voice_requests: {
+        Row: {
+          created_at: string;
+          id: string;
+          request: string;
+          session_id: string | null;
+          turn: number;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          request: string;
+          session_id?: string | null;
+          turn: number;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          request?: string;
+          session_id?: string | null;
+          turn?: number;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "voice_requests_session_id_fkey";
+            columns: ["session_id"];
+            isOneToOne: false;
+            referencedRelation: "agent_sessions";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "voice_requests_user_id_fkey";
+            columns: ["user_id"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["user_id"];
+          },
+        ];
+      };
       withdrawal_choices: {
         Row: {
           choice: string;
@@ -2157,6 +2200,10 @@ export type Database = {
     };
     Functions: {
       add_acquaintance_key: { Args: { p_key: string; p_kind: string }; Returns: string };
+      add_voice_request: {
+        Args: { p_request: string; p_session_id: string; p_turn: number };
+        Returns: string;
+      };
       admin_age_check_summary: {
         Args: { p_since?: string };
         Returns: {

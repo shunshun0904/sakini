@@ -10,6 +10,7 @@ import { Text } from "./text";
  * collapseAfter を渡すと最初の何件かだけを見せ、残りは「続きを読む」で開く（残りが1〜2件なら畳まない）。
  * byDay を付けると、数晩の会話を「1日目」「2日目」…の見出しで区切る（畳まない。設計判断 197）。
  * more を渡すと、最後の発言の下に出す（会話の途中の「次は20時ごろに届きます。」など）。
+ * myAction を渡すと、自分の側の発言の下に出す（「私らしくない」。設計判断 251）。
  * myAvatar を渡すと、自分の側の発言の名前の横に出す（あなたのAIのアバター。本人の画面だけ。設計判断 201）
  */
 export function ConversationLog({
@@ -20,6 +21,7 @@ export function ConversationLog({
   byDay = false,
   more,
   myAvatar,
+  myAction,
 }: {
   messages: LogMessage[];
   mySide: "a" | "b";
@@ -28,6 +30,7 @@ export function ConversationLog({
   byDay?: boolean;
   more?: string;
   myAvatar?: ReactNode;
+  myAction?: (message: LogMessage) => ReactNode;
 }) {
   const styles = useStyles();
   const [open, setOpen] = useState(false);
@@ -50,6 +53,7 @@ export function ConversationLog({
         <Text style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
           {m.content}
         </Text>
+        {mine && myAction ? myAction(m) : null}
       </View>
     );
   };

@@ -103,6 +103,7 @@ import {
   type ReportRequest,
   type SettingsResponse,
   type SettingsUpdateRequest,
+  type VoiceRequest,
   type WithdrawalChoiceRequest,
 } from "@sakini/shared";
 
@@ -377,6 +378,14 @@ export function createApiClient(options: ApiClientOptions = {}) {
       /** 登録を消す */
       remove: (id: string): Promise<OkResponse> =>
         request("DELETE", `/api/acquaintances/${encodeURIComponent(id)}`, okResponseSchema),
+    },
+
+    /** 自分のAIの発言が「私らしくない」とき、「こう言ってほしい」を1行残す（設計判断 251） */
+    voiceRequests: {
+      add: (body: VoiceRequest): Promise<OkResponse> =>
+        request("POST", "/api/voice-requests", okResponseSchema, body),
+      remove: (id: string): Promise<OkResponse> =>
+        request("DELETE", `/api/voice-requests/${encodeURIComponent(id)}`, okResponseSchema),
     },
 
     /** 本マッチングを終える（お互いにメッセージを送れなくなる。理由は聞かず、運営にも知らせない） */

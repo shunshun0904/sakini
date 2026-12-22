@@ -137,6 +137,8 @@ class Repository(Protocol):
 
     def get_answers(self, user_id: str) -> dict[str, Any]: ...
 
+    def get_voice_requests(self, user_id: str) -> list[str]: ...
+
     def get_active_persona(self, user_id: str) -> dict[str, Any] | None: ...
 
     def create_persona_version(
@@ -387,6 +389,19 @@ class SupabaseRepository:
             {"select": "question_id,answer", "user_id": f"eq.{user_id}"},
         )
         return {row["question_id"]: row["answer"] for row in rows}
+
+    def get_voice_requests(self, user_id: str) -> list[str]:
+        """「私らしくない」から本人が残した希望（新しい順に5つまで。設計判断 251）。"""
+        rows = self._get(
+            "/voice_requests",
+            {
+                "select": "request",
+                "user_id": f"eq.{user_id}",
+                "order": "created_at.desc",
+                "limit": "5",
+            },
+        )
+        return [row["request"] for row in rows]
 
     def get_active_persona(self, user_id: str) -> dict[str, Any] | None:
         rows = self._get(

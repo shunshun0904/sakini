@@ -3,12 +3,18 @@ import { loadAgentData } from "./agent";
 import type { LoadedState } from "./onboarding";
 import type { AppSupabase } from "./supabase";
 
-function fakeSupabase(row: Record<string, unknown> | null, daily: unknown[] = []) {
+function fakeSupabase(
+  row: Record<string, unknown> | null,
+  daily: unknown[] = [],
+  voice: unknown[] = [],
+) {
   const chain = {
     select: () => chain,
     eq: () => chain,
     // 今日の1問の答え（questionnaire_answers）
     like: async () => ({ data: daily, error: null }),
+    // 「私らしくない」で残した希望（voice_requests）
+    order: async () => ({ data: voice, error: null }),
     maybeSingle: async () => ({ data: row, error: null }),
   };
   return { from: () => chain } as unknown as AppSupabase;
@@ -46,6 +52,7 @@ describe("loadAgentData", () => {
           created_at: "2026-11-24T03:00:00Z",
         },
         [{ question_id: "daily_pet", answer: "cat" }],
+        [{ id: "v1", request: "短めに話して" }],
       ),
       "u1",
       state("active", true),
@@ -66,6 +73,7 @@ describe("loadAgentData", () => {
       avatarSeed: "u1",
       // 今日の1問のこれまでの答え（設計判断 241）
       daily: [{ id: "daily_pet", label: "犬派？ 猫派？", answer: "猫派" }],
+      voiceRequests: [{ id: "v1", request: "短めに話して" }],
     });
   });
 
@@ -78,6 +86,7 @@ describe("loadAgentData", () => {
       ageVerified: true,
       avatarSeed: "u1",
       daily: [],
+      voiceRequests: [],
     });
   });
 });

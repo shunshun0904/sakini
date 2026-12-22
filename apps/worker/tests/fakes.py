@@ -50,6 +50,7 @@ class FakeRepository:
     def __init__(self) -> None:
         self.profiles: dict[str, ProfileFacts] = {}
         self.answers: dict[str, dict[str, Any]] = {}
+        self.voice_requests: dict[str, list[str]] = {}
         self.personas: list[dict[str, Any]] = []
         self.settings: dict[str, Any] = {"judgment_score_threshold": 0.6}
 
@@ -69,6 +70,9 @@ class FakeRepository:
 
     def get_answers(self, user_id: str) -> dict[str, Any]:
         return dict(self.answers.get(user_id, {}))
+
+    def get_voice_requests(self, user_id: str) -> list[str]:
+        return list(self.voice_requests.get(user_id, []))
 
     def get_active_persona(self, user_id: str) -> dict[str, Any] | None:
         for row in reversed(self.personas):

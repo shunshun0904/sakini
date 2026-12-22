@@ -56,3 +56,4 @@ export * from "./time";
 export * from "./waiting-home";
 export * from "./withdrawal";
 export type { Database, Json } from "./database.types";
+export * from "./voice-request";

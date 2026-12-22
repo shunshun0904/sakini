@@ -19,6 +19,8 @@ import {
   PICK_STATUSES,
   isPhotoPreview,
 } from "../discover";
+import { MEANINGLESS_ANSWER_TEXT, isMeaninglessText } from "../questionnaire/meaningless";
+import { VOICE_REQUEST_MAX_LENGTH, VOICE_REQUEST_TEXT } from "../voice-request";
 import { TERMS_VERSION } from "../constants/legal";
 import { PREFECTURE_CODES, type PrefectureCode } from "../constants/prefectures";
 import { LOCATION_CELL_RANGE, MAX_DISTANCE_OPTIONS } from "../location";
@@ -836,6 +838,23 @@ export type AcquaintanceListResponse = z.infer<typeof acquaintanceListResponseSc
 /** 登録した1行（同じ名前の人がいるかは返さない） */
 export const acquaintanceCreateResponseSchema = z.object({ item: acquaintanceItemSchema });
 export type AcquaintanceCreateResponse = z.infer<typeof acquaintanceCreateResponseSchema>;
+
+// POST /api/voice-requests（「私らしくない」。設計判断 251） ----------------------------------------------
+export const voiceRequestSchema = z.object({
+  sessionId: z.uuid({ error: VOICE_REQUEST_TEXT.notFound }),
+  turn: z.number({ error: VOICE_REQUEST_TEXT.notFound }).int().min(0).max(1000),
+  request: z
+    .string({ error: VOICE_REQUEST_TEXT.empty })
+    .transform((v) => v.replace(/\s+/g, " ").trim())
+    .pipe(
+      z
+        .string()
+        .min(1, { error: VOICE_REQUEST_TEXT.empty })
+        .max(VOICE_REQUEST_MAX_LENGTH, { error: VOICE_REQUEST_TEXT.tooLong })
+        .refine((v) => v.length === 0 || !isMeaninglessText(v), { error: MEANINGLESS_ANSWER_TEXT }),
+    ),
+});
+export type VoiceRequest = z.infer<typeof voiceRequestSchema>;
 
 // POST /api/billing/checkout、POST /api/billing/portal -------------------------
 /**

@@ -28,7 +28,7 @@ select results_eq(
   $$select p.proname::text collate "default" from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'public' and p.prosecdef and has_function_privilege('authenticated', p.oid, 'execute')
     order by 1$$,
-  $$values ('add_acquaintance_key'), ('age_verification_retry'), ('ai_chat_enabled'), ('ai_chat_status'),
+  $$values ('add_acquaintance_key'), ('add_voice_request'), ('age_verification_retry'), ('ai_chat_enabled'), ('ai_chat_status'),
            ('app_requirements'), ('begin_ai_chat_turn'),
            ('block_user'), ('can_message'), ('cancel_my_ai_chat_turn'),
            ('claim_discover_bonus'), ('claim_referral'), ('consume_my_rate_limit'), ('create_pick'), ('current_site_notice'),
