@@ -58,7 +58,7 @@ export const CONSENT_ITEMS = [
   },
   {
     id: "conversation_log_sharing",
-    summary: "AIどうしの会話を保存し、お相手にも見せる",
+    summary: "AIどうしの会話を保存し、お相手に見せる",
     label: "会話ログを保存し、AIマッチングしたお相手にも見せることに同意する",
     description:
       "AIマッチングしたお相手とのAIどうしの会話ログを、会話が進むにつれて、少しずつ両者に表示します。安全の確認で止めた会話は、相手に見せません。",

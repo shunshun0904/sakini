@@ -109,8 +109,10 @@ export function ConsentForm({
                       ▾
                     </span>
                   </summary>
-                  <p className="font-bold text-ink">{item.label}</p>
-                  <p className="mt-1">{item.description}</p>
+                  {item.label === item.summary ? null : (
+                    <p className="mb-1 font-bold text-ink">{item.label}</p>
+                  )}
+                  <p>{item.description}</p>
                 </details>
               )}
             </div>

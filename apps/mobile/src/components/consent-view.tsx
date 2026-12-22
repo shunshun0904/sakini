@@ -113,7 +113,9 @@ export function ConsentView({
                 </Pressable>
                 {opened[item.id] ? (
                   <>
-                    <Text style={styles.fullLabel}>{item.label}</Text>
+                    {item.label === item.summary ? null : (
+                      <Text style={styles.fullLabel}>{item.label}</Text>
+                    )}
                     <Text style={styles.more}>{item.description}</Text>
                   </>
                 ) : null}
