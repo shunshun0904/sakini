@@ -9,7 +9,8 @@ import {
 } from "./helpers";
 
 /**
- * 画面の重さを見張る（設計判断 240）。上限は、いまの重さに2割ほどの余裕を足した値。
+ * 画面の重さを見張る（設計判断 240）。上限は、CI で測ったいまの重さに2割ほどの余裕を足した値
+ * （CI の headless shell は、画面の少し下の画像と、見えているリンクの先読みも数える。手元の Chromium では少なめに出る）。
  * 超えたら、まず足したもの（画像・部品・ライブラリ）を軽くできないかを見る。要る重さなら、理由を書いて上限を上げる
  */
 type Weight = { script: number; image: number; total: number; requests: number };
@@ -57,8 +58,8 @@ function expectWithin(actual: Weight, limit: Weight) {
 }
 
 for (const [path, limit] of [
-  ["/", { script: 330, image: 100, total: 1040, requests: 75 }],
-  ["/login", { script: 410, image: 100, total: 870, requests: 52 }],
+  ["/", { script: 330, image: 160, total: 1200, requests: 80 }],
+  ["/login", { script: 410, image: 100, total: 900, requests: 69 }],
 ] as const) {
   test(`${path} の重さが上限に収まる`, async ({ page }) => {
     expectWithin(await weigh(page, path), limit);
@@ -105,14 +106,14 @@ test("ログイン後の画面の重さが上限に収まり、同じ写真を�
     expectWithin(await weigh(page, "/home"), {
       script: 440,
       image: 100,
-      total: 950,
-      requests: 68,
+      total: 970,
+      requests: 74,
     });
     expectWithin(await weigh(page, "/proposals"), {
       script: 410,
       image: 100,
-      total: 840,
-      requests: 52,
+      total: 850,
+      requests: 60,
     });
 
     // ホームとお相手で、同じ写真の URL を使い回す（毎回変わると、ブラウザのキャッシュが効かない）
