@@ -4,6 +4,8 @@ import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent } from "react";
 import { ApiError } from "@sakini/api-client";
 import {
+  toggleVoiceRequestChoice,
+  VOICE_REQUEST_CHOICES,
   VOICE_REQUEST_MAX_LENGTH,
   VOICE_REQUEST_TEXT,
   type VoiceRequestItem,
@@ -15,7 +17,8 @@ import { api } from "@/lib/api-client";
 
 /**
  * 「私らしくない」（設計判断 251）。自分のAIの発言の下に置き、押すと「こう言ってほしい」の1行の欄を開く。
- * 夜にあなたのAIを作り直すときに話し方へ入り、新しいお相手との会話から使う。お相手には見えない
+ * 欄の上には、よくある希望を選ぶだけのボタンを置く（設計判断 260）。夜にあなたのAIを作り直すときに
+ * 話し方へ入り、新しいお相手との会話から使う。お相手には見えない
  */
 export function VoiceRequestAction({
   sessionId,
@@ -81,6 +84,36 @@ export function VoiceRequestAction({
       onSubmit={(e) => void submit(e)}
       className="space-y-3 rounded-2xl border border-line p-4 text-left"
     >
+      <div
+        role="group"
+        aria-label={VOICE_REQUEST_TEXT.choicesLabel}
+        className="flex flex-wrap gap-2"
+      >
+        {VOICE_REQUEST_CHOICES.map((choice, index) => {
+          const next = toggleVoiceRequestChoice(text, choice);
+          const selected = text.includes(choice.request);
+          return (
+            <button
+              key={choice.label}
+              type="button"
+              aria-pressed={selected}
+              disabled={next === null}
+              // 開いたときの位置。文字の欄に置くと、スマートフォンのキーボードがボタンを隠す
+              autoFocus={index === 0}
+              onClick={() => {
+                if (next === null) return;
+                setText(next);
+                setError(null);
+              }}
+              className={`min-h-10 rounded-full border px-3.5 text-sm font-bold disabled:opacity-40 ${
+                selected ? "border-brand bg-brand text-white" : "border-line bg-surface text-ink"
+              }`}
+            >
+              {choice.label}
+            </button>
+          );
+        })}
+      </div>
       <Field id={id} label={VOICE_REQUEST_TEXT.label} help={VOICE_REQUEST_TEXT.help}>
         <TextInput
           id={id}
@@ -88,7 +121,6 @@ export function VoiceRequestAction({
           maxLength={VOICE_REQUEST_MAX_LENGTH}
           placeholder={VOICE_REQUEST_TEXT.placeholder}
           aria-describedby={`${id}-help`}
-          autoFocus
           onChange={(e) => setText(e.target.value)}
         />
       </Field>

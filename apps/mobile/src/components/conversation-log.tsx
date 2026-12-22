@@ -41,18 +41,21 @@ export function ConversationLog({
   const item = (m: LogMessage) => {
     const mine = m.speaker === mySide;
     return (
-      <View key={m.turn} style={[styles.item, mine ? styles.right : styles.left]}>
-        {mine && myAvatar ? (
-          <View style={styles.speakerRow}>
-            {myAvatar}
-            <Text style={styles.speaker}>{labels[m.speaker]}</Text>
-          </View>
-        ) : (
-          <Text style={[styles.speaker, mine && styles.speakerRight]}>{labels[m.speaker]}</Text>
-        )}
-        <Text style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
-          {m.content}
-        </Text>
+      <View key={m.turn} style={styles.message}>
+        <View style={[styles.item, mine ? styles.right : styles.left]}>
+          {mine && myAvatar ? (
+            <View style={styles.speakerRow}>
+              {myAvatar}
+              <Text style={styles.speaker}>{labels[m.speaker]}</Text>
+            </View>
+          ) : (
+            <Text style={[styles.speaker, mine && styles.speakerRight]}>{labels[m.speaker]}</Text>
+          )}
+          <Text style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleTheirs]}>
+            {m.content}
+          </Text>
+        </View>
+        {/* 開いた欄が細くならないよう、吹き出しの幅の外に置く */}
         {mine && myAction ? myAction(m) : null}
       </View>
     );
@@ -115,6 +118,7 @@ const useStyles = makeStyles((colors) => ({
   dayLabel: { color: colors.muted, fontSize: 12, fontWeight: "700" },
   moreNote: { color: colors.muted, fontSize: 12, textAlign: "center" },
   muted: { color: colors.muted, fontSize: font.small },
+  message: { gap: space.xs },
   item: { maxWidth: "85%", gap: space.xs },
   left: { alignSelf: "flex-start" },
   right: { alignSelf: "flex-end" },

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
-import { VOICE_REQUEST_TEXT } from "@sakini/shared";
+import { VOICE_REQUEST_CHOICES, VOICE_REQUEST_TEXT } from "@sakini/shared";
 import { adminClient, completeMember, findUserId, loginWithEmail, uniqueEmail } from "./helpers";
 
 /** 「私らしくない」（設計判断 251）：自分のAIの発言にだけ出し、残した希望は本人があなたのAIの画面で見て消せる */
@@ -77,16 +77,24 @@ test("自分のAIの発言に希望を1行残し、あなたのAIの画面で見
   await page
     .getByRole("button", { name: VOICE_REQUEST_TEXT.openLabel("休日は本を読みます。") })
     .click();
-  await page.getByLabel(VOICE_REQUEST_TEXT.label).fill("もう少しくだけて話してほしい");
+  // よくある希望は選ぶだけで入り、同じ種類のもう片方は外れる（設計判断 260）
+  const [casual, polite] = VOICE_REQUEST_CHOICES;
+  const field = page.getByLabel(VOICE_REQUEST_TEXT.label);
+  await page.getByRole("button", { name: polite.label }).click();
+  await expect(field).toHaveValue(polite.request);
+  await page.getByRole("button", { name: casual.label }).click();
+  await expect(field).toHaveValue(casual.request);
+  await expect(page.getByRole("button", { name: polite.label })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
   await page.getByRole("button", { name: VOICE_REQUEST_TEXT.submit }).click();
   await expect(page.getByText(VOICE_REQUEST_TEXT.done)).toBeVisible();
   await page.reload();
   await expect(page.getByText(VOICE_REQUEST_TEXT.saved)).toBeVisible();
 
   await page.goto("/onboarding/agent");
-  await expect(page.getByText("もう少しくだけて話してほしい")).toBeVisible();
-  await page
-    .getByRole("button", { name: VOICE_REQUEST_TEXT.removeLabel("もう少しくだけて話してほしい") })
-    .click();
-  await expect(page.getByText("もう少しくだけて話してほしい")).toHaveCount(0);
+  await expect(page.getByText(casual.request)).toBeVisible();
+  await page.getByRole("button", { name: VOICE_REQUEST_TEXT.removeLabel(casual.request) }).click();
+  await expect(page.getByText(casual.request)).toHaveCount(0);
 });

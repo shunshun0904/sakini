@@ -1,6 +1,10 @@
 """「私らしくない」の希望の文から、口調・絵文字・質問の多さを読み取る（talk-v9。設計判断 259）。
 例文はどれも、テストのために作ったもの。"""
 
+import re
+from itertools import combinations
+from pathlib import Path
+
 import pytest
 
 from sakini_worker.engine.voice_settings import VoiceSettings, read_voice_requests
@@ -203,3 +207,43 @@ def test_a_broken_value_reads_nothing(value: object) -> None:
 def test_topics_name_what_was_read() -> None:
     assert read("敬語で", "絵文字なし", "質問が多い").topics == ["口調", "絵文字", "質問の多さ"]
     assert read("質問が多い").topics == ["質問の多さ"]
+
+
+# ---------------------------------------------------------------- 選ぶだけのボタン（設計判断 260）
+
+SHARED_SOURCE = Path(__file__).parents[3] / "packages/shared/src/voice-request.ts"
+# 画面のボタンの文から読み取れるはずのもの（設定が、口調は反対・絵文字は「ときどき」のとき）
+CHOICES = {
+    "もっとくだけて話してほしい。": VoiceSettings(tone="casual"),
+    "もっとていねいに話してほしい。": VoiceSettings(tone="polite"),
+    "絵文字を減らしてほしい。": VoiceSettings(emoji="none"),
+    "絵文字をもっと使ってほしい。": VoiceSettings(emoji="often"),
+    "質問を減らしてほしい。": VoiceSettings(fewer_questions=True),
+}
+
+
+def test_choices_on_the_screen_are_always_read() -> None:
+    # 画面の一覧（共有のコード）と同じ文を確かめている。足したり直したりしたら、ここも直す
+    shown = re.findall(r'request: "([^"]+)"', SHARED_SOURCE.read_text(encoding="utf-8"))
+    assert shown == list(CHOICES)
+    for text, expected in CHOICES.items():
+        assert read(text, emoji="sometimes") == expected
+    # 絵文字は、いまの設定から1段ずつ変える
+    assert read("絵文字を減らしてほしい。", emoji="often").emoji == "sometimes"
+    assert read("絵文字をもっと使ってほしい。", emoji="none").emoji == "sometimes"
+
+
+def test_choices_are_read_together_in_one_request() -> None:
+    # 種類の違うものは、1つの欄に続けて入る。どの組でも、1つずつのときと同じに読み取る
+    for size in (2, 3):
+        for picked in combinations(CHOICES, size):
+            each = [CHOICES[text] for text in picked]
+            tones = [e.tone for e in each if e.tone]
+            emojis = [e.emoji for e in each if e.emoji]
+            if len(tones) > 1 or len(emojis) > 1:
+                continue  # 画面では、同じ種類は1つしか選べない
+            assert read("".join(picked), emoji="sometimes") == VoiceSettings(
+                tone=tones[0] if tones else None,
+                emoji=emojis[0] if emojis else None,
+                fewer_questions=any(e.fewer_questions for e in each),
+            )
