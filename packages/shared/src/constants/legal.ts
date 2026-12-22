@@ -3,7 +3,11 @@
  * profiles.terms_version がこれより古い（またはない）利用者には、同意画面を出し直す（設計判断 175）。
  * Web のサーバーの値が正で、アプリは GET /api/consent で読む（アプリに組み込んだ値は、読めないときだけ使う）
  */
-export const TERMS_VERSION = "2026-12-06";
+export const TERMS_VERSION = "2026-12-22";
+
+/** 同意をやり直す方に、同意の画面で伝える今回の主な変更（TERMS_VERSION を上げたら書き直す） */
+export const TERMS_CHANGE_SUMMARY =
+  "利用規約の禁止事項に、対価を伴う交際（いわゆるパパ活・ママ活など）と、対価を伴う性行為の禁止を書き加えました。";
 
 /** 利用できる年齢の下限（出会い系サイト規制法により18歳未満は利用不可） */
 export const MINIMUM_AGE = 18;

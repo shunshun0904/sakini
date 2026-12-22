@@ -1,6 +1,7 @@
 import {
   CONSENT_ITEMS,
   PATHS,
+  TERMS_CHANGE_SUMMARY,
   emptyAgreements,
   type AppWebPage,
   type ConsentItemId,
@@ -69,6 +70,7 @@ export function ConsentView({
         title={isRenewal ? "規約が改定されました" : "はじめに、ご確認ください"}
         lead="Sakiniでは、「あなたのAI」があなたの代わりにお相手のAIと先に会話します。次の内容を確認し、すべてに同意してください。"
       />
+      {isRenewal ? <Notice>今回の主な変更：{TERMS_CHANGE_SUMMARY}</Notice> : null}
       {warning}
       {notice ? <Notice>{notice}</Notice> : null}
       {CONSENT_ITEMS.map((item) => {
