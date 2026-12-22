@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-const { PREVIEW_LONG_SIDE, makePhotoPreview } = await import("./photo-preview");
+const { PREVIEW_LONG_SIDE, THUMBNAIL_SIDE, makePhotoPreview, makePhotoThumbnail } =
+  await import("./photo-preview");
 
 /** 縦長で、位置情報（GPS）と向き（横倒し）を持つ、模様のある写真 */
 async function portraitWithLocation(): Promise<Buffer> {
@@ -54,5 +55,34 @@ describe("さがすの、ぼかした写真（設計判断 122）", () => {
     const meta = await sharp(decode(await makePhotoPreview(png))).metadata();
     expect(meta.format).toBe("jpeg");
     expect(meta.hasAlpha).toBe(false);
+  });
+});
+
+describe("丸い顔写真の写し（設計判断 240）", () => {
+  it("小さな正方形の JPEG の data URL にし、位置情報を残さない", async () => {
+    const thumbnail = await makePhotoThumbnail(await portraitWithLocation());
+    // DB の photo_thumbnails の上限（32KB）に収まる
+    expect(thumbnail.length).toBeLessThan(32768);
+    const meta = await sharp(decode(thumbnail)).metadata();
+    expect([meta.format, meta.width, meta.height]).toEqual([
+      "jpeg",
+      THUMBNAIL_SIDE,
+      THUMBNAIL_SIDE,
+    ]);
+    expect(meta.exif).toBeUndefined();
+  });
+
+  it("細かい模様で JPEG が縮みにくい写真でも、DB の上限に収まる", async () => {
+    const side = 1440;
+    let seed = 1;
+    const noise = Buffer.alloc(side * side * 3);
+    for (let i = 0; i < noise.length; i += 1) {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      noise[i] = seed % 256;
+    }
+    const photo = await sharp(noise, { raw: { width: side, height: side, channels: 3 } })
+      .jpeg({ quality: 95 })
+      .toBuffer();
+    expect((await makePhotoThumbnail(photo)).length).toBeLessThan(32768);
   });
 });

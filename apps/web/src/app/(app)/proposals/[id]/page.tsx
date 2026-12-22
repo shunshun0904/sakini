@@ -32,7 +32,7 @@ import { Card } from "@/components/ui/card";
 import { loadAiChat } from "@/lib/ai-chat";
 import { interestLabels, toReasons } from "@/lib/interests";
 import { requirePageAccess } from "@/lib/onboarding";
-import { approvedPhotoUrls, firstPhotoUrls } from "@/lib/photos";
+import { approvedPhotoUrls, avatarPhotoUrls } from "@/lib/photos";
 import { proposalPhotoName } from "@/lib/proposal-photo-name";
 import { AiChatTalk } from "./ai-chat-talk";
 import { RespondActions } from "./respond-actions";
@@ -100,7 +100,7 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
       .eq("is_active", true)
       .maybeSingle(),
     approvedPhotoUrls(supabase, proposal.counterpart_id),
-    firstPhotoUrls(supabase, [user.id], { approvedOnly: false }),
+    avatarPhotoUrls(supabase, [user.id], { approvedOnly: false }),
     // AIとの会話（設計判断 190）。読めなくても、ほかの内容は出す（ログにはエラーの番号だけを残す）
     loadAiChat(supabase, user.id, proposal.id).catch((error: unknown) => {
       console.error("[proposal] ai-chat load failed", (error as { code?: string })?.code);
@@ -173,6 +173,10 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
               <img
                 src={url}
                 alt={`${name}さんの写真 ${i + 1}`}
+                // 2枚目からは、横に送って近づいてから読む
+                loading={i === 0 ? "eager" : "lazy"}
+                fetchPriority={i === 0 ? "high" : "auto"}
+                decoding="async"
                 className="aspect-[4/5] w-full rounded-[var(--radius-card)] bg-line object-cover"
               />
             );

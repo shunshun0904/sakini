@@ -107,6 +107,7 @@ export default async function ProposalsPage() {
                       p.distance_band,
                     )}
                     photoUrl={photos.get(p.counterpart_id)}
+                    lazy={i > 0}
                     interests={interestLabels(p.counterpart_interests)}
                     highlight={toReasons(p.my_reasons)[0]}
                     highlightLabel={PROPOSAL_LIST_TEXT.highlight(p.talk)}
@@ -161,6 +162,9 @@ export default async function ProposalsPage() {
                         <img
                           src={photo}
                           alt=""
+                          // 画面の下のほうに並ぶので、近づいてから読む
+                          loading="lazy"
+                          decoding="async"
                           className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                         />
                       ) : (

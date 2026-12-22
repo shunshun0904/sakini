@@ -45,6 +45,38 @@ export async function savePhotoPreview(
   return dataUrl;
 }
 
+/** 丸い顔写真の写しの一辺（ピクセル）。いちばん大きい顔写真（104）の約2倍 */
+export const THUMBNAIL_SIDE = 192;
+
+/**
+ * 丸い顔写真に使う、小さな正方形の写しを作る（数KB。設計判断 240）。切り取り方は、画面の
+ * object-fit: cover と同じ真ん中にする（写しのない写真と見え方が変わらない）
+ */
+export async function makePhotoThumbnail(input: Buffer): Promise<string> {
+  const jpeg = await sharp(input)
+    .rotate()
+    .resize(THUMBNAIL_SIDE, THUMBNAIL_SIDE, { fit: "cover" })
+    .flatten({ background: "#ffffff" })
+    .jpeg({ quality: 72, mozjpeg: true })
+    .toBuffer();
+  return `data:image/jpeg;base64,${jpeg.toString("base64")}`;
+}
+
+/** 顔写真の写しを作って保存する。admin は service role のクライアント（呼ぶ側で権限を確かめる） */
+export async function savePhotoThumbnail(
+  admin: AdminClient,
+  photoId: string,
+  photo: Buffer,
+): Promise<void> {
+  const { error } = await admin
+    .from("photo_thumbnails")
+    .upsert(
+      { photo_id: photoId, data_url: await makePhotoThumbnail(photo) },
+      { onConflict: "photo_id" },
+    );
+  if (error) throw error;
+}
+
 /** 一度に作る写しの数（写真を読み込むので、少しずつにする） */
 const CONCURRENCY = 4;
 

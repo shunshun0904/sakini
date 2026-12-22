@@ -24,7 +24,7 @@ import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
 import { formatDate } from "@/lib/format";
 import { requirePageAccess } from "@/lib/onboarding";
-import { firstPhotoUrls } from "@/lib/photos";
+import { avatarPhotoUrls } from "@/lib/photos";
 import { GOOGLE_PLAY_MANAGE_MESSAGE, GOOGLE_PLAY_SUBSCRIPTIONS_URL } from "@/lib/membership-text";
 import { loadProfileCompleteness } from "@/lib/profile-completeness";
 import { loadReferralSummary } from "@/lib/referral-rewards";
@@ -78,7 +78,7 @@ export default async function MyPage(props: PageProps<"/mypage">) {
   const params = await props.searchParams;
   const profile = state.profileRow;
   const [photos, accessResult, providerResult, referral, phase, completeness] = await Promise.all([
-    firstPhotoUrls(supabase, [user.id], { approvedOnly: false }),
+    avatarPhotoUrls(supabase, [user.id], { approvedOnly: false }),
     supabase.rpc("messaging_access"),
     // 有料会員の申し込みの手段（Web の Stripe か、アプリの Google Play か。設計判断 106）
     supabase

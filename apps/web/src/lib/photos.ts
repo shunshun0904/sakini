@@ -1,15 +1,26 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { STORAGE_BUCKETS, type Database } from "@sakini/shared";
+import {
+  PHOTO_URL_SECONDS,
+  STORAGE_BUCKETS,
+  createSignedUrlCache,
+  type Database,
+} from "@sakini/shared";
 
 type Client = SupabaseClient<Database>;
 
-async function sign(supabase: Client, paths: string[]): Promise<Map<string, string>> {
-  if (paths.length === 0) return new Map();
-  const { data } = await supabase.storage.from(STORAGE_BUCKETS.photos).createSignedUrls(paths, 600);
-  return new Map(
-    (data ?? []).flatMap((s) => (s.path && s.signedUrl ? [[s.path, s.signedUrl] as const] : [])),
-  );
+/** 署名付きURLを数分だけ使い回し、同じ写真を読み直さないようにする（設計判断 240） */
+const signWithCache = createSignedUrlCache();
+
+function sign(supabase: Client, paths: string[]): Promise<Map<string, string>> {
+  return signWithCache(paths, async (missing) => {
+    const { data } = await supabase.storage
+      .from(STORAGE_BUCKETS.photos)
+      .createSignedUrls(missing, PHOTO_URL_SECONDS);
+    return new Map(
+      (data ?? []).flatMap((s) => (s.path && s.signedUrl ? [[s.path, s.signedUrl] as const] : [])),
+    );
+  });
 }
 
 /**
@@ -41,6 +52,41 @@ export async function firstPhotoUrls(
       return url ? [[userId, url] as const] : [];
     }),
   );
+}
+
+/**
+ * 利用者ごとの丸い顔写真（設計判断 240）。承認のときに作った小さな写し（数KBの data URL）を返し、
+ * 写しのない写真（写しを作る前に承認した写真・審査待ちの自分の写真）だけ、元の写真の URL を返す。
+ * 見える写真は RLS が決める（写しの範囲も写真と同じ）。
+ */
+export async function avatarPhotoUrls(
+  supabase: Client,
+  userIds: string[],
+  { approvedOnly = true }: { approvedOnly?: boolean } = {},
+): Promise<Map<string, string>> {
+  const ids = [...new Set(userIds)];
+  if (ids.length === 0) return new Map();
+  let query = supabase
+    .from("photos")
+    .select("user_id, storage_path, photo_thumbnails(data_url)")
+    .in("user_id", ids)
+    .order("sort_order")
+    .order("created_at");
+  if (approvedOnly) query = query.eq("review_status", "approved");
+  const { data } = await query;
+  const result = new Map<string, string>();
+  const paths = new Map<string, string>();
+  for (const row of data ?? []) {
+    if (result.has(row.user_id) || paths.has(row.user_id)) continue;
+    if (row.photo_thumbnails) result.set(row.user_id, row.photo_thumbnails.data_url);
+    else paths.set(row.user_id, row.storage_path);
+  }
+  const urls = await sign(supabase, [...paths.values()]);
+  for (const [userId, path] of paths) {
+    const url = urls.get(path);
+    if (url) result.set(userId, url);
+  }
+  return result;
 }
 
 /** 1人の承認済みの写真（プロフィールの画面） */

@@ -18,7 +18,7 @@ import {
   type TalkStatus,
 } from "@sakini/shared";
 import { myAvatar, type MyAvatar } from "./agent";
-import { approvedPhotoUrls, firstPhotoUrls } from "./photos";
+import { approvedPhotoUrls, avatarPhotoUrls, firstPhotoUrls } from "./photos";
 import type { AppSupabase } from "./supabase";
 
 type ProposalRow = Database["public"]["Functions"]["list_my_proposals"]["Returns"][number];
@@ -231,7 +231,7 @@ export async function loadProposalDetail(
         .eq("is_active", true)
         .maybeSingle(),
       approvedPhotoUrls(supabase, proposal.counterpart_id),
-      firstPhotoUrls(supabase, [userId], { approvedOnly: false }),
+      avatarPhotoUrls(supabase, [userId], { approvedOnly: false }),
     ]);
   if (messagesResult.error) throw messagesResult.error;
 

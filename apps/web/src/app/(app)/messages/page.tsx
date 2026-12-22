@@ -5,7 +5,7 @@ import { Avatar, NewMatchAvatar } from "@/components/avatar";
 import { PageTitle } from "@/components/ui/card";
 import { formatChatListTime } from "@/lib/format";
 import { requirePageAccess } from "@/lib/onboarding";
-import { firstPhotoUrls } from "@/lib/photos";
+import { avatarPhotoUrls } from "@/lib/photos";
 
 export const metadata: Metadata = { title: "メッセージ" };
 
@@ -18,7 +18,7 @@ export default async function MessagesPage() {
   const matches = data ?? [];
   const fresh = matches.filter((m) => m.status === "active" && !m.last_message_at);
   const talks = matches.filter((m) => m.last_message_at || m.status !== "active");
-  const photos = await firstPhotoUrls(
+  const photos = await avatarPhotoUrls(
     supabase,
     matches.map((m) => m.counterpart_id),
   );
