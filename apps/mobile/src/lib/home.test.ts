@@ -26,6 +26,7 @@ function proposal(overrides: Partial<ProposalRow>): ProposalRow {
     talk_ends_at: null as unknown as string,
     talk_day: null as unknown as number,
     talk_days: null as unknown as number,
+    talk_next_at: null as unknown as string,
     talk_status: "legacy",
     ...overrides,
   };

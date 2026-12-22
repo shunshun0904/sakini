@@ -7,6 +7,7 @@ import {
   proposalNote,
   proposalSection,
   proposalView,
+  talkNextNote,
   talkStatus,
   toReasons,
   toServicePhase,
@@ -41,8 +42,8 @@ export type ProposalItem = {
   view: ProposalView;
   /** AI どうしの数晩の会話の状態（前の流れ・途中・終わり。設計判断 197） */
   talk: TalkStatus;
-  /** 会話の途中なら、見えている所まで何日目か・全部で何日話すか。途中でなければ null */
-  talking: { day: number | null; days: number | null } | null;
+  /** 会話の途中なら、見えている所まで何日目か・全部で何日話すか・続きの届くころ。途中でなければ null */
+  talking: { day: number | null; days: number | null; next: string } | null;
   /** 一覧の区分（返事を待っている・AI どうしが話している・これまで） */
   section: ProposalSection;
   /** カードの下の一言（回答期限・いいねを受け付け始める時刻・返事待ちなど。Web と同じ） */
@@ -90,7 +91,14 @@ function toItem(row: ProposalRow, photos: Map<string, string>, now: Date): Propo
     expiresAt: row.expires_at,
     view,
     talk,
-    talking: talk === "talking" ? { day: row.talk_day ?? null, days: row.talk_days ?? null } : null,
+    talking:
+      talk === "talking"
+        ? {
+            day: row.talk_day ?? null,
+            days: row.talk_days ?? null,
+            next: talkNextNote(row.talk_next_at, now),
+          }
+        : null,
     section: proposalSection(view, talk),
     note: proposalNote({ view, talk, likesFrom: row.likes_from, expiresAt: row.expires_at }, now),
     matchId: row.match_id ?? null,
@@ -166,6 +174,8 @@ export type ProposalDetail = {
   /** 見えている所まで何日目か・全部で何日話すか（前の流れは null） */
   talkDay: number | null;
   talkDays: number | null;
+  /** 会話の途中なら、次の発言が見える時刻（その日の分が終わっていれば null。設計判断 242） */
+  talkNextAt: string | null;
   expiresAt: string;
   matchId: string | null;
   photoUrls: string[];
@@ -285,6 +295,7 @@ export async function loadProposalDetail(
     talkDay:
       talk === "legacy" ? null : messages.reduce((max, m) => Math.max(max, m.day ?? 0), 0) || null,
     talkDays: talk === "legacy" ? null : (counterpart.talk_days ?? null),
+    talkNextAt: talk === "talking" ? (counterpart.talk_next_at ?? null) : null,
     expiresAt: proposal.expires_at,
     matchId,
     photoUrls,

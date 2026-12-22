@@ -84,7 +84,14 @@ function ProposalCard({ item, onPress }: { item: ProposalItem; onPress: () => vo
   const styles = useStyles();
   const progress = item.talking ? TALK_TEXT.progress(item.talking.day, item.talking.days) : null;
   // 読み上げでは、名前と一緒に、話している途中か・返事の案内も伝える
-  const label = [item.name + "さん", ageLabel(item.age), item.area ?? "", progress ?? "", item.note]
+  const label = [
+    item.name + "さん",
+    ageLabel(item.age),
+    item.area ?? "",
+    progress ?? "",
+    item.talking?.next ?? "",
+    item.note,
+  ]
     .filter((part) => part !== "")
     .join(" ");
   return (
@@ -116,9 +123,13 @@ function ProposalCard({ item, onPress }: { item: ProposalItem; onPress: () => vo
       </View>
       <View style={styles.freshBody}>
         {progress ? (
-          <View style={styles.progress}>
-            <LiveDot />
-            <Text style={styles.progressLabel}>{progress}</Text>
+          <View>
+            <View style={styles.progress}>
+              <LiveDot />
+              <Text style={styles.progressLabel}>{progress}</Text>
+            </View>
+            {/* 続きの届くころ（Web と同じ。設計判断 242） */}
+            <Text style={styles.note}>{item.talking?.next}</Text>
           </View>
         ) : null}
         {item.interests.length > 0 ? (

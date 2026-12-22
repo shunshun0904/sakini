@@ -43,6 +43,7 @@ const base: ProposalDetail = {
   likesFrom: null,
   talkDay: null,
   talkDays: null,
+  talkNextAt: null,
   expiresAt: "2026-11-27T00:00:00Z",
   matchId: null,
   photoUrls: [],
@@ -72,6 +73,8 @@ const talking: ProposalDetail = {
   likesFrom: "2026-11-25T21:00:00Z",
   talkDay: 2,
   talkDays: 3,
+  // 日本時間の22:10
+  talkNextAt: "2026-11-24T13:10:00Z",
 };
 
 /** AIとの会話（設計判断 190）。運営が使えるようにしていて、まだ話していない */
@@ -200,7 +203,7 @@ describe("ProposalDetailView", () => {
     // 数晩の会話は畳まず、続きが届くことを書く
     expect(screen.getByText("発言8")).toBeTruthy();
     expect(screen.queryByText(/続きを読む/)).toBeNull();
-    expect(screen.getByText(TALK_TEXT.more)).toBeTruthy();
+    expect(screen.getByText("次は22時ごろに届きます。")).toBeTruthy();
     // AIの感想（相性の目安）は会話が終わってから
     expect(screen.queryByRole("header", { name: `✦ ${TALK_TEXT.impressionTitle}` })).toBeNull();
     expect(screen.queryByText(/相性/)).toBeNull();
@@ -238,7 +241,7 @@ describe("ProposalDetailView", () => {
     expect(screen.getByText("休日の過ごし方が違う")).toBeTruthy();
     expect(screen.getByText("相性 58%")).toBeTruthy();
     expect(screen.queryByText(TALK_TEXT.progress(2, 3))).toBeNull();
-    expect(screen.queryByText(TALK_TEXT.more)).toBeNull();
+    expect(screen.queryByText(/に届きます。|また届きます。/)).toBeNull();
     expect(screen.getByRole("header", { name: TALK_TEXT.dayLabel(2) })).toBeTruthy();
   });
 

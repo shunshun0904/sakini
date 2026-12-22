@@ -2614,6 +2614,7 @@ export type Database = {
           persona_text: string;
           prefecture: string;
           talk_days: number;
+          talk_next_at: string;
         }[];
       };
       get_service_area_prefectures: { Args: Record<PropertyKey, never>; Returns: string[] };
@@ -2740,6 +2741,7 @@ export type Database = {
           talk_day: number;
           talk_days: number;
           talk_ends_at: string;
+          talk_next_at: string;
           talk_status: string;
         }[];
       };

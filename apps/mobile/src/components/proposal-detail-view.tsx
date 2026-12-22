@@ -5,6 +5,7 @@ import {
   TALK_TEXT,
   formatJstMoment,
   likesOpen,
+  talkNextNote,
   truncateAiReportExcerpt,
   type AiChatResponse,
   type AiReportRequest,
@@ -181,7 +182,7 @@ export function ProposalDetailView({
           labels={data.labels}
           collapseAfter={data.talk === "legacy" ? 4 : undefined}
           byDay={data.talk !== "legacy"}
-          more={data.talk === "talking" ? TALK_TEXT.more : undefined}
+          more={data.talk === "talking" ? talkNextNote(data.talkNextAt, now) : undefined}
           myAvatar={
             data.myAvatar ? (
               <AgentAvatar seed={data.myAvatar.seed} style={data.myAvatar.style} size={22} />
