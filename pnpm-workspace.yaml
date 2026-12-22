@@ -34,3 +34,6 @@ overrides:
   "plist@<5.0.1": ^5.2.2 # GHSA-rwwr-mcmf-whxp
   # テストのときだけ使う jsdom と、その型（@types/jsdom）の中
   "parse5@>=7.0.0 <8.1.1": ^8.1.1 # GHSA-wp8c-jm64-5g84
+  # アプリの react-native-svg が、SVG の中の CSS を読むとき（react-native-svg/css。アプリは使わない）に使う css-select の中の
+  # domutils。直ったのは 4.1.0 からで、それを使う css-select 7 に寄せる（既定の書き出しは同じ）
+  "css-select@<7.0.0": ^7.0.0 # GHSA-42h4-gpjh-8xhf・GHSA-67qx-9g9r-35qr

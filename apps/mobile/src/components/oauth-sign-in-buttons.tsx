@@ -5,17 +5,24 @@ import {
   type OAuthLoginProvider,
 } from "@sakini/shared";
 import { useRef, useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Image, Pressable, StyleSheet, useColorScheme, View } from "react-native";
 import type { OAuthSignInResult } from "@/lib/oauth-sign-in";
 import { font, makeStyles, radius, space } from "@/theme";
 import { LastLoginMark } from "./last-login";
 import { Text } from "./text";
 import { Button, Notice } from "./ui";
 
+/** 公式のアイコン（設計判断 261。Web の src/assets/login と同じ画像。同じものかは Web の oauth-icon.test.ts で確かめている） */
+const LINE_ICON = require("../../assets/login/line.png");
+const FACEBOOK_LOGO = require("../../assets/login/facebook.png");
+const X_LOGO_BLACK = require("../../assets/login/x-black.png");
+const X_LOGO_WHITE = require("../../assets/login/x-white.png");
+
 /**
  * ログインの画面の、ほかのサービスのアカウントでのログインのボタン（設計判断 210・212・213・214・215）。
  * Web と同じ文言と並び（メールの欄の下に「または」、LINE・Apple・Google・X・Facebook の順のボタン）。
- * LINE は LINE の決めた色のボタン、Apple・Google・X・Facebook は文字だけの控えめなボタン（Web と同じ）。
+ * LINE は LINE の決めた色のボタン、ほかは控えめなボタン（Web と同じ）。LINE・X・Facebook は、文字の前に公式のアイコンを
+ * 置く（設計判断 261）。Apple・Google は文字だけ。
  * - どれかを押している間は、どのボタンも押せない（ほかの操作の最中は disabled で止める）
  * - キャンセルしたときは何も出さない。失敗したときだけ、ボタンの上に赤い帯で知らせる（どのサービスかを文言で分ける）
  * - ログインできたら、セッションの変化（onAuthStateChange）で画面が進むので、ここでは何もしない
@@ -83,6 +90,7 @@ export function OAuthSignInButtons({
           ) : (
             <Button
               variant="secondary"
+              icon={<OAuthIcon provider={provider} />}
               onPress={() => void start(provider)}
               loading={pending === provider}
               disabled={locked}
@@ -97,10 +105,46 @@ export function OAuthSignInButtons({
 }
 
 /**
- * 「LINEでログイン」のボタン（設計判断 212）。LINE のログインボタンのデザインガイドラインの色と状態に合わせる（Web と同じ）。
- * - 地は #06C755、文字は白。押すと黒の30%をボタン全体に重ねる（なぞる操作のない端末なので、なぞったときの10%はない）
+ * 文字の前に置く、公式のロゴ（設計判断 261。Web の oauth-icon.tsx と同じ画像と大きさ）。形・色・縦横の比を変えない。
+ * - Facebook は、丸ごとのロゴ（青い丸に白い f）を明暗とも同じ色で出す
+ * - X は、明るい地に黒、暗い地に白のロゴを出す
+ * 何のボタンかは文字で伝わるので、読み上げには渡さない
+ */
+function OAuthIcon({ provider }: { provider: OAuthLoginProvider }) {
+  const styles = useStyles();
+  const dark = useColorScheme() === "dark";
+  if (provider === "facebook") {
+    return (
+      <Image
+        testID="oauth-icon-facebook"
+        accessible={false}
+        source={FACEBOOK_LOGO}
+        style={styles.facebookLogo}
+      />
+    );
+  }
+  if (provider === "x") {
+    return (
+      <Image
+        testID="oauth-icon-x"
+        accessible={false}
+        source={dark ? X_LOGO_WHITE : X_LOGO_BLACK}
+        style={styles.xLogo}
+      />
+    );
+  }
+  return null;
+}
+
+/**
+ * 「LINEでログイン」のボタン（設計判断 212・261）。LINE のログインボタンのデザインガイドラインの色と状態に合わせる（Web と同じ）。
+ * - 地は #06C755、文字は白。押すと黒の30%を重ねる（なぞる操作のない端末なので、なぞったときの10%はない）。重ねるのは
+ *   地の上だけで、縦線・文字・アイコンはその上に置く（白のまま暗くしない）
  * - LINE のアイコンと文字の間の縦線は、黒の8%
- * - 押せないとき（ほかの操作の最中・ログインの途中）は、地を白に、文字を #1E1E1E の20%に、ふちと縦線を #E5E5E5 の60%にする
+ * - LINE のアイコンは、LINE が配る公式の画像をそのまま使い、形・縦横の比を変えない（44dp の素材の3倍の画像）
+ * - 文字の左右は、アイコンの吹き出しの幅（33dp）以上あける。文字は改行せず、入らないときは縮める
+ * - 押せないとき（ほかの操作の最中・ログインの途中）は、地を白に、文字とアイコンを #1E1E1E の20%に、ふちと縦線を
+ *   #E5E5E5 の60%にする
  * - 色は LINE が決めたものなので、端末の明暗では替えない
  */
 function LineSignInButton({
@@ -124,11 +168,23 @@ function LineSignInButton({
     >
       {({ pressed }) => (
         <>
+          {pressed && !disabled ? <View pointerEvents="none" style={styles.linePressed} /> : null}
+          <View style={styles.lineIconArea}>
+            <Image
+              testID="oauth-icon-line"
+              accessible={false}
+              source={LINE_ICON}
+              style={[styles.lineIcon, disabled && styles.lineIconDisabled]}
+            />
+          </View>
           <View style={[styles.lineSeparator, disabled && styles.lineSeparatorDisabled]} />
-          <Text style={[styles.lineLabel, disabled && styles.lineLabelDisabled]}>
+          <Text
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            style={[styles.lineLabel, disabled && styles.lineLabelDisabled]}
+          >
             {LINE_LOGIN_TEXT.button}
           </Text>
-          {pressed && !disabled ? <View pointerEvents="none" style={styles.linePressed} /> : null}
         </>
       )}
     </Pressable>
@@ -149,17 +205,22 @@ const useStyles = makeStyles((colors) => ({
     overflow: "hidden",
   },
   lineDisabled: { backgroundColor: colors.white, borderColor: colors.lineLoginDisabledLine },
+  lineIconArea: { width: 50, alignItems: "center", justifyContent: "center" },
+  lineIcon: { width: 44, height: 44 },
+  lineIconDisabled: { tintColor: colors.lineLoginDisabledText },
   lineSeparator: { width: 1, backgroundColor: colors.lineLoginSeparator },
   lineSeparatorDisabled: { backgroundColor: colors.lineLoginDisabledLine },
   lineLabel: {
     flex: 1,
     alignSelf: "center",
-    paddingHorizontal: space.xl,
+    paddingHorizontal: 36,
     color: colors.white,
     fontSize: font.lead,
     fontWeight: "700",
     textAlign: "center",
   },
   lineLabelDisabled: { color: colors.lineLoginDisabledText },
+  facebookLogo: { width: 24, height: 24 },
+  xLogo: { width: 20, height: 20 },
   linePressed: { ...StyleSheet.absoluteFill, backgroundColor: colors.lineLoginPressed },
 }));
