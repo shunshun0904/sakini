@@ -1,14 +1,13 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator } from "react-native";
 import type { AiChatResponse } from "@sakini/shared";
 import type { AiChatActions } from "@/components/ai-chat-talk";
 import { ProposalDetailView } from "@/components/proposal-detail-view";
 import { RespondActions } from "@/components/respond-actions";
+import { LoadingShape } from "@/components/loading-shape";
 import { BackLink, Button, Notice, Screen } from "@/components/ui";
 import { loadProposalDetail, type ProposalDetail } from "@/lib/proposals";
 import { useServices, useSession } from "@/lib/services";
-import { useColors } from "@/theme";
 
 type Result =
   { status: "ready"; data: ProposalDetail } | { status: "missing" } | { status: "error" };
@@ -21,7 +20,6 @@ type Loaded = { result: Result; aiChat: AiChatResponse | null };
  * AI どうしの会話は毎日少しずつ届くので、引っぱって読み直せる（設計判断 197）
  */
 export default function ProposalScreen() {
-  const colors = useColors();
   const router = useRouter();
   const params = useLocalSearchParams<{ id: string }>();
   const proposalId = typeof params.id === "string" ? params.id : "";
@@ -109,7 +107,7 @@ export default function ProposalScreen() {
   return (
     <Screen refreshing={refreshing} onRefresh={() => void refresh()} footer={footer}>
       <BackLink label="お相手" onPress={back} />
-      {result === null ? <ActivityIndicator color={colors.brand} /> : null}
+      {result === null ? <LoadingShape kind="profile" /> : null}
       {result?.status === "error" ? (
         <>
           <Notice tone="danger" title="読み込めませんでした">

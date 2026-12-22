@@ -1,13 +1,12 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator } from "react-native";
 import { MessageListView } from "@/components/message-list-view";
+import { LoadingShape } from "@/components/loading-shape";
 import { Button, Notice, Screen, Title } from "@/components/ui";
 import { loadMatchList, type MatchList } from "@/lib/messages";
 import { useServices } from "@/lib/services";
 import { setTabState } from "@/lib/tab-state";
 import type { AppSupabase } from "@/lib/supabase";
-import { useColors } from "@/theme";
 
 type Result = { status: "ready"; data: MatchList } | { status: "error" };
 
@@ -21,7 +20,6 @@ async function fetchList(supabase: AppSupabase): Promise<Result> {
 
 /** メッセージ一覧（Web の /messages）。やり取りから戻ると読み直す（未読の数が変わるため） */
 export default function MessagesScreen() {
-  const colors = useColors();
   const router = useRouter();
   const { supabase } = useServices();
   const [result, setResult] = useState<Result | null>(null);
@@ -55,7 +53,7 @@ export default function MessagesScreen() {
   return (
     <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
       <Title title="メッセージ" />
-      {result === null ? <ActivityIndicator color={colors.brand} /> : null}
+      {result === null ? <LoadingShape kind="rows" /> : null}
       {result?.status === "error" ? (
         <>
           <Notice tone="danger" title="読み込めませんでした">

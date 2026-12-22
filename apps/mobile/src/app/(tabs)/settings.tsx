@@ -1,8 +1,9 @@
 import { emailChangeErrorText, type WithdrawalReason } from "@sakini/shared";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, AppState, Linking } from "react-native";
+import { AppState, Linking } from "react-native";
 import { SettingsView } from "@/components/settings-view";
+import { LoadingShape } from "@/components/loading-shape";
 import { Button, Muted, Notice, Screen, Title } from "@/components/ui";
 import { appVersionLabel } from "@/lib/app-update";
 import { lastLogins } from "@/lib/last-login";
@@ -13,7 +14,6 @@ import { loadSettings, type SettingsData } from "@/lib/settings";
 import { useSubscriptionManagement } from "@/lib/store-billing";
 import { currentTermsVersion } from "@/lib/terms-version";
 import { openWebPage } from "@/lib/web";
-import { useColors } from "@/theme";
 
 type Result = { status: "ready"; data: SettingsData } | { status: "missing" } | { status: "error" };
 
@@ -26,7 +26,6 @@ const PROFILE_SCREENS = {
 
 /** 設定：メール通知・お相手探しのお休み・プロフィールの変更・規約など・ログアウト・退会（Web の /settings と同じ） */
 export default function SettingsScreen() {
-  const colors = useColors();
   const router = useRouter();
   const { supabase, api, config } = useServices();
   // Google Play の定期購入の管理（設計判断 106。この端末の Google アカウントで持っているときだけ）
@@ -96,7 +95,7 @@ export default function SettingsScreen() {
   return (
     <Screen>
       <Title title="設定" />
-      {result === null ? <ActivityIndicator color={colors.brand} /> : null}
+      {result === null ? <LoadingShape kind="rows" /> : null}
       {result?.status === "error" ? (
         <>
           <Notice tone="danger" title="読み込めませんでした">

@@ -61,12 +61,16 @@ jobs:
       - name: JavaScript（pnpm audit）
         run: pnpm audit --audit-level=high
       # uv.lock から書き出した、ハッシュ付きの一覧を見る。知られた脆弱性があれば落とす。
-      # 直せないものを見送るときは、理由を書いて --ignore-vuln <ID> を足す
+      # 直せないものを見送るときは、理由を書いて --ignore-vuln <ID> を足す。いま見送っているもの：
+      # - CVE-2026-137940（Pillow 13.0.0。直った版はまだない）：画像どうしの割り算（ImageMath）に細工した画像を
+      #   使うと落ちる。ワーカーは ImageMath を使わない（tests/test_dependency_exceptions.py が見張る）。
+      #   直った版が出たら、uv.lock を上げて、この行とテストを消す（オーナーの判断 2026-12-22。設計判断 68）
       - name: Python（pip-audit）
         working-directory: apps/worker
         run: |
           uv export --frozen --format requirements-txt --no-emit-project > "$RUNNER_TEMP/worker-requirements.txt"
-          uvx pip-audit==2.10.1 -r "$RUNNER_TEMP/worker-requirements.txt" --disable-pip --progress-spinner off
+          uvx pip-audit==2.10.1 -r "$RUNNER_TEMP/worker-requirements.txt" --disable-pip --progress-spinner off \
+            --ignore-vuln CVE-2026-137940
 
   # 鍵の紛れ込みの検査（設計判断 148）。個人のプランの非公開のリポジトリでは GitHub のシークレットスキャンが
   # 使えないので、push と PR のたびに履歴をすべて調べ、見つかったら落とす。見つかったら、その鍵を作り直して

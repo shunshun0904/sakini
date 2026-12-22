@@ -25,7 +25,6 @@ import { CompatibilityBadge } from "@/components/compatibility-badge";
 import { ConversationLog } from "@/components/conversation-log";
 import { CheckIcon, ChevronLeftIcon, HeartIcon, SparkleIcon } from "@/components/icons";
 import { LiveDot } from "@/components/live-dot";
-import { proposalPhotoName } from "@/components/proposal-card";
 import { SafetyActions } from "@/components/safety-actions";
 import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
@@ -34,6 +33,7 @@ import { loadAiChat } from "@/lib/ai-chat";
 import { interestLabels, toReasons } from "@/lib/interests";
 import { requirePageAccess } from "@/lib/onboarding";
 import { approvedPhotoUrls, firstPhotoUrls } from "@/lib/photos";
+import { proposalPhotoName } from "@/lib/proposal-photo-name";
 import { AiChatTalk } from "./ai-chat-talk";
 import { RespondActions } from "./respond-actions";
 

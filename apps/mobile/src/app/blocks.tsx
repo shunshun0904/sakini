@@ -1,12 +1,11 @@
 import { BLOCK_LIST_TEXT, type BlockListItem } from "@sakini/shared";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator } from "react-native";
 import { BlockListView } from "@/components/block-list-view";
+import { LoadingShape } from "@/components/loading-shape";
 import { BackLink, Button, Notice, Screen, Title } from "@/components/ui";
 import type { AppApi } from "@/lib/api";
 import { useServices } from "@/lib/services";
-import { useColors } from "@/theme";
 
 type Result =
   | { status: "ready"; blocks: BlockListItem[]; hides: BlockListItem[]; loadedAt: number }
@@ -26,7 +25,6 @@ async function fetchLists(api: AppApi): Promise<Result> {
  * ブロックの解除と、さがすで非表示にした人を表示に戻す・ブロックに替える
  */
 export default function BlocksScreen() {
-  const colors = useColors();
   const router = useRouter();
   const { api } = useServices();
   const [result, setResult] = useState<Result | null>(null);
@@ -59,7 +57,7 @@ export default function BlocksScreen() {
     <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
       <BackLink label="設定" onPress={back} />
       <Title title={BLOCK_LIST_TEXT.title} />
-      {result === null ? <ActivityIndicator color={colors.brand} /> : null}
+      {result === null ? <LoadingShape kind="rows" /> : null}
       {result?.status === "error" ? (
         <>
           <Notice tone="danger">{BLOCK_LIST_TEXT.loadFailed}</Notice>

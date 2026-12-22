@@ -1,20 +1,20 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, View } from "react-native";
+import { KeyboardAvoidingView, Platform, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ChatView } from "@/components/chat-view";
+import { LoadingShape } from "@/components/loading-shape";
 import { BackLink, Button, Notice } from "@/components/ui";
 import { loadChat, type ChatData } from "@/lib/messages";
 import { useMembershipPurchase } from "@/lib/store-billing";
 import { useServices, useSession } from "@/lib/services";
 import { useChatRoom } from "@/lib/use-chat-room";
-import { makeStyles, space, useColors, useSideInset } from "@/theme";
+import { makeStyles, space, useSideInset } from "@/theme";
 
 type Result = { status: "ready"; data: ChatData } | { status: "missing" } | { status: "error" };
 
 /** 本マッチング後のやり取り（Web の /messages/[matchId]）。本マッチングの当事者だけが開ける（RLS） */
 export default function ChatScreen() {
-  const colors = useColors();
   const styles = useStyles();
   // 大きい画面では、読み込みの案内をスマホの幅で中央に置く（設計判断 187）
   const inset = useSideInset();
@@ -63,7 +63,7 @@ export default function ChatScreen() {
         ) : (
           <View style={[styles.status, inset > 0 && { paddingHorizontal: space.xl + inset }]}>
             <BackLink label="メッセージ" onPress={back} />
-            {result === null ? <ActivityIndicator color={colors.brand} /> : null}
+            {result === null ? <LoadingShape kind="chat" /> : null}
             {result?.status === "error" ? (
               <>
                 <Notice tone="danger" title="読み込めませんでした">
