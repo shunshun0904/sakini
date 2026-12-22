@@ -36,8 +36,10 @@ async function tokens(userId: string) {
 
 /** ホーム画面から開いた iPhone のように見せ、購読は偽物の宛先を返す（購読の有無は端末に残る） */
 async function openFromHomeScreen(page: Page) {
-  await page.context().grantPermissions(["notifications"]);
   await page.addInitScript(() => {
+    // CI の軽いブラウザ（headless shell）では grantPermissions が通知に効かないので、許可も偽物にする
+    Object.defineProperty(Notification, "permission", { get: () => "granted" });
+    Notification.requestPermission = async () => "granted";
     Object.defineProperty(navigator, "standalone", { get: () => true });
     const bytes = (length: number) => new Uint8Array(length).fill(1).buffer;
     const read = (): string | null => localStorage.getItem("e2e.subscription");
