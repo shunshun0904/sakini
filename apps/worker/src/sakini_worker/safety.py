@@ -200,6 +200,35 @@ def redact_free_text(text: str) -> str:
     return _PHONE.sub("［連絡先は省略］", s)
 
 
+# 名前に使わない文字：改行などの制御文字、見えない文字・並びを逆にする文字、
+# 文や見出しを組み立てる記号
+# （共有の DISPLAY_NAME_FORBIDDEN と DB の制約 profiles_display_name_chars も同じ文字を断る。
+# 設計判断 237）
+_NAME_FORBIDDEN = re.compile(
+    r"[\x00-\x1f\x7f-\x9f\u200b\u200c\u200e\u200f\u2028-\u202e\u2060-\u206f\ufeff"
+    r"<>＜＞{}｛｝\[\]［］()（）「」『』【】〈〉《》〔〕\"“”`|｜\\＼/／#＃*＊=＝@＠:：;；,，、。]"
+)
+_SPACES = re.compile(r"\s+")
+MAX_NAME_LENGTH = 20
+
+
+def one_line(text: str) -> str:
+    """改行や続いた空白を1つの空白にまとめる（指示の行の途中に入れる文章で、行を増やせないように）。"""
+    return _SPACES.sub(" ", text).strip()
+
+
+def safe_name(name: str | None) -> str:
+    """AI への指示に入れてよいニックネーム（使わない文字を除き、20字まで）。
+
+    指示の書き込みや連絡先に見える名前は使わず、空を返す（指示では「本人」「相手」と呼ぶ）
+    """
+    raw = one_line(name or "")
+    cleaned = one_line(_NAME_FORBIDDEN.sub(" ", raw))[:MAX_NAME_LENGTH].strip()
+    if any(find_injection_attempts(s) or find_contact_info(s) for s in (raw, cleaned)):
+        return ""
+    return cleaned
+
+
 def find_unsafe_content_in_messages(contents: Iterable[str]) -> list[str]:
     """会話に含まれてはいけない表現の種類。
 

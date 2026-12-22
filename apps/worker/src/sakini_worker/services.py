@@ -14,22 +14,34 @@ from sakini_worker.engine import (
     Turn,
 )
 from sakini_worker.persona.base import PersonaGenerator, ProfileFacts
-from sakini_worker.persona.questions import missing_required, option_labels
+from sakini_worker.persona.questions import (
+    clean_answer,
+    missing_required,
+    option_labels,
+    questions_by_id,
+)
 from sakini_worker.prefectures import prefecture_label
 from sakini_worker.repository import Repository
-from sakini_worker.safety import find_unsafe_content_in_messages, redact_free_text
+from sakini_worker.safety import find_unsafe_content_in_messages, one_line, redact_free_text
 
 # 質問票の自由記述（人物像を作る前に、連絡先と AI への指示らしき表現を取り除く）
 FREE_TEXT_QUESTIONS = ("self_intro", "values_note", "dealbreakers_note", "avoid_topics")
 
 
 def sanitize_answers(answers: dict[str, Any]) -> dict[str, Any]:
-    """自由記述から、連絡先と AI への指示らしき表現を取り除いた回答を返す（元の回答は変えない）。"""
-    cleaned = dict(answers)
+    """質問票の定義に合う回答だけを残し、自由記述から、連絡先と AI への指示らしき表現を取り除く
+    （元の回答は変えない）。"""
+    cleaned = {
+        qid: value
+        for qid, question in questions_by_id().items()
+        if qid in answers and (value := clean_answer(question, answers[qid])) is not None
+    }
     for key in FREE_TEXT_QUESTIONS:
         value = cleaned.get(key)
         if isinstance(value, str) and value:
-            cleaned[key] = redact_free_text(value)
+            text = redact_free_text(value)
+            # 自己紹介のほかは、指示の1行の中に入るので、改行をなくす
+            cleaned[key] = text if key == "self_intro" else one_line(text)
     return cleaned
 
 
@@ -74,10 +86,10 @@ def generate_persona(repo: Repository, generator: PersonaGenerator, user_id: str
     profile = repo.get_profile(user_id)
     if profile is None:
         raise NotFoundError("profile not found")
-    answers = repo.get_answers(user_id)
+    answers = sanitize_answers(repo.get_answers(user_id))
     if missing := missing_required(answers):
         raise PreconditionError(f"questionnaire incomplete: {', '.join(missing)}")
-    persona = generator.generate(profile, sanitize_answers(answers))
+    persona = generator.generate(profile, answers)
     row = repo.create_persona_version(user_id, persona, generator.name, generator.version)
     return persona_to_api(row)
 

@@ -13,6 +13,8 @@ talk_night を呼ぶ。前の晩までの発言を入れると、その晩の発
 from dataclasses import dataclass, field
 from typing import Literal, Protocol, runtime_checkable
 
+from sakini_worker.safety import safe_name
+
 Speaker = Literal["a", "b"]
 Decision = Literal["ok", "ng"]
 # 会話に出るべきでない内容の種類（設計判断 101。DB の enum conversation_flag_category と合わせる）
@@ -50,6 +52,11 @@ class PersonaInput:
     hard_constraints: dict  # 譲れない条件（喫煙、子ども希望など）
     style: dict  # 口調、文の長さ、絵文字の有無
     display_name: str = ""  # 会話の中で名乗る名前（ニックネーム）
+
+    def __post_init__(self) -> None:
+        # 名前は、人物像と違い、区切りのタグの外（指示の本文）に入る。使う所が多いので、
+        # 作るときに整える（設計判断 237）
+        object.__setattr__(self, "display_name", safe_name(self.display_name))
 
 
 @dataclass(frozen=True)

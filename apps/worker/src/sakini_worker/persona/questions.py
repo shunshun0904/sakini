@@ -8,6 +8,8 @@ from functools import lru_cache
 from importlib import resources
 from typing import Any
 
+from sakini_worker.prefectures import PREFECTURE_NAMES
+
 
 @lru_cache
 def load_questionnaire() -> dict[str, Any]:
@@ -27,20 +29,57 @@ def required_question_ids() -> list[str]:
 
 
 def option_label(question_id: str, value: Any) -> str:
-    """選択肢の値を表示ラベルにする（未知の値はそのまま返す）。"""
-    question = questions_by_id().get(question_id)
-    if not question or not isinstance(value, str):
-        return str(value)
+    """選択肢の値を表示ラベルにする。
+
+    選択肢にない値は「未回答」にする（書き込まれた文が指示に入らないように。設計判断 237）
+    """
+    question = questions_by_id().get(question_id) or {}
     for option in question.get("options", []):
         if option["value"] == value:
             return option["label"]
-    return value
+    return "未回答"
 
 
 def option_labels(question_id: str, values: Any) -> list[str]:
+    return [option_label(question_id, v) for v in valid_choices(question_id, values)]
+
+
+def valid_choices(question_id: str, values: Any) -> list[str]:
+    """複数選ぶ設問の答えのうち、選択肢にある値だけ（重なりは除く）。"""
+    options = {o["value"] for o in (questions_by_id().get(question_id) or {}).get("options", [])}
     if not isinstance(values, list):
         return []
-    return [option_label(question_id, v) for v in values]
+    return list(dict.fromkeys(v for v in values if isinstance(v, str) and v in options))
+
+
+def clean_answer(question: dict[str, Any], value: Any) -> Any:
+    """定義に合う答えだけを返す（合わなければ None）。回答の表は本人が API で直接書けるため、
+    選択肢の代わりに文を入れて、AI への指示に書き込めないようにする（設計判断 237）。"""
+    kind = question["type"]
+    if kind == "text":
+        return value[: question["maxLength"]] if isinstance(value, str) else None
+    if kind == "single":
+        found = valid_choices(question["id"], [value])
+        return found[0] if found else None
+    if kind == "multi":
+        return valid_choices(question["id"], value)[: question.get("maxSelected")] or None
+    if kind == "boolean":
+        return value if isinstance(value, bool) else None
+    if kind == "range":
+        if not isinstance(value, dict):
+            return None
+        low, high = value.get("min"), value.get("max")
+        if type(low) is not int or type(high) is not int:
+            return None
+        if not question["min"] <= low <= high <= question["max"]:
+            return None
+        return {"min": low, "max": high}
+    if kind == "prefectures":
+        if not isinstance(value, list):
+            return None
+        codes = [v for v in value if isinstance(v, str) and v in PREFECTURE_NAMES]
+        return list(dict.fromkeys(codes)) or None
+    return None
 
 
 def missing_required(answers: dict[str, Any]) -> list[str]:

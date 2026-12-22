@@ -84,6 +84,7 @@ from sakini_worker.compatibility import area_preferred, verified_constraints
 from sakini_worker.engine.base import PersonaInput, Turn
 from sakini_worker.persona.questions import option_label, option_labels
 from sakini_worker.prefectures import prefecture_label
+from sakini_worker.safety import one_line
 
 END_MARKER = "[会話終了]"
 
@@ -137,7 +138,7 @@ def _style_lines(style: dict[str, Any]) -> list[str]:
     if avoid := style.get("avoid_topics"):
         lines.append(
             "- 話したくない話題（自分からは触れず、聞かれてもやんわり避ける）："
-            f"{escape_tags(str(avoid))}"
+            f"{escape_tags(one_line(str(avoid)))}"
         )
     return lines
 
@@ -198,7 +199,7 @@ def agent_system_prompt_v1(me: PersonaInput, other: PersonaInput, side: str, max
     checked = [label for key, label in _VERIFIED_LABELS.items() if key in verified]
     to_ask = []
     if note := hard.get("dealbreakers_note"):
-        to_ask.append(f"- その他の譲れない条件：{escape_tags(str(note))}")
+        to_ask.append(f"- その他の譲れない条件：{escape_tags(one_line(str(note)))}")
     to_ask.append(
         f"- 人物像に書かれた、{name}さんのこだわりや大切にしていること。特に、結婚・子ども・住まい・"
         "仕事と家庭・お金・連絡の頻度など、考えが合わないと一緒に暮らしにくいこと"
@@ -405,7 +406,7 @@ def _style_lines_v2(
     if avoid := style.get("avoid_topics"):
         lines.append(
             "- 話したくない話題（自分からは触れず、聞かれてもやんわり避ける）："
-            f"{escape_tags(str(avoid))}"
+            f"{escape_tags(one_line(str(avoid)))}"
         )
     return lines
 
@@ -739,7 +740,7 @@ def _constraint_lines(hard: dict[str, Any]) -> list[str]:
         children = option_label("wants_children", hard.get("wants_children"))
         lines.append(f"- 子どもについての考えが合うこと（本人の考え：{children}）")
     if note := hard.get("dealbreakers_note"):
-        lines.append(f"- その他：{escape_tags(str(note))}")
+        lines.append(f"- その他：{escape_tags(one_line(str(note)))}")
     return lines or ["- 特になし"]
 
 
@@ -807,7 +808,7 @@ def _constraint_lines_v1(
             f"- 子どもについての考えが合うこと（本人の考え：{children}）",
         )
     if note := hard.get("dealbreakers_note"):
-        to_check.append(f"- その他：{escape_tags(str(note))}")
+        to_check.append(f"- その他：{escape_tags(one_line(str(note)))}")
     return verified, to_check
 
 
