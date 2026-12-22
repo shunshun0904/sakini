@@ -1,14 +1,26 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PATHS, REFERRAL_BENEFITS, normalizeReferralCode, referralPhaseNote } from "@sakini/shared";
+import {
+  MINOR_PROHIBITED_NOTICE,
+  PATHS,
+  REFERRAL_BENEFITS,
+  normalizeReferralCode,
+  referralPhaseNote,
+} from "@sakini/shared";
 import { FreePeriodNotice } from "@/components/free-period-notice";
 import { ChatIcon, SparkleIcon } from "@/components/icons";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { linkPreview } from "@/lib/link-preview";
 import { getServicePhase } from "@/lib/service-phase";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-export const metadata: Metadata = { title: "友だちからの招待" };
+export const metadata: Metadata = {
+  title: "友だちからの招待",
+  // 紹介した人にも特典があることを書く（ステルスマーケティングにならないように）
+  description: `友だちから、AIどうしが先に話す次世代マッチングアプリ「Sakini」に招待されました。このリンクから登録すると特典があります（紹介した方にも特典があります）。${MINOR_PROHIBITED_NOTICE}。`,
+  ...linkPreview("invite"),
+};
 
 /**
  * 招待リンク（/invite/<コード>）。コードは proxy が Cookie に覚え、登録の同意の画面で使う。

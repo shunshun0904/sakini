@@ -1,3 +1,4 @@
+import { MINOR_PROHIBITED_NOTICE } from "@sakini/shared";
 import { expect, test } from "@playwright/test";
 
 /**
@@ -42,4 +43,35 @@ test.describe("検索への掲載（始める前）", () => {
     );
     await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
   });
+});
+
+test.describe("リンクを貼ったときの紹介（設計判断 246）", () => {
+  for (const [path, title, image] of [
+    ["/", "Sakini — 次世代マッチングアプリ", "/share/top.jpg"],
+    ["/pricing", "料金プラン | Sakini", "/share/top.jpg"],
+    ["/invite/ABCD2345", "友だちからの招待 | Sakini", "/share/invite.jpg"],
+  ] as const) {
+    test(`${path} に題・説明・大きな絵が付き、絵を開ける`, async ({ page, request }) => {
+      await page.goto(path);
+      const og = (name: string) => page.locator(`meta[property="og:${name}"]`);
+      await expect(og("title")).toHaveAttribute("content", title);
+      await expect(og("description")).toHaveAttribute("content", /.+/);
+      if (path !== "/pricing") {
+        // 宣伝に当たるので、18歳未満は利用できないことを書く
+        await expect(og("description")).toHaveAttribute(
+          "content",
+          new RegExp(MINOR_PROHIBITED_NOTICE),
+        );
+      }
+      await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute(
+        "content",
+        "summary_large_image",
+      );
+      const url = await og("image").getAttribute("content");
+      expect(url).toMatch(new RegExp(`^https?://.+${image}$`));
+      const response = await request.get(new URL(url ?? "").pathname);
+      expect(response.headers()["content-type"]).toBe("image/jpeg");
+      expect((await response.body()).length).toBeLessThan(200_000);
+    });
+  }
 });
