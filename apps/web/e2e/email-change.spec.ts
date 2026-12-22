@@ -128,6 +128,10 @@ test("ログインから時間がたった端末では、ログインし直す�
     `update auth.sessions set created_at = now() - interval '1 hour' where user_id = '${created.user.id}'`,
   );
 
+  // 同じ人への送信は1秒に1回まで（config.toml の max_frequency）。続けてログインできるよう、送った時刻を消す
+  const allowResend = () =>
+    runSql(`update auth.users set recovery_sent_at = null where id = '${created.user.id}'`);
+
   // 変更の前に、ログインし直してもらう（設計判断 238）
   await page.goto("/settings");
   await page.getByRole("button", { name: "メールアドレスを変更する" }).click();
@@ -140,9 +144,11 @@ test("ログインから時間がたった端末では、ログインし直す�
   await expect(page).toHaveURL(/\/login\?signed_out=1&next=(\/|%2F)settings$/);
 
   // 2つのブラウザでログインし、片方から、すべての端末をログアウトする
+  allowResend();
   await loginWithEmail(page, email);
   const otherContext = await browser.newContext();
   const other = await otherContext.newPage();
+  allowResend();
   await loginWithEmail(other, email);
   await page.goto("/settings");
   await page.getByRole("button", { name: SIGN_OUT_ALL_TEXT.submit }).click();

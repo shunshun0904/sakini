@@ -1617,7 +1617,7 @@ Google Play の審査では、ワンタイムコードを通らずに何度で�
    1. Open the app. On the first screen, tap "審査用のログイン（Reviewer sign-in）" at the bottom.
    2. Enter the email and password above, then tap "ログインする（Sign in）".
    3. This is an age-verified test account. Tap "お相手を見る" (Matches) to see a demo match,
-      "はると（審査用）". This profile is fictional and was created by us for app review only.
+      "はると 審査用". This profile is fictional and was created by us for app review only.
       It is never shown to real users. Tap it to open the chat and send messages.
    4. In the chat, tap the menu (⋯) and "プロフィールとAIどうしの会話を見る" to see the profile and
       the AI-to-AI conversation. "AI の内容を報告する" reports AI-generated content.

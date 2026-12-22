@@ -160,7 +160,7 @@ must(
     .from("profiles")
     .update({
       ...completed,
-      display_name: "かえで（審査用）",
+      display_name: "かえで 審査用",
       gender: "female",
       seeking_gender: "male",
       birth_date: "1995-06-15",
@@ -173,7 +173,7 @@ must(
     .from("profiles")
     .update({
       ...completed,
-      display_name: "はると（審査用）",
+      display_name: "はると 審査用",
       gender: "male",
       seeking_gender: "female",
       birth_date: "1992-09-20",
