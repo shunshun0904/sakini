@@ -3,10 +3,12 @@ import { Cormorant_Garamond, Zen_Kaku_Gothic_New } from "next/font/google";
 import { headers } from "next/headers";
 import { connection } from "next/server";
 import type { ReactNode } from "react";
+import { MINOR_PROHIBITED_NOTICE } from "@sakini/shared";
 import { GoogleAnalytics } from "@/components/google-analytics";
 import { GOOGLE_TAG_HEADER, GOOGLE_TAG_VALUE, gtagScriptUrl } from "@/lib/analytics";
 import { isAppView } from "@/lib/app-view";
 import { publicEnv } from "@/lib/env";
+import { linkPreview } from "@/lib/link-preview";
 import "./globals.css";
 
 /*
@@ -39,9 +41,12 @@ export const metadata: Metadata = {
     template: "%s | Sakini",
   },
   description:
-    "次世代マッチングアプリ「Sakini」。出会う前に、あなたのAIとお相手のAIが数日かけて話します。その会話を読んで、お互いに「いいね」した人とだけ、やり取りが始まります。",
+    "次世代マッチングアプリ「Sakini」。出会う前に、あなたのAIとお相手のAIが数日かけて話します。その会話を読んで、お互いに「いいね」した人とだけ、やり取りが始まります。" +
+    `${MINOR_PROHIBITED_NOTICE}。`,
   // 既定は検索に載せない。公開のページだけが、掲載を始めたときに上書きする（lib/indexing.ts。設計判断 120）
   robots: { index: false, follow: false },
+  // リンクを LINE や X に貼ったときの絵と文（設計判断 246）。題と説明は、画面ごとの title・description を使う
+  ...linkPreview("top"),
 };
 
 // 端末の明暗の設定に合わせて、ブラウザの上部の色も変える（色は globals.css の canvas と同じ。設計判断 116）
