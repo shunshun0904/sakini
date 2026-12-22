@@ -12,18 +12,25 @@ export function EmailChange({
   currentEmail,
   pendingEmail,
   onChange,
+  onRelogin,
 }: {
   currentEmail: string | null;
   /** 確認を待っている新しいメールアドレス */
   pendingEmail: string | null;
-  /** 確認のメールを送る。送れなかったら、理由の文言を持つ例外を投げる */
-  onChange: (email: string) => Promise<void>;
+  /**
+   * 確認のメールを送る。送れなかったら、理由の文言を持つ例外を投げる。
+   * 15分以内にログインしていなければ、送らずに "relogin" を返す（DB でも断る。設計判断 238）
+   */
+  onChange: (email: string) => Promise<"sent" | "relogin">;
+  /** ログアウトして、ログインし直してもらう */
+  onRelogin: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const [relogin, setRelogin] = useState(false);
 
   async function submit() {
     const parsed = emailChangeRequestSchema.safeParse({ email });
@@ -38,7 +45,10 @@ export function EmailChange({
     setPending(true);
     setError(null);
     try {
-      await onChange(parsed.data.email);
+      if ((await onChange(parsed.data.email)) === "relogin") {
+        setRelogin(true);
+        return;
+      }
       setSentTo(parsed.data.email);
       setEmail("");
       setOpen(false);
@@ -54,7 +64,12 @@ export function EmailChange({
     <View style={styles.stack}>
       {sentTo ? <Notice tone="ok">{EMAIL_CHANGE_TEXT.sent(sentTo)}</Notice> : null}
       {!sentTo && waiting ? <Notice>{EMAIL_CHANGE_TEXT.pending(waiting)}</Notice> : null}
-      {open ? (
+      {relogin ? (
+        <>
+          <Notice>{EMAIL_CHANGE_TEXT.relogin}</Notice>
+          <Button onPress={onRelogin}>{EMAIL_CHANGE_TEXT.reloginSubmit}</Button>
+        </>
+      ) : open ? (
         <Card>
           <TextField
             label={EMAIL_CHANGE_TEXT.label}

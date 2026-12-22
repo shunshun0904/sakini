@@ -67,7 +67,7 @@ async function findUserByEmail(email) {
 }
 
 /** 利用者を用意する。審査用でない既存の利用者なら止める（実在の人のアカウントを書き換えない） */
-async function ensureUser(email, role, withPassword) {
+async function ensureUser(email, role) {
   const existing = await findUserByEmail(email);
   if (existing) {
     const marked = must(
@@ -85,7 +85,6 @@ async function ensureUser(email, role, withPassword) {
       await admin.auth.admin.updateUserById(existing.id, {
         email_confirm: true,
         ban_duration: "none",
-        ...(withPassword ? { password } : {}),
       }),
       `${email} の更新`,
     );
@@ -95,7 +94,6 @@ async function ensureUser(email, role, withPassword) {
     await admin.auth.admin.createUser({
       email,
       email_confirm: true,
-      ...(withPassword ? { password } : {}),
     }),
     `${email} の作成`,
   );
@@ -103,8 +101,8 @@ async function ensureUser(email, role, withPassword) {
   return created.user.id;
 }
 
-const reviewerId = await ensureUser(reviewerEmail, "reviewer", true);
-const counterpartId = await ensureUser(counterpartEmail, "counterpart", false);
+const reviewerId = await ensureUser(reviewerEmail, "reviewer");
+const counterpartId = await ensureUser(counterpartEmail, "counterpart");
 const ids = [reviewerId, counterpartId];
 must(
   await admin.from("review_accounts").upsert([
@@ -113,6 +111,8 @@ must(
   ]),
   "審査用の印",
 );
+// パスワードを持てるのは、審査用の印が付いた利用者だけ（DB のトリガー。設計判断 238）。印を付けてから設定する
+must(await admin.auth.admin.updateUserById(reviewerId, { password }), "パスワードの設定");
 
 // --- 前回の審査で増えたものを消す --------------------------------------------------------
 // 会話を消すと、判定・提案・本マッチング・メッセージも消える（外部キーの on delete cascade）

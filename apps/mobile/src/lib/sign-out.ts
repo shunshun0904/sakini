@@ -19,9 +19,24 @@ export async function signOutHere(
 ): Promise<boolean> {
   await forgetPushToken(api);
   noticePending = true;
-  const { error } = await supabase.auth.signOut();
+  const { error } = await supabase.auth.signOut({ scope: "local" });
   if (error) noticePending = false;
   return !error;
+}
+
+/**
+ * すべての端末からログアウトする（設定から。設計判断 238）。ほかの端末のプッシュ通知の宛先も、サーバーで消える。
+ * ほかの端末を切れなかったときは、この端末もログアウトせずに false を返す（切れたと思い込まないように）
+ */
+export async function signOutEverywhere(
+  supabase: Pick<AppSupabase, "auth" | "rpc">,
+): Promise<boolean> {
+  const { error } = await supabase.rpc("sign_out_all_devices");
+  if (error) return false;
+  noticePending = true;
+  // サーバーではもう切れている。端末に残ったログインの状態を消すと、ログインの画面に移る
+  await supabase.auth.signOut({ scope: "local" });
+  return true;
 }
 
 /**

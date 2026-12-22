@@ -1,5 +1,10 @@
 import { forgetPushToken } from "@/lib/push";
-import { signOutHere, signOutToPreviousLogin, takeSignedOutNotice } from "./sign-out";
+import {
+  signOutEverywhere,
+  signOutHere,
+  signOutToPreviousLogin,
+  takeSignedOutNotice,
+} from "./sign-out";
 
 jest.mock("@/lib/push", () => ({ forgetPushToken: jest.fn(async () => undefined) }));
 
@@ -27,7 +32,10 @@ describe("signOutHere（設計判断 102・160）", () => {
     jest.mocked(forgetPushToken).mockImplementation(async () => {
       order.push("forgetPushToken");
     });
-    expect(await signOutHere(fakeSupabase(null, order), api)).toBe(true);
+    const supabase = fakeSupabase(null, order);
+    expect(await signOutHere(supabase, api)).toBe(true);
+    // ほかの端末のログインは残す（すべての端末は signOutEverywhere。設計判断 238）
+    expect(supabase.auth.signOut).toHaveBeenCalledWith({ scope: "local" });
     expect(order).toEqual(["forgetPushToken", "signOut"]);
     expect(takeSignedOutNotice()).toBe(true);
     // 読んだら外れる（ログインの画面を開き直すたびには出さない）
@@ -36,6 +44,32 @@ describe("signOutHere（設計判断 102・160）", () => {
 
   it("ログアウトできなかったときは知らせない", async () => {
     expect(await signOutHere(fakeSupabase({ message: "network" }, []), api)).toBe(false);
+    expect(takeSignedOutNotice()).toBe(false);
+  });
+});
+
+describe("signOutEverywhere（設計判断 238）", () => {
+  function fake(rpcError: { message: string } | null) {
+    const signOut = jest.fn(async () => ({ error: null }));
+    const rpc = jest.fn(async () => ({ error: rpcError }));
+    const supabase = { auth: { signOut }, rpc } as unknown as Parameters<
+      typeof signOutEverywhere
+    >[0];
+    return { supabase, signOut, rpc };
+  }
+
+  it("すべての端末を切ってから、この端末のログインの状態を消す", async () => {
+    const { supabase, signOut, rpc } = fake(null);
+    expect(await signOutEverywhere(supabase)).toBe(true);
+    expect(rpc).toHaveBeenCalledWith("sign_out_all_devices");
+    expect(signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(takeSignedOutNotice()).toBe(true);
+  });
+
+  it("ほかの端末を切れなければ、この端末もログアウトしない", async () => {
+    const { supabase, signOut } = fake({ message: "network" });
+    expect(await signOutEverywhere(supabase)).toBe(false);
+    expect(signOut).not.toHaveBeenCalled();
     expect(takeSignedOutNotice()).toBe(false);
   });
 });

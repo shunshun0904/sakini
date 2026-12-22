@@ -21,6 +21,10 @@ export const EMAIL_CHANGE_TEXT = {
   label: "新しいメールアドレス",
   submit: "確認のメールを送る",
   same: "今のメールアドレスと同じです。",
+  /** 15分以内にログインしていない人（DB の has_recent_login。設計判断 238） */
+  relogin:
+    "安全のため、メールアドレスの変更の前に、ログインし直してください。ログインしてから15分以内に、設定からもう一度お試しください。",
+  reloginSubmit: "ログアウトして、ログインし直す",
   sent: (email: string) =>
     `${email} に確認のメールを送りました。メールのボタンを押すと、変更が完了します（有効期限は1時間）。`,
   pending: (email: string) =>

@@ -9,7 +9,8 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 /**
  * メールアドレスの変更（設計判断 82）。新しいメールアドレスに確認のメールを送る（Supabase の Auth）。
- * メールのボタンを押すと変わり、前のメールアドレスにお知らせが届く。確かめるまでは今のメールアドレスのまま
+ * メールのボタンを押すと変わり、前のメールアドレスにお知らせが届く。確かめるまでは今のメールアドレスのまま。
+ * 15分以内にログインしていない人には、先にログインし直してもらう（DB でも断る。設計判断 238）
  */
 export function EmailChange({
   currentEmail,
@@ -24,6 +25,7 @@ export function EmailChange({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
+  const [relogin, setRelogin] = useState(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -38,9 +40,14 @@ export function EmailChange({
     }
     setPending(true);
     setError(null);
-    const { error: updateError } = await getSupabaseBrowserClient().auth.updateUser({
-      email: parsed.data.email,
-    });
+    const supabase = getSupabaseBrowserClient();
+    const recent = await supabase.rpc("has_recent_login");
+    if (recent.data === false) {
+      setPending(false);
+      setRelogin(true);
+      return;
+    }
+    const { error: updateError } = await supabase.auth.updateUser({ email: parsed.data.email });
     setPending(false);
     if (updateError) {
       setError(emailChangeErrorText(updateError));
@@ -56,7 +63,12 @@ export function EmailChange({
     <div className="space-y-3">
       {sentTo ? <Alert tone="ok">{EMAIL_CHANGE_TEXT.sent(sentTo)}</Alert> : null}
       {!sentTo && waiting ? <Alert tone="info">{EMAIL_CHANGE_TEXT.pending(waiting)}</Alert> : null}
-      {open ? (
+      {relogin ? (
+        <form action="/auth/signout?next=settings" method="post" className="space-y-3">
+          <Alert tone="info">{EMAIL_CHANGE_TEXT.relogin}</Alert>
+          <Button type="submit">{EMAIL_CHANGE_TEXT.reloginSubmit}</Button>
+        </form>
+      ) : open ? (
         <form
           method="post"
           onSubmit={submit}

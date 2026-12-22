@@ -155,12 +155,12 @@ pnpm exec supabase migration list --remote      # 当てたあと、手元と本
 - Supabase CLI 3.x の `db push` は、何も付けないとローカルの DB が対象です。本番には `--remote` を付けます
 - DB に直接つなげる IP を絞ったあと（下の「DB・API キー・組織の守り」）は、`db push` の前に、作業するパソコン（CloudShell なら CloudShell）の IP を許可に足し、終わったら外します（自動のデプロイのタスクは NAT の IP から出るので、足すものはありません）
 - 適用後、ダッシュボードの Advisors（Security・Performance）で、次の想定どおりのもの以外に指摘がないことを確かめます。CI でも、マイグレーションを全部当てた DB で守りの検査を毎回動かしています（設計判断 108）
-  - WARN「Public Can Execute SECURITY DEFINER Function」（未ログインで呼べる5つ：`app_requirements`・`current_site_notice`・`get_service_area_prefectures`・`referral_code_is_valid`・`service_phase`）と「Signed-In Users Can Execute SECURITY DEFINER Function」（ログイン後に呼べる40）：画面やアプリから RPC として呼ぶ関数で、マイグレーションで明示的に許可している（ほかの関数は、foundation で既定の実行の権限を外している）。数が増えたら、意図して許可したものか確かめる（ログイン後に呼べる関数の一覧は `supabase/tests/database/security_checks.test.sql`。Advisors の一覧と同じになる）
+  - WARN「Public Can Execute SECURITY DEFINER Function」（未ログインで呼べる5つ：`app_requirements`・`current_site_notice`・`get_service_area_prefectures`・`referral_code_is_valid`・`service_phase`）と「Signed-In Users Can Execute SECURITY DEFINER Function」（ログイン後に呼べる45）：画面やアプリから RPC として呼ぶ関数で、マイグレーションで明示的に許可している（ほかの関数は、foundation で既定の実行の権限を外している）。数が増えたら、意図して許可したものか確かめる（ログイン後に呼べる関数の一覧は `supabase/tests/database/security_checks.test.sql`。Advisors の一覧と同じになる）
   - INFO「RLS Enabled No Policy」（23のテーブル）：サーバー（service role）と DB の関数だけが使うテーブルで、ポリシーがないので利用者からは読めない
   - INFO「Unused Index」：利用者がまだいないため。公開から数か月たっても使われない索引は見直す。INFO「No Primary Key」（`private.rate_limit_events`）：回数制限の記録で、外からは見えない
   - 次の2つは Auth の設定についての指摘で、マイグレーションでは増えも減りもしない
     - WARN「Leaked Password Protection Disabled」（漏れたパスワードとの照合が無効）：パスワードを持つのは運営が作る審査用アカウントだけで
-      （7. の「Google Play の審査用アカウント」）、利用者はパスワードを使わない
+      （7. の「Google Play の審査用アカウント」）、利用者はパスワードを使わない（DB のトリガーで、付けることも断る。設計判断 238）
     - INFO「Auth DB Connection Strategy is not Percentage」：Auth が使う DB の接続の上限が、割合ではなく数（10）で決まっている。
       計算資源（いまは Micro）を大きくするときは、この上限も見直す（数のままだと、大きくしても Auth の接続は増えない）
 - `plan_limits` と `service_settings` の初期値はマイグレーションで入ります（K=3、T=12、提案の期限72時間、提供エリアは全国、日次のトークン上限1000万、サービスの段階は事前登録、AIとの会話は止めておく（`ai_chat_enabled` が false）など）
@@ -1627,7 +1627,7 @@ Google Play の審査では、ワンタイムコードを通らずに何度で�
 
 5. 本番の Supabase の Authentication で、メールの「Confirm email」が有効になっていることを確かめる。
    公開の API からパスワードで新規登録したとき、メールの確認を飛ばされないようにするため（ふだんの登録は確認コードで、
-   パスワードを持つのは審査用アカウントだけです）
+   パスワードを持つのは審査用アカウントだけです。ほかの利用者のパスワードは、DB のトリガーでも断ります。設計判断 238）
 
 ### 挙動テスト用の架空の利用者（設計判断 139）
 

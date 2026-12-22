@@ -6,6 +6,7 @@ import {
   AUTO_MATCHING_TEXT,
   BLOCK_LIST_TEXT,
   EMAIL_CHANGE_TEXT,
+  SIGN_OUT_ALL_TEXT,
   PATHS,
   RESEARCH_TEXT,
   WITHDRAWAL_CHOICE_TEXT,
@@ -60,7 +61,7 @@ async function renderSettings(
         }) satisfies SettingsResponse,
     ),
     onDelete = jest.fn(async () => undefined),
-    onChangeEmail = jest.fn(async () => undefined),
+    onChangeEmail = jest.fn(async () => "sent" as const),
     onRecordChoice = jest.fn(async () => undefined),
     onManageSubscription = null,
     onOpenBlocks = jest.fn(),
@@ -80,6 +81,7 @@ async function renderSettings(
   const onOpenPage = jest.fn();
   const onOpenProfile = jest.fn();
   const onSignOut = jest.fn();
+  const onSignOutEverywhere = jest.fn(async () => true);
   await render(
     <SettingsView
       data={data}
@@ -87,6 +89,7 @@ async function renderSettings(
       onOpenPage={onOpenPage}
       onOpenProfile={onOpenProfile}
       onSignOut={onSignOut}
+      onSignOutEverywhere={onSignOutEverywhere}
       onDelete={onDelete}
       onRecordChoice={onRecordChoice}
       onChangeEmail={onChangeEmail}
@@ -104,6 +107,7 @@ async function renderSettings(
     onOpenPage,
     onOpenProfile,
     onSignOut,
+    onSignOutEverywhere,
     onDelete,
     onChangeEmail,
     onRecordChoice,
@@ -137,6 +141,7 @@ describe("SettingsView", () => {
         onOpenPage={jest.fn()}
         onOpenProfile={jest.fn()}
         onSignOut={jest.fn()}
+        onSignOutEverywhere={jest.fn()}
         onDelete={jest.fn()}
         onRecordChoice={jest.fn(async () => undefined)}
         onChangeEmail={jest.fn()}
@@ -163,9 +168,10 @@ describe("SettingsView", () => {
         onOpenPage={jest.fn()}
         onOpenProfile={jest.fn()}
         onSignOut={jest.fn()}
+        onSignOutEverywhere={jest.fn()}
         onDelete={jest.fn(async () => undefined)}
         onRecordChoice={jest.fn(async () => undefined)}
-        onChangeEmail={jest.fn(async () => undefined)}
+        onChangeEmail={jest.fn(async () => "sent" as const)}
         onManageSubscription={onManageSubscription}
       />,
     );
@@ -368,6 +374,31 @@ describe("SettingsView", () => {
   it("ログアウトを押すと、ログアウトする", async () => {
     const { onSignOut } = await renderSettings(active);
     await fireEvent.press(screen.getByText("ログアウト"));
+    expect(onSignOut).toHaveBeenCalledTimes(1);
+  });
+
+  it("すべての端末からログアウトする。できなかったら知らせる（設計判断 238）", async () => {
+    const { onSignOutEverywhere } = await renderSettings(active);
+    onSignOutEverywhere.mockResolvedValueOnce(false);
+    await fireEvent.press(screen.getByText(SIGN_OUT_ALL_TEXT.submit));
+    expect(onSignOutEverywhere).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(SIGN_OUT_ALL_TEXT.failed)).toBeTruthy();
+    await fireEvent.press(screen.getByText(SIGN_OUT_ALL_TEXT.submit));
+    expect(screen.queryByText(SIGN_OUT_ALL_TEXT.failed)).toBeNull();
+  });
+
+  it("ログインから時間がたっていたら、メールアドレスの変更の前にログインし直してもらう（設計判断 238）", async () => {
+    const { onSignOut } = await renderSettings(active, {
+      onChangeEmail: jest.fn(async () => "relogin" as const),
+    });
+    await fireEvent.press(screen.getByText("メールアドレスを変更する"));
+    await fireEvent.changeText(
+      screen.getByLabelText(EMAIL_CHANGE_TEXT.label),
+      "yuta.new@example.com",
+    );
+    await fireEvent.press(screen.getByText(EMAIL_CHANGE_TEXT.submit));
+    expect(screen.getByText(EMAIL_CHANGE_TEXT.relogin)).toBeTruthy();
+    await fireEvent.press(screen.getByText(EMAIL_CHANGE_TEXT.reloginSubmit));
     expect(onSignOut).toHaveBeenCalledTimes(1);
   });
 

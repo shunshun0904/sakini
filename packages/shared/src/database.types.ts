@@ -2599,6 +2599,7 @@ export type Database = {
       };
       google_play_account_id: { Args: { p_user_id: string }; Returns: string };
       google_play_plan_months: { Args: { p_base_plan_id: string }; Returns: number };
+      has_recent_login: { Args: Record<PropertyKey, never>; Returns: boolean };
       hidden_message_body: { Args: Record<PropertyKey, never>; Returns: string };
       hide_discover_user: { Args: { p_target_id: string }; Returns: undefined };
       identity_face_deletions_due: {
@@ -3016,6 +3017,7 @@ export type Database = {
         Returns: undefined;
       };
       set_service_phase: { Args: { p_operator: string; p_phase: string }; Returns: string };
+      sign_out_all_devices: { Args: Record<PropertyKey, never>; Returns: undefined };
       skip_picks: { Args: { p_ids: string[] }; Returns: number };
       stop_location_sharing: { Args: { p_user_id: string }; Returns: undefined };
       suspend_user: { Args: { p_user_id: string }; Returns: undefined };

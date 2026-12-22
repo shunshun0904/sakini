@@ -715,7 +715,7 @@ test("ログアウトすると、ログインの画面に「ログアウトし�
 
   await loginWithEmail(page, email);
   await page.goto("/settings");
-  await page.getByRole("button", { name: "ログアウト" }).click();
+  await page.getByRole("button", { name: "ログアウト", exact: true }).click();
   // ログアウトしたことが分かるよう、ログインの画面に知らせを出す（設計判断 160）
   await expect(page).toHaveURL(/\/login\?signed_out=1$/);
   await expect(page.getByText(SIGNED_OUT_TEXT)).toBeVisible();
