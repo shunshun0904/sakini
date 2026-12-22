@@ -3,7 +3,11 @@ import { FOREIGN_PASSPORT, MY_NA_LICENSE } from "./age";
 import { APP_VIEW_PARAM, APP_VIEW_VALUE, type AppWebPage } from "./app-view";
 import { LOCATION_REFRESH_HOURS, LOCATION_RETENTION_DAYS } from "./location";
 import { AGENT_DAILY_LIMITS, PATHS } from "./onboarding";
-import { REFERRAL_AI_BONUS_DAYS, REFERRAL_AI_BONUS_MULTIPLIER } from "./referral";
+import {
+  REFERRAL_AI_BONUS_DAYS,
+  REFERRAL_AI_BONUS_MULTIPLIER,
+  REFERRAL_MONTHLY_LIMIT,
+} from "./referral";
 import { RESEARCH_POLICY_ANCHOR } from "./research";
 import { MAX_PHOTOS } from "./storage";
 import { VOICE_REQUEST_MAX_ITEMS } from "./voice-request";
@@ -398,6 +402,7 @@ export const HELP_TOPICS = [
           "招待リンクから友だちが登録し、年齢確認が済むと、あなたと友だちの両方に特典があります。",
           "男性・その他の方は、有料会員が1か月無料になります。有料会員中なら次の請求から1か月分を値引きし、まだなら申し込むときの1か月目が無料になります。",
           `女性は、${REFERRAL_AI_BONUS_DAYS}日間、毎晩の自動のAIマッチングの人数が${REFERRAL_AI_BONUS_MULTIPLIER}倍になります。事前登録の間に受け取った特典は、β版の公開の日から数えます。`,
+          `あなたが受け取れる特典は、1か月に${REFERRAL_MONTHLY_LIMIT}人分までです。SNSなどに招待リンクを載せるときは、特典があることが分かるように書いてください。`,
         ],
         webOnly: true,
       },
