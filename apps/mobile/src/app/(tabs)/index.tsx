@@ -1,10 +1,10 @@
 import type { DiscoverBonusResponse } from "@sakini/shared";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator } from "react-native";
 import { HomeView } from "@/components/home-view";
 import { LoginBonusNotice } from "@/components/login-bonus";
 import { PhaseFrame } from "@/components/phase-badge";
+import { LoadingShape } from "@/components/loading-shape";
 import { Brand, Button, Notice, Screen } from "@/components/ui";
 import type { AppApi } from "@/lib/api";
 import { loadHome, type HomeData } from "@/lib/home";
@@ -17,7 +17,6 @@ import { signOutHere } from "@/lib/sign-out";
 import type { AppSupabase } from "@/lib/supabase";
 import { currentTermsVersion } from "@/lib/terms-version";
 import { openWebPage } from "@/lib/web";
-import { useColors } from "@/theme";
 
 type Result = { status: "ready"; data: HomeData } | { status: "missing" } | { status: "error" };
 
@@ -37,7 +36,6 @@ async function fetchHome(
 
 /** ホーム：いまの状態と次にやること。下に引っぱると読み込み直す。設定や登録の手続きから戻ったときも読み直す */
 export default function HomeScreen() {
-  const colors = useColors();
   const router = useRouter();
   const { supabase, config, api } = useServices();
   const { session } = useSession();
@@ -120,7 +118,7 @@ export default function HomeScreen() {
             }}
           />
         ) : null}
-        {result === null ? <ActivityIndicator color={colors.brand} /> : null}
+        {result === null ? <LoadingShape kind="home" /> : null}
         {result?.status === "error" ? (
           <>
             <Notice tone="danger" title="読み込めませんでした">

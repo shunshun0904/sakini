@@ -1,18 +1,11 @@
-import Link from "next/link";
 import { ViewTransition } from "react";
 import { TALK_TEXT } from "@sakini/shared";
 import { PhotoPlaceholder } from "@/components/avatar";
 import { CompatibilityBadge } from "@/components/compatibility-badge";
 import { HeartIcon, SparkleIcon } from "@/components/icons";
 import { LiveDot } from "@/components/live-dot";
-
-/**
- * お相手の写真の名前（View Transitions）。カードとプロフィールの画面で同じ名前にすると、
- * 画面を切り替えるときに、写真がカードからプロフィールの大きな写真へそのまま広がる（設計判断 116）
- */
-export function proposalPhotoName(proposalId: string): string {
-  return `proposal-photo-${proposalId}`;
-}
+import { ProposalLink } from "@/components/proposal-link";
+import { proposalPhotoName } from "@/lib/proposal-photo-name";
 
 /**
  * お相手のカード（写真を大きく見せる）。ホームとお相手の画面で使う。
@@ -54,8 +47,10 @@ export function ProposalCard({
   liked?: boolean;
 }) {
   return (
-    <Link
+    <ProposalLink
+      proposalId={proposalId}
       href={href}
+      photoUrl={photoUrl}
       className="group ai-ring block rounded-[var(--radius-card)] transition-transform duration-300 ease-out hover:-translate-y-0.5 active:scale-[0.99]"
     >
       <div className="glass sheen overflow-hidden rounded-[inherit]">
@@ -127,6 +122,6 @@ export function ProposalCard({
           </p>
         </div>
       </div>
-    </Link>
+    </ProposalLink>
   );
 }

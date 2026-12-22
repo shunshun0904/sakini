@@ -391,6 +391,15 @@
   }
 }
 
+@keyframes skeleton-pulse {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.45;
+  }
+}
+
 @keyframes shimmer {
   from {
     background-position: 200% 0;
@@ -633,6 +642,12 @@
     border-radius: 2px;
     animation: confetti-fall linear infinite;
     will-change: transform;
+  }
+
+  /* 読み込み中の枠（components/ui/skeleton.tsx。設計判断 239）。濃さだけを変えるので、描き直しがなく軽い */
+  .skeleton {
+    background: color-mix(in srgb, var(--color-ink) 10%, var(--color-surface));
+    animation: skeleton-pulse 1.4s ease-in-out infinite alternate;
   }
 
   /* すりガラスの面（カード・ヘッダー・タブ） */

@@ -1,12 +1,11 @@
 import { ACQUAINTANCE_TEXT, type AcquaintanceItem } from "@sakini/shared";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator } from "react-native";
 import { AcquaintanceView } from "@/components/acquaintance-view";
+import { LoadingShape } from "@/components/loading-shape";
 import { BackLink, Button, Notice, Screen, Title } from "@/components/ui";
 import type { AppApi } from "@/lib/api";
 import { useServices } from "@/lib/services";
-import { useColors } from "@/theme";
 
 type Result =
   | { status: "ready"; items: AcquaintanceItem[]; max: number; loadedAt: number }
@@ -26,7 +25,6 @@ async function fetchList(api: AppApi): Promise<Result> {
  * 会社・団体と学校の名前を登録し、同じ名前を登録した人とお相手にならないようにする。登録した名前を消す
  */
 export default function AcquaintancesScreen() {
-  const colors = useColors();
   const router = useRouter();
   const { api } = useServices();
   const [result, setResult] = useState<Result | null>(null);
@@ -59,7 +57,7 @@ export default function AcquaintancesScreen() {
     <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
       <BackLink label="設定" onPress={back} />
       <Title title={ACQUAINTANCE_TEXT.title} />
-      {result === null ? <ActivityIndicator color={colors.brand} /> : null}
+      {result === null ? <LoadingShape kind="rows" /> : null}
       {result?.status === "error" ? (
         <>
           <Notice tone="danger">{ACQUAINTANCE_TEXT.loadFailed}</Notice>

@@ -1,8 +1,7 @@
 import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
-import { ActivityIndicator } from "react-native";
 import type { ScreenResult } from "@/lib/use-registration";
-import { useColors } from "@/theme";
+import { LoadingShape } from "./loading-shape";
 import { BackLink, Button, Notice, Screen } from "./ui";
 
 /**
@@ -18,7 +17,6 @@ export function RegistrationFrame<T>({
   onReload: () => void;
   children: (data: T) => ReactNode;
 }) {
-  const colors = useColors();
   const router = useRouter();
 
   function back() {
@@ -29,7 +27,7 @@ export function RegistrationFrame<T>({
   return (
     <Screen>
       <BackLink label="ホーム" onPress={back} />
-      {result.status === "loading" ? <ActivityIndicator color={colors.brand} /> : null}
+      {result.status === "loading" ? <LoadingShape kind="rows" /> : null}
       {result.status === "error" ? (
         <>
           <Notice tone="danger" title="読み込めませんでした">

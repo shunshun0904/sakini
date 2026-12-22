@@ -1,13 +1,12 @@
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { ActivityIndicator } from "react-native";
 import { PROPOSAL_LIST_TEXT } from "@sakini/shared";
 import { ProposalListView } from "@/components/proposal-list-view";
+import { LoadingShape } from "@/components/loading-shape";
 import { Button, Notice, Screen, Title } from "@/components/ui";
 import { loadProposalList, type ProposalList } from "@/lib/proposals";
 import { useServices, useSession } from "@/lib/services";
 import type { AppSupabase } from "@/lib/supabase";
-import { useColors } from "@/theme";
 
 type Result = { status: "ready"; data: ProposalList } | { status: "error" };
 
@@ -24,7 +23,6 @@ async function fetchList(supabase: AppSupabase, userId: string): Promise<Result>
  * AI どうしの会話は毎日少しずつ届くので、開くたびに読み直す（設計判断 197）
  */
 export default function ProposalsScreen() {
-  const colors = useColors();
   const router = useRouter();
   const { supabase } = useServices();
   const { session } = useSession();
@@ -55,7 +53,7 @@ export default function ProposalsScreen() {
   return (
     <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
       <Title title="お相手" lead={PROPOSAL_LIST_TEXT.lead} />
-      {result === null ? <ActivityIndicator color={colors.brand} /> : null}
+      {result === null ? <LoadingShape kind="card" /> : null}
       {result?.status === "error" ? (
         <>
           <Notice tone="danger" title="読み込めませんでした">

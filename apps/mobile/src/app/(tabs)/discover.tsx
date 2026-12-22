@@ -9,13 +9,12 @@ import {
 } from "@sakini/shared";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
-import { ActivityIndicator } from "react-native";
 import { DiscoverView } from "@/components/discover-view";
+import { LoadingShape } from "@/components/loading-shape";
 import { Button, Notice, Screen, Title } from "@/components/ui";
 import type { AppApi } from "@/lib/api";
 import { markPicked, mergeDiscoverPage } from "@/lib/discover";
 import { useServices } from "@/lib/services";
-import { useColors } from "@/theme";
 
 type Loaded = {
   status: "ready";
@@ -52,7 +51,6 @@ function loadErrorText(error: unknown): string {
  * タブを開くたびに、いまの絞り込みで読み直す（設定で「さがすに出る」を変えて戻ったときなど）
  */
 export default function DiscoverScreen() {
-  const colors = useColors();
   const router = useRouter();
   const { api } = useServices();
   const [result, setResult] = useState<Result | null>(null);
@@ -124,7 +122,7 @@ export default function DiscoverScreen() {
   return (
     <Screen refreshing={refreshing} onRefresh={() => void refresh()}>
       <Title title={DISCOVER_TEXT.title} lead={DISCOVER_TEXT.lead} />
-      {result === null ? <ActivityIndicator color={colors.brand} /> : null}
+      {result === null ? <LoadingShape kind="card" /> : null}
       {result?.status === "error" ? (
         <>
           <Notice tone="danger" title="読み込めませんでした">
