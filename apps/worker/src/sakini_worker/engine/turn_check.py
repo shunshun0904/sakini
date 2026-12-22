@@ -50,8 +50,14 @@ _LIMIT_NOTE = re.compile(
     r"|\d+[ \t]*文[ \t]*(?:以内|以下|まで)"
     rf"|[（(][ \t]*{_COUNT}(?:[ \t]*[・、，,/／][ \t]*{_COUNT})*[ \t]*[）)]"
 )
-# 毎回の長さの知らせ（talk_length_note）と、日の切れ目の知らせ（talk_day_turn_note）の言葉
-NOTICE_PHRASES = ("システムの知らせ", "知らせには触れない", "話すことは1つにしぼる")
+# 毎回の長さの知らせ（talk_length_note）と、日の切れ目の知らせ（talk_day_turn_note）の言葉。
+# 最後の1つは talk-v8 の、「私らしくない」の希望を残した人の知らせにだけある（設計判断 258）
+NOTICE_PHRASES = (
+    "システムの知らせ",
+    "知らせには触れない",
+    "話すことは1つにしぼる",
+    "口調・絵文字・質問の多さ",
+)
 
 _SPACE = re.compile(r"\s")
 
@@ -69,7 +75,7 @@ def turn_problem(text: str, max_chars: int) -> str | None:
 
     - work_label：行の頭に作業の見出し（Draft:・Count:・下書き：・【下書き】など）がある
     - notice_phrase：知らせの言葉（システムの知らせ・知らせには触れない・
-      話すことは1つにしぼる）がある
+      話すことは1つにしぼる・口調・絵文字・質問の多さ）がある
     - limit_note：字数や文の数の決まりの書き込み（60字以内・2文まで）か、数えた結果だけの
       括弧書き（（58字）・（2文・45字））がある
     - too_long：空白を除いた字数が、長さの上限の TOO_LONG_FACTOR 倍を超える

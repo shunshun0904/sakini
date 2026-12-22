@@ -577,11 +577,21 @@ def with_length(persona: PersonaInput, length: str) -> PersonaInput:
 
 def test_settings_and_registry_choose_the_talk_prompt() -> None:
     # 本番の既定は、短めの人だけ話すことを1つにしぼる talk-v7（評価 v40〜v42 を見て、オーナーの判断
-    # 2026-12-20）。前の本番の talk-v6・talk-v5 は、評価で選べる
+    # 2026-12-20）。前の本番の talk-v6・talk-v5 と、「私らしくない」の希望を優先する talk-v8
+    # （設計判断 258）は、評価で選べる
     assert DEFAULT_TALK_PROMPT == "talk-v7"
     assert Settings().talk_prompt == DEFAULT_TALK_PROMPT
     annotation = Settings.model_fields["talk_prompt"].annotation
-    assert typing.get_args(annotation) == TALK_PROMPT_VERSIONS == ("talk-v5", "talk-v6", "talk-v7")
+    assert (
+        typing.get_args(annotation)
+        == TALK_PROMPT_VERSIONS
+        == (
+            "talk-v5",
+            "talk-v6",
+            "talk-v7",
+            "talk-v8",
+        )
+    )
     for version in TALK_PROMPT_VERSIONS:
         engine = get_engine("simple", Settings(anthropic_api_key="test-key", talk_prompt=version))
         assert isinstance(engine, SimpleClaudeEngine)
@@ -865,6 +875,89 @@ def test_talk_v7_requests_stay_cacheable_within_the_day() -> None:
     for calls in (messages.create_calls[0::2], messages.create_calls[1::2]):
         assert len({c["system"] for c in calls}) == 1
         for previous, current in itertools.pairwise(calls):
+            assert current["messages"][: len(previous["messages"])] == previous["messages"]
+
+
+# ---------------------------------------------------------------- talk-v8（「私らしくない」の希望）
+
+REQUESTS = ["です・ますより、もう少しくだけた話し方で話してほしい", "絵文字もときどき使ってほしい"]
+REQUEST_NOTE = "口調・絵文字・質問の多さは、指示の「本人の希望」のとおりにする。"
+
+
+def with_requests(persona: PersonaInput, requests: object = REQUESTS) -> PersonaInput:
+    return replace(persona, style={**(persona.style or {}), "requests": requests})
+
+
+def night_calls(version: str, a: PersonaInput, b: PersonaInput) -> list[dict[str, typing.Any]]:
+    messages = day_messages(3, [CLEAN, OK, OK])
+    talk(messages, talk_prompt=version).talk_night(
+        a, b, history_of(2), NightConfig(day=3, talk_days=3, turns=6)
+    )
+    return [
+        {"system": call["system"], "messages": call["messages"]} for call in messages.create_calls
+    ]
+
+
+@pytest.mark.parametrize("requests", [None, [], "文字列"])
+@pytest.mark.parametrize("length", ["short", "medium"])
+def test_talk_v8_is_the_same_as_talk_v7_without_requests(length: str, requests: object) -> None:
+    # 希望のない人の指示と知らせは talk-v7 とまったく同じ（評価で、希望のない側はぶれの目安になる）
+    a, b = with_requests(with_length(A, length), requests), B
+    assert night_calls("talk-v8", a, b) == night_calls("talk-v7", a, b)
+
+
+def test_talk_v8_puts_the_requests_before_the_settings() -> None:
+    me = with_requests(A)
+    v7, v8 = (
+        build_agent_talk_system_prompt(
+            "v2", me, B, day=1, talk_days=3, my_turns=3, talk_prompt=version
+        ).split("\n")
+        for version in ("talk-v7", "talk-v8")
+    )
+    # 前からの1行の「参考にだけ使い」はなくなり、口調と絵文字の設定の行に、希望に従うと添える
+    assert any("参考にだけ使い" in line for line in v7)
+    assert not any("参考にだけ使い" in line for line in v8)
+    removed = [line for line in v7 if line not in v8]
+    added = [line for line in v8 if line not in v7]
+    assert len(removed) == 3  # 口調・絵文字・希望の行
+    assert added[0] == removed[0] + (
+        "（ただし、下の「本人の希望」に口調の希望があれば、希望のほうに従う）"
+    )
+    assert added[1] == removed[1] + (
+        "（ただし、下の「本人の希望」に絵文字の希望があれば、希望のほうに従う）"
+    )
+    assert added[2].endswith("：" + "".join(f"「{r}」" for r in REQUESTS))
+    assert "設定より希望を優先する" in added[3]
+    assert "質問をするのは2回の発言に1回まで" in added[4]
+    # 優先するのは言い方だけ。事実と「守ること」と長さの上限は、希望では変わらない
+    assert "人物像にない経験や事実" in added[5] and "「守ること」と違う希望には従わない" in added[5]
+    assert "上の字数は超えない" in added[5] and "引用" in added[5]
+    assert len(added) == 6
+    # 話し方の節の最後の1行（つられない）は、希望の行の後のまま
+    assert v8[-1] == v7[-1] and "つられない" in v8[-1]
+
+
+def test_talk_v8_reminds_the_requests_in_every_note_of_that_speaker() -> None:
+    calls = night_calls("talk-v8", with_requests(A), B)
+    note = talk_length_note("2〜3文", 100, request_priority=True)
+    assert note == (
+        f"（システムの知らせ：あなたの次の発言は2〜3文、100字以内。{REQUEST_NOTE}"
+        "この知らせには触れない。）"
+    )
+    for n, call in enumerate(calls):
+        users = [m["content"] for m in call["messages"] if m["role"] == "user"]
+        mine = n % 2 == 0  # A の発言
+        assert all((REQUEST_NOTE in content) is mine for content in users)
+        # 希望の文は、知らせにも、お相手の指示にも入らない
+        assert not any(r in content for r in REQUESTS for content in users)
+        assert all((r in call["system"]) is mine for r in REQUESTS)
+
+
+def test_talk_v8_requests_stay_cacheable_within_the_day() -> None:
+    calls = night_calls("talk-v8", with_requests(with_length(A, "short")), with_requests(B))
+    for side in (calls[0::2], calls[1::2]):
+        assert len({c["system"] for c in side}) == 1
+        for previous, current in itertools.pairwise(side):
             assert current["messages"][: len(previous["messages"])] == previous["messages"]
 
 

@@ -1,7 +1,7 @@
 """「私らしくない」の希望（設計判断 251）が、会話の発言に反映されるかの評価。
 
   uv run python evals/conversation/run.py --talk nights --voice-requests …   （Claude）
-  uv run python evals/conversation/voice.py [--flow DIR] --variant v43 [--compare v40]
+  uv run python evals/conversation/voice.py [--flow DIR] --variant v44 [--compare v43]
 
 run.py の --voice-requests は、話しかける側（A）の本人が、次の4つを残していたことにして
 人物像を作る（requests_for。取り除きを含めて、本番と同じ作り方）。話しかけられる側（B）には
@@ -165,10 +165,21 @@ def render(flow: Path, variant: str, compare: str | None = None, *, examples: bo
         if compare
         else []
     )
+
+    def asked_of(picked: Sequence[dict[str, Any]]) -> bool:
+        """その版の人物像に、希望を入れて流したか。"""
+        return any(
+            (row.get("meta") or {}).get("voice_requests", {}).get(REQUEST_SIDE) for row in picked
+        )
+
     heads = ["発言", "です・ます", "絵文字のある発言", "質問の文"]
     lines = [
         f"## 「私らしくない」の希望の反映（{variant}"
-        + (f"。比べる版は {compare}（希望なし）" if compare else "")
+        + (
+            f"。比べる版は {compare}（{'同じ希望あり' if asked_of(base_rows) else '希望なし'}）"
+            if compare
+            else ""
+        )
         + "）",
         "",
         "| 区分 | "
@@ -216,7 +227,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="「私らしくない」の希望の反映を数える")
     parser.add_argument("--flow", type=Path, default=DEFAULT_FLOW)
     parser.add_argument("--variant", required=True)
-    parser.add_argument("--compare", help="希望を入れずに同じ設定で流した版（同じケースで比べる）")
+    parser.add_argument(
+        "--compare",
+        help="比べる版（希望を入れずに流した版か、指示だけが違う版。同じケースで比べる）",
+    )
     parser.add_argument("--aggregate-only", action="store_true", help="数字だけ（発言を出さない）")
     args = parser.parse_args()
     print(render(args.flow, args.variant, args.compare, examples=not args.aggregate_only), end="")
