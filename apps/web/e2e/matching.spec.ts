@@ -645,7 +645,11 @@ test.describe("M3：日次バッチから AIマッチング・数晩の会話・
     await expect(operator.getByText("対応済み", { exact: true })).toBeVisible();
     await waitForMail(b.email, "ご利用の停止について");
 
-    // 14. 利用停止になったかなたは使えなくなる。バッチの画面には今日の会話が出る
+    // 14. 利用停止になったかなたは、ログインが切れる（設計判断 236）。入り直しても、利用停止の案内だけが出る。
+    //     バッチの画面には今日の会話が出る
+    await bPage.goto("/home");
+    await expect(bPage).toHaveURL(/\/login\?/);
+    await loginWithEmail(bPage, b.email);
     await bPage.goto("/home");
     await expect(bPage).toHaveURL(/\/unavailable$/);
     // 運営の概要には、設計書の「公開後に追う指標」が出る（数はほかのテストの分も入るので見ない）

@@ -133,6 +133,10 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
   const reasons = talk === "talking" ? [] : toReasons(judgmentResult.data?.reasons);
   const compatibility = talk === "talking" ? null : compatibilityPercent(proposal.compatibility);
   const canLikeNow = likesOpen(proposal.likes_from, now);
+  // 関係が終わったお相手（住まいが返らない）には、距離の目安も出さない（設計判断 236）
+  const area = counterpart.prefecture
+    ? areaWithDistance(prefectureName(counterpart.prefecture), proposal.distance_band, true)
+    : undefined;
   const myStyle = myPersonaResult.data?.style as
     ({ interests?: unknown } & Record<string, unknown>) | null | undefined;
   const myInterests = new Set(
@@ -212,11 +216,7 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
           ) : null}
         </h1>
         {/* 住まいと、2人とも位置情報を使っていれば距離の目安（設計判断 118） */}
-        {areaWithDistance(prefectureName(counterpart.prefecture), proposal.distance_band, true) ? (
-          <p className="text-sm text-muted">
-            {areaWithDistance(prefectureName(counterpart.prefecture), proposal.distance_band, true)}
-          </p>
-        ) : null}
+        {area ? <p className="text-sm text-muted">{area}</p> : null}
         {interests.length > 0 ? (
           <ul className="flex flex-wrap gap-1.5 pt-1" aria-label="趣味">
             {interests
