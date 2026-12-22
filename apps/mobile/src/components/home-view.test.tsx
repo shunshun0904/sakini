@@ -7,6 +7,7 @@ import {
   DAILY_QUESTION_TEXT,
   HOME_LIKED_TEXT,
   HOME_MATCHING_TEXT,
+  NO_CANDIDATES_TEXT,
   PATHS,
   PENDING_LIMIT_TEXT,
   QUESTIONNAIRE_REVIEW_TEXT,
@@ -29,6 +30,7 @@ const base: HomeData = {
   aiChatTalkers: 3,
   avatar: null,
   waiting: null,
+  noCandidates: null,
 };
 
 // RNTL 14 では render と fireEvent が非同期（await する）
@@ -114,6 +116,19 @@ describe("HomeView", () => {
     await renderHome({ ...base, summary: { ...base.summary!, liked: 7 } });
     expect(screen.getByText(HOME_LIKED_TEXT.label)).toBeTruthy();
     expect(screen.getByText("7人")).toBeTruthy();
+  });
+
+  it("条件に合う方と全員組み終えたら、理由と条件を広げる案内を出し、その設問を開く（設計判断 245）", async () => {
+    const { onReviewQuestionnaire } = await renderHome({
+      ...base,
+      summary: { ...base.summary!, awaitingYou: 0 },
+      noCandidates: [{ label: "お相手の年齢を広げる", step: "partner_age_range" }],
+    });
+    expect(screen.getByText(NO_CANDIDATES_TEXT.headline)).toBeTruthy();
+    expect(screen.getByText(NO_CANDIDATES_TEXT.title(12))).toBeTruthy();
+    expect(screen.queryByText(HOME_MATCHING_TEXT.waitingTitle)).toBeNull();
+    await fireEvent.press(screen.getByText("お相手の年齢を広げる"));
+    expect(onReviewQuestionnaire).toHaveBeenCalledWith("partner_age_range");
   });
 
   it("勧めないときは出さない", async () => {

@@ -7,6 +7,7 @@ import {
   HOME_LIKED_TEXT,
   HOME_MATCHING_TEXT,
   LIKENESS_REVIEW,
+  NO_CANDIDATES_TEXT,
   PATHS,
   PENDING_LIMIT_TEXT,
   PRELAUNCH_INVITE_LEAD,
@@ -25,6 +26,7 @@ import {
   shouldSuggestQuestionnaireReview,
   talkNextNote,
   toTalkStatus,
+  widenActions,
 } from "@sakini/shared";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { AiOrb } from "@/components/ai-orb";
@@ -37,6 +39,7 @@ import { Avatar, NewMatchAvatar } from "@/components/avatar";
 import { ChatIcon, ChevronRightIcon } from "@/components/icons";
 import { InviteCard } from "@/components/invite-card";
 import { ProfileCompletenessNudge } from "@/components/profile-completeness";
+import { NoCandidatesCard } from "@/components/no-candidates-card";
 import { ProposalCard } from "@/components/proposal-card";
 import { Alert } from "@/components/ui/alert";
 import { formatChatListTime, formatDate } from "@/lib/format";
@@ -64,6 +67,7 @@ export default async function HomePage() {
     talkersResult,
     personaResult,
     answersResult,
+    exhaustedResult,
   ] = await Promise.all([
     supabase.rpc("list_my_proposals"),
     supabase.rpc("list_my_matches"),
@@ -94,6 +98,8 @@ export default async function HomePage() {
       .from("questionnaire_answers")
       .select("question_id, answer, updated_at")
       .eq("user_id", user.id),
+    // 条件に合う方と全員組み終えたか（設計判断 245。読めなくてもホームは出す）
+    supabase.rpc("my_candidates_exhausted"),
   ]);
   if (proposalsResult.error) throw proposalsResult.error;
   if (matchesResult.error) throw matchesResult.error;
@@ -154,6 +160,9 @@ export default async function HomePage() {
   // お休み中は、毎晩の反映が止まっているので出さない
   const answers =
     fresh.length === 0 && !paused && !answersResult.error ? (answersResult.data ?? []) : null;
+  // 条件に合う方と全員組み終えた人には、理由と、条件を広げる案内を出す（設計判断 245）
+  const exhausted =
+    fresh.length === 0 && !prelaunch && !paused && !autoOff && exhaustedResult.data === true;
   const word =
     answers && agentStyle
       ? agentWord({
@@ -161,7 +170,7 @@ export default async function HomePage() {
           style: agentStyle,
           rows: answers,
           prelaunch,
-          matchingTonight: !prelaunch && !autoOff,
+          matchingTonight: !prelaunch && !autoOff && !exhausted,
           conversations,
           now,
         })
@@ -213,12 +222,16 @@ export default async function HomePage() {
           {/* 横にアバターが並ぶので、言葉の区切りで改行する（設計判断 186・201） */}
           <h1 className="mt-0.5 animate-rise text-balance text-2xl font-extrabold leading-snug [word-break:auto-phrase]">
             <GlowAi
-              text={HOME_MATCHING_TEXT.headline({
-                awaitingYou: fresh.length,
-                talking: fresh.some((p) => p.talk === "talking"),
-                prelaunch,
-                autoMatching: !autoOff,
-              })}
+              text={
+                exhausted
+                  ? NO_CANDIDATES_TEXT.headline
+                  : HOME_MATCHING_TEXT.headline({
+                      awaitingYou: fresh.length,
+                      talking: fresh.some((p) => p.talk === "talking"),
+                      prelaunch,
+                      autoMatching: !autoOff,
+                    })
+              }
             />
           </h1>
           {/* これまでにあなたのAIが話したお相手の人数（設計書の画面一覧。設計判断 126）。まだ話していなければ出さない */}
@@ -360,7 +373,9 @@ export default async function HomePage() {
             />
           ) : null}
         </>
-      ) : paused || autoOff ? null : (
+      ) : paused || autoOff ? null : exhausted ? (
+        <NoCandidatesCard conversations={conversations} actions={widenActions(answers ?? [])} />
+      ) : (
         <section className="glass ai-ring animate-rise overflow-hidden rounded-[var(--radius-card)] bg-[linear-gradient(135deg,color-mix(in_srgb,var(--color-glow-1)_14%,transparent),color-mix(in_srgb,var(--color-glow-3)_10%,transparent))] px-6 pb-6 pt-9 text-center">
           <AiOrb />
           <p className="mt-7 text-balance font-bold [word-break:auto-phrase]">

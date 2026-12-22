@@ -5,6 +5,7 @@ import {
   CONVERSATION_COUNT_TEXT,
   HOME_LIKED_TEXT,
   HOME_MATCHING_TEXT,
+  NO_CANDIDATES_TEXT,
   PATHS,
   PENDING_LIMIT_TEXT,
   QUESTIONNAIRE_REVIEW_TEXT,
@@ -203,6 +204,7 @@ export function HomeView({
       !prelaunch &&
       !data.paused &&
       !autoOff &&
+      !data.noCandidates &&
       summary.awaitingYou === 0 ? (
         <RiseIn delay={120}>
           <Card>
@@ -211,6 +213,30 @@ export function HomeView({
               <Text style={styles.cardTitle}>{HOME_MATCHING_TEXT.waitingTitle}</Text>
               <Muted>{HOME_MATCHING_TEXT.waitingBody}</Muted>
             </View>
+          </Card>
+        </RiseIn>
+      ) : null}
+
+      {/* 条件に合う方と全員組み終えたとき（設計判断 245。Web のホームと同じ） */}
+      {data.noCandidates ? (
+        <RiseIn delay={120}>
+          <Card>
+            <PhraseText style={styles.cardTitle}>
+              {NO_CANDIDATES_TEXT.title(data.conversations)}
+            </PhraseText>
+            <Muted>{NO_CANDIDATES_TEXT.body}</Muted>
+            {data.noCandidates.length > 0 ? (
+              <Text style={styles.body}>{NO_CANDIDATES_TEXT.widen}</Text>
+            ) : null}
+            {data.noCandidates.map((action, index) => (
+              <Button
+                key={action.step}
+                variant={index === 0 ? "secondary" : "text"}
+                onPress={() => onReviewQuestionnaire(action.step)}
+              >
+                {action.label}
+              </Button>
+            ))}
           </Card>
         </RiseIn>
       ) : null}
@@ -336,6 +362,7 @@ function headline(data: HomeData): string {
     case "home": {
       // Web のホームと同じ見出し（返事を待っているお相手がいれば、話している途中か・終わったか。設計判断 197）
       const prelaunch = data.phase === "prelaunch";
+      if (data.noCandidates) return NO_CANDIDATES_TEXT.headline;
       return HOME_MATCHING_TEXT.headline({
         awaitingYou: prelaunch ? 0 : (data.summary?.awaitingYou ?? 0),
         talking: data.summary?.talking ?? false,
