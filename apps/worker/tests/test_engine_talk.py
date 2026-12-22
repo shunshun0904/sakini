@@ -131,7 +131,7 @@ def test_first_day_makes_the_turns_and_reviews_them_before_they_are_shown() -> N
 
 def test_each_day_tells_who_starts_and_who_ends_the_day() -> None:
     # 知らせの文は、長さの知らせのない talk-v5 で確かめる（talk-v6 から足した長さの知らせと字数は、
-    # 下の talk-v6 のテスト。今の本番の talk-v7 で短めの人に足すものは、下の talk-v7 のテスト）
+    # 下の talk-v6 のテスト。talk-v7 から短めの人に足したものは、下の talk-v7 のテスト）
     messages = day_messages(2, [CLEAN])
     talk(messages, talk_prompt="talk-v5").talk_night(
         A, B, history_of(1), NightConfig(day=2, talk_days=3, turns=6)
@@ -217,7 +217,7 @@ def test_final_day_judges_the_whole_conversation() -> None:
 
     assert [m.turn for m in result.messages] == list(range(12, 18))
     final_call = messages.create_calls[-1]
-    # 今の本番の talk-v7 は、talk-v6 と同じく締めくくりの案内に字数を入れる（ふつうの人は talk-v6 と
+    # 今の本番の talk-v9 は、talk-v6 と同じく締めくくりの案内に字数を入れる（ふつうの人は talk-v6 と
     # 同じ文。設計判断 233）
     assert final_call["messages"][-1]["content"].endswith(
         "（会話は、あなたのこの発言で最後です。相手の話に答えたうえで、会話のお礼を伝えて、"
@@ -548,15 +548,18 @@ def test_talk_prompt_asks_to_speak_as_the_person_in_the_first_person() -> None:
 
 
 def test_talk_version_is_recorded_separately() -> None:
-    # 今の本番は talk-v7（talk-v6 に、短めの人の文の数の決まりを足した版。評価 v40〜v42 を見て
-    # 既定にした。設計判断 233）
+    # 今の本番は talk-v9（talk-v7 に、「私らしくない」の希望で設定の行を差し替える決まりを足した版。
+    # 評価 v45 を見て既定にした。設計判断 259）
     engine = talk(FakeMessages())
     assert engine.version == "0.1.0+judge-v5.agent-v2"
-    assert engine.talk_version == "0.1.0+judge-v5.agent-v2.talk-v7"
+    assert engine.talk_version == "0.1.0+judge-v5.agent-v2.talk-v9"
     plain = talk(FakeMessages(), judge_prompt="v0", agent_prompt="v0")
-    assert plain.talk_version == "0.1.0+talk-v7"
+    assert plain.talk_version == "0.1.0+talk-v9"
     assert isinstance(engine, ConversationEngine)
-    # 前の本番の talk-v6・talk-v5 も選べて、会話の記録で見分けられる
+    # 前の本番の talk-v7・talk-v6・talk-v5 も選べて、会話の記録で見分けられる
+    v7 = talk(FakeMessages(), talk_prompt="talk-v7")
+    assert v7.version == engine.version
+    assert v7.talk_version == "0.1.0+judge-v5.agent-v2.talk-v7"
     v6 = talk(FakeMessages(), talk_prompt="talk-v6")
     assert v6.version == engine.version
     assert v6.talk_version == "0.1.0+judge-v5.agent-v2.talk-v6"
@@ -578,10 +581,10 @@ def with_length(persona: PersonaInput, length: str) -> PersonaInput:
 
 
 def test_settings_and_registry_choose_the_talk_prompt() -> None:
-    # 本番の既定は、短めの人だけ話すことを1つにしぼる talk-v7（評価 v40〜v42 を見て、オーナーの判断
-    # 2026-12-20）。前の本番の talk-v6・talk-v5 と、「私らしくない」の希望を優先する talk-v8・希望で
-    # 設定を差し替える talk-v9（設計判断 258・259）は、評価で選べる
-    assert DEFAULT_TALK_PROMPT == "talk-v7"
+    # 本番の既定は、「私らしくない」の希望で設定の行を差し替える talk-v9（評価 v45 を見て、
+    # オーナーの判断 2026-12-23。設計判断 259）。前の本番の talk-v7・talk-v6・talk-v5 と、
+    # 希望を優先すると伝えるだけの talk-v8（設計判断 258）は、評価で選べる
+    assert DEFAULT_TALK_PROMPT == "talk-v9"
     assert Settings().talk_prompt == DEFAULT_TALK_PROMPT
     annotation = Settings.model_fields["talk_prompt"].annotation
     assert (

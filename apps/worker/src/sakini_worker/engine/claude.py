@@ -268,9 +268,9 @@ class SimpleClaudeEngine:
         judge_prompt: str = "v5",
         agent_prompt: str = "v2",
         agent_thinking: str = "off",
-        # 数日の会話の版（本番は、字数の決まりを強めた talk-v6 に短めの人の文の数の決まりを足した
-        # talk-v7。前の本番の talk-v6・talk-v5 と、希望を優先する talk-v8・希望で設定を差し替える
-        # talk-v9 は評価で選べる。設計判断 233・258・259）
+        # 数日の会話の版（本番は、「私らしくない」の希望で設定の行を差し替える talk-v9。前の本番の
+        # talk-v7・talk-v6・talk-v5 と、希望を優先すると伝えるだけの talk-v8 は評価で選べる。
+        # 設計判断 233・258・259）
         talk_prompt: str = DEFAULT_TALK_PROMPT,
     ) -> None:
         if judge_prompt not in JUDGE_PROMPT_VERSIONS:
