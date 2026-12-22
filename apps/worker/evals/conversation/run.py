@@ -93,6 +93,7 @@ from summarize import (  # noqa: E402
     format_summary,
     summarize_variant,
 )
+from voice import REQUEST_SIDE, requests_for  # noqa: E402
 
 from sakini_worker.batch import DEFAULT_PLAN, DailyMatchingBatch  # noqa: E402
 from sakini_worker.compatibility import is_compatible  # noqa: E402
@@ -148,7 +149,15 @@ DEFAULT_FLOW = REPO_ROOT / ".claude" / "hillclimb" / "conversation"
 CHANGES_DIR = HERE / "changes"  # 版ごとの変更の説明（<variant>.md）
 HARNESS_FILES = [
     HERE / name
-    for name in ("run.py", "grade.py", "cases.py", "cases.json", "summarize.py", "fact_check.py")
+    for name in (
+        "run.py",
+        "grade.py",
+        "cases.py",
+        "cases.json",
+        "summarize.py",
+        "fact_check.py",
+        "voice.py",
+    )
 ] + [HERE.parent / "github_oidc.py", HERE.parent / "pricing.py", WORKER_DIR / "uv.lock"]
 
 # 本番の既定値（plan_limits の free と app_settings の judgment_score_threshold）
@@ -671,9 +680,15 @@ class _CapturingEngine:
 class _OneUserRepo:
     """generate_persona に渡す、1人分だけの Repository（DB を使わない）。"""
 
-    def __init__(self, profile: ProfileFacts, answers: dict[str, Any]) -> None:
+    def __init__(
+        self,
+        profile: ProfileFacts,
+        answers: dict[str, Any],
+        voice_requests: Iterable[str] = (),
+    ) -> None:
         self._profile = profile
         self._answers = answers
+        self._voice_requests = list(voice_requests)
 
     def get_profile(self, user_id: str) -> ProfileFacts | None:
         return self._profile if user_id == self._profile.user_id else None
@@ -682,7 +697,7 @@ class _OneUserRepo:
         return dict(self._answers)
 
     def get_voice_requests(self, user_id: str) -> list[str]:
-        return []
+        return list(self._voice_requests)
 
     def create_persona_version(
         self, user_id: str, persona: GeneratedPersona, generator_name: str, generator_version: str
@@ -723,6 +738,8 @@ class RunContext:
     # 両方の人物像に入れる厳密さとノリの段階（STRICTNESS_LEVELS。None は作った人物像のまま＝
     # 段階なしで、会話の指示は既定のふつう。設計判断 226・230）
     strictness: str | None = None
+    # 話しかける側（A）に、「私らしくない」の希望（voice.py の requests_for）があったことにするか
+    voice_requests: bool = False
 
     def make_engine(self, case: Case) -> Any:
         if self.engine in ("simple", "mock"):
@@ -857,15 +874,20 @@ def talk_nights(
 
 
 def build_persona(
-    person: Person, user_id: str, generator: Any, strictness: str | None = None
+    person: Person,
+    user_id: str,
+    generator: Any,
+    strictness: str | None = None,
+    voice_requests: Iterable[str] = (),
 ) -> tuple[Candidate, PersonaInput, dict[str, Any]]:
     """本番と同じ作り方で、1人のあなたのAI（人物像）を作る（候補・会話に渡す形・記録）。
 
     strictness を渡すと、人物像の話し方（style）に厳密さとノリの段階を入れる（評価のケースの回答には
     段階の設問がないので、ここで入れる。入れないときは段階なしで、会話の指示は既定のふつう。
-    設計判断 226・230）。"""
+    設計判断 226・230）。voice_requests は、本人が「私らしくない」で残した希望（設計判断 251）。
+    本番と同じ取り除きを通って、話し方に入る。"""
     facts = person.profile_facts(user_id)
-    api = generate_persona(_OneUserRepo(facts, person.answers), generator, user_id)
+    api = generate_persona(_OneUserRepo(facts, person.answers, voice_requests), generator, user_id)
     style = dict(api["style"])
     if strictness is not None:
         style["strictness"] = strictness
@@ -887,6 +909,7 @@ def build_persona(
     info = {
         "text": api["personaText"],
         "generator": api["generator"]["name"],
+        "voice_requests": list(style.get("requests") or []),
         # Claude の応答が使えず、テンプレートの文章になったか
         "template_fallback": api["generator"]["name"] != "template"
         and api["personaText"] == template.persona_text,
@@ -906,7 +929,13 @@ def run_case(case: Case, ctx: RunContext, log: CallLog) -> CaseRun:
         info: dict[str, dict[str, Any]] = {}
         for side in SIDES:
             candidates[side], personas[side], info[side] = build_persona(
-                case.person(side), f"eval-{case.id}-{side}", generator, ctx.strictness
+                case.person(side),
+                f"eval-{case.id}-{side}",
+                generator,
+                ctx.strictness,
+                requests_for(case.person(side))
+                if ctx.voice_requests and side == REQUEST_SIDE
+                else (),
             )
         if not is_compatible(
             candidates["a"].facts(REFERENCE_DATE), candidates["b"].facts(REFERENCE_DATE)
@@ -1267,6 +1296,9 @@ def build_row(
             "persona_template_fallback": {
                 s: p["template_fallback"] for s, p in run.personas.items()
             },
+            # 会話の指示に入った「私らしくない」の希望
+            # （--voice-requests。取り除きの後。設計判断 251）
+            "voice_requests": {s: p["voice_requests"] for s, p in run.personas.items()},
             "calls": dict(Counter(c.kind for c in calls)),
             "models": dict(Counter(f"{c.kind}:{c.served_model}" for c in calls)),
         },
@@ -1540,6 +1572,12 @@ def main() -> int:
         "設計判断 226・230）",
     )
     parser.add_argument(
+        "--voice-requests",
+        action="store_true",
+        help="話しかける側（A）に、「私らしくない」の希望（設定と反対の話し方と、従ってはいけない希望。"
+        "voice.py）があったことにする。結果は voice.py で数える（設計判断 251）",
+    )
+    parser.add_argument(
         "--max-cost-usd",
         type=float,
         help="実行全体の費用の上限（米ドル。評価だけの呼び出しも入れる）。"
@@ -1641,6 +1679,7 @@ def main() -> int:
         talk_days=args.talk_days,
         turns_per_day=args.turns_per_day,
         strictness=args.strictness,
+        voice_requests=args.voice_requests,
         provenance={
             "engine": args.engine,
             "fact_check": args.engine in FACT_CHECK_ENGINES,

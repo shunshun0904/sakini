@@ -68,6 +68,10 @@ on:
         type: choice
         options: [none, strict, balanced, playful]
         default: none
+      voice_requests:
+        description: eval で、話しかける側（A）に「私らしくない」の希望（設定と反対の話し方と、従ってはいけない希望）があったことにするか（設計判断 251。改善用のケースだけで使う）
+        type: boolean
+        default: false
       agent_thinking:
         description: eval で、会話の発言で考えるか（off＝サンプル会話の本番、high＝毎晩の日次バッチの本番（設計判断 222）。low・medium・high・xhigh・max は考える量で、後ろほど多い。考えた分は出力として請求される。high・xhigh・max は1件の時間の上限を60分にする。設計判断 218）
         type: choice
@@ -210,6 +214,7 @@ jobs:
           TALK: ${{ inputs.talk }}
           TALK_PROMPT: ${{ inputs.talk_prompt }}
           STRICTNESS: ${{ inputs.strictness }}
+          VOICE_REQUESTS: ${{ inputs.voice_requests }}
           SPLIT: ${{ inputs.split }}
         run: |
           if ! [[ "$REPS" =~ ^[1-5]$ ]]; then
@@ -223,6 +228,7 @@ jobs:
           if [ -n "$CASES" ]; then args+=(--cases "$CASES"); fi
           if [ "$SPLIT" != "all" ]; then args+=(--split "$SPLIT"); fi
           if [ "$STRICTNESS" != "none" ]; then args+=(--strictness "$STRICTNESS"); fi
+          if [ "$VOICE_REQUESTS" = "true" ]; then args+=(--voice-requests); fi
           uv run python evals/conversation/run.py "${args[@]}"
       - uses: actions/setup-node@v7
         if: always() && inputs.mode == 'eval'
@@ -285,6 +291,15 @@ jobs:
           # ログ：改善用は例まで、確かめ用は改善に使わないので数字だけ
           style --split train "${compare[@]}"
           style --split test --aggregate-only "${compare[@]}"
+      - name: 「私らしくない」の希望の反映をジョブの画面とログに出す
+        if: always() && inputs.mode == 'eval' && inputs.voice_requests
+        working-directory: apps/worker
+        env:
+          VARIANT: ${{ inputs.variant }}
+        run: |
+          compare=()
+          if [ -n "${COMPARE_VARIANT:-}" ]; then compare=(--compare "$COMPARE_VARIANT"); fi
+          uv run python evals/conversation/voice.py --variant "$VARIANT" "${compare[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v7
         if: always() && inputs.mode == 'eval'
         with:
