@@ -1249,6 +1249,33 @@ export type Database = {
           },
         ];
       };
+      photo_thumbnails: {
+        Row: {
+          created_at: string;
+          data_url: string;
+          photo_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          data_url: string;
+          photo_id: string;
+        };
+        Update: {
+          created_at?: string;
+          data_url?: string;
+          photo_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "photo_thumbnails_photo_id_fkey";
+            columns: ["photo_id"];
+            isOneToOne: true;
+            referencedRelation: "photos";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       photos: {
         Row: {
           created_at: string;

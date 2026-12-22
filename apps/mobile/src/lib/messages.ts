@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { CHAT_MESSAGE_COLUMNS, toReasons, type ChatMessage, type Database } from "@sakini/shared";
-import { firstPhotoUrls } from "./photos";
+import { avatarPhotoUrls } from "./photos";
 import type { AppSupabase } from "./supabase";
 
 type MatchRow = Database["public"]["Functions"]["list_my_matches"]["Returns"][number];
@@ -46,7 +46,7 @@ export async function loadMatchList(supabase: AppSupabase): Promise<MatchList> {
   const { data, error } = await supabase.rpc("list_my_matches");
   if (error) throw error;
   const rows = data ?? [];
-  const photos = await firstPhotoUrls(
+  const photos = await avatarPhotoUrls(
     supabase,
     rows.map((m) => m.counterpart_id),
   );
@@ -114,7 +114,7 @@ export async function loadChat(
         .maybeSingle(),
       // 自分の側の判定の理由（RLS で自分の側だけ読める）
       supabase.from("agent_judgments").select("reasons").eq("session_id", detail.session_id),
-      firstPhotoUrls(supabase, [detail.counterpart_id]),
+      avatarPhotoUrls(supabase, [detail.counterpart_id]),
       supabase.from("profiles").select("display_name").eq("user_id", userId).maybeSingle(),
       // 本マッチングのあとの一言に、もう答えたか（RLS で本人の分だけ読める）
       supabase

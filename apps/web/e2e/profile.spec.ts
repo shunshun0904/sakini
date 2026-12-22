@@ -318,8 +318,15 @@ test("運営が写真を承認すると、お相手に見せる前に位置情�
   expect([meta.width, meta.height]).toEqual([20, 40]);
   const { data: row } = await admin
     .from("photos")
-    .select("review_status")
+    .select("id, review_status")
     .eq("storage_path", path)
     .single();
   expect(row?.review_status).toBe("approved");
+  // 丸い顔写真に使う、小さな写しもできている（設計判断 240）
+  const { data: thumbnail } = await admin
+    .from("photo_thumbnails")
+    .select("data_url")
+    .eq("photo_id", row?.id)
+    .single();
+  expect(thumbnail?.data_url).toMatch(/^data:image\/jpeg;base64,/);
 });

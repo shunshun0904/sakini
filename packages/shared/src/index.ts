@@ -46,6 +46,7 @@ export * from "./questionnaire/intro";
 export * from "./questionnaire/meaningless";
 export * from "./questionnaire/validate";
 export * from "./sign-out";
+export * from "./signed-urls";
 export * from "./storage";
 export * from "./time";
 export * from "./withdrawal";

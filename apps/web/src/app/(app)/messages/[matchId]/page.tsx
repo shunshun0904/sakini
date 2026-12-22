@@ -4,7 +4,7 @@ import { z } from "zod";
 import { MEMBERSHIP_PRICE_LABEL, PATHS } from "@sakini/shared";
 import { toReasons } from "@/lib/interests";
 import { requirePageAccess } from "@/lib/onboarding";
-import { firstPhotoUrls } from "@/lib/photos";
+import { avatarPhotoUrls } from "@/lib/photos";
 import { CHAT_MESSAGE_COLUMNS } from "./chat-message";
 import { ChatRoom } from "./chat-room";
 
@@ -49,7 +49,7 @@ export default async function MatchMessagesPage(props: PageProps<"/messages/[mat
       .maybeSingle(),
     // 自分側の判定の理由（最初のメッセージの話題のヒントに使う。RLS で自分の側だけ読める）
     supabase.from("agent_judgments").select("reasons").eq("session_id", detail.session_id),
-    firstPhotoUrls(supabase, [detail.counterpart_id]),
+    avatarPhotoUrls(supabase, [detail.counterpart_id]),
     // 本マッチングのあとの一言に、もう答えたか（RLS で本人の分だけ読める。設計判断 94）
     supabase
       .from("feedback")

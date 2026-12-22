@@ -19,6 +19,7 @@ export function ProposalCard({
   age,
   area,
   photoUrl,
+  lazy = false,
   interests,
   highlight,
   highlightLabel,
@@ -33,6 +34,8 @@ export function ProposalCard({
   age: number | null;
   area: string | undefined;
   photoUrl: string | undefined;
+  /** 画面の下のほうに並ぶカード。写真を、近づいてから読む */
+  lazy?: boolean;
   interests: string[];
   highlight: string | undefined;
   /** highlight の見出し（前の流れは「AIどうしの会話から」、数晩の会話は「AIの感想」） */
@@ -61,6 +64,8 @@ export function ProposalCard({
               <img
                 src={photoUrl}
                 alt=""
+                loading={lazy ? "lazy" : "eager"}
+                decoding="async"
                 className="h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
               />
             ) : (

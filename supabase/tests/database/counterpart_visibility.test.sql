@@ -32,6 +32,9 @@ select public.create_persona_version('b2360000-0000-0000-0000-000000000002', '�
 insert into public.photos (user_id, storage_path, review_status) values
   ('b2360000-0000-0000-0000-000000000002', 'b2360000-0000-0000-0000-000000000002/ok.jpg', 'approved'),
   ('b2360000-0000-0000-0000-000000000002', 'b2360000-0000-0000-0000-000000000002/wait.jpg', 'pending');
+insert into public.photo_thumbnails (photo_id, data_url)
+select id, 'data:image/jpeg;base64,AAAA' from public.photos
+where user_id = 'b2360000-0000-0000-0000-000000000002';
 insert into storage.objects (bucket_id, name, owner) values
   ('photos', 'b2360000-0000-0000-0000-000000000002/ok.jpg', 'b2360000-0000-0000-0000-000000000002'),
   ('photos', 'b2360000-0000-0000-0000-000000000002/wait.jpg', 'b2360000-0000-0000-0000-000000000002'),
@@ -59,6 +62,7 @@ begin
     'photos=' || (select count(*) from public.photos where user_id = 'b2360000-0000-0000-0000-000000000002'),
     'objects=' || (select count(*) from storage.objects
                    where bucket_id = 'photos' and name like 'b2360000-0000-0000-0000-000000000002/%'),
+    'thumbs=' || (select count(*) from public.photo_thumbnails),
     'detail=' || coalesce((
       select concat_ws('/', c.display_name, coalesce(c.age::text, '-'), coalesce(c.prefecture, '-'),
                        coalesce(c.persona_text, '-'), cardinality(c.interests))
@@ -73,8 +77,8 @@ begin
   return v;
 end $$;
 create temporary table expected as
-select 'photos=1 objects=1 detail=みなと/' || a || '/14/みなとの人物像/1 list=みなと/' || a || '/14/1/' || (enum_range(null::public.distance_band))[1] as shown,
-       'photos=0 objects=0 detail=みなと/-/-/-/0 list=みなと/-/-/0/-'::text as hidden
+select 'photos=1 objects=1 thumbs=1 detail=みなと/' || a || '/14/みなとの人物像/1 list=みなと/' || a || '/14/1/' || (enum_range(null::public.distance_band))[1] as shown,
+       'photos=0 objects=0 thumbs=0 detail=みなと/-/-/-/0 list=みなと/-/-/0/-'::text as hidden
 from (select extract(year from age((now() at time zone 'Asia/Tokyo')::date, '1993-08-15'::date))::int as a) x;
 
 -- -----------------------------------------------------------------------------
@@ -82,11 +86,11 @@ from (select extract(year from age((now() at time zone 'Asia/Tokyo')::date, '199
 -- -----------------------------------------------------------------------------
 select is(pg_temp.seen('a2360000-0000-0000-0000-000000000001'), (select shown from expected),
   '返事を待っている提案のお相手は、承認済みの写真とプロフィールが見える（審査待ちの写真は見えない）');
-select is(pg_temp.seen('c2360000-0000-0000-0000-000000000003'), 'photos=0 objects=0 detail=none list=none',
+select is(pg_temp.seen('c2360000-0000-0000-0000-000000000003'), 'photos=0 objects=0 thumbs=0 detail=none list=none',
   '関係のない人には見えない');
 
 update public.proposals set opens_at = now() + interval '1 hour';
-select is(pg_temp.seen('a2360000-0000-0000-0000-000000000001'), 'photos=0 objects=0 detail=none list=none',
+select is(pg_temp.seen('a2360000-0000-0000-0000-000000000001'), 'photos=0 objects=0 thumbs=0 detail=none list=none',
   'まだ始まっていない AIマッチングのお相手は見えない');
 update public.proposals set opens_at = null;
 
@@ -125,7 +129,7 @@ rollback to savepoint blocked_before_match;
 savepoint blocker;
 insert into public.blocks (blocker_id, blocked_id)
 values ('a2360000-0000-0000-0000-000000000001', 'b2360000-0000-0000-0000-000000000002');
-select matches(pg_temp.seen('a2360000-0000-0000-0000-000000000001'), '^photos=0 objects=0 .* list=none$',
+select matches(pg_temp.seen('a2360000-0000-0000-0000-000000000001'), '^photos=0 objects=0 thumbs=0 .* list=none$',
   'ブロックした側からも、写真は見えず、一覧にも出ない');
 rollback to savepoint blocker;
 
@@ -200,6 +204,22 @@ select is(
   0::bigint,
   '写真の登録を消したあとは、画像も消せる（画面とアプリの消し方）');
 reset role;
+
+-- -----------------------------------------------------------------------------
+-- 顔写真の小さな写し：見える範囲は写真と同じ（上の thumbs）。利用者は書けず、承認を外す・消すと消える
+-- -----------------------------------------------------------------------------
+select set_config('request.jwt.claims', '{"sub":"b2360000-0000-0000-0000-000000000002","role":"authenticated"}', true);
+set local role authenticated;
+select is((select count(*) from public.photo_thumbnails), 1::bigint, '本人は、自分の写真の写しが見える');
+select throws_ok(
+  $$ update public.photo_thumbnails set data_url = 'data:image/jpeg;base64,BBBB' $$,
+  '42501', null, '本人も、審査した写真の写しを差し替えられない');
+select throws_ok(
+  $$ delete from public.photo_thumbnails $$, '42501', null, '利用者は写しを消せない（写真を消すと一緒に消える）');
+reset role;
+update public.photos set review_status = 'rejected'
+where storage_path = 'b2360000-0000-0000-0000-000000000002/ok.jpg';
+select is((select count(*) from public.photo_thumbnails), 0::bigint, '承認を外すと、写しも消える');
 
 select * from finish();
 rollback;

@@ -37,7 +37,7 @@ import { Alert } from "@/components/ui/alert";
 import { formatChatListTime, formatDate } from "@/lib/format";
 import { interestLabels, toReasons } from "@/lib/interests";
 import { requirePageAccess } from "@/lib/onboarding";
-import { firstPhotoUrls } from "@/lib/photos";
+import { avatarPhotoUrls, firstPhotoUrls } from "@/lib/photos";
 import { loadProfileCompleteness } from "@/lib/profile-completeness";
 import { loadReferralSummary } from "@/lib/referral-rewards";
 import { getServicePhase } from "@/lib/service-phase";
@@ -108,9 +108,16 @@ export default async function HomePage() {
   const matches = matchesResult.data ?? [];
   const newMatches = matches.filter((m) => m.status === "active" && !m.last_message_at);
   const talks = matches.filter((m) => m.last_message_at).slice(0, 3);
-  const photos = await firstPhotoUrls(supabase, [
-    ...fresh.map((p) => p.counterpart_id),
-    ...matches.map((m) => m.counterpart_id),
+  // カードには大きな写真、丸い顔写真には小さな写し（設計判断 240）
+  const [photos, avatars] = await Promise.all([
+    firstPhotoUrls(
+      supabase,
+      fresh.map((p) => p.counterpart_id),
+    ),
+    avatarPhotoUrls(
+      supabase,
+      [...newMatches, ...talks].map((m) => m.counterpart_id),
+    ),
   ]);
 
   const paused = state.profile.status === "paused";
@@ -270,6 +277,7 @@ export default async function HomePage() {
                   age={p.counterpart_age}
                   area={areaWithDistance(prefectureName(p.counterpart_prefecture), p.distance_band)}
                   photoUrl={photos.get(p.counterpart_id)}
+                  lazy={i > 0}
                   interests={interestLabels(p.counterpart_interests)}
                   highlight={toReasons(p.my_reasons)[0]}
                   highlightLabel={PROPOSAL_LIST_TEXT.highlight(p.talk)}
@@ -337,7 +345,7 @@ export default async function HomePage() {
                 >
                   <NewMatchAvatar
                     name={m.counterpart_name ?? "?"}
-                    url={photos.get(m.counterpart_id)}
+                    url={avatars.get(m.counterpart_id)}
                   />
                   <span className="w-full truncate text-xs font-bold">
                     {m.counterpart_name ?? "お相手"}
@@ -368,7 +376,7 @@ export default async function HomePage() {
                   href={`${PATHS.messages}/${m.match_id}`}
                   className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-brand-soft/40"
                 >
-                  <Avatar name={m.counterpart_name ?? "?"} url={photos.get(m.counterpart_id)} />
+                  <Avatar name={m.counterpart_name ?? "?"} url={avatars.get(m.counterpart_id)} />
                   <div className="min-w-0 flex-1">
                     <p className="font-bold">{m.counterpart_name ?? "お相手"}</p>
                     <p
