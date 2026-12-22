@@ -13,7 +13,12 @@ function messageOf(e: unknown): string {
 }
 
 /** 新しいお知らせを出す（設計判断 69）。出すと、いまのお知らせは終わる */
-export function NoticeForm() {
+export function NoticeForm({
+  termsDraft,
+}: {
+  /** 規約の改定の予定があるときの、事前のお知らせのひな形（設計判断 255） */
+  termsDraft: { title: string; body: string } | null;
+}) {
   const router = useRouter();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -38,6 +43,18 @@ export function NoticeForm() {
 
   return (
     <div className="space-y-3">
+      {termsDraft ? (
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => {
+            setTitle(termsDraft.title);
+            setBody(termsDraft.body);
+          }}
+        >
+          規約の改定のお知らせの文を入れる
+        </Button>
+      ) : null}
       <Field
         id="notice-title"
         label="見出し"
