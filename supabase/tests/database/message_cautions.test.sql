@@ -28,6 +28,25 @@ select is(public.detect_message_caution('マイナンバーで投資の口座を
 select is(public.detect_message_caution('この前、免許を取りに行きました'), null, '免許を取った話には付けない');
 select is(public.detect_message_caution('パスポートを更新して旅行に行きます'), null, '身分証の更新の話には付けない');
 
+-- 対価を伴う交際の誘い（設計判断 254）
+select is(public.detect_message_caution(body), 'compensated'::public.message_caution, body || ' は compensated')
+from (values
+  ('パパ活って興味ありますか'), ('ママ活してます'), ('P活の子を探してる'), ('p活どう？'),
+  ('援助交際しませんか'), ('援助してくれる人がいい'), ('お手当はいくらがいい？'),
+  ('会ってくれたらお小遣いあげるよ'), ('お小遣いくれませんか'), ('割り切った関係でどう？'),
+  ('割り切りで会える人'), ('ホ別でお願いします'), ('ホテル代別でどう'), ('愛人契約しない？')
+) as t(body);
+select is(public.detect_message_caution(body), null, body || ' には付けない')
+from (values
+  ('子どものころ、お小遣いをもらうのが楽しみでした'), ('傷のお手当てをしてもらいました'),
+  ('仕事だと割り切って考えています'), ('災害の援助のボランティアをしています'),
+  ('大人になってから水泳を始めました'), ('パパと公園に行きました'), ('推し活が趣味です'),
+  ('SP活動をしていました'), ('朝活を始めました'), ('スマホ別に充電器を買いました'), ('ママ活躍してるね'), ('ホテルは別の所にしました')
+) as t(body);
+select is(public.detect_message_caution('援助するから先に手数料を振り込んで'), 'money'::public.message_caution, '援助を装う詐欺は、お金を払わない注意（money）を先に出す');
+select is(public.detect_message_caution('お手当の前に身分証の写真を送って'), 'identity'::public.message_caution, '番号・書類の聞き出しは、対価を伴う交際の誘いより先に見る');
+select is(public.detect_message_caution('パパ活の話はLINEで話そう'), 'compensated'::public.message_caution, '対価を伴う交際の誘いは、外部への誘導より先に見る');
+
 -- 送るときに付く
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
                         raw_app_meta_data, raw_user_meta_data, created_at, updated_at)

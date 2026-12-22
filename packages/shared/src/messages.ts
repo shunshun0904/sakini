@@ -14,7 +14,7 @@ export type ChatMessage = {
   created_at: string;
   /** 運営が非表示にした時刻。本文は DB で決まった文言に置き換わっている（設計判断 65） */
   hidden_at: string | null;
-  /** お金・投資の話（money）、番号・書類の聞き出し（identity）、外部への誘導（external）を含むとき、DB が付ける注意（設計判断 79・156） */
+  /** お金・投資の話（money）、番号・書類の聞き出し（identity）、対価を伴う交際の誘い（compensated）、外部への誘導（external）を含むとき、DB が付ける注意（設計判断 79・156・254） */
   caution: MessageCaution | null;
 };
 
@@ -55,15 +55,18 @@ export function chatEventMessageId(payload: unknown): string | null {
 export const MESSAGE_CAUTION_LABELS: Record<MessageCaution, string> = {
   money: "お金・投資・副業の話",
   identity: "番号・書類の聞き出し",
+  compensated: "対価を伴う交際の誘い",
   external: "外部への誘導",
 };
 
-/** 受け取ったメッセージに出す注意（詐欺・勧誘の対策。設計判断 79・156） */
+/** 受け取ったメッセージに出す注意（詐欺・勧誘の対策。設計判断 79・156・254） */
 export const MESSAGE_CAUTION_NOTES: Record<MessageCaution, string> = {
   money:
     "お金・投資・副業の話が出ています。詐欺のおそれがあるので、お金を払ったり送ったりしないでください。困ったときは、メニューの「通報する」から知らせてください。",
   identity:
     "身分証やマイナンバー、認証コード、パスワードなどを求める内容です。なりすましや詐欺に使われるおそれがあるので、送ったり教えたりしないでください。困ったときは、メニューの「通報する」から知らせてください。",
+  compensated:
+    "お金や物を条件にした交際（パパ活・ママ活など）の話が出ています。Sakiniの規約で禁止しているので、応じないでください。誘われたときは、メニューの「通報する」から知らせてください。",
   external:
     "ほかのサービスや URL へ誘う内容です。そこでお金や投資の話が出たら、応じずにメニューの「通報する」から知らせてください。",
 };
