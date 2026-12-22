@@ -170,6 +170,7 @@ describe("loadHome", () => {
       avatar: { seed: "u1", style: { tone: "casual" } },
       // 返事を待っているお相手がいる日は、ひとことと今日の1問を出さない（設計判断 241）
       waiting: null,
+      noCandidates: null,
     });
   });
 
@@ -275,6 +276,32 @@ describe("loadHome", () => {
     const home = await loadHome(supabase, USER, { now: NOW });
     expect(home?.conversations).toBe(2);
     expect(home?.aiChatTalkers).toBeNull();
+  });
+
+  it("条件に合う方と全員組み終えた人には、ゆるめられる条件の設問を返す（設計判断 245）", async () => {
+    const tables = {
+      profiles: readyProfile,
+      age_verifications: { status: "approved" },
+      agent_personas: { id: "persona-1" },
+      questionnaire_answers: [
+        { question_id: "partner_smoking", answer: "non_smoker_only", updated_at: "2026-11-01" },
+      ],
+    };
+    const rpcs = {
+      service_phase: "beta",
+      list_my_proposals: [],
+      list_my_matches: [],
+      my_candidates_exhausted: true,
+    };
+    const load = async (t: Record<string, unknown>, r: Record<string, unknown>) =>
+      (await loadHome(fakeSupabase(t, r), USER, { now: NOW }))?.noCandidates;
+    expect((await load(tables, rpcs))?.map((a) => a.step)).toEqual(["partner_smoking"]);
+    // 候補が残っている・お休み中・事前登録の間は出さない
+    expect(await load(tables, { ...rpcs, my_candidates_exhausted: false })).toBeNull();
+    expect(
+      await load({ ...tables, profiles: { ...readyProfile, status: "paused" } }, rpcs),
+    ).toBeNull();
+    expect(await load(tables, { ...rpcs, service_phase: "prelaunch" })).toBeNull();
   });
 
   it("今のあなたのAIへの本人らしさの評価が低ければ、質問票の見直しを勧める（お休み中は勧めない）", async () => {

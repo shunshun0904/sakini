@@ -8,9 +8,11 @@ import {
   shouldSuggestQuestionnaireReview,
   toServicePhase,
   toTalkStatus,
+  widenActions,
   type DailyQuestionState,
   type Database,
   type ServicePhase,
+  type WidenAction,
 } from "@sakini/shared";
 import { myAvatar, type MyAvatar } from "./agent";
 import {
@@ -114,6 +116,11 @@ export type HomeData = {
    * （設計判断 241。Web のホームと同じ）。お休み中・読めないときは null
    */
   waiting: { word: string | null; question: DailyQuestionState } | null;
+  /**
+   * 条件に合う方と全員組み終えた人への案内（設計判断 245。Web のホームと同じ）。中身は、本人がゆるめられる
+   * 条件の設問への行き先。当てはまらないとき・読めないときは null
+   */
+  noCandidates: WidenAction[] | null;
 };
 
 /**
@@ -144,32 +151,44 @@ export async function loadHome(
   let aiChatTalkers: number | null = null;
   let avatar: MyAvatar | null = null;
   let waiting: HomeData["waiting"] = null;
+  let noCandidates: HomeData["noCandidates"] = null;
   if (step.kind === "home") {
-    const [proposals, matches, likeness, limits, conversationCount, talkerCount, persona, answers] =
-      await Promise.all([
-        supabase.rpc("list_my_proposals"),
-        supabase.rpc("list_my_matches"),
-        supabase.rpc("my_recent_likeness_ratings", { p_limit: LIKENESS_REVIEW.recent }),
-        supabase
-          .from("plan_limits")
-          .select("max_pending_proposals")
-          .eq("plan", state.profileRow.plan)
-          .maybeSingle(),
-        supabase.rpc("my_conversation_count"),
-        supabase.rpc("my_ai_chat_talker_count", { p_days: AI_CHAT_TALKERS_TEXT.days }),
-        // あなたのAIの話し方（見出しの横のアバターの表情に使う。Web のホームと同じ。設計判断 201）
-        supabase
-          .from("agent_personas")
-          .select("style")
-          .eq("user_id", userId)
-          .eq("is_active", true)
-          .maybeSingle(),
-        // 待つ日の「今日の1問」と「ひとこと」に使う、本人の回答（設計判断 241）
-        supabase
-          .from("questionnaire_answers")
-          .select("question_id, answer, updated_at")
-          .eq("user_id", userId),
-      ]);
+    const [
+      proposals,
+      matches,
+      likeness,
+      limits,
+      conversationCount,
+      talkerCount,
+      persona,
+      answers,
+      exhausted,
+    ] = await Promise.all([
+      supabase.rpc("list_my_proposals"),
+      supabase.rpc("list_my_matches"),
+      supabase.rpc("my_recent_likeness_ratings", { p_limit: LIKENESS_REVIEW.recent }),
+      supabase
+        .from("plan_limits")
+        .select("max_pending_proposals")
+        .eq("plan", state.profileRow.plan)
+        .maybeSingle(),
+      supabase.rpc("my_conversation_count"),
+      supabase.rpc("my_ai_chat_talker_count", { p_days: AI_CHAT_TALKERS_TEXT.days }),
+      // あなたのAIの話し方（見出しの横のアバターの表情に使う。Web のホームと同じ。設計判断 201）
+      supabase
+        .from("agent_personas")
+        .select("style")
+        .eq("user_id", userId)
+        .eq("is_active", true)
+        .maybeSingle(),
+      // 待つ日の「今日の1問」と「ひとこと」に使う、本人の回答（設計判断 241）
+      supabase
+        .from("questionnaire_answers")
+        .select("question_id, answer, updated_at")
+        .eq("user_id", userId),
+      // 条件に合う方と全員組み終えたか（設計判断 245）
+      supabase.rpc("my_candidates_exhausted"),
+    ]);
     if (proposals.error) throw proposals.error;
     if (matches.error) throw matches.error;
     summary = summarizeHome(proposals.data ?? [], matches.data ?? [], now);
@@ -186,6 +205,15 @@ export async function loadHome(
     aiChatTalkers = talkerCount.error ? null : (talkerCount.data ?? 0);
     // アバターも、読めなければ出さないだけ
     avatar = myAvatar(userId, persona.error ? null : persona.data?.style);
+    if (
+      summary.awaitingYou === 0 &&
+      phase !== "prelaunch" &&
+      !paused &&
+      state.profileRow.auto_matching !== false &&
+      exhausted.data === true
+    ) {
+      noCandidates = widenActions(answers.data ?? []);
+    }
     // 待つ日だけ。回答を読めなければ出さないだけ。お休み中は、毎晩の反映が止まっているので出さない
     if (summary.awaitingYou === 0 && !paused && !answers.error) {
       const rows = answers.data ?? [];
@@ -197,7 +225,8 @@ export async function loadHome(
               style: avatar.style,
               rows,
               prelaunch,
-              matchingTonight: !prelaunch && state.profileRow.auto_matching !== false,
+              matchingTonight:
+                !prelaunch && state.profileRow.auto_matching !== false && noCandidates === null,
               conversations,
               now,
             })
@@ -222,5 +251,6 @@ export async function loadHome(
     aiChatTalkers,
     avatar,
     waiting,
+    noCandidates,
   };
 }

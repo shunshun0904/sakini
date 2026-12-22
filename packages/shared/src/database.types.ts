@@ -2864,6 +2864,7 @@ export type Database = {
         Returns: undefined;
       };
       my_ai_chat_talker_count: { Args: { p_days?: number }; Returns: number };
+      my_candidates_exhausted: { Args: Record<PropertyKey, never>; Returns: boolean };
       my_conversation_count: { Args: Record<PropertyKey, never>; Returns: number };
       my_duplicate_account: { Args: Record<PropertyKey, never>; Returns: string };
       my_recent_likeness_ratings: {
