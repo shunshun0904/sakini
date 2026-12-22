@@ -30,13 +30,13 @@ function webpSize(bytes: Buffer): { width: number; height: number } {
 }
 
 describe("マッチングまでの流れの絵（設計判断 221）", () => {
-  it.each(HOW_IT_WORKS_STEP_IDS)("%s：Web とアプリに同じ画像があり、大きさは 1200×896", (id) => {
+  it.each(HOW_IT_WORKS_STEP_IDS)("%s：Web とアプリに同じ画像があり、大きさは 1050×784", (id) => {
     const web = readFileSync(`${WEB_IMAGES}${id}.webp`);
     const app = readFileSync(`${APP_IMAGES}${id}.webp`);
     // 片方だけ差し替えると、Web とアプリで絵が食い違う
     expect(web.equals(app)).toBe(true);
     expect(webpSize(web)).toEqual(HOW_IT_WORKS_IMAGE_SIZE);
-    // 1枚が大きすぎると、トップが重くなる（いまは 30〜40KB）
-    expect(web.byteLength).toBeLessThan(120 * 1024);
+    // 1枚が大きすぎると、トップが重くなる（いまは 20〜28KB）
+    expect(web.byteLength).toBeLessThan(40 * 1024);
   });
 });

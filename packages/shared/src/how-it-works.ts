@@ -15,7 +15,7 @@ import { questionnaireSize } from "./questionnaire/intro";
  * 絵は画像生成（Gemini API の Nano Banana。場面2は Pro、ほかは 2.1）で作った、架空の人物と AI のキャラクター
  * （docs/architecture.md の設計判断 221）。
  * Web は apps/web/src/assets/how-it-works、アプリは apps/mobile/assets/how-it-works に、id と同じ名前の
- * webp（1200×896）を置く。両方に同じ画像があることは、それぞれのテストで確かめる
+ * webp（1050×784）を置く。両方に同じ画像があることは、それぞれのテストで確かめる
  */
 
 export const HOW_IT_WORKS_STEP_IDS = [
@@ -39,7 +39,7 @@ export interface HowItWorksStep {
 }
 
 /** 絵の大きさ（ほぼ 4:3。画像生成の 4:3 の出力 2400×1792 を半分にした） */
-export const HOW_IT_WORKS_IMAGE_SIZE = { width: 1200, height: 896 } as const;
+export const HOW_IT_WORKS_IMAGE_SIZE = { width: 1050, height: 784 } as const;
 
 export const HOW_IT_WORKS_TEXT = {
   title: "マッチングまでの流れ",

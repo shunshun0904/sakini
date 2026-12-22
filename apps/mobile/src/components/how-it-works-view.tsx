@@ -126,7 +126,7 @@ const useStyles = makeStyles((colors) => ({
     overflow: "hidden",
   },
   // 縦横の比は枠で決め、絵は枠いっぱいに広げる（photo.tsx と同じ形）。require した画像は元の大きさ
-  // （1200×896）が既定の幅と高さになり、高さが残ると Image の aspectRatio が効かず縦長に切り取られるため
+  // （1050×784）が既定の幅と高さになり、高さが残ると Image の aspectRatio が効かず縦長に切り取られるため
   frame: {
     width: "100%",
     aspectRatio: HOW_IT_WORKS_IMAGE_SIZE.width / HOW_IT_WORKS_IMAGE_SIZE.height,

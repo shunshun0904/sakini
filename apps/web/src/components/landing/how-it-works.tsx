@@ -20,7 +20,7 @@ const IMAGES: Record<HowItWorksStepId, StaticImageData> = {
 
 /**
  * トップの「マッチングまでの流れ」の5段（絵と短い文。文言は @sakini/shared の HOW_IT_WORKS_STEPS）。
- * 絵は前もって 1200×896 の webp にしてあるので、Next.js の画像の最適化は通さない（unoptimized）。
+ * 絵は前もって 1050×784 の webp にしてあるので、Next.js の画像の最適化は通さない（unoptimized）。
  * 最適化はできた画像をコンテナの .next/cache に書くが、画面のコンテナは根が読み取り専用（設計判断 149）。
  * 最初の画面より下にあるので、見えそうになってから読む（next/image の既定の loading="lazy"）
  */
