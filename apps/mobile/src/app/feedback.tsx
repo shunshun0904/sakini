@@ -16,10 +16,7 @@ export default function FeedbackScreen() {
   return (
     <Screen>
       <BackLink label="ホーム" onPress={back} />
-      <Title
-        title="ご意見を送る"
-        lead="使いにくいところ、ほしい機能、あなたのAIについてなど、気づいたことを教えてください。運営が読み、Sakini をよくするのに使います。返信はしません（返信が必要なときは、設定のお問い合わせからどうぞ）。"
-      />
+      <Title title="ご意見を送る" lead="気づいたことを、気軽にどうぞ（返信はしません）。" />
       <FeedbackView
         onSend={async (body) => {
           await api.sendFeedback(body);

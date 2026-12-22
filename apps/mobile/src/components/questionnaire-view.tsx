@@ -1,5 +1,4 @@
 import {
-  AGENT_LIMIT_TEXT,
   PATHS,
   QUESTIONNAIRE,
   QUESTIONNAIRE_INTRO,
@@ -17,6 +16,7 @@ import { View } from "react-native";
 import type { PickResult } from "@/lib/images";
 import type { OwnPhoto, PhotoResult } from "@/lib/profile";
 import { font, makeStyles, space } from "@/theme";
+import { HelpLink } from "./help-link";
 import { OnboardingSteps } from "./onboarding-steps";
 import { PhotoManager } from "./photo-manager";
 import { QuestionFlow, type SaveResult } from "./question-flow";
@@ -249,15 +249,9 @@ export function QuestionnaireView({
               プロフィール写真
               <Text style={styles.badge}>　任意・おすすめ</Text>
             </Text>
-            <Muted>
-              AIマッチングしたお相手は、あなたの写真とプロフィールを見て「いいね」を決めます。
-            </Muted>
+            <Muted>1枚目は、顔がわかる写真がおすすめです。</Muted>
+            <HelpLink to="photo" label="プロフィール写真" />
           </View>
-          <Notice>
-            {
-              "・1枚目は、顔がわかる写真がおすすめです\n・趣味や休日の様子がわかる写真は、会話のきっかけになります\n・運営の確認を通った写真だけを、お相手に表示します"
-            }
-          </Notice>
           <Card>
             <PhotoManager
               initialPhotos={photos}
@@ -276,21 +270,14 @@ export function QuestionnaireView({
             <Text style={styles.photoCountNote}>
               {usablePhotos >= RICH_PHOTO_COUNT
                 ? "（おすすめの枚数です）"
-                : `（おすすめは${RICH_PHOTO_COUNT}枚以上。あとから設定でも追加できます）`}
+                : `（おすすめは${RICH_PHOTO_COUNT}枚以上）`}
             </Text>
           </Text>
           <Button onPress={() => void finish()} loading={finishing}>
             {alreadyCompleted ? "保存して戻る" : "あなたのAIを作る"}
           </Button>
           {alreadyCompleted ? (
-            <>
-              <Muted>
-                {finishing
-                  ? "あなたのAIに、直した内容を反映しています…"
-                  : "直した内容は、あなたのAIにも反映します"}
-              </Muted>
-              <Muted>{AGENT_LIMIT_TEXT.editNote}</Muted>
-            </>
+            <Muted>{finishing ? "反映しています…" : "あなたのAIにも反映します"}</Muted>
           ) : null}
           <Button variant="text" onPress={() => goTo(stepIndex - 1)}>
             戻る

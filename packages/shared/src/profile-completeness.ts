@@ -84,7 +84,7 @@ export function profileCompleteness({
     {
       id: "photo_first",
       label: "写真を1枚以上",
-      why: "AIマッチングしたお相手は、あなたの写真とプロフィールを見て「いいね」を決めます。1枚目は、顔がわかる写真がおすすめです。",
+      why: "顔がわかる写真がおすすめです。",
       done: approved >= 1,
       reviewing: approved < 1 && approved + pending >= 1,
       remaining: null,
@@ -93,7 +93,7 @@ export function profileCompleteness({
     {
       id: "photo_three",
       label: `写真を${RICH_PHOTO_COUNT}枚以上`,
-      why: "趣味や休日の様子がわかる写真は、お相手との会話のきっかけになります。",
+      why: "趣味や休日の写真は、会話のきっかけになります。",
       done: approved >= RICH_PHOTO_COUNT,
       reviewing: approved < RICH_PHOTO_COUNT && approved + pending >= RICH_PHOTO_COUNT,
       remaining:
@@ -105,7 +105,7 @@ export function profileCompleteness({
     {
       id: "self_intro",
       label: `自己紹介を${RICH_SELF_INTRO_LENGTH}文字以上`,
-      why: "自己紹介は、あなたのAIが話す材料になり、お相手に見せる紹介文（AIがまとめたもの）にも使われます。",
+      why: "あなたのAIが話す材料になります。",
       done: introLength >= RICH_SELF_INTRO_LENGTH,
       reviewing: false,
       remaining:
@@ -117,7 +117,7 @@ export function profileCompleteness({
     {
       id: "interests",
       label: `趣味を${RICH_INTEREST_COUNT}つ以上`,
-      why: "趣味は、お相手のプロフィールに出て、共通の話題を見つける手がかりになります。毎晩の会話相手を選ぶときの一致度の計算にも使われます。",
+      why: "共通の話題を見つける手がかりになります。",
       done: interestCount >= RICH_INTEREST_COUNT,
       reviewing: false,
       remaining:
@@ -127,7 +127,7 @@ export function profileCompleteness({
     {
       id: "values_note",
       label: "大切にしている考え・こだわり",
-      why: "あなたのAIが、あなたの価値観をふまえて話せるようになります。お相手に見せる紹介文にも使われます。",
+      why: "あなたの価値観をふまえて話せるようになります。",
       done: textLength(answers.values_note) > 0,
       reviewing: false,
       remaining: null,
@@ -136,7 +136,7 @@ export function profileCompleteness({
     {
       id: "favorite_topics",
       label: "話したい話題",
-      why: "あなたのAIが、選んだ話題をお相手との会話で取り上げます。",
+      why: "あなたのAIが会話で取り上げます。",
       done: listLength(answers.favorite_topics) > 0,
       reviewing: false,
       remaining: null,
@@ -155,5 +155,4 @@ export function profileCompleteness({
 }
 
 /** プロフィールの充実度の画面で、入力するとどうなるかをまとめて伝える文 */
-export const COMPLETENESS_LEAD =
-  "プロフィールは、あなたのAIが話す材料になり、AIマッチングしたお相手が「いいね」を決める手がかりにもなります。";
+export const COMPLETENESS_LEAD = "くわしいほど、あなたらしく話せます。";

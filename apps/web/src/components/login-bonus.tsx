@@ -40,7 +40,7 @@ export function LoginBonus({
   if (!granted) return null;
   return (
     <Alert tone="ok" title="ログインボーナス">
-      {DISCOVER_TEXT.bonusGranted(granted.bonusPicks, granted.maxBonusPicks)}
+      {DISCOVER_TEXT.bonusGranted(granted.bonusPicks)}
       {linkToDiscover ? (
         <Link href={PATHS.discover} className="mt-2 block font-bold text-brand-strong underline">
           {DISCOVER_TEXT.openDiscover}

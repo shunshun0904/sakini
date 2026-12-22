@@ -24,6 +24,16 @@ const target = fileURLToPath(
     import.meta.url,
   ),
 );
+/**
+ * 画面の説明の文（description・help）は比べない。架空の利用者を作る関数は、設問の id・種類・選択肢・ラベルだけを
+ * 読み、説明の文を使わないため（説明を短くするたびに DB を作り直さなくてよいように。設計判断 256）
+ */
+function withoutHelpTexts(json: string): unknown {
+  return JSON.parse(json, (key: string, value: unknown) =>
+    key === "description" || key === "help" ? undefined : value,
+  );
+}
+
 const BLOCK = /(\$definitions\$\n)([\s\S]*?)(\n\$definitions\$)/;
 
 function definitions() {
@@ -37,7 +47,7 @@ function definitions() {
 }
 
 describe("架空の利用者の定義", () => {
-  it("マイグレーションの定義が、今の質問票・都道府県・規約の版と同じ", () => {
+  it("マイグレーションの定義が、今の質問票（説明の文を除く）・都道府県・規約の版と同じ", () => {
     const sql = readFileSync(target, "utf8");
     const json = JSON.stringify(definitions(), null, 2);
     if (process.env.UPDATE_TEST_AGENTS_EXPORT === "1") {
@@ -47,7 +57,7 @@ describe("架空の利用者の定義", () => {
       );
     }
     const match = BLOCK.exec(readFileSync(target, "utf8"));
-    expect(match?.[2]).toBe(json);
+    expect(withoutHelpTexts(match?.[2] ?? "null")).toEqual(withoutHelpTexts(json));
   });
 
   it("どの都道府県にも地方がある", () => {

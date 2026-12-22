@@ -58,7 +58,7 @@ test("知り合いを避ける：設定から名前を登録すると、同じ�
 
   // 設定の画面から開く
   await page.goto("/settings");
-  await page.getByRole("link", { name: new RegExp(ACQUAINTANCE_TEXT.settingsLink) }).click();
+  await page.getByRole("link", { name: new RegExp(ACQUAINTANCE_TEXT.title) }).click();
   await expect(page).toHaveURL(/\/settings\/acquaintances$/);
   await expect(
     page.getByRole("heading", { name: ACQUAINTANCE_TEXT.title, level: 1 }),

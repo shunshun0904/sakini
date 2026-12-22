@@ -15,6 +15,7 @@ import {
   type AnswerValue,
   type Answers,
 } from "@sakini/shared";
+import { HelpLink } from "@/components/help-link";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -261,14 +262,10 @@ export function QuestionnaireWizard({
               </span>
             </h2>
             <p className="mt-1 text-sm text-muted">
-              AIマッチングしたお相手は、あなたの写真とプロフィールを見て「いいね」を決めます。
+              1枚目は、顔がわかる写真がおすすめです。
+              <HelpLink to="photo" label="プロフィール写真" newTab className="ml-1" />
             </p>
           </header>
-          <ul className="space-y-1.5 rounded-2xl bg-brand-soft/60 px-4 py-3 text-sm">
-            <li>・1枚目は、顔がわかる写真がおすすめです</li>
-            <li>・趣味や休日の様子がわかる写真は、会話のきっかけになります</li>
-            <li>・運営の確認を通った写真だけを、お相手に表示します</li>
-          </ul>
           <Card>
             <PhotoManager
               userId={userId}
@@ -283,7 +280,7 @@ export function QuestionnaireWizard({
             <span className="text-muted">
               {usablePhotos >= RICH_PHOTO_COUNT
                 ? "（おすすめの枚数です）"
-                : `（おすすめは${RICH_PHOTO_COUNT}枚以上。あとからマイページでも追加できます）`}
+                : `（おすすめは${RICH_PHOTO_COUNT}枚以上）`}
             </span>
           </p>
           <div className="space-y-3">
@@ -293,14 +290,9 @@ export function QuestionnaireWizard({
               {alreadyCompleted ? (deferred ? "わかりました" : "保存して戻る") : "あなたのAIを作る"}
             </Button>
             {alreadyCompleted && !deferred ? (
-              <>
-                <p className="text-center text-xs text-muted">
-                  {finishing
-                    ? "あなたのAIに、直した内容を反映しています…"
-                    : "直した内容は、あなたのAIにも反映します"}
-                </p>
-                <p className="text-center text-xs text-muted">{AGENT_LIMIT_TEXT.editNote}</p>
-              </>
+              <p className="text-center text-xs text-muted">
+                {finishing ? "反映しています…" : "あなたのAIにも反映します"}
+              </p>
             ) : null}
             <Button type="button" variant="ghost" onClick={() => setStepIndex((i) => i - 1)}>
               戻る

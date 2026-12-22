@@ -48,6 +48,8 @@ export const PATHS = {
   trial: "/try",
   /** あなたのAIの約束（話すこと・話さないこと・止められること。設計判断 250） */
   promise: "/promise",
+  /** ヘルプ（画面の詳しい説明を集めたページ。設計判断 256） */
+  help: "/help",
   admin: "/admin",
   /** 運営者の二要素認証（管理画面に入る前に通る） */
   operatorMfa: "/operator/mfa",
@@ -242,7 +244,7 @@ export type OnboardingStepKey = (typeof ONBOARDING_STEPS)[number]["key"];
 export const AGENT_START_TEXT = {
   start: "このAIではじめる",
   toAge: "このAIで決めて、年齢確認へ",
-  toAgeNote: "次は、登録の最後の手続きの年齢確認です（書類と自撮り。運営が目視で確かめます）。",
+  toAgeNote: "次は、最後の手続きの年齢確認です。",
 } as const;
 
 /**
@@ -254,11 +256,9 @@ export const AGENT_START_TEXT = {
  */
 export const AGENT_ACTION_TEXT = {
   /** 画面の上の説明 */
-  lead: "質問票の回答から、あなたの代わりにお相手と話すAIを作ります。サンプル会話を見て、あなたらしいか確かめてください。違和感があれば、回答を直すか、同じ回答のままAIを作り直せます。",
+  lead: "サンプル会話で、あなたらしく話すか確かめましょう。",
   editAnswers: "回答を直す",
-  editAnswersNote: "質問票の回答を直すと、新しい回答でAIを作り直します",
   regenerate: "同じ回答でAIを作り直す",
-  regenerateNote: "回答はそのままで、AIの設定の文章だけを書き直します（話し方は変わりません）",
 } as const;
 
 /**
@@ -271,13 +271,11 @@ export const AGENT_DAILY_LIMITS = { regenerate: 3, preview: 3 } as const;
 
 export const AGENT_LIMIT_TEXT = {
   /** あなたのAIの画面の、作り直しとサンプル会話のボタンのそば。回答を直したときの作り直しも同じ回数に数える */
-  note: `AIの作り直し（回答を直したときを含む）とサンプル会話は、それぞれ1日${AGENT_DAILY_LIMITS.regenerate}回までです（24時間で数えます。サンプル会話を作れなかった分は数えません）。それより多く回答を直したときは、夜の処理（毎晩1回）であなたのAIに反映します。`,
-  /** 質問票の回答を直す画面 */
-  editNote: `すぐの作り直しは1日${AGENT_DAILY_LIMITS.regenerate}回までです。それより多く直したときは、夜の処理（毎晩1回）で反映します。`,
+  note: `作り直しとサンプル会話は、それぞれ1日${AGENT_DAILY_LIMITS.regenerate}回まで。`,
   /** 「同じ回答でAIを作り直す」が上限に当たったとき（夜の処理が作り直すのは、回答を直した人だけ） */
-  regenerateLimited: `あなたのAIをすぐ作り直せるのは1日${AGENT_DAILY_LIMITS.regenerate}回までです。時間をおいてお試しください。直した回答は、夜の処理（毎晩1回）であなたのAIに反映します。`,
+  regenerateLimited: `作り直しは1日${AGENT_DAILY_LIMITS.regenerate}回までです。時間をおいてお試しください。`,
   /** 質問票の編集を終えたが、作り直しが上限に当たって夜に回ったとき */
-  deferred: `直した内容は保存しました。あなたのAIをすぐ作り直せるのは1日${AGENT_DAILY_LIMITS.regenerate}回までなので、夜の処理（毎晩1回）で反映します。`,
+  deferred: "保存しました。今日の作り直しは上限なので、夜に反映します。",
   /** サンプル会話が上限に当たったとき */
   previewLimited: `サンプル会話は1日${AGENT_DAILY_LIMITS.preview}回までです。時間をおいてお試しください。`,
 } as const;

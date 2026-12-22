@@ -62,7 +62,7 @@
   このサイトの画面だけに許す（`geolocation=(self)`）。ブラウザの許可が取り消されていたら、設定にその旨を出す
 - **アプリ（Android）**：「おおよその位置」（`ACCESS_COARSE_LOCATION`）だけを求める。`expo-location` が足す正確な位置の権限は、
   `app.json` の `android.blockedPermissions` で外している。アプリの中で説明を読んで同意したあとに、はじめて許可を求める
-  （Google Play の目立つ開示と同意）。データ セーフティの申告は `docs/deployment.md` の 7.
+  （Google Play の目立つ開示と同意）。説明は5項目を1行ずつ画面に出し、詳しくはヘルプ（設計判断 256）。データ セーフティの申告は `docs/deployment.md` の 7.
 - **iOS（保留中）**：許可の画面の文言と、既定をおおよその位置にする設定（`NSLocationDefaultAccuracyReduced`）を入れてある
 
 ## 4. 本番に出すとき

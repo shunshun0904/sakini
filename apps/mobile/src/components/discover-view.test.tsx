@@ -107,9 +107,7 @@ const card = (userId: string) => within(screen.getByTestId(`discover-card-${user
 describe("DiscoverView", () => {
   it("一覧：今日選べる人数・ぼかした写真・名前・年齢・居住地・紹介文・趣味などを出す", async () => {
     await renderDiscover();
-    expect(
-      screen.getByText("今日あと1人選べます（1日1人まで。日本時間の0時に戻ります）"),
-    ).toBeTruthy();
+    expect(screen.getByText("今日あと1人選べます")).toBeTruthy();
     expect(screen.getByText(DISCOVER_TEXT.photoNote)).toBeTruthy();
 
     const first = card("u-hina");
@@ -164,15 +162,16 @@ describe("DiscoverView", () => {
     expect(await first.findByText(/選べませんでした/)).toBeTruthy();
   });
 
-  it("ログインボーナス：たまっていなければ、たまり方を案内する", async () => {
+  it("ログインボーナス：たまっていなければ、何も書かない（たまり方はヘルプ。設計判断 256）", async () => {
     await renderDiscover();
-    expect(screen.getByText(DISCOVER_TEXT.bonusNote(7))).toBeTruthy();
+    expect(screen.queryByText(/ログインボーナス/)).toBeNull();
+    expect(screen.getByRole("link", { name: "さがすについて、くわしく" })).toBeTruthy();
   });
 
   it("ログインボーナス：今日の人数を使い切っても、ボーナスが残っていれば選べる（設計判断 123）", async () => {
     await renderDiscover({ data: { ...ready, picksLeft: 0, bonusPicks: 2 } });
     expect(screen.getByText(DISCOVER_TEXT.bonusOnly(2))).toBeTruthy();
-    expect(screen.getByText(DISCOVER_TEXT.bonusLeft(2, 7))).toBeTruthy();
+    expect(screen.getByText(DISCOVER_TEXT.bonusLeft(2))).toBeTruthy();
     expect(
       card("u-mio").getByRole("button", { name: DISCOVER_TEXT.pick }).props.accessibilityState,
     ).toMatchObject({ disabled: false });
@@ -198,7 +197,7 @@ describe("DiscoverView", () => {
         onOpenProposal={jest.fn()}
       />,
     );
-    expect(screen.getByText(DISCOVER_TEXT.bonusGranted(3, 7))).toBeTruthy();
+    expect(screen.getByText(DISCOVER_TEXT.bonusGranted(3))).toBeTruthy();
     // さがすの画面では、さがすへ進むボタンは出さない
     expect(screen.queryByRole("button", { name: DISCOVER_TEXT.openDiscover })).toBeNull();
   });

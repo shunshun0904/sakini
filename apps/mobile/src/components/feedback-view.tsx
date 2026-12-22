@@ -44,7 +44,7 @@ export function FeedbackView({
     return (
       <View style={styles.stack}>
         <Notice tone="ok" title="送信しました">
-          ご意見ありがとうございます。運営が読み、これからの改善に使います。
+          ご意見ありがとうございます。
         </Notice>
         <Button variant="secondary" onPress={onDone}>
           ホームへ戻る

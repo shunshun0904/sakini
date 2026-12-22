@@ -31,8 +31,6 @@ describe("マッチングまでの流れ（設計判断 221）", () => {
     const byId = Object.fromEntries(HOW_IT_WORKS_STEPS.map((step) => [step.id, step]));
     expect(byId.questions?.body).toContain(`${questionnaireSize().questions}問`);
     expect(byId["age-check"]?.body).toContain(`${MINIMUM_AGE}歳未満の方はご利用いただけません`);
-    // いいねは2晩目の6時から（proposals.likes_from）
-    expect(byId.match?.body).toContain("2日目の朝から");
   });
 
   it("どの段にも、見出し・説明・絵の代替テキストがあり、代替テキストは見出しの繰り返しではない", () => {

@@ -5,7 +5,7 @@ import { OtherAccountNotice } from "./last-login";
 
 async function checkAll() {
   for (const item of CONSENT_ITEMS) {
-    await fireEvent.press(screen.getByRole("checkbox", { name: item.label }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: item.summary }));
   }
 }
 
@@ -25,6 +25,22 @@ describe("ConsentView", () => {
     await fireEvent.changeText(screen.getByLabelText("招待コード（お持ちの方）"), " ABCD2345 ");
     await fireEvent.press(button);
     expect(onSubmit).toHaveBeenCalledWith("ABCD2345");
+  });
+
+  it("各項目は1行だけ出し、「くわしく」で同意の文の全文と説明を同じ画面に開く（設計判断 256）", async () => {
+    await render(<ConsentView isRenewal={false} onOpenPage={jest.fn()} onSubmit={jest.fn()} />);
+    const item = CONSENT_ITEMS.find((i) => i.id === "message_review")!;
+    expect(screen.queryByText(item.label)).toBeNull();
+    const more = screen.getByRole("button", { name: `${item.summary}について、くわしく` });
+    await fireEvent.press(more);
+    expect(screen.getByText(item.label)).toBeTruthy();
+    expect(screen.getByText(item.description)).toBeTruthy();
+    // 開いただけでは、同意したことにしない
+    expect(
+      screen.getByRole("checkbox", { name: item.summary }).props.accessibilityState,
+    ).toMatchObject({ checked: false });
+    await fireEvent.press(more);
+    expect(screen.queryByText(item.description)).toBeNull();
   });
 
   it("招待リンクで開いたときは、招待コードが入っている（設計判断 99）", async () => {

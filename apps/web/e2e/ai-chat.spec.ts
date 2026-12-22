@@ -279,7 +279,7 @@ test("提案の画面で、お相手の AI に質問して「楽しかった」�
   await expect(page.getByText("今日は、あと9回話せます。")).toBeVisible();
   await expect(page.getByLabel("AIへの質問")).toHaveValue("");
   await expect(
-    page.getByText("続きはそうたさん本人と。気になったら「いいね」を送りましょう。"),
+    page.getByText("続きは、そうたさん本人と。気になったら「いいね」を。"),
   ).toBeVisible();
 
   // 「楽しかった」は押すたびに切り替わり、読み込み直しても残る（お相手には知らせない）
@@ -300,9 +300,7 @@ test("提案の画面で、お相手の AI に質問して「楽しかった」�
   await page.getByRole("button", { name: "この返事を報告する" }).click();
   await choose(page, /AI の内容を報告する理由/, "不快・攻撃的な内容");
   await page.getByRole("button", { name: "報告する", exact: true }).click();
-  await expect(
-    page.getByText("報告を受け付けました。運営が確認し、AI の改善に使います。"),
-  ).toBeVisible();
+  await expect(page.getByText("報告を受け付けました。運営が確認します。")).toBeVisible();
   const admin = adminClient();
   const { data: turns, error: turnsError } = await admin
     .from("ai_chat_turns")
@@ -360,9 +358,9 @@ test("提案の画面で、お相手の AI に質問して「楽しかった」�
   await expect(talkTitle).toBeVisible();
   await expect(page.getByText(MOCK_ANSWER)).toBeVisible();
   await expect(page.getByLabel("AIへの質問")).toHaveCount(0);
-  await expect(
-    page.getByText("続きはそうたさん本人と。気になったら「いいね」を送りましょう。"),
-  ).toHaveCount(0);
+  await expect(page.getByText("続きは、そうたさん本人と。気になったら「いいね」を。")).toHaveCount(
+    0,
+  );
 });
 
 test("設定で、提案のお相手が自分の AI と話せるかを切り替える（運営が止めている間は出さない）", async ({
@@ -373,16 +371,14 @@ test("設定で、提案のお相手が自分の AI と話せるかを切り替�
   const userId = await findUserId(email);
   createdIds.push(userId);
   await completeMember(userId, "はるか", "female");
-  const section = page.getByRole("heading", { name: "AIとの会話" });
+  const toggle = page.getByRole("switch", { name: /お相手があなたのAIと話せる/ });
 
   await page.goto("/settings");
   await expect(page.getByRole("heading", { level: 1, name: "設定" })).toBeVisible();
-  await expect(section).toHaveCount(0);
+  await expect(toggle).toHaveCount(0);
 
   await setSetting("ai_chat_enabled", true);
   await page.reload();
-  await expect(section).toBeVisible();
-  const toggle = page.getByRole("switch", { name: /お相手があなたのAIと話せる/ });
   await expect(toggle).toBeChecked();
 
   const readOpen = async () => {

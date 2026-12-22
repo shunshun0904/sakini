@@ -18,9 +18,7 @@ export function FreePeriodNotice({ phase }: { phase: ServicePhase }) {
       </span>
       <p className="[word-break:auto-phrase]">
         <span className="block font-bold text-brand-strong">{label}</span>
-        {phase === "prelaunch"
-          ? "β版の公開から、AIマッチングが始まります。本マッチング後のメッセージも、どなたも無料です。"
-          : "本マッチング後のメッセージも、どなたも無料でご利用いただけます。"}
+        {phase === "prelaunch" ? "AIマッチングは、β版の公開から始まります。" : null}
       </p>
     </div>
   );

@@ -29,7 +29,7 @@ export default async function MessagesPage() {
 
       {matches.length === 0 ? (
         <p className="glass rounded-[var(--radius-card)] p-6 text-center text-sm text-muted">
-          まだ本マッチングしたお相手はいません。AIマッチングしたお相手とお互いに「いいね」すると本マッチング。ここでメッセージできるようになります。
+          お互いに「いいね」すると、ここで話せます。
         </p>
       ) : null}
 

@@ -283,7 +283,7 @@ export default async function HomePage() {
       ) : null}
 
       {atPendingLimit && pendingLimit !== null ? (
-        <Alert title={PENDING_LIMIT_TEXT.title}>{PENDING_LIMIT_TEXT.body(pendingLimit)}</Alert>
+        <Alert title={PENDING_LIMIT_TEXT.title}>{PENDING_LIMIT_TEXT.body}</Alert>
       ) : null}
 
       {autoOff ? (
@@ -292,7 +292,7 @@ export default async function HomePage() {
           <Link href={PATHS.settings} className="underline">
             設定
           </Link>
-          から、また始められます。
+          から始められます。
         </Alert>
       ) : null}
 
@@ -304,13 +304,10 @@ export default async function HomePage() {
 
       {paused ? (
         <Alert tone="warn" title="お相手探しはお休み中です">
-          {prelaunch
-            ? "再開すると、β版の公開からあなたのAIがお相手と話します。"
-            : "再開すると、今夜からあなたのAIがお相手と話します。"}
           <Link href={PATHS.settings} className="underline">
             設定
           </Link>
-          から再開できます。
+          から、いつでも再開できます。
         </Alert>
       ) : null}
 
@@ -513,9 +510,6 @@ export default async function HomePage() {
       >
         <span className="min-w-0 flex-1 [word-break:auto-phrase]">
           <span className="block font-bold">ご意見を送る</span>
-          <span className="block text-xs text-muted">
-            使いにくいところや、ほしい機能を教えてください
-          </span>
         </span>
         <ChevronRightIcon width={18} height={18} className="shrink-0 text-muted" />
       </Link>
@@ -546,7 +540,6 @@ function PrelaunchCard({ emailNotifications }: { emailNotifications: boolean }) 
       href: `${PATHS.agent}#sample`,
       icon: ChatIcon,
       label: "あなたのAIのサンプル会話をシェアする",
-      note: "サンプル会話を画像にして、SNSで紹介できます",
     },
   ];
   return (
@@ -563,7 +556,6 @@ function PrelaunchCard({ emailNotifications }: { emailNotifications: boolean }) 
           {emailNotifications
             ? "公開したら、メールでお知らせします。"
             : "公開したら、ここでお知らせします。"}
-          事前登録とβ版の期間中は、すべての機能が無料です。
         </p>
       </div>
       <ul className="space-y-2">
@@ -580,7 +572,6 @@ function PrelaunchCard({ emailNotifications }: { emailNotifications: boolean }) 
                 </span>
                 <span className="min-w-0 flex-1 [word-break:auto-phrase]">
                   <Phrases className="block font-bold" text={link.label} />
-                  <span className="block text-xs text-muted">{link.note}</span>
                 </span>
                 <ChevronRightIcon width={18} height={18} className="shrink-0 text-muted" />
               </Link>

@@ -55,9 +55,7 @@ export function chatTopicSuggestion(
     .map((n) => rest[(seed + n) % rest.length])
     .filter((topic) => topic !== undefined);
   return {
-    title: mine
-      ? "少し間があいたら、軽い質問をひとつ（タップで入力欄に入ります）"
-      : "返事に迷ったら、こんな話題はいかがですか（タップで入力欄に入ります）",
+    title: mine ? "少し間があいたら、軽い質問をひとつ" : "返事に迷ったら、こんな話題はいかがですか",
     ideas,
   };
 }

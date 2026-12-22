@@ -106,7 +106,7 @@ export default function LoginScreen() {
         <Brand />
         <Title
           title="登録・ログイン"
-          lead={`メールアドレスに届く${LOGIN_CODE_DIGITS}桁の確認コードで、登録とログインができます。パスワードは不要です。`}
+          lead={`メールに届く${LOGIN_CODE_DIGITS}桁の確認コードで入れます。パスワードは不要です。`}
         />
         <SignedOutNotice />
         {/* はじめての方へ：登録から本マッチングまでを絵で見せる（設計判断 221） */}
@@ -140,9 +140,7 @@ export default function LoginScreen() {
           onPendingChange={setOAuthPending}
           lastProvider={lastMethod === "email" ? null : lastMethod}
         />
-        <Muted>
-          登録すると、次の画面で利用規約とプライバシーポリシーへの同意をお願いします。18歳未満の方はご利用いただけません。
-        </Muted>
+        <Muted>18歳未満の方はご利用いただけません。</Muted>
         <Muted>{EMAIL_CHANGE_TEXT.lost}</Muted>
         <TextLink
           label="お問い合わせ"

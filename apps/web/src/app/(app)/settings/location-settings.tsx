@@ -1,18 +1,16 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError } from "@sakini/api-client";
 import {
-  LOCATION_RETENTION_DAYS,
   MAX_DISTANCE_OPTIONS,
-  PATHS,
   locationConsentPoints,
   LOCATION_DISTANCE_TEXT,
   maxDistanceLabel,
   type LocationStatus,
 } from "@sakini/shared";
+import { HelpLink } from "@/components/help-link";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -22,7 +20,7 @@ import { formatDateTime } from "@/lib/format";
 import { LocationFailureError, readApproximateCell } from "@/lib/geolocation";
 
 /** 使い始める前の説明（アプリと同じ文言。@sakini/shared） */
-const CONSENT_POINTS = locationConsentPoints("web");
+const CONSENT_POINTS = locationConsentPoints();
 
 function messageOf(e: unknown): string {
   if (e instanceof LocationFailureError || e instanceof ApiError) return e.message;
@@ -90,7 +88,7 @@ export function LocationSettings({ initial }: { initial: LocationStatus }) {
   if (!status.enabled) {
     return (
       <Card className="space-y-3 text-sm">
-        <p className="leading-relaxed text-muted">{LOCATION_DISTANCE_TEXT.intro}</p>
+        <p className="text-muted">{LOCATION_DISTANCE_TEXT.intro}</p>
         {explaining ? (
           <div className="space-y-3 rounded-xl border border-line p-4">
             <p className="font-bold">位置情報を使う前に</p>
@@ -98,17 +96,11 @@ export function LocationSettings({ initial }: { initial: LocationStatus }) {
               {CONSENT_POINTS.map((point) => (
                 <div key={point.title}>
                   <dt className="font-bold">{point.title}</dt>
-                  <dd className="leading-relaxed text-muted">{point.body}</dd>
+                  <dd className="text-muted">{point.body}</dd>
                 </div>
               ))}
             </dl>
-            <p className="text-xs text-muted">
-              くわしくは
-              <Link href={PATHS.privacy} className="underline">
-                プライバシーポリシー
-              </Link>
-              をご覧ください。
-            </p>
+            <HelpLink to="location" label="位置情報" />
             <div className="flex flex-col gap-2">
               <Button
                 loading={busy}
@@ -146,11 +138,7 @@ export function LocationSettings({ initial }: { initial: LocationStatus }) {
         ) : null}
       </p>
       {blocked ? (
-        <Alert tone="warn">
-          ブラウザで位置情報の許可が取り消されているため、場所は新しくなりません。保存している場所は、最後の更新から
-          {LOCATION_RETENTION_DAYS}
-          日で消えます。すぐに消すときは、下の「位置情報を使うのをやめる」を押してください。
-        </Alert>
+        <Alert tone="warn">ブラウザの許可が取り消されているため、場所は新しくなりません。</Alert>
       ) : null}
       <ChoiceFieldset legend={LOCATION_DISTANCE_TEXT.legend} help={LOCATION_DISTANCE_TEXT.help}>
         {[null, ...MAX_DISTANCE_OPTIONS].map((km) => (

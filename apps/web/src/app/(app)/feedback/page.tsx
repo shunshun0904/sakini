@@ -11,10 +11,7 @@ export default async function FeedbackPage() {
   await requirePageAccess(PATHS.feedback);
   return (
     <div className="space-y-6">
-      <PageTitle
-        title="ご意見を送る"
-        lead="使いにくいところ、ほしい機能、あなたのAIについてなど、気づいたことを教えてください。運営が読み、Sakini をよくするのに使います。返信はしません（返信が必要なときは、お問い合わせからどうぞ）。"
-      />
+      <PageTitle title="ご意見を送る" lead="気づいたことを、気軽にどうぞ（返信はしません）。" />
       <FeedbackForm />
     </div>
   );

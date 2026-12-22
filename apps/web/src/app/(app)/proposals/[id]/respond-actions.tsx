@@ -228,8 +228,8 @@ export function RespondActions({
               {decision === "accepted" ? "いいねを送る前に" : "見送る前に"}
             </h2>
             <ChoiceFieldset
-              legend="この会話のあなたのAIは、どのくらいあなたらしかったですか？"
-              help="AIを改善するために使います。お相手には伝わりません。"
+              legend="あなたのAIは、あなたらしかったですか？"
+              help="お相手には伝わりません。"
               required
             >
               <div className="grid gap-2">

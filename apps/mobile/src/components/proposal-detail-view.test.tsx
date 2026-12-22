@@ -163,9 +163,7 @@ describe("ProposalDetailView", () => {
     expect(screen.getByText("休日の過ごし方が近い")).toBeTruthy();
     // 相性の目安は、AIの感想の中に、意味の説明と一緒に1つだけ出す
     expect(screen.getAllByText("相性 83%")).toHaveLength(1);
-    expect(
-      screen.getByText(`${TALK_TEXT.impressionLead}相性の％は、${COMPATIBILITY_TEXT.note}`),
-    ).toBeTruthy();
+    expect(screen.getByText(`相性の％は、${COMPATIBILITY_TEXT.note}`)).toBeTruthy();
     expect(screen.getByText("都内で働いています。")).toBeTruthy();
     // 前の流れの会話は、日ごとに区切らない
     expect(screen.queryByText(TALK_TEXT.dayLabel(1))).toBeNull();
@@ -204,17 +202,13 @@ describe("ProposalDetailView", () => {
     await renderDetail({ ...base, view: "awaiting_partner" });
     expect(screen.getByText("いいねしました！")).toBeTruthy();
     expect(screen.getByText(/あやねさんの返事を待っています/)).toBeTruthy();
-    expect(screen.getByText(/（期限：11月27日（金）9:00）。$/)).toBeTruthy();
+    expect(screen.getByText(/（11月27日（金）9:00まで）。$/)).toBeTruthy();
   });
 
   it("AI どうしが話している途中は、何日目かと、いいねを受け付け始める時刻を出し、会話を日ごとに区切る（設計判断 197）", async () => {
     await renderDetail(talking);
     expect(screen.getByText(TALK_TEXT.progress(2, 3))).toBeTruthy();
-    expect(
-      screen.getByText(
-        `${TALK_TEXT.schedule}${TALK_TEXT.likesFrom("2026-11-25T21:00:00Z")}${TALK_TEXT.declineAnytime}${TALK_TEXT.impressionLater}`,
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText(TALK_TEXT.likesFrom("2026-11-25T21:00:00Z"))).toBeTruthy();
     expect(screen.getByRole("header", { name: TALK_TEXT.dayLabel(1) })).toBeTruthy();
     expect(screen.getByRole("header", { name: TALK_TEXT.dayLabel(2) })).toBeTruthy();
     expect(screen.getByLabelText(`AIどうしの会話（${TALK_TEXT.dayLabel(2)}）`)).toBeTruthy();
@@ -229,19 +223,15 @@ describe("ProposalDetailView", () => {
 
   it("話している途中でも、いいねを受け付け始めたら、そのことを書く", async () => {
     await renderDetail(talking, { now: new Date("2026-11-25T22:00:00Z") });
-    expect(
-      screen.getByText(
-        `${TALK_TEXT.schedule}${TALK_TEXT.likesOpenDuringTalk}${TALK_TEXT.impressionLater}`,
-      ),
-    ).toBeTruthy();
+    expect(screen.getByText(TALK_TEXT.likesOpenDuringTalk)).toBeTruthy();
   });
 
   it("話している途中にいいねしたら、会話が続くことを伝え、期限は出さない", async () => {
     await renderDetail({ ...talking, view: "awaiting_partner" });
     expect(screen.getByText(TALK_TEXT.progress(2, 3))).toBeTruthy();
-    expect(screen.getByText(`${TALK_TEXT.schedule}${TALK_TEXT.impressionLater}`)).toBeTruthy();
+    expect(screen.getByText(TALK_TEXT.schedule)).toBeTruthy();
     expect(screen.getByText(TALK_TEXT.likedDuringTalk("あやね"))).toBeTruthy();
-    expect(screen.queryByText(/期限/)).toBeNull();
+    expect(screen.queryByText(/まで）。$/)).toBeNull();
   });
 
   it("会話が終わったら、AIの感想を読んで決めるよう案内する", async () => {
@@ -252,9 +242,7 @@ describe("ProposalDetailView", () => {
       compatibility: 58,
     });
     expect(screen.getByText(TALK_TEXT.ended)).toBeTruthy();
-    expect(
-      screen.getByText("会話の全体と「AIの感想」を読んで、本マッチングするか決めましょう。"),
-    ).toBeTruthy();
+    expect(screen.getByText("会話を読んで、気になったら「いいね」。")).toBeTruthy();
     expect(screen.getByRole("header", { name: `✦ ${TALK_TEXT.impressionTitle}` })).toBeTruthy();
     expect(screen.getByText("休日の過ごし方が違う")).toBeTruthy();
     expect(screen.getByText("相性 58%")).toBeTruthy();
@@ -291,9 +279,7 @@ describe("ProposalDetailView", () => {
     await fireEvent.press(screen.getByRole("radio", { name: "18歳未満かもしれない" }));
     await fireEvent.press(submit());
     expect(onReport).toHaveBeenCalledWith({ category: "minor", block: true });
-    expect(
-      screen.getByText("通報を受け付け、ブロックしました。運営が内容を確認します。"),
-    ).toBeTruthy();
+    expect(screen.getByText("通報を受け付け、ブロックしました。")).toBeTruthy();
   });
 
   it("「その他」はくわしい内容を書くまで送れない。ブロックは外せる", async () => {
@@ -307,7 +293,7 @@ describe("ProposalDetailView", () => {
     await fireEvent.changeText(screen.getByLabelText("くわしい内容"), "  不快な発言  ");
     await fireEvent.press(
       screen.getByRole("checkbox", {
-        name: "この方をブロックする（メッセージは終了し、今後ペアになりません）",
+        name: "この方をブロックする（メッセージも終わります）",
       }),
     );
     await fireEvent.press(submit());
@@ -338,9 +324,7 @@ describe("ProposalDetailView", () => {
       category: "offensive",
       detail: "言い方がきつい",
     });
-    expect(
-      screen.getByText("報告を受け付けました。運営が確認し、AI の改善に使います。"),
-    ).toBeTruthy();
+    expect(screen.getByText("報告を受け付けました。運営が確認します。")).toBeTruthy();
 
     // 自己紹介の報告は、画面に出ていた内容を送る
     await fireEvent.press(screen.getByRole("button", { name: "AI の内容を報告する" }));
@@ -376,7 +360,7 @@ describe("ProposalDetailView", () => {
     });
     await renderDetail(base, { onBlock });
     await fireEvent.press(screen.getByText("ブロックする"));
-    expect(screen.getByText(/今後この方とはペアになりません/)).toBeTruthy();
+    expect(screen.getByText(/メッセージも終わります。相手には通知されません。/)).toBeTruthy();
     await fireEvent.press(screen.getAllByText("ブロックする").at(-1)!);
     expect(onBlock).toHaveBeenCalledTimes(1);
     expect(screen.getByText("ブロックできませんでした。時間をおいてお試しください。")).toBeTruthy();
@@ -413,7 +397,7 @@ describe("ProposalDetailView", () => {
     expect(
       screen.getByRole("header", { name: "あやねさんが、あなたのAIと話しました" }),
     ).toBeTruthy();
-    expect(screen.getByText(AI_CHAT_TEXT.receivedLead("あやね"))).toBeTruthy();
+    expect(screen.getByText(AI_CHAT_TEXT.receivedLead)).toBeTruthy();
     expect(screen.getByText(AI_CHAT_TEXT.receivedReport)).toBeTruthy();
     // 質問はお相手の名前、返事は「あなたのAI」として出す
     const list = within(screen.getByLabelText("あやねさんが、あなたのAIと話しました"));

@@ -8,6 +8,7 @@ import {
   BACKDROP_NOTE,
   QUESTIONNAIRE,
   QUESTION_FLOW,
+  QUESTION_HELP,
   SELF_INTRO_DRAFT_HINT,
   advancesOnSelect,
   aiUnderstanding,
@@ -25,6 +26,7 @@ import {
   type Question,
 } from "@sakini/shared";
 import { AiOrb } from "@/components/ai-orb";
+import { HelpLink } from "@/components/help-link";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -278,7 +280,7 @@ export function QuestionFlow({
             className={reaction?.cheer ? "text-sm font-bold text-brand-strong" : "text-sm"}
             aria-live="polite"
           >
-            {reaction?.text ?? "答えるほど、あなたのAIはあなたらしく話します。"}
+            {reaction?.text ?? "答えるほど、あなたらしく話します。"}
           </p>
         </div>
       </section>
@@ -299,6 +301,9 @@ export function QuestionFlow({
           homePrefecture={homePrefecture}
           onChange={change}
         />
+        {QUESTION_HELP[question.id] ? (
+          <HelpLink to={QUESTION_HELP[question.id]!} label={question.label} newTab />
+        ) : null}
         {draft && isEmptyAnswer(answers.self_intro) ? (
           <Button
             type="button"

@@ -120,22 +120,19 @@ export function HomeView({
         <Card>
           <Text style={styles.cardTitle}>{step.title}</Text>
           <Text style={styles.body}>{step.description}</Text>
-          <Muted>
-            アプリでの登録の手続きは準備中です。いまはパソコンやスマートフォンのブラウザで Sakini
-            を開き、同じメールアドレスでログインして続けてください。
-          </Muted>
+          <Muted>ブラウザで Sakini を開き、同じメールアドレスでログインして続けてください。</Muted>
         </Card>
       ) : null}
 
       {step.kind === "reviewing" ? (
         <Notice tone="ok" title="年齢確認を審査しています">
-          結果はメールでお知らせします。承認されると、あなたのAIがお相手と話し始めます。
+          結果はメールでお知らせします。
         </Notice>
       ) : null}
 
       {step.kind === "waitlisted" ? (
         <Notice title="待機リストに登録しました">
-          お住まいの地域でサービスを始めたら、メールでお知らせします。
+          お住まいの地域で始めたら、メールでお知らせします。
         </Notice>
       ) : null}
 
@@ -164,10 +161,7 @@ export function HomeView({
 
       {step.kind === "home" && data.paused ? (
         <Notice tone="warn" title="お相手探しはお休み中です">
-          {prelaunch
-            ? "再開すると、β版の公開からあなたのAIがお相手と話します。"
-            : "再開すると、今夜からあなたのAIがお相手と話します。"}
-          設定から再開できます。
+          設定から、いつでも再開できます。
         </Notice>
       ) : null}
 
@@ -186,15 +180,13 @@ export function HomeView({
       !autoOff &&
       data.pendingLimit !== null &&
       pendingLimitReached(summary.awaitingYou, data.pendingLimit) ? (
-        <Notice title={PENDING_LIMIT_TEXT.title}>
-          {PENDING_LIMIT_TEXT.body(data.pendingLimit)}
-        </Notice>
+        <Notice title={PENDING_LIMIT_TEXT.title}>{PENDING_LIMIT_TEXT.body}</Notice>
       ) : null}
 
       {/* 毎晩の自動のAIマッチングを止めているとき（設計判断 197。Web のホームと同じ） */}
       {autoOff ? (
         <Notice title={AUTO_MATCHING_TEXT.homeTitle}>
-          {AUTO_MATCHING_TEXT.homeBody}設定から、また始められます。
+          {AUTO_MATCHING_TEXT.homeBody}設定から始められます。
         </Notice>
       ) : null}
 

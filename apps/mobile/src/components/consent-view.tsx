@@ -1,5 +1,6 @@
 import {
   CONSENT_ITEMS,
+  CONSENT_TEXT,
   PATHS,
   TERMS_CHANGE_SUMMARY,
   emptyAgreements,
@@ -23,6 +24,7 @@ const LINKS: Partial<Record<ConsentItemId, { page: AppWebPage; label: string }>>
 
 /**
  * 同意の画面の中身（Web の /onboarding/consent と同じ項目と文言）。
+ * 各項目は1行だけ出し、同意の文の全文と説明は「くわしく」で同じ画面に開く（設計判断 256）。
  * 規約の改定で同意し直すときは、招待コードの欄を出さない。
  * warning は見出しの下に出す（前回と違う方法でログインしたときの注意。設計判断 216）
  */
@@ -47,6 +49,7 @@ export function ConsentView({
 }) {
   const styles = useStyles();
   const [checked, setChecked] = useState<Record<ConsentItemId, boolean>>(emptyAgreements);
+  const [opened, setOpened] = useState<Record<ConsentItemId, boolean>>(emptyAgreements);
   const [inviteCode, setInviteCode] = useState(initialInviteCode);
   const [error, setError] = useState<ConsentError | null>(null);
   const [pending, setPending] = useState(false);
@@ -68,7 +71,7 @@ export function ConsentView({
       <OnboardingSteps current="consent" />
       <Title
         title={isRenewal ? "規約が改定されました" : "はじめに、ご確認ください"}
-        lead="Sakiniでは、「あなたのAI」があなたの代わりにお相手のAIと先に会話します。次の内容を確認し、すべてに同意してください。"
+        lead={CONSENT_TEXT.lead}
       />
       {isRenewal ? <Notice>今回の主な変更：{TERMS_CHANGE_SUMMARY}</Notice> : null}
       {warning}
@@ -79,8 +82,7 @@ export function ConsentView({
           <View key={item.id} style={[styles.item, checked[item.id] ? styles.itemOn : null]}>
             <Checkbox
               tone="brand"
-              label={item.label}
-              description={item.description}
+              label={item.summary}
               checked={checked[item.id]}
               onChange={(value) => setChecked((prev) => ({ ...prev, [item.id]: value }))}
             />
@@ -95,13 +97,34 @@ export function ConsentView({
                 <Text style={styles.linkLabel}>{link.label}</Text>
               </Pressable>
             ) : null}
+            {/* 規約は、リンクの先が全文 */}
+            {item.id === "terms" ? null : (
+              <View style={styles.details}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${item.summary}について、${CONSENT_TEXT.more}`}
+                  accessibilityState={{ expanded: opened[item.id] }}
+                  onPress={() => setOpened((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
+                  hitSlop={space.sm}
+                >
+                  <Text style={styles.more}>
+                    {CONSENT_TEXT.more} {opened[item.id] ? "▴" : "▾"}
+                  </Text>
+                </Pressable>
+                {opened[item.id] ? (
+                  <>
+                    <Text style={styles.fullLabel}>{item.label}</Text>
+                    <Text style={styles.more}>{item.description}</Text>
+                  </>
+                ) : null}
+              </View>
+            )}
           </View>
         );
       })}
       {isRenewal ? null : (
         <TextField
           label="招待コード（お持ちの方）"
-          help="友だちから招待コードを聞いている方は入れてください。"
           value={inviteCode}
           onChangeText={setInviteCode}
           maxLength={12}
@@ -114,7 +137,7 @@ export function ConsentView({
       )}
       {error?.message ? <Notice tone="danger">{error.message}</Notice> : null}
       <Button onPress={() => void submit()} disabled={!allChecked} loading={pending}>
-        同意して次へ
+        {CONSENT_TEXT.submit}
       </Button>
     </View>
   );
@@ -132,6 +155,9 @@ const useStyles = makeStyles((colors) => ({
   },
   itemOn: { borderColor: colors.brand, backgroundColor: colors.brandSoft },
   link: { alignSelf: "flex-start", marginLeft: 36 },
+  details: { marginLeft: 36, gap: space.xs },
+  more: { color: colors.muted, fontSize: font.small, lineHeight: 20 },
+  fullLabel: { color: colors.ink, fontSize: font.small, fontWeight: "700", lineHeight: 20 },
   linkLabel: {
     color: colors.brandStrong,
     fontSize: font.small,

@@ -191,11 +191,7 @@ test("さがすの画面：ホームでログインボーナスがたまり、�
 
   // その日に初めてホームを開くと、ログインボーナスがたまる（設計判断 123）
   await page.goto("/home");
-  await expect(
-    page.getByText(
-      "ログインボーナス：さがすで選べる人数が1人分たまりました（いま1人分。7人分まで）",
-    ),
-  ).toBeVisible();
+  await expect(page.getByText("さがすで選べる人数が1人分たまりました（いま1人分）")).toBeVisible();
   await expect(page.getByRole("link", { name: "さがすを開く" })).toBeVisible();
 
   // 一覧の候補がまだない（下のタブから開ける）
@@ -204,7 +200,7 @@ test("さがすの画面：ホームでログインボーナスがたまり、�
     .getByRole("link", { name: "さがす" })
     .click();
   await expect(page).toHaveURL(/\/discover$/);
-  await expect(page.getByText("一覧はまだありません。")).toBeVisible();
+  await expect(page.getByText("お相手の一覧は、毎晩ここに並びます。")).toBeVisible();
 
   const { error } = await adminClient()
     .from("discover_lists")
@@ -223,11 +219,13 @@ test("さがすの画面：ホームでログインボーナスがたまり、�
   // 写真は、ぼかした写し（data URL）だけ
   await expect(card.locator("img")).toHaveAttribute("src", /^data:image\/jpeg;base64,/);
   await expect(page.getByText("今日あと3人選べます")).toBeVisible();
-  await expect(page.getByText("ログインボーナス：あと1人分（7人分までたまります）")).toBeVisible();
+  await expect(page.getByText("ログインボーナス：あと1人分")).toBeVisible();
 
   // 選ぶ：確かめてから選ぶ。選ぶと、AI が話す予定と出て、今日の残りが減る
   await card.getByRole("button", { name: "この人と話してもらう" }).click();
-  await expect(card.getByText("ひなさんと、次の夜から、あなたのAIが話し始めます。")).toBeVisible();
+  await expect(
+    card.getByText("次の夜から、AIどうしが話し始めます。選んだことは、ひなさんに伝わりません。"),
+  ).toBeVisible();
   await card.getByRole("button", { name: "選ぶ", exact: true }).click();
   await expect(card.getByText("AIが話す予定です")).toBeVisible();
   await expect(page.getByText("今日あと2人選べます")).toBeVisible();
@@ -251,7 +249,7 @@ test("さがすの画面：ホームでログインボーナスがたまり、�
   ]);
   await expect(toggle).not.toBeChecked();
   await page.goto("/discover");
-  await expect(page.getByText("「さがすに出る」がオフになっています。")).toBeVisible();
+  await expect(page.getByText("「さがすに出る」をオンにすると使えます。")).toBeVisible();
   await expect(page.getByRole("link", { name: "設定を開く" })).toBeVisible();
 });
 

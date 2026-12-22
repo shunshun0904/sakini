@@ -32,10 +32,10 @@ describe("LocationSection（設計判断 118）", () => {
 
     await fireEvent.press(screen.getByRole("button", { name: "位置情報を使う" }));
     expect(screen.getByText("位置情報を使う前に")).toBeTruthy();
-    for (const title of ["使い道", "取るもの", "お相手に見えるもの", "保存と更新", "やめ方"]) {
+    for (const title of ["使い道", "送るもの", "お相手に見えるもの", "保存", "やめ方"]) {
       expect(screen.getByText(title)).toBeTruthy();
     }
-    expect(screen.getByText(/正確な場所は送りません/)).toBeTruthy();
+    expect(screen.getByText(/約2km四方に丸めた/)).toBeTruthy();
     // 説明を読んだだけでは、まだ許可も場所も求めない
     expect(actions.start).not.toHaveBeenCalled();
 

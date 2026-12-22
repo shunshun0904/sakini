@@ -16,6 +16,7 @@ import {
   type DiscoverResponse,
   type PickItem,
 } from "@sakini/shared";
+import { HelpLink } from "@/components/help-link";
 import { PhotoPlaceholder } from "@/components/avatar";
 import { SparkleIcon } from "@/components/icons";
 import { LoginBonus } from "@/components/login-bonus";
@@ -437,19 +438,18 @@ export function DiscoverView({
       <div className="space-y-1" aria-live="polite">
         <p className="font-bold">
           {data.picksLeft > 0
-            ? DISCOVER_TEXT.picksLeft(data.picksLeft, data.dailyPicks)
+            ? DISCOVER_TEXT.picksLeft(data.picksLeft)
             : data.bonusPicks > 0
               ? DISCOVER_TEXT.bonusOnly(data.bonusPicks)
               : DISCOVER_TEXT.noPicksLeft}
         </p>
-        {data.maxBonusPicks > 0 ? (
-          <p className="text-xs text-muted">
-            {data.bonusPicks > 0
-              ? DISCOVER_TEXT.bonusLeft(data.bonusPicks, data.maxBonusPicks)
-              : DISCOVER_TEXT.bonusNote(data.maxBonusPicks)}
-          </p>
+        {data.bonusPicks > 0 ? (
+          <p className="text-xs text-muted">{DISCOVER_TEXT.bonusLeft(data.bonusPicks)}</p>
         ) : null}
-        <p className="text-xs text-muted">{DISCOVER_TEXT.photoNote}</p>
+        <p className="text-xs text-muted">
+          {DISCOVER_TEXT.photoNote}
+          <HelpLink to="discover" label="さがす" className="ml-1 text-xs" />
+        </p>
       </div>
 
       <Filters

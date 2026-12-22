@@ -44,7 +44,7 @@ export function FeedbackForm() {
     return (
       <div className="space-y-4">
         <Alert tone="ok" title="送信しました">
-          ご意見ありがとうございます。運営が読み、これからの改善に使います。
+          ご意見ありがとうございます。
         </Alert>
         <Link href={PATHS.home} className="block font-bold text-brand-strong underline">
           ホームへ戻る

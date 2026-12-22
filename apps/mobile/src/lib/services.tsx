@@ -1,8 +1,11 @@
 import type { Session } from "@supabase/supabase-js";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import type { HelpTarget } from "@sakini/shared";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { HelpContext } from "@/components/help-link";
 import { createAppApi, type AppApi } from "./api";
 import type { AppConfig } from "./env";
 import { createAppSupabase, refreshWhileActive, type AppSupabase } from "./supabase";
+import { openHelpPage } from "./web";
 
 /** アプリ全体で使うもの（設定、Supabase、利用者向けAPI） */
 export type AppServices = {
@@ -53,9 +56,17 @@ export function AppProvider({
     };
   }, [services]);
 
+  const { webUrl } = services.config;
+  const openHelp = useCallback(
+    (target?: HelpTarget) => void openHelpPage(webUrl, target),
+    [webUrl],
+  );
+
   return (
     <ServicesContext.Provider value={services}>
-      <SessionContext.Provider value={state}>{children}</SessionContext.Provider>
+      <SessionContext.Provider value={state}>
+        <HelpContext.Provider value={openHelp}>{children}</HelpContext.Provider>
+      </SessionContext.Provider>
     </ServicesContext.Provider>
   );
 }

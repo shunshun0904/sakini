@@ -48,9 +48,7 @@ describe("紹介の特典", () => {
       60, 2, 2,
     ]);
     expect(REFERRAL_BENEFITS.ai_bonus.title).toBe("60日間、毎晩のAIマッチングが2倍");
-    expect(REFERRAL_BENEFITS.ai_bonus.body).toBe(
-      "女性は、60日間、毎晩の自動のAIマッチングが2倍（一晩に2人→4人）になります。AIどうしが話すお相手が増えます。",
-    );
+    expect(REFERRAL_BENEFITS.ai_bonus.body).toBe("女性への特典です（一晩に2人→4人）。");
   });
 
   it("送る文には、紹介した人にも特典があることを書く（ステルスマーケティングにならないように）", () => {
@@ -68,8 +66,8 @@ describe("紹介の特典", () => {
 
 describe("段階による特典の補足", () => {
   it("β版までは、1か月無料は正式公開の後に使うと伝える", () => {
-    expect(referralPhaseNote("free_month", "prelaunch")).toMatch(/正式公開の後/);
-    expect(referralPhaseNote("free_month", "beta")).toMatch(/正式公開の後/);
+    expect(referralPhaseNote("free_month", "prelaunch")).toMatch(/正式公開のあと/);
+    expect(referralPhaseNote("free_month", "beta")).toMatch(/正式公開のあと/);
     expect(referralPhaseNote("free_month", "live")).toBeNull();
   });
 

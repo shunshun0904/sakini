@@ -365,9 +365,7 @@ test.describe("M3：日次バッチから AIマッチング・数晩の会話・
     await expect(page.getByRole("heading", { level: 1, name: /かなた/ })).toBeVisible();
     await expect(
       page.getByRole("status").filter({ hasText: TALK_TEXT.progress(1, 3) }),
-    ).toContainText(
-      `${TALK_TEXT.likesFrom(likesFrom)}${TALK_TEXT.declineAnytime}${TALK_TEXT.impressionLater}`,
-    );
+    ).toContainText(TALK_TEXT.likesFrom(likesFrom));
     await expect(
       page.getByRole("list", { name: "AIどうしの会話（1日目）" }).getByRole("listitem"),
     ).toHaveCount(6);
@@ -441,9 +439,7 @@ test.describe("M3：日次バッチから AIマッチング・数晩の会話・
       ).toHaveCount(6);
     }
     await expect(page.getByText(/^続きは、(今日|明日)また届きます。$/)).toHaveCount(0);
-    await expect(
-      page.getByText(/かなたさんの返事を待っています。お互いに「いいね」したら本マッチング/),
-    ).toBeVisible();
+    await expect(page.getByText(/かなたさんの返事を待っています（.+まで）。/)).toBeVisible();
     await snap(page, "m3-03a-impression");
 
     // 5. かなた：別の端末で。会話が終わって返事を待っているお相手がホームに出る。会話の全体と AIの感想を
@@ -461,9 +457,7 @@ test.describe("M3：日次バッチから AIマッチング・数晩の会話・
     await expect(bCard.getByText(/^回答期限：/)).toBeVisible();
     await bCard.click();
     await expect(bPage.getByText(TALK_TEXT.ended)).toBeVisible();
-    await expect(
-      bPage.getByText("会話の全体と「AIの感想」を読んで、本マッチングするか決めましょう。"),
-    ).toBeVisible();
+    await expect(bPage.getByText("会話を読んで、気になったら「いいね」。")).toBeVisible();
     await expect(
       bPage.getByRole("heading", { name: TALK_TEXT.impressionTitle, exact: true }),
     ).toBeVisible();
@@ -706,9 +700,7 @@ test.describe("M3：日次バッチから AIマッチング・数晩の会話・
     await expect(page.getByRole("link", { name: /かなた/ })).toHaveCount(0);
     await page.goto("/mypage");
     await expect(page.getByRole("heading", { name: "あおい" })).toBeVisible();
-    await expect(
-      page.getByText("女性は、本マッチング後のメッセージも無料でご利用いただけます。"),
-    ).toBeVisible();
+    await expect(page.getByText("女性は、メッセージも無料です。")).toBeVisible();
     await snap(page, "m3-12-mypage");
     // 女性は料金プランのページでも「女性」の列で、申し込みのボタンは出ない
     await page.getByRole("link", { name: "料金プランを見る" }).click();
@@ -816,9 +808,7 @@ test.describe("会話の途中で見送る・通報を「問題なし」で閉�
     await choose(dPage, /AI の内容を報告する理由/, "不快・攻撃的な内容");
     await dPage.getByLabel("くわしい内容").fill("E2E テスト：AI の会話の報告です");
     await dPage.getByRole("button", { name: "報告する", exact: true }).click();
-    await expect(
-      dPage.getByText("報告を受け付けました。運営が確認し、AI の改善に使います。"),
-    ).toBeVisible();
+    await expect(dPage.getByText("報告を受け付けました。運営が確認します。")).toBeVisible();
     await waitForMail(operatorMail, "AI の内容の報告がありました");
 
     // 5. そうたがみおを「18歳未満かもしれない」で通報する（ブロックはしない。くわしい内容は任意）。
@@ -925,9 +915,7 @@ test.describe("お相手の居住地は、近い人を優先するだけ（設�
         "true",
       );
       await expect(
-        page.getByText(
-          "ここに住んでいる人を優先して紹介します。遠くても、ほかの相性がよければ紹介します。",
-        ),
+        page.getByText("近い人を優先します。遠い人も紹介することがあります。"),
       ).toBeVisible();
       await snap(page, "m3-15-partner-area", { full: false });
     } finally {

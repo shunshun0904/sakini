@@ -1,6 +1,5 @@
 import { ApiError } from "@sakini/api-client";
 import {
-  LOCATION_RETENTION_DAYS,
   MAX_DISTANCE_OPTIONS,
   locationConsentPoints,
   LOCATION_DISTANCE_TEXT,
@@ -12,6 +11,7 @@ import { View } from "react-native";
 import { formatDateTime } from "@/lib/format";
 import { LocationFailureError } from "@/lib/location";
 import { font, makeStyles, space } from "@/theme";
+import { HelpLink } from "./help-link";
 import { Text } from "./text";
 import { Button, Card, Muted, Notice, RadioRow } from "./ui";
 
@@ -32,7 +32,7 @@ export type LocationActions = {
 };
 
 /** 使い始める前の説明（Web と同じ文言。@sakini/shared） */
-const CONSENT_POINTS = locationConsentPoints("app");
+const CONSENT_POINTS = locationConsentPoints();
 
 function messageOf(e: unknown): string {
   if (e instanceof LocationFailureError || e instanceof ApiError) return e.message;
@@ -116,6 +116,7 @@ export function LocationSection({
                   <Muted>{point.body}</Muted>
                 </View>
               ))}
+              <HelpLink to="location" label="位置情報" />
               <Button loading={busy} onPress={() => void run(actions.start)}>
                 同意して位置情報を使う
               </Button>
@@ -149,9 +150,7 @@ export function LocationSection({
           ) : null}
         </Text>
         {denied ? (
-          <Notice tone="warn">
-            {`端末で位置情報の許可が取り消されているため、場所は新しくなりません。保存している場所は、最後の更新から${LOCATION_RETENTION_DAYS}日で消えます。すぐに消すときは、下の「位置情報を使うのをやめる」を押してください。`}
-          </Notice>
+          <Notice tone="warn">端末の許可が取り消されているため、場所は新しくなりません。</Notice>
         ) : null}
         <View accessibilityRole="radiogroup" style={styles.options}>
           <Text style={styles.legend}>{LOCATION_DISTANCE_TEXT.legend}</Text>

@@ -86,9 +86,7 @@ export function ProfileCompletenessNudge({ completeness }: { completeness: Compl
           <ChevronRightIcon width={18} height={18} className="shrink-0 text-brand-strong" />
         </Link>
       ) : (
-        <p className="rounded-2xl bg-brand-soft px-4 py-3 text-sm">
-          写真を確認しています。確認が済むと、充実度が上がります。
-        </p>
+        <p className="rounded-2xl bg-brand-soft px-4 py-3 text-sm">写真を確認しています。</p>
       )}
       <Link
         href={`${PATHS.mypage}#completeness`}
@@ -110,9 +108,7 @@ export function ProfileCompletenessCard({ completeness }: { completeness: Comple
     >
       <Header completeness={completeness} />
       <p className="text-sm text-muted">
-        {complete
-          ? "プロフィールが充実しています。好みや近況が変わったら、ときどき見直してみてください。"
-          : COMPLETENESS_LEAD}
+        {complete ? "ばっちりです。近況が変わったら、見直してみてください。" : COMPLETENESS_LEAD}
       </p>
       <ul className="divide-y divide-line">
         {completeness.items.map((item) => (
@@ -133,7 +129,6 @@ export function ProfileCompletenessCard({ completeness }: { completeness: Comple
               {item.reviewing ? (
                 <p className="text-xs font-bold text-brand-strong">写真を確認しています</p>
               ) : null}
-              {item.done ? null : <p className="mt-0.5 text-xs text-muted">{item.why}</p>}
             </div>
             {item.done || item.reviewing ? null : (
               <Link

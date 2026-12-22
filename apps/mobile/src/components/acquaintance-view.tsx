@@ -13,6 +13,7 @@ import {
 } from "@sakini/shared";
 import { formatDate } from "@/lib/format";
 import { font, makeStyles, radius, space } from "@/theme";
+import { HelpLink } from "./help-link";
 import {
   Button,
   Card,
@@ -106,9 +107,8 @@ export function AcquaintanceView({ items: initialItems, max, onAdd, onRemove }: 
   return (
     <View style={styles.stack}>
       <View style={styles.lead}>
-        {ACQUAINTANCE_TEXT.lead.map((paragraph) => (
-          <Muted key={paragraph}>{paragraph}</Muted>
-        ))}
+        <Muted>{ACQUAINTANCE_TEXT.lead}</Muted>
+        <HelpLink to="acquaintance" label={ACQUAINTANCE_TEXT.title} />
       </View>
 
       <View accessibilityLiveRegion="polite" style={styles.notices}>

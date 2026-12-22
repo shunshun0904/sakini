@@ -122,27 +122,27 @@ const STEPS: Partial<Record<AppPath, { title: string; description: string }>> = 
   // LINE・X など、メールアドレスを受け取れないログインで入った人（設計判断 211）
   [PATHS.email]: {
     title: EMAIL_REGISTRATION_TEXT.title,
-    description: "お知らせを受け取るメールアドレスを登録してください。",
+    description: "お知らせを受け取るために使います。",
   },
   [PATHS.consent]: {
     title: "利用規約への同意",
-    description: "利用規約とプライバシーポリシーを確かめて、同意してください。",
+    description: "規約とプライバシーポリシーを確かめます。",
   },
   [PATHS.area]: {
     title: "お住まいの都道府県",
-    description: "お住まいの都道府県を登録してください。",
+    description: "都道府県を選びます。",
   },
   [PATHS.age]: {
     title: "年齢確認",
-    description: "本人確認書類と、指定のポーズの自撮りを提出してください。",
+    description: "本人確認書類と自撮りを提出します。",
   },
   [PATHS.profile]: {
     title: "プロフィール質問票",
-    description: "あなたのAIを作るための質問に答えてください。",
+    description: "答えから、あなたのAIを作ります。",
   },
   [PATHS.agent]: {
     title: "あなたのAI",
-    description: "質問票の答えから作った、あなたのAIの話し方を確かめてください。",
+    description: "話し方を確かめます。",
   },
 };
 
@@ -159,7 +159,7 @@ export function describeNextStep(state: OnboardingState): NextStep {
   const step = STEPS[next] ?? { title: "登録の続き", description: "登録の続きをお願いします。" };
   const description =
     next === PATHS.age && state.latestAgeVerificationStatus === "rejected"
-      ? "提出いただいた書類・自撮りでは確認できませんでした。もう一度提出してください。"
+      ? "書類・自撮りで確認できませんでした。もう一度提出してください。"
       : step.description;
   const screen = appScreenFor(next);
   return screen

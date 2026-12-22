@@ -101,7 +101,7 @@ describe("メッセージの注意（詐欺・勧誘の対策）", () => {
       caution: "compensated",
     });
     expect(messageCautionNote(compensated, "u1")).toBe(MESSAGE_CAUTION_NOTES.compensated);
-    expect(MESSAGE_CAUTION_NOTES.compensated).toContain("規約で禁止している");
+    expect(MESSAGE_CAUTION_NOTES.compensated).toContain("規約で禁止です");
   });
 
   it("自分が送ったもの、注意のないもの、運営が非表示にしたものには出さない", () => {

@@ -31,8 +31,7 @@ export function pendingLimitReached(pending: number, limit: number | null | unde
  */
 export const PENDING_LIMIT_TEXT = {
   title: "返事を待っているお相手がいます",
-  body: (limit: number) =>
-    `返事を待っているAIマッチングが${limit}人に達したので、新しいAIマッチングをお休みしています（話している途中の会話は続きます）。返事をすると、また毎晩AIが新しいお相手を選びます。`,
+  body: "返事をすると、また新しいお相手と話し始めます。",
 } as const;
 
 /**
@@ -42,8 +41,6 @@ export const PENDING_LIMIT_TEXT = {
  */
 export const AUTO_MATCHING_TEXT = {
   settingLabel: "毎晩の自動のAIマッチング",
-  settingDescription:
-    "オンにすると、毎晩、あなたのAIが新しいお相手を選んで話し始めます。オフにしても、さがすで選んだお相手・あなたを選んだお相手との会話と、話している途中の会話は続きます。",
   homeTitle: "毎晩の自動のAIマッチングを止めています",
-  homeBody: "さがすで選んだお相手・あなたを選んだお相手とは、AIが話します。",
+  homeBody: "さがすで選んだお相手とは、AIが話します。",
 } as const;

@@ -16,32 +16,39 @@ import {
   parseIsoDate,
   todayInJapan,
 } from "../src/age";
+import { helpTopics } from "../src/help";
 import { DOCUMENT_TYPES, documentTypeLabel } from "../src/constants/labels";
 
 describe("documentImageHelp（設計判断 167）", () => {
-  it("どの書類も、法律が求める3つ（生年月日・書類の名称・発行者）を読み取れるように撮ってもらう", () => {
+  it("どの書類も、全体を撮ってもらう。法律が求める3つ（生年月日・書類の名称・発行者）はヘルプに書く（設計判断 256）", () => {
     for (const doc of DOCUMENT_TYPES) {
-      expect(documentImageHelp(doc.value)).toContain(
-        "生年月日、書類の名前、発行したところ（公安委員会など）が読み取れるように",
-      );
+      expect(documentImageHelp(doc.value)).toContain("の全体を撮ってください。");
     }
+    const help = helpTopics(false)
+      .flatMap((topic) => topic.items)
+      .find((item) => item.id === "id-document");
+    expect(help?.a.join("")).toContain(
+      "生年月日、書類の名前、発行したところ（公安委員会など）が読み取れるように",
+    );
+    expect(help?.a).toContain(ID_DOCUMENT_TEXT.foreignPassport);
+    expect(help?.a).toContain(ID_DOCUMENT_TEXT.myNaLicense);
   });
 
   it("カードは表面だけで、裏面は要らないと伝える", () => {
     for (const type of ["drivers_license", "my_number_card", "residence_card"] as const) {
-      expect(documentImageHelp(type)).toContain("表面の全体を撮影してください。裏面は要りません。");
+      expect(documentImageHelp(type)).toContain("表面の全体を撮ってください。裏面は要りません。");
     }
   });
 
   it("パスポートは顔写真のページを撮ってもらう（表面がないため）", () => {
     expect(documentImageHelp("passport")).toContain(
-      "顔写真のページの全体を撮影してください。ほかのページは要りません。",
+      "顔写真のページの全体を撮ってください。ほかのページは要りません。",
     );
   });
 
   it("書類を選ぶ前は、パスポートの撮る所も添える", () => {
     expect(documentImageHelp(null)).toContain(
-      "表面（パスポートは顔写真のページ）の全体を撮影してください。裏面は要りません。",
+      "表面（パスポートは顔写真のページ）の全体を撮ってください。裏面は要りません。",
     );
   });
 
@@ -55,14 +62,14 @@ describe("外国籍の方の書類（設計判断 184）", () => {
   it("書類の種類の欄で、外国のパスポートも使えることと、マイナ免許証の選び方を伝える", () => {
     expect(ID_DOCUMENT_TEXT.foreignPassport).toBe("パスポートは、日本以外の国のものも使えます。");
     expect(ID_DOCUMENT_TEXT.help).toBe(
-      `${ID_DOCUMENT_TEXT.foreignPassport}${ID_DOCUMENT_TEXT.myNaLicense}`,
+      "外国のパスポートも使えます。マイナ免許証だけの方は「マイナンバーカード（表面のみ）」を。",
     );
   });
 
   it("特別永住者証明書は、在留カードと同じ選択肢で、表面だけを撮ってもらう（DB の値は変えない）", () => {
     expect(documentTypeLabel("residence_card")).toBe("在留カード・特別永住者証明書");
     expect(documentImageHelp("residence_card")).toContain(
-      "表面の全体を撮影してください。裏面は要りません。",
+      "表面の全体を撮ってください。裏面は要りません。",
     );
     expect(DOCUMENT_TYPES.map((d) => d.value)).toEqual([
       "drivers_license",

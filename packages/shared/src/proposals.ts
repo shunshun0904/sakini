@@ -118,18 +118,13 @@ export const TALK_TEXT = {
   likesFromShort: (likesFrom: string) => `「いいね」は${formatJstMoment(likesFrom)}から`,
   /** 会話の途中で、いいねを受け付け始めたあと */
   likesOpenDuringTalk: "会話の途中でも「いいね」できます。",
-  /** 見送りはいつでもできる */
-  declineAnytime: "見送るのはいつでもできます。",
-  /** 会話が終わったら AIの感想が届く */
-  impressionLater: "会話が終わると「AIの感想」が届きます。",
   /** 会話の途中に、いいねしたあと（お相手の返事を待つ。期限はまだ見込みなので出さない） */
   likedDuringTalk: (name: string) =>
-    `${name}さんの返事を待っています。AIどうしの会話は、このあとも続きます。お互いに「いいね」したら本マッチング。メールとアプリでお知らせします。`,
+    `${name}さんの返事を待っています。会話は、このあとも続きます。`,
   /** 会話が終わった */
   ended: "AIどうしの会話が終わりました",
   /** AIの感想（会話が終わってから。あなたの AI の判定の理由と、2人の AI の相性の目安） */
   impressionTitle: "AIの感想",
-  impressionLead: "AIどうしの会話を終えて、あなたのAIが感じたことです。",
   /** 会話の日ごとの見出し */
   dayLabel: (day: number) => `${day}日目`,
   /** 会話の途中の、次の発言が届くころ（時刻が30分以内なら null。設計判断 242） */
@@ -186,7 +181,7 @@ export function proposalSection(view: ProposalView, talk: TalkStatus): ProposalS
 
 /** お相手の一覧の文言（設計判断 197。Web と Expo で共通） */
 export const PROPOSAL_LIST_TEXT = {
-  lead: "AIマッチングしたお相手です。AIどうしが数日かけて話します。会話を読んで、気になったら「いいね」。お互いに「いいね」で本マッチングです。",
+  lead: "会話を読んで、気になったら「いいね」。",
   sections: {
     waiting: "あなたの返事を待っています",
     talking: "AIどうしが話しています",
@@ -238,17 +233,16 @@ export const HOME_MATCHING_TEXT = {
           ? "今夜もAIがお相手を選びます"
           : "さがすで、お相手を選べます",
   /** 返事を待っているお相手の見出しの下 */
-  sectionLead:
-    "AIどうしが数日かけて話します。会話を読んで、気になったら「いいね」。お互いに「いいね」で本マッチングです。",
+  sectionLead: "会話を読んで、気になったら「いいね」。",
   /** お相手を待つ間（毎晩の自動のAIマッチングを使っている人） */
-  waitingTitle: "あなたのAIが、毎晩新しいお相手を選んで話し始めます",
-  waitingBody: "AIマッチングしたら、お知らせします。AIどうしの会話は、数日かけて少しずつ届きます。",
+  waitingTitle: "お相手が見つかったら、お知らせします",
+  waitingBody: "AIどうしの会話は、数日かけて届きます。",
 } as const;
 
 /** ホームの「いいねして、お相手の返事を待っている」欄（設計判断 244。Web と Expo で共通） */
 export const HOME_LIKED_TEXT = {
   title: "お相手の返事を待っています",
-  lead: "お相手も「いいね」すると本マッチングです。成立したら、お知らせします。",
+  lead: "お相手も「いいね」すると本マッチングです。",
   /** アプリのホームの数の欄 */
   label: "返事待ち",
   note: "いいねして、お相手の返事を待っている人",

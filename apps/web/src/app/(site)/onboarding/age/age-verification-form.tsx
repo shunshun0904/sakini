@@ -207,7 +207,7 @@ export function AgeVerificationForm({
       <Field
         id="birthDate"
         label="生年月日"
-        help="書類に記載されている生年月日を入力してください。運営が書類と照合します。承認後は変更できません。"
+        help="書類のとおりに。承認後は変更できません。"
         required
       >
         <TextInput
@@ -240,17 +240,12 @@ export function AgeVerificationForm({
             />
           </label>
           <p className="text-center text-sm text-muted">
-            {file ? `選択中：${file.name}` : "JPEG・PNG・WebP・HEIC、10MBまで"}
+            {file ? `選択中：${file.name}` : "10MBまで"}
           </p>
         </Card>
       </Field>
 
-      <Field
-        id="selfie"
-        label="顔認証の自撮り"
-        help="書類の写真と同じ方かどうかを、運営が目視で確かめます。画像は審査が終わりしだい削除します。"
-        required
-      >
+      <Field id="selfie" label="顔認証の自撮り" help="書類の写真と同じ方かを確かめます。" required>
         <Card className="space-y-4 p-4">
           <div
             role="note"
@@ -261,9 +256,7 @@ export function AgeVerificationForm({
               {poseInfo?.mark}
             </span>
             <p>
-              <span className="block text-xs font-bold text-brand-strong">
-                このポーズで撮影してください
-              </span>
+              <span className="block text-xs font-bold text-brand-strong">このポーズで</span>
               <span className="block text-lg font-extrabold [word-break:auto-phrase]">
                 {poseInfo?.label}
               </span>
@@ -287,7 +280,7 @@ export function AgeVerificationForm({
             />
           </label>
           <p className="text-center text-sm text-muted">
-            {selfie ? `選択中：${selfie.name}` : "JPEG・PNG・WebP、10MBまで"}
+            {selfie ? `選択中：${selfie.name}` : "10MBまで"}
           </p>
         </Card>
       </Field>

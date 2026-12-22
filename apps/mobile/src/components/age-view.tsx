@@ -34,6 +34,7 @@ import { formatDateTime } from "@/lib/format";
 import type { PickResult, PickedImage } from "@/lib/images";
 import type { AgeSubmission, LatestAgeVerification } from "@/lib/registration";
 import { font, makeStyles, radius, space } from "@/theme";
+import { HelpLink } from "./help-link";
 import { CameraDenied } from "./camera-denied";
 import { OnboardingSteps } from "./onboarding-steps";
 import { SelectField } from "./select-field";
@@ -64,10 +65,7 @@ function BirthDateField({
   const set = (key: keyof DateParts) => (value: string) =>
     onChange(updateDateParts(parts, { [key]: Number(value) }));
   return (
-    <Field
-      label="生年月日"
-      help="書類に記載されている生年月日を選んでください。運営が書類と照合します。承認後は変更できません。"
-    >
+    <Field label="生年月日" help="書類のとおりに。承認後は変更できません。">
       <View style={styles.dateRow}>
         <View style={styles.dateYear}>
           <SelectField
@@ -228,6 +226,7 @@ export function AgeFormView({
         title="年齢確認"
         lead={agentReady ? `${AGE_STEP_TEXT.readyPrefix}${AGE_STEP_TEXT.lead}` : AGE_STEP_TEXT.lead}
       />
+      <HelpLink to="age-check" label="年齢確認" />
       {reverification ? (
         <Notice tone="warn" title={REVERIFICATION_TEXT.title}>
           {REVERIFICATION_TEXT.body}
@@ -235,7 +234,7 @@ export function AgeFormView({
       ) : null}
       {rejectReason !== null ? (
         <Notice tone="danger" title="提出いただいた書類・自撮りでは確認できませんでした">
-          {rejectReason ? `理由：${rejectReason}\n` : ""}お手数ですが、もう一度提出してください。
+          {rejectReason ? `理由：${rejectReason}\n` : ""}もう一度提出してください。
         </Notice>
       ) : null}
 
@@ -303,10 +302,7 @@ export function AgeFormView({
         </Card>
       </Field>
 
-      <Field
-        label="顔認証の自撮り"
-        help="書類の写真と同じ方かどうかを、運営が目視で確かめます。画像は審査が終わりしだい削除します。"
-      >
+      <Field label="顔認証の自撮り" help="書類の写真と同じ方かを確かめます。">
         <Card>
           <View
             style={styles.pose}
@@ -315,7 +311,7 @@ export function AgeFormView({
           >
             <Text style={styles.poseMark}>{poseInfo?.mark}</Text>
             <View style={styles.poseText}>
-              <Text style={styles.poseCaption}>このポーズで撮影してください</Text>
+              <Text style={styles.poseCaption}>このポーズで</Text>
               <Text style={styles.poseLabel}>{poseInfo?.label}</Text>
             </View>
           </View>
@@ -323,7 +319,7 @@ export function AgeFormView({
             {SELFIE_TIPS.map((tip) => (
               <Muted key={tip}>・{tip}</Muted>
             ))}
-            <Muted>・その場でカメラで撮影してください（保存してある写真は使えません）</Muted>
+            <Muted>・その場で撮影（保存した写真は使えません）</Muted>
           </View>
           {selfie ? <Preview image={selfie} label="顔認証の自撮り" /> : null}
           <Button variant="secondary" onPress={() => void pick(onTakeSelfie, setSelfie)}>
@@ -428,9 +424,7 @@ export function AgeStatusView({
           </View>
         </Card>
       ) : null}
-      {approved ? null : (
-        <Notice>承認されるまでは、AIマッチング・本マッチング・メッセージは使えません。</Notice>
-      )}
+      {approved ? null : <Notice>承認までは、AIマッチングとメッセージは使えません。</Notice>}
       <Button onPress={onNext}>
         {next === PATHS.home || next === PATHS.age ? "ホームへ" : "次へ進む"}
       </Button>

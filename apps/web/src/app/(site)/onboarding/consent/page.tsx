@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import {
+  CONSENT_TEXT,
   PATHS,
   REFERRAL_COOKIE,
   TERMS_CHANGE_SUMMARY,
@@ -35,7 +36,7 @@ export default async function ConsentPage() {
       <OnboardingSteps current="consent" />
       <PageTitle
         title={isRenewal ? "規約が改定されました" : "はじめに、ご確認ください"}
-        lead="Sakiniでは、「あなたのAI」があなたの代わりにお相手のAIと先に会話します。次の内容を確認し、すべてに同意してください。"
+        lead={CONSENT_TEXT.lead}
       />
       {isRenewal ? (
         <div className="mb-4">

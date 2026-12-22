@@ -48,7 +48,7 @@ export function AiReport({
   if (done) {
     return (
       <div className="text-left">
-        <Alert tone="ok">報告を受け付けました。運営が確認し、AI の改善に使います。</Alert>
+        <Alert tone="ok">報告を受け付けました。運営が確認します。</Alert>
       </div>
     );
   }
@@ -61,11 +61,7 @@ export function AiReport({
   }
   return (
     <div className="space-y-3 rounded-2xl border border-line p-4 text-left">
-      <ChoiceFieldset
-        legend="AI の内容を報告する理由"
-        help="不快な内容や、事実と違う内容を知らせてください。運営だけが確認します。"
-        required
-      >
+      <ChoiceFieldset legend="AI の内容を報告する理由" help="運営だけが確認します。" required>
         {AI_REPORT_CATEGORIES.map((c) => (
           <ChoiceOption
             key={c.value}

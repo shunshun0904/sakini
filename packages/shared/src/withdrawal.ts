@@ -70,25 +70,23 @@ export function needsWithdrawalChoice(options: readonly WithdrawalChoice[]): boo
 /** 選ぶ画面の文言（3つは同じ大きさ・同じ扱いで並べる。どれかを目立たせない） */
 export const WITHDRAWAL_CHOICE_TEXT = {
   title: "どうしますか？",
-  lead: "退会のほかに、アカウントを残したまま選べる方法もあります。",
+  lead: "アカウントを残す方法もあります。",
   options: {
     pause: {
       label: "お相手探しをお休みする",
-      description:
-        "アカウントは残ります。お休み中は、あなたのAIが新しいお相手と話しません。設定からいつでも戻せます。",
+      description: "アカウントは残ります。いつでも戻せます。",
     },
     end_membership: {
       label: "有料会員だけやめる",
-      description: "アカウントは残したまま、有料会員を解約します。",
+      description: "アカウントは残ります。",
     },
     withdraw: {
       label: "退会する",
-      description:
-        "プロフィールやあなたのAIを削除し、ログインできなくなります。次の画面で確認します。",
+      description: "データを削除し、ログインできなくなります。",
     },
   },
   /** お休みにしたあと */
-  paused: "お相手探しをお休みにしました。設定の「お相手探しをお休みする」から、いつでも戻せます。",
+  paused: "お相手探しをお休みにしました。",
   /** 有料会員だけやめる：申し込みの手段ごとの解約の案内 */
   membership: {
     /** Web で、Stripe で申し込んだ人（お支払い・解約の管理の画面へ移る） */

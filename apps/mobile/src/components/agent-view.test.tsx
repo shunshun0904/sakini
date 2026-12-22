@@ -4,6 +4,7 @@ import {
   AGENT_ACTION_TEXT,
   AGENT_BIRTH_TEXT,
   AGENT_LIMIT_TEXT,
+  AGENT_START_TEXT,
   PERSONA_TEXT_FOLD,
   agentGreeting,
   type AgentPreviewResponse,
@@ -60,7 +61,6 @@ describe("AgentView", () => {
   it("まだなければ作り、作ったらサンプル会話と判定を出す", async () => {
     const { props, view } = renderAgent({ initialPersona: null, onboarding: true });
     await view;
-    expect(screen.getByText(/自己紹介と話し方、見た目を作ります/)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "あなたのAIを作る" }));
     expect(props.onGenerate).toHaveBeenCalled();
     // できあがったら、アバターが出てくる（設計判断 201）
@@ -78,7 +78,7 @@ describe("AgentView", () => {
   it("年齢確認がまだなら、次は年齢確認（登録の最後の手続き）だと伝える（設計判断 135）", async () => {
     const { props, view } = renderAgent({ onboarding: true, ageVerified: false });
     await view;
-    expect(screen.getByText(/次は、登録の最後の手続きの年齢確認です/)).toBeTruthy();
+    expect(screen.getByText(AGENT_START_TEXT.toAgeNote)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "このAIではじめる" })).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "このAIで決めて、年齢確認へ" }));
     expect(props.onStart).toHaveBeenCalledWith(null);
@@ -101,12 +101,10 @@ describe("AgentView", () => {
     expect(props.onEditQuestionnaire).toHaveBeenCalled();
   });
 
-  it("回答を直すのか、同じ回答のまま AI を作り直すのかを、名前と説明で分ける（設計判断 170）", async () => {
+  it("回答を直すのか、同じ回答のまま AI を作り直すのかを、名前で分ける（設計判断 170）", async () => {
     const { props, view } = renderAgent();
     await view;
     expect(screen.getByRole("button", { name: "回答を直す" })).toBeTruthy();
-    expect(screen.getByText(AGENT_ACTION_TEXT.editAnswersNote)).toBeTruthy();
-    expect(screen.getByText(AGENT_ACTION_TEXT.regenerateNote)).toBeTruthy();
     expect(screen.getByText(AGENT_LIMIT_TEXT.note)).toBeTruthy();
     // 質問そのものを作り直すと読める名前は使わない
     expect(screen.queryByRole("button", { name: /質問票/ })).toBeNull();
@@ -129,9 +127,7 @@ describe("AgentView", () => {
       excerpt: persona.personaText,
       category: "not_me",
     });
-    expect(
-      screen.getByText("報告を受け付けました。運営が確認し、AI の改善に使います。"),
-    ).toBeTruthy();
+    expect(screen.getByText("報告を受け付けました。運営が確認します。")).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("button", { name: "サンプル会話を見る" }));
     await screen.findByText(/仮の会話エンジン/);

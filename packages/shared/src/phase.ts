@@ -97,18 +97,14 @@ export function phaseBadge(phase: ServicePhase): PhaseBadge | null {
     return {
       ribbon: "事前登録",
       title: "いまは事前登録の期間です",
-      body: ["β版の公開から、あなたのAIがお相手と話し始めます。", `${free}。`],
+      body: ["β版の公開から、AIがお相手と話し始めます。", `${free}。`],
     };
   }
   if (phase === "beta") {
     return {
       ribbon: "β版",
       title: "Sakini はβ版です",
-      body: [
-        "画面や機能が変わることがあります。",
-        `${free}。`,
-        "気づいたことは、ホームの「ご意見を送る」から教えてください。",
-      ],
+      body: [`${free}。`, "画面や機能が変わることがあります。"],
     };
   }
   return null;

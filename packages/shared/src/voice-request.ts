@@ -14,7 +14,7 @@ export const VOICE_REQUEST_TEXT = {
     `「${content.length > 20 ? `${content.slice(0, 20)}…` : content}」は私らしくない`,
   label: "私なら、こう言う",
   placeholder: "例：もう少しくだけた感じで話してほしい",
-  help: `${VOICE_REQUEST_MAX_LENGTH}字まで。お相手には見えません。お相手の名前や連絡先は書かないでください。`,
+  help: `${VOICE_REQUEST_MAX_LENGTH}字まで。お相手には見えません。`,
   submit: "あなたのAIに伝える",
   cancel: "やめる",
   done: "伝えました。新しいお相手との会話から反映します。",
@@ -24,7 +24,7 @@ export const VOICE_REQUEST_TEXT = {
   tooLong: `${VOICE_REQUEST_MAX_LENGTH}字以内で入力してください`,
   notFound: "この発言には残せません。画面を読み込み直してください。",
   listTitle: "あなたのAIに伝えた希望",
-  listNote: `会話の「私らしくない」から残した希望です。新しい${VOICE_REQUEST_MAX_ITEMS}つまでを、話し方の参考にします。お相手には見えません。`,
+  listNote: `新しい${VOICE_REQUEST_MAX_ITEMS}つまでを、話し方の参考にします。`,
   remove: "消す",
   removeLabel: (request: string) => `「${request}」を消す`,
 } as const;

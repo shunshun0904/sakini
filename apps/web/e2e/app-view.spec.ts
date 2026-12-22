@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 /**
  * スマホアプリ用の表示（設計判断 70）。アプリは、規約・プライバシーポリシー・運営者情報・お問い合わせ・
- * 安全への取り組み・アカウントの削除だけを
+ * 安全への取り組み・アカウントの削除・ヘルプだけを
  * ?view=app で開く。上下のメニュー（料金プランなどへのリンク）を出さず、画面の中のリンクもアプリ用の表示のまま。
  * ストアの決まりで、アプリからストアの課金以外の支払いへ導けない（リンク先から支払いに行き着くのも不可）ため。
  */
@@ -14,6 +14,7 @@ const APP_PAGES = [
   { path: "/contact", title: "お問い合わせ" },
   { path: "/safety", title: "安全への取り組み" },
   { path: "/account-deletion", title: "アカウントの削除（退会）" },
+  { path: "/help", title: "ヘルプ" },
 ];
 
 test.describe("スマホアプリ用の表示", () => {
@@ -28,7 +29,10 @@ test.describe("スマホアプリ用の表示", () => {
       const hrefs = await page
         .locator("a[href]")
         .evaluateAll((links) => links.map((a) => a.getAttribute("href") ?? ""));
-      for (const href of hrefs) expect(href, `${path} のリンク`).toMatch(/[?&]view=app(&|$)/);
+      for (const href of hrefs) {
+        // 同じ画面の見出しへ移るだけのリンク（ヘルプの見出し）は除く
+        if (!href.startsWith("#")) expect(href, `${path} のリンク`).toMatch(/[?&]view=app([&#]|$)/);
+      }
     }
     await page.goto("/about?view=app");
     await page.getByRole("link", { name: "お問い合わせフォーム" }).click();

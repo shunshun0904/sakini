@@ -62,26 +62,23 @@ export function dailyQuestion(
 export const DAILY_QUESTION_TEXT = {
   title: "今日の1問",
   /** 質問の下。答えの使い道と、だれに見えるかを先に伝える */
-  note: "答えは今夜、あなたのAIに反映します。",
-  visibleNote: "お相手に見えるあなたの紹介文にも入ります。",
+  note: "今夜、あなたのAIに反映します。",
+  visibleNote: "今夜、あなたのAIと、お相手に見える紹介文に入ります。",
   submit: "答える",
   empty: "答えを選ぶか、書いてください。",
-  answered: "答えを受け取りました。今夜、あなたのAIに反映します。",
+  answered: "ありがとうございます。今夜、あなたのAIに反映します。",
   tomorrow: "明日、また1問お届けします。",
   toAnswers: "これまでの答えを見る",
   failed: "保存できませんでした。時間をおいて、もう一度お試しください。",
   /** あなたのAIの画面に出す、これまでの答えの一覧 */
   listTitle: "今日の1問の答え",
-  listNote:
-    "お相手に見えるあなたの紹介文に入ります。消すと、次にAIを作り直すとき（毎晩）に紹介文からも消えます。",
+  listNote: "お相手に見える紹介文に入ります。",
   remove: "消す",
 } as const;
 
-/** 質問の下に出す説明。軽い質問の答えは紹介文に入るので、お相手にも見えることを添える */
+/** 質問の下に出す1行。軽い質問の答えは紹介文に入るので、お相手にも見えることを伝える */
 export function dailyQuestionNote(question: Question): string {
-  return isDailyQuestion(question.id)
-    ? `${DAILY_QUESTION_TEXT.note}${DAILY_QUESTION_TEXT.visibleNote}`
-    : DAILY_QUESTION_TEXT.note;
+  return isDailyQuestion(question.id) ? DAILY_QUESTION_TEXT.visibleNote : DAILY_QUESTION_TEXT.note;
 }
 
 const DAILY_IDS = new Set(DAILY_QUESTIONS.map((q) => q.id));

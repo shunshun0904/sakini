@@ -28,6 +28,7 @@ import {
 } from "@sakini/shared";
 import type { SettingsData } from "@/lib/settings";
 import { font, makeStyles, radius, space } from "@/theme";
+import { HelpLink } from "./help-link";
 import { EmailChange } from "./email-change";
 import { SignOutEverywhere } from "./sign-out-everywhere";
 import {
@@ -89,13 +90,14 @@ type Props = {
 };
 
 /** 保存できなかったときの文言を出す節 */
-type ErrorSection = "main" | "research" | "aiChat";
+type ErrorSection = "main" | "research";
 
 const PAGES: { page: AppWebPage; label: string }[] = [
+  { page: PATHS.help, label: "使い方・よくある質問" },
+  { page: PATHS.contact, label: "お問い合わせ" },
   { page: PATHS.terms, label: "利用規約" },
   { page: PATHS.privacy, label: "プライバシーポリシー" },
   { page: PATHS.about, label: "運営者情報" },
-  { page: PATHS.contact, label: "お問い合わせ" },
   { page: PATHS.safety, label: "安全への取り組み" },
 ];
 
@@ -141,9 +143,10 @@ export function SettingsView({
   const [aiChatOpen, setAiChatOpen] = useState(data.aiChatOpen);
   const [status, setStatus] = useState(data.status);
   const [busy, setBusy] = useState(false);
-  // 保存できなかったときの文言は、切り替えた行のある節に出す（研究・分析と AIとの会話は別の節。設計判断 147・190）
+  // 保存できなかったときの文言は、切り替えた行のある節に出す（研究・分析は別の節。設計判断 147）
   const [error, setError] = useState<{ section: ErrorSection; message: string } | null>(null);
   const paused = status === "paused";
+  const blocksLink = data.canPause ? onOpenBlocks : null;
   // 退会の手前の画面に並べる選択肢（設計判断 125。Web の設定と同じ条件）
   const withdrawal = withdrawalOptions({
     canPause: data.canPause,
@@ -187,12 +190,7 @@ export function SettingsView({
       setAiChatOpen(previous.aiChatOpen);
       setStatus(previous.status);
       setError({
-        section:
-          body.researchParticipation !== undefined
-            ? "research"
-            : body.aiChatOpen !== undefined
-              ? "aiChat"
-              : "main",
+        section: body.researchParticipation !== undefined ? "research" : "main",
         message: messageOf(e, "保存できませんでした。"),
       });
     } finally {
@@ -231,7 +229,6 @@ export function SettingsView({
         // LINE・X などのログインで、メールアドレスがまだない人（設計判断 211）
         <View style={styles.section}>
           <SectionTitle>{EMAIL_REGISTRATION_TEXT.title}</SectionTitle>
-          <Muted>お知らせを受け取るメールアドレスを登録してください。</Muted>
           <Button variant="secondary" onPress={onRegisterEmail}>
             メールアドレスの登録へ
           </Button>
@@ -251,7 +248,6 @@ export function SettingsView({
           <Card>
             <SwitchRow
               label="メール通知"
-              description="AIマッチングの始まりと、AIどうしの会話の終わり、返事の期限、本マッチング、メッセージなどをメールでお知らせします。"
               value={notify}
               disabled={busy}
               onValueChange={(value) => void update({ emailNotifications: value })}
@@ -259,7 +255,6 @@ export function SettingsView({
             <View style={styles.divider} />
             <SwitchRow
               label="プッシュ通知"
-              description="AIマッチングの始まりと、AIどうしの会話の進み具合（1日1通まで）・終わり、返事の期限、メッセージなどを、このアプリの通知でお知らせします（端末の設定で通知を許可したときだけ届きます）。"
               value={push}
               disabled={busy}
               onValueChange={(value) => void update({ pushNotifications: value })}
@@ -267,7 +262,6 @@ export function SettingsView({
             <View style={styles.divider} />
             <SwitchRow
               label="お相手探しをお休みする"
-              description="お休み中は、あなたのAIが新しいお相手と話しません。"
               value={paused}
               disabled={busy || !data.canPause}
               onValueChange={(value) => void update({ agentPaused: value })}
@@ -276,7 +270,6 @@ export function SettingsView({
             {/* お休み（新しいことを全部止める）とは別の設定。お休みの間に切り替えた分は、再開してから効く（設計判断 197） */}
             <SwitchRow
               label={AUTO_MATCHING_TEXT.settingLabel}
-              description={AUTO_MATCHING_TEXT.settingDescription}
               value={auto}
               disabled={busy || !data.canPause}
               onValueChange={(value) => void update({ autoMatching: value })}
@@ -289,50 +282,39 @@ export function SettingsView({
               disabled={busy || !data.canPause}
               onValueChange={(value) => void update({ discoverable: value })}
             />
+            {/* AIとの会話（設計判断 190）：運営が使えるようにしている間だけ出す（Web の設定と同じ） */}
+            {data.aiChatEnabled && data.canPause ? (
+              <>
+                <View style={styles.divider} />
+                <SwitchRow
+                  label={AI_CHAT_TEXT.settingLabel}
+                  value={aiChatOpen}
+                  disabled={busy}
+                  onValueChange={(value) => void update({ aiChatOpen: value })}
+                />
+              </>
+            ) : null}
           </Card>
+          <HelpLink to="settings" label="通知とお相手探しの設定" align="right" />
           {error?.section === "main" ? <Notice tone="danger">{error.message}</Notice> : null}
         </View>
       )}
 
-      {data.aiChatEnabled && data.canPause && !data.blocked ? (
-        // AIとの会話（設計判断 190）：運営が使えるようにしている間だけ出す（Web の設定と同じ）
+      {/* 会いたくない人（Web の設定と同じ）。知り合いを避ける（設計判断 207）は、審査待ちなど使い始める前から
+          登録できるよう、お休みできるかどうかによらず出す。ブロックの解除と、さがすで非表示にした人を戻す所
+          （設計判断 182）は、使い始めてから */}
+      {data.blocked || !(onOpenAcquaintances || blocksLink) ? null : (
         <View style={styles.section}>
-          <SectionTitle>{AI_CHAT_TEXT.settingTitle}</SectionTitle>
+          <SectionTitle>会いたくない人</SectionTitle>
           <Card>
-            <SwitchRow
-              label={AI_CHAT_TEXT.settingLabel}
-              description={AI_CHAT_TEXT.settingDescription}
-              value={aiChatOpen}
-              disabled={busy}
-              onValueChange={(value) => void update({ aiChatOpen: value })}
-            />
+            {onOpenAcquaintances ? (
+              <LinkRow label={ACQUAINTANCE_TEXT.title} onPress={onOpenAcquaintances} />
+            ) : null}
+            {onOpenAcquaintances && blocksLink ? <View style={styles.divider} /> : null}
+            {blocksLink ? <LinkRow label={BLOCK_LIST_TEXT.title} onPress={blocksLink} /> : null}
           </Card>
-          {error?.section === "aiChat" ? <Notice tone="danger">{error.message}</Notice> : null}
         </View>
-      ) : null}
-
-      {onOpenAcquaintances && !data.blocked ? (
-        // 知り合いを避ける（設計判断 207）。審査待ちなど、使い始める前から登録できるよう、
-        // お休みできるかどうかによらず出す（Web の設定と同じ）
-        <View style={styles.section}>
-          <SectionTitle>{ACQUAINTANCE_TEXT.title}</SectionTitle>
-          <Card>
-            <LinkRow label={ACQUAINTANCE_TEXT.settingsLink} onPress={onOpenAcquaintances} />
-          </Card>
-          <Muted>{ACQUAINTANCE_TEXT.settingsDescription}</Muted>
-        </View>
-      ) : null}
-
-      {onOpenBlocks && data.canPause && !data.blocked ? (
-        // ブロックの解除と、さがすで非表示にした人を戻す（設計判断 182。Web の設定と同じ条件）
-        <View style={styles.section}>
-          <SectionTitle>ブロックと非表示</SectionTitle>
-          <Card>
-            <LinkRow label={BLOCK_LIST_TEXT.title} onPress={onOpenBlocks} />
-          </Card>
-          <Muted>{BLOCK_LIST_TEXT.settingsDescription}</Muted>
-        </View>
-      ) : null}
+      )}
 
       {data.blocked ? null : (
         <View style={styles.section}>
@@ -345,10 +327,8 @@ export function SettingsView({
               disabled={busy}
               onValueChange={(value) => void update({ researchParticipation: value })}
             />
-            <View style={styles.divider} />
-            <LinkRow label={RESEARCH_TEXT.policyLink} onPress={() => onOpenPage(PATHS.privacy)} />
           </Card>
-          <Muted>{RESEARCH_TEXT.settingNote}</Muted>
+          <HelpLink to="research" label={RESEARCH_TEXT.settingLabel} align="right" />
           {error?.section === "research" ? <Notice tone="danger">{error.message}</Notice> : null}
         </View>
       )}
@@ -390,14 +370,11 @@ export function SettingsView({
           <Card>
             <LinkRow label="Google Play の定期購入を管理" onPress={onManageSubscription} />
           </Card>
-          <Text style={styles.body}>
-            解約やお支払い方法の変更は、Google Play の「定期購入」の画面でできます。
-          </Text>
         </View>
       ) : null}
 
       <View style={styles.section}>
-        <SectionTitle>規約とお問い合わせ</SectionTitle>
+        <SectionTitle>ヘルプと規約</SectionTitle>
         <Card>
           {PAGES.map(({ page, label }, index) => (
             <View key={page}>
@@ -595,21 +572,10 @@ function DeleteAccount({
 
   return (
     <Card>
-      <Text style={styles.strong}>退会すると、次の情報を削除し、ログインできなくなります。</Text>
-      <View>
-        {[
-          "プロフィールと質問票の回答",
-          "あなたのAI（自己紹介と話し方の設定）",
-          "プロフィール写真",
-        ].map((item) => (
-          <Text key={item} style={styles.body}>
-            ・{item}
-          </Text>
-        ))}
-      </View>
-      <Muted>
-        年齢確認の審査記録（書類の種類・審査日時）は、法令への対応のため残ります。書類の画像は残りません。
-      </Muted>
+      <Text style={styles.strong}>
+        プロフィール・質問票・あなたのAI・写真を削除し、ログインできなくなります。
+      </Text>
+      <HelpLink to="withdraw" label="退会" />
       {refund ? (
         <View style={styles.section}>
           <Notice title={refund.title}>{refund.text}</Notice>
@@ -618,8 +584,7 @@ function DeleteAccount({
           </Button>
         </View>
       ) : null}
-      <Text style={styles.strong}>よければ、退会の理由を教えてください（任意）</Text>
-      <Muted>あなたと結び付けずに残し、Sakini をよくするのに使います。</Muted>
+      <Text style={styles.strong}>退会の理由（任意）</Text>
       {WITHDRAWAL_REASONS.map((r) => (
         <Checkbox
           key={r.value}
@@ -639,7 +604,7 @@ function DeleteAccount({
         multiline
       />
       <Checkbox
-        label="退会すると元に戻せないことを理解しました"
+        label="元に戻せないことを理解しました"
         checked={acknowledged}
         onChange={setAcknowledged}
       />

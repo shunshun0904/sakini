@@ -53,7 +53,7 @@ export function AiReportAction({
   }
 
   if (done) {
-    return <Notice tone="ok">報告を受け付けました。運営が確認し、AI の改善に使います。</Notice>;
+    return <Notice tone="ok">報告を受け付けました。運営が確認します。</Notice>;
   }
   if (!open) {
     const link = <TextLink label={label} onPress={() => setOpen(true)} />;
@@ -61,10 +61,7 @@ export function AiReportAction({
   }
   return (
     <View style={styles.box}>
-      <Field
-        label="AI の内容を報告する理由"
-        help="不快な内容や、事実と違う内容を知らせてください。運営だけが確認します。"
-      >
+      <Field label="AI の内容を報告する理由" help="運営だけが確認します。">
         <View style={styles.choices} accessibilityRole="radiogroup">
           {AI_REPORT_CATEGORIES.map((c) => (
             <RadioRow

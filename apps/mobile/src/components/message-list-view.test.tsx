@@ -69,6 +69,6 @@ describe("MessageListView", () => {
 
   it("本マッチングがなければ案内する", async () => {
     await render(<MessageListView data={{ fresh: [], talks: [] }} onOpen={jest.fn()} />);
-    expect(screen.getByText(/まだ本マッチングしたお相手はいません/)).toBeTruthy();
+    expect(screen.getByText(/お互いに「いいね」すると、ここで話せます。/)).toBeTruthy();
   });
 });

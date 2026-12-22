@@ -77,6 +77,7 @@ export function SiteFooter() {
         ) : null}
         <nav className="flex flex-wrap gap-x-4 gap-y-2">
           <Link href={PATHS.pricing}>料金プラン</Link>
+          <Link href={PATHS.help}>ヘルプ</Link>
           <Link href={PATHS.terms}>利用規約</Link>
           <Link href={PATHS.privacy}>プライバシーポリシー</Link>
           <Link href={PATHS.about}>運営者情報</Link>

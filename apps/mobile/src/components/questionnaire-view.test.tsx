@@ -392,7 +392,7 @@ describe("QuestionnaireView：登録のあとの直しは段ごと", () => {
     await view;
     expect(screen.getByText("質問票の編集")).toBeTruthy();
     expect(screen.getByText(/^写真 1枚/)).toBeTruthy();
-    expect(screen.getByText("直した内容は、あなたのAIにも反映します")).toBeTruthy();
+    expect(screen.getByText("あなたのAIにも反映します")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "保存して戻る" }));
     expect(props.onFinish).toHaveBeenCalled();
   });

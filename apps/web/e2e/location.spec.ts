@@ -154,7 +154,7 @@ test("設定の位置情報：説明を読んで同意すると、おおよそ�
   // 既定はオフ。押すと、使う前の説明が出る（まだ場所は取らない）
   await page.getByRole("button", { name: "位置情報を使う", exact: true }).click();
   await expect(page.getByText("位置情報を使う前に")).toBeVisible();
-  await expect(page.getByText("正確な場所は送りません")).toBeVisible();
+  await expect(page.getByText("約2km四方に丸めた、おおよその場所だけ。")).toBeVisible();
   const { count: before } = await admin
     .from("user_locations")
     .select("user_id", { count: "exact", head: true })

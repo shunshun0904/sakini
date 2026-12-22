@@ -40,9 +40,9 @@ export function parseWebPushToken(token: string): WebPushSubscription | null {
 
 export const WEB_PUSH_TEXT = {
   title: "iPhoneに通知を届ける",
-  description: "AIマッチングやメッセージが届いたら、iPhoneの通知でお知らせします。",
+  description: "AIマッチングやメッセージをお知らせします。",
   /** ホーム画面に追加していない人への手順 */
-  installLead: "iPhoneで通知を受け取るには、Sakiniをホーム画面に追加してください。",
+  installLead: "Sakiniをホーム画面に追加すると使えます。",
   installSummary: "追加のしかた",
   installSteps: [
     "Safariでこの画面を開き、「共有」を押す（ページメニューの中にあることもあります）",

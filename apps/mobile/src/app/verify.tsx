@@ -101,9 +101,7 @@ export default function VerifyScreen() {
           ログインする
         </Button>
       </Card>
-      <Muted>
-        メールのボタンを押すと、ブラウザ（Web）でログインします。アプリでは確認コードを使ってください。
-      </Muted>
+      <Muted>アプリでは、メールのボタンではなく確認コードを使ってください。</Muted>
       {captcha.view}
       <Button variant="text" onPress={() => void resend()} loading={resending}>
         コードを送り直す

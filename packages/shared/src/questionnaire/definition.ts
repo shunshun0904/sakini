@@ -89,14 +89,13 @@ export const QUESTIONNAIRE: readonly QuestionnaireStep[] = [
   {
     id: "basic",
     title: "基本情報",
-    description:
-      "あなたのことを教えてください。ニックネーム以外は、あなたのAIが話すときの材料になります。",
+    description: "あなたのAIが話す材料になります。",
     questions: [
       {
         id: "display_name",
         type: "text",
         label: "ニックネーム",
-        help: "AIマッチングしたお相手に表示されます。本名や連絡先は入れないでください。",
+        help: "お相手に表示されます。本名や連絡先は入れないでください。",
         required: true,
         minLength: 1,
         maxLength: 20,
@@ -195,7 +194,7 @@ export const QUESTIONNAIRE: readonly QuestionnaireStep[] = [
         id: "interests",
         type: "multi",
         label: "趣味・好きなこと",
-        help: "5つまで選べます。3つ以上あると、お相手と共通の話題が見つかりやすくなります。",
+        help: "5つまで選べます。",
         required: true,
         minSelected: 1,
         maxSelected: 5,
@@ -224,7 +223,7 @@ export const QUESTIONNAIRE: readonly QuestionnaireStep[] = [
         id: "self_intro",
         type: "text",
         label: "自己紹介",
-        help: "あなたのAIが、あなたらしく話すための材料になります。100文字以上あると、あなたのことがより伝わります。連絡先や、勤務先・学校の名前は書かないでください。",
+        help: "100文字以上がおすすめです。連絡先や、勤務先・学校の名前は書かないでください。",
         required: true,
         minLength: 30,
         maxLength: 400,
@@ -237,8 +236,7 @@ export const QUESTIONNAIRE: readonly QuestionnaireStep[] = [
   {
     id: "preferences",
     title: "希望条件",
-    description:
-      "お相手に希望することです。年齢・居住地・「譲れない」とした条件は、あなたのAIが話すお相手を選ぶときの絞り込みに使います。",
+    description: "お相手に希望することです。",
     questions: [
       {
         id: "partner_age_range",
@@ -254,7 +252,7 @@ export const QUESTIONNAIRE: readonly QuestionnaireStep[] = [
         id: "partner_prefectures",
         type: "prefectures",
         label: "お相手の居住地",
-        help: "ここに住んでいる人を優先して紹介します。遠くても、ほかの相性がよければ紹介します。",
+        help: "近い人を優先します。遠い人も紹介することがあります。",
         required: true,
         hardConstraint: true,
       },
@@ -307,7 +305,7 @@ export const QUESTIONNAIRE: readonly QuestionnaireStep[] = [
         id: "dealbreakers_note",
         type: "text",
         label: "その他、譲れない条件",
-        help: "AIが相性を判定するときに重視します（会話相手の絞り込みには使いません）。",
+        help: "AIが相性を見るときに重視します。",
         required: false,
         maxLength: 200,
         multiline: true,
@@ -317,8 +315,7 @@ export const QUESTIONNAIRE: readonly QuestionnaireStep[] = [
   {
     id: "values",
     title: "価値観",
-    description:
-      "暮らし方や人との関わり方についての考えです。AIが相性を判定するときの材料になります。",
+    description: "AIが相性を見る材料になります。",
     questions: [
       {
         id: "life_priorities",
@@ -398,7 +395,7 @@ export const QUESTIONNAIRE: readonly QuestionnaireStep[] = [
         id: "values_note",
         type: "text",
         label: "大切にしている考えや、こだわり",
-        help: "答えると、あなたのAIがあなたの価値観をふまえて話せるようになります。",
+        help: "あなたの価値観をふまえて話せるようになります。",
         required: false,
         maxLength: 300,
         multiline: true,
@@ -408,8 +405,7 @@ export const QUESTIONNAIRE: readonly QuestionnaireStep[] = [
   {
     id: "style",
     title: "会話スタイル",
-    description:
-      "あなたのAIの話し方を決めます。普段のメッセージの書き方に近いものを選んでください。",
+    description: "ふだんのメッセージに近いものを選んでください。",
     questions: [
       {
         id: "tone",
@@ -461,7 +457,7 @@ export const QUESTIONNAIRE: readonly QuestionnaireStep[] = [
         id: "strictness",
         type: "single",
         label: "あなたのAIの答え方",
-        help: "質問票に書いていないことを、お相手のAIに聞かれたときの答え方です。きっちり：「本人に聞いてみます」と答えます。ふつう：好みや気持ちは、あなたの答えから推して「たぶん〜」と答えます。ノリ重視：推して、楽しく話をふくらませます。どれを選んでも、経歴・住まい・家族などの事実は作りません。選ばないときは「ふつう」です。",
+        help: "質問票にないことを聞かれたときの答え方です。迷ったら「ふつう」で。",
         required: false,
         options: [
           { value: "strict", label: "きっちり" },
@@ -473,7 +469,7 @@ export const QUESTIONNAIRE: readonly QuestionnaireStep[] = [
         id: "favorite_topics",
         type: "multi",
         label: "話したい話題",
-        help: "5つまで選べます。選ぶと、あなたのAIがお相手との会話で取り上げます。",
+        help: "5つまで。あなたのAIが会話で取り上げます。",
         required: false,
         maxSelected: 5,
         options: [

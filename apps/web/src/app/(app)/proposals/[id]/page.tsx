@@ -21,6 +21,7 @@ import {
   talkStatus,
   truncateAiReportExcerpt,
 } from "@sakini/shared";
+import { HelpLink } from "@/components/help-link";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { AiChatTurnList } from "@/components/ai-chat-turns";
 import { AiReport } from "@/components/ai-report";
@@ -252,22 +253,16 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
             {TALK_TEXT.progress(talkDay, talkDays)}
           </p>
           <p>
-            {TALK_TEXT.schedule}
-            {view === "awaiting_you"
-              ? canLikeNow || !proposal.likes_from
+            {view !== "awaiting_you"
+              ? TALK_TEXT.schedule
+              : canLikeNow || !proposal.likes_from
                 ? TALK_TEXT.likesOpenDuringTalk
-                : `${TALK_TEXT.likesFrom(proposal.likes_from)}${TALK_TEXT.declineAnytime}`
-              : null}
-            {TALK_TEXT.impressionLater}
+                : TALK_TEXT.likesFrom(proposal.likes_from)}
           </p>
         </div>
       ) : null}
       {talk === "ended" && view === "awaiting_you" ? (
-        <Alert title={TALK_TEXT.ended}>
-          {reasons.length > 0 || compatibility !== null
-            ? "会話の全体と「AIの感想」を読んで、本マッチングするか決めましょう。"
-            : "会話の全体を読んで、本マッチングするか決めましょう。"}
-        </Alert>
+        <Alert title={TALK_TEXT.ended}>会話を読んで、気になったら「いいね」。</Alert>
       ) : null}
 
       {view === "awaiting_partner" ? (
@@ -283,7 +278,7 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
             <p className="mt-1">
               {talk === "talking"
                 ? TALK_TEXT.likedDuringTalk(name)
-                : `${name}さんの返事を待っています。お互いに「いいね」したら本マッチング。メールとアプリでお知らせします（期限：${formatJstMoment(proposal.expires_at)}）。`}
+                : `${name}さんの返事を待っています（${formatJstMoment(proposal.expires_at)}まで）。`}
             </p>
           </div>
         </div>
@@ -321,10 +316,12 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
             </h2>
             {compatibility !== null ? <CompatibilityBadge percent={compatibility} /> : null}
           </div>
-          <p className="text-xs text-muted">
-            {TALK_TEXT.impressionLead}
-            {compatibility !== null ? `相性の％は、${COMPATIBILITY_TEXT.note}` : null}
-          </p>
+          {compatibility !== null ? (
+            <p className="text-xs text-muted">
+              相性の％は、{COMPATIBILITY_TEXT.note}
+              <HelpLink to="compatibility" label="相性の％" className="ml-1 text-xs" />
+            </p>
+          ) : null}
           {reasons.length > 0 ? (
             <ul className="space-y-2.5 text-sm">
               {reasons.map((r, i) => (
@@ -349,7 +346,7 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
         <Card className="space-y-2">
           <h2 className="font-bold">自己紹介</h2>
           <p className="whitespace-pre-line text-sm leading-relaxed">{counterpart.persona_text}</p>
-          <p className="text-xs text-muted">質問票の回答をもとに、AIがまとめました。</p>
+          <p className="text-xs text-muted">AIがまとめた紹介文です。</p>
           <AiReport
             target={{
               source: "profile",
@@ -404,7 +401,7 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
         <Card className="space-y-4">
           <div className="space-y-2">
             <h2 className="font-bold">{AI_CHAT_TEXT.receivedTitle(name)}</h2>
-            <p className="text-sm leading-relaxed text-muted">{AI_CHAT_TEXT.receivedLead(name)}</p>
+            <p className="text-sm leading-relaxed text-muted">{AI_CHAT_TEXT.receivedLead}</p>
           </div>
           <AiChatTurnList
             turns={aiChat.received}
