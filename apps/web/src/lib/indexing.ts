@@ -17,6 +17,7 @@ export function siteIndexingEnabled(): boolean {
 export const INDEXABLE_PATHS = [
   PATHS.top,
   PATHS.pricing,
+  PATHS.trial,
   PATHS.about,
   PATHS.safety,
   PATHS.terms,

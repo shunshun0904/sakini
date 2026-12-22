@@ -5,7 +5,7 @@
  *   pnpm --filter @sakini/web build && pnpm --filter @sakini/web start   # 別の端末で
  *   node apps/web/scripts/render-link-images.mjs [http://localhost:3000]
  *
- * public/share/top.jpg（トップなど）と public/share/invite.jpg（招待）を書き出す。
+ * public/share の top.jpg（トップなど）・try.jpg（登録の前に試せる見本）・invite.jpg（招待）を書き出す。
  * 絵の中の文を変えたら、作り直してコミットする。宣伝に当たるので、18歳未満は利用できないことを必ず入れる
  */
 import { readFile } from "node:fs/promises";
@@ -28,6 +28,11 @@ const IMAGES = {
     pill: "次世代マッチングアプリ",
     title: `出会う前に、<br><b>AIどうし</b>が<br>話しておく。`,
     lead: "会話を読んで、気になったら「いいね」。",
+  },
+  try: {
+    pill: "登録しないで試せる",
+    title: `あなたのAIは、<br>どんな<b>話し方</b>？`,
+    lead: "7問に答えると、話し方と会話の見本が出ます。",
   },
   invite: {
     pill: "友だちからの招待",

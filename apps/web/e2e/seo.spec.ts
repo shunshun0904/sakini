@@ -49,6 +49,7 @@ test.describe("リンクを貼ったときの紹介（設計判断 246）", () =
   for (const [path, title, image] of [
     ["/", "Sakini — 次世代マッチングアプリ", "/share/top.jpg"],
     ["/pricing", "料金プラン | Sakini", "/share/top.jpg"],
+    ["/try", "あなたのAIの話し方を試す | Sakini", "/share/try.jpg"],
     ["/invite/ABCD2345", "友だちからの招待 | Sakini", "/share/invite.jpg"],
   ] as const) {
     test(`${path} に題・説明・大きな絵が付き、絵を開ける`, async ({ page, request }) => {
