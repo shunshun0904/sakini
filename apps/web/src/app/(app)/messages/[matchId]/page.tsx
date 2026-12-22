@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { MEMBERSHIP_PRICE_LABEL, PATHS } from "@sakini/shared";
+import { CHAT_PAGE_SIZE, MEMBERSHIP_PRICE_LABEL, PATHS } from "@sakini/shared";
 import { toReasons } from "@/lib/interests";
 import { requirePageAccess } from "@/lib/onboarding";
 import { avatarPhotoUrls } from "@/lib/photos";
@@ -39,7 +39,7 @@ export default async function MatchMessagesPage(props: PageProps<"/messages/[mat
       .select(CHAT_MESSAGE_COLUMNS)
       .eq("match_id", matchId)
       .order("created_at", { ascending: false })
-      .limit(200),
+      .limit(CHAT_PAGE_SIZE),
     // お相手のプロフィール（提案の画面）へのリンクに使う、自分宛ての提案
     supabase
       .from("proposals")
@@ -61,6 +61,8 @@ export default async function MatchMessagesPage(props: PageProps<"/messages/[mat
   if (latestResult.error) throw latestResult.error;
 
   const name = detail.counterpart_name ?? "お相手";
+  // やり取りが止まっているかを見る時刻（サーバーとブラウザで同じ案を描くように、ここで決めて渡す）
+  const openedAt = new Date().getTime();
   return (
     <ChatRoom
       matchId={matchId}
@@ -72,6 +74,8 @@ export default async function MatchMessagesPage(props: PageProps<"/messages/[mat
       profileHref={proposalResult.data ? `${PATHS.proposals}/${proposalResult.data.id}` : null}
       topics={toReasons(judgmentResult.data?.[0]?.reasons)}
       initialMessages={(latestResult.data ?? []).reverse()}
+      initialHasOlder={(latestResult.data ?? []).length === CHAT_PAGE_SIZE}
+      openedAt={openedAt}
       closed={detail.status !== "active"}
       locked={locked}
       lockedUnread={unread}

@@ -42,7 +42,7 @@ insert into public.matches (id, user_a, user_b, session_id)
 values ('9d3a0001-0000-0000-0000-000000000000', '9d000001-0000-0000-0000-000000000001',
         '9d000002-0000-0000-0000-000000000002', '9d5e0001-0000-0000-0000-000000000000');
 
--- A が送ったメッセージの id（利用者は id を決めて書けないので、書いた後に読む）
+-- A が送ったメッセージの id（書いた後に読む）
 create function pg_temp.from_a()
 returns uuid
 language sql
@@ -202,6 +202,31 @@ select is(
   0,
   'メッセージは Postgres Changes では配らない'
 );
+
+-- 送る側が決めた id（設計判断 253）：同じ id で送り直しても二重に届かない。id のほかは決められない
+set local role authenticated;
+set local request.jwt.claims to '{"sub":"9d000001-0000-0000-0000-000000000001","role":"authenticated"}';
+select lives_ok(
+  $$insert into public.messages (id, match_id, sender_id, body)
+    values ('9d6d0001-0000-0000-0000-000000000000', '9d3a0001-0000-0000-0000-000000000000',
+            '9d000001-0000-0000-0000-000000000001', '送り直しの確かめ')$$,
+  'id を決めて送れる'
+);
+select throws_ok(
+  $$insert into public.messages (id, match_id, sender_id, body)
+    values ('9d6d0001-0000-0000-0000-000000000000', '9d3a0001-0000-0000-0000-000000000000',
+            '9d000001-0000-0000-0000-000000000001', '送り直しの確かめ')$$,
+  '23505', null,
+  '同じ id では二重に書けない'
+);
+select throws_ok(
+  $$insert into public.messages (id, match_id, sender_id, body, created_at)
+    values ('9d6d0002-0000-0000-0000-000000000000', '9d3a0001-0000-0000-0000-000000000000',
+            '9d000001-0000-0000-0000-000000000001', '過去の日付', '2026-01-01T00:00:00Z')$$,
+  '42501', null,
+  '送った時刻は決められない'
+);
+reset role;
 
 select * from finish();
 rollback;

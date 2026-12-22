@@ -1,21 +1,29 @@
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { randomUUID } from "expo-crypto";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import {
   CHAT_EVENTS,
   CHAT_MESSAGE_COLUMNS,
+  CHAT_PAGE_SIZE,
+  chatCatchUpSince,
   chatEventMessageId,
   chatTopic,
+  createChatOutbox,
   mergeChatMessages,
   messageSendErrorText,
   replaceChatMessage,
   type ChatMessage,
+  type OutgoingMessage,
 } from "@sakini/shared";
 import type { AppApi } from "./api";
 import { markMatchRead } from "./messages";
 import { clearOpenChat, setOpenChat } from "./push";
 import type { AppSupabase } from "./supabase";
+
+/** 取り直しで1回に読む数 */
+const CATCH_UP_SIZE = 200;
 
 /**
  * 本マッチング後のやり取り（Web の messages/[matchId]/chat-room.tsx と同じ流れ）。
@@ -25,6 +33,7 @@ import type { AppSupabase } from "./supabase";
  *   - アプリが前面に戻ったら、届いていた分を取り直して既読にする（裏にいる間は接続が切れることがある。
  *     ほかの端末から自分が送った分も、新しいメッセージの知らせはお相手にだけ届くので、ここで取る）
  *   - 開いている間に届いた、このチャットのプッシュ通知は画面の上に出さない（設計判断 178）
+ *   - 送った文はすぐ吹き出しに出し（pending）、裏で順に送る（設計判断 253）
  *   - 送れたら、お相手の端末へすぐプッシュ通知で知らせるよう API に頼む（設計判断 178）
  * 読む権利がない（鍵の画面）ときは、本文を受け取れないので購読も既読もしない。
  */
@@ -34,21 +43,31 @@ export function useChatRoom({
   matchId,
   me,
   initialMessages,
+  initialHasOlder,
   locked,
+  onEnded,
 }: {
   supabase: AppSupabase;
   api: Pick<AppApi, "notifyMessage">;
   matchId: string;
   me: string;
   initialMessages: ChatMessage[];
+  /** 読んだ分より前のメッセージがありそうか */
+  initialHasOlder: boolean;
   locked: boolean;
+  /** 送ろうとしたら、もう終わっていた（お相手が本マッチングを終えたなど） */
+  onEnded: () => void;
 }) {
   const [messages, setMessages] = useState(initialMessages);
   const messagesRef = useRef(initialMessages);
+  const [pending, setPending] = useState<OutgoingMessage[]>([]);
+  const [hasOlder, setHasOlder] = useState(initialHasOlder);
+  const onEndedRef = useRef(onEnded);
 
   useEffect(() => {
     messagesRef.current = messages;
-  }, [messages]);
+    onEndedRef.current = onEnded;
+  }, [messages, onEnded]);
 
   const addMessages = useCallback((rows: ChatMessage[]) => {
     setMessages((prev) => mergeChatMessages(prev, rows));
@@ -69,18 +88,24 @@ export function useChatRoom({
 
       // 購読が有効になるまで（と、アプリが裏にいた間）に届いたメッセージを取り直す
       const catchUp = async () => {
-        const last = messagesRef.current.at(-1)?.created_at;
-        let query = supabase
-          .from("messages")
-          .select(CHAT_MESSAGE_COLUMNS)
-          .eq("match_id", matchId)
-          .order("created_at")
-          .limit(200);
-        if (last) query = query.gte("created_at", last);
-        const { data } = await query;
-        if (cancelled || !data || data.length === 0) return;
-        addMessages(data);
-        if (data.some((m) => m.sender_id !== me)) markRead();
+        let since = chatCatchUpSince(messagesRef.current, me);
+        for (;;) {
+          let query = supabase
+            .from("messages")
+            .select(CHAT_MESSAGE_COLUMNS)
+            .eq("match_id", matchId)
+            .order("created_at")
+            .limit(CATCH_UP_SIZE);
+          if (since) query = query.gte("created_at", since);
+          const { data } = await query;
+          if (cancelled || !data || data.length === 0) return;
+          const known = new Set(messagesRef.current.map((m) => m.id));
+          addMessages(data);
+          if (data.some((m) => m.sender_id !== me && !known.has(m.id))) markRead();
+          // 1回で読み切れないほど届いていたら、続きを読む
+          if (data.length < CATCH_UP_SIZE) return;
+          since = data.at(-1)!.created_at;
+        }
       };
 
       // 知らせの id のメッセージを、RLS 付きで読む（本文は Realtime に流さない。読む権利がなければ何も返らない）
@@ -157,25 +182,54 @@ export function useChatRoom({
     }, [supabase, matchId, me, locked, addMessages]),
   );
 
-  /** 送る。送れなかったら理由の文言を返す */
-  const send = useCallback(
-    async (body: string): Promise<string | null> => {
-      const { data, error } = await supabase
-        .from("messages")
-        .insert({ match_id: matchId, sender_id: me, body })
-        .select(CHAT_MESSAGE_COLUMNS)
-        .single();
-      if (error) return messageSendErrorText(error);
-      if (data) {
-        addMessages([data]);
+  const [outbox] = useState(() =>
+    createChatOutbox({
+      newId: randomUUID,
+      insert: (message, signal) =>
+        supabase
+          .from("messages")
+          .insert({ ...message, match_id: matchId, sender_id: me })
+          .select(CHAT_MESSAGE_COLUMNS)
+          .abortSignal(signal)
+          .single(),
+      find: (id) =>
+        supabase
+          .from("messages")
+          .select(CHAT_MESSAGE_COLUMNS)
+          .eq("id", id)
+          .eq("match_id", matchId)
+          .eq("sender_id", me)
+          .maybeSingle(),
+      onChange: setPending,
+      onSent: (message) => {
+        addMessages([message]);
         // お相手の端末へすぐプッシュ通知で知らせる（設計判断 178）。待たずに戻り、失敗しても何も出さない
         // （15分読まれなければ、10分ごとのジョブがメールとプッシュ通知で知らせる）
-        api.notifyMessage(data.id).catch(() => undefined);
-      }
-      return null;
-    },
-    [supabase, api, matchId, me, addMessages],
+        api.notifyMessage(message.id).catch(() => undefined);
+      },
+      onFailed: (error) => {
+        if (error.code === "42501") onEndedRef.current();
+        return messageSendErrorText(error);
+      },
+    }),
   );
 
-  return { messages, send };
+  /** 前のメッセージを読んで足す。読めなかったら false */
+  const loadOlder = useCallback(async (): Promise<boolean> => {
+    const oldest = messagesRef.current[0]?.created_at;
+    if (!oldest) return true;
+    const { data, error } = await supabase
+      .from("messages")
+      .select(CHAT_MESSAGE_COLUMNS)
+      .eq("match_id", matchId)
+      .lt("created_at", oldest)
+      .order("created_at", { ascending: false })
+      .limit(CHAT_PAGE_SIZE);
+    if (error) return false;
+    addMessages(data);
+    setHasOlder(data.length === CHAT_PAGE_SIZE);
+    return true;
+  }, [supabase, matchId, addMessages]);
+
+  return { messages, pending, hasOlder, loadOlder, outbox };
 }

@@ -77,6 +77,20 @@ export function messageCautionNote(message: ChatMessage, me: string): string | n
 /** 1通の長さの上限（DB の messages.body の制約と同じ） */
 export const MESSAGE_MAX_LENGTH = 2000;
 
+/**
+ * 1回に読むメッセージの数。最初は新しいほうからこの数だけ読み、前の分は「前のメッセージを読む」で足す
+ * （設計判断 253。はじめに出す量を減らして、画面を軽くする）
+ */
+export const CHAT_PAGE_SIZE = 50;
+
+/**
+ * 取り直しを始める時刻：お相手から届いた最後のメッセージ（なければ、読んである最初のもの）。
+ * 自分の送った分を起点にすると、接続が切れている間にお相手から届いた、それより前のものを取りこぼす
+ */
+export function chatCatchUpSince(messages: ChatMessage[], me: string): string | null {
+  return (messages.findLast((m) => m.sender_id !== me) ?? messages[0])?.created_at ?? null;
+}
+
 /** 届いたメッセージを、重複を除いて時刻順に加える（新しいものがなければ元の配列のまま） */
 export function mergeChatMessages(prev: ChatMessage[], rows: ChatMessage[]): ChatMessage[] {
   const known = new Set(prev.map((m) => m.id));

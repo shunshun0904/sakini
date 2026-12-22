@@ -3,6 +3,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { devices, expect, test, type Page } from "@playwright/test";
 import {
+  CHAT_TEXT,
   END_MATCH_TEXT,
   HIDDEN_MESSAGE_BODY,
   MESSAGE_CAUTION_NOTES,
@@ -158,6 +159,12 @@ async function pauseLeftoverMembers(keep: string[]): Promise<void> {
  */
 function chatHistory(page: Page) {
   return page.getByRole("list", { name: "これまでのメッセージ" });
+}
+
+/** 吹き出しは送り終える前に出る（設計判断 253）ので、次へ進む前に、サーバーに届いたことを確かめる */
+async function expectSent(page: Page) {
+  await expect(chatHistory(page).getByText(CHAT_TEXT.sending)).toHaveCount(0);
+  await expect(chatHistory(page).getByRole("alert")).toHaveCount(0);
 }
 
 /** days 日前の日時（ISO 形式） */
@@ -535,6 +542,7 @@ test.describe("M3：日次バッチから AIマッチング・数晩の会話・
     await page.getByLabel("メッセージを入力").fill("はじめまして、あおいです。");
     await page.getByRole("button", { name: "送信" }).click();
     await expect(chatHistory(page).getByText("はじめまして、あおいです。")).toBeVisible();
+    await expectSent(page);
 
     // 8. かなた：届いたことと件数は分かるが、読むには有料会員が必要
     await bPage.reload();
@@ -564,6 +572,7 @@ test.describe("M3：日次バッチから AIマッチング・数晩の会話・
     await bPage.getByLabel("メッセージを入力").fill("はじめまして、かなたです。");
     await bPage.getByRole("button", { name: "送信" }).click();
     await expect(chatHistory(bPage).getByText("はじめまして、かなたです。")).toBeVisible();
+    await expectSent(bPage);
 
     // 10. あおい：画面下のタブとメッセージ一覧に未読が出る。開くと読め、未読は消える
     await page.reload();
@@ -963,6 +972,7 @@ test.describe("本マッチングを終える（設計判断 81）", () => {
       await page.getByLabel("メッセージを入力").fill("週末は美術館に行きました");
       await page.getByRole("button", { name: "送信" }).click();
       await expect(history.getByText("週末は美術館に行きました")).toBeVisible();
+      await expectSent(page);
       await page.getByRole("button", { name: "メニュー" }).click();
       await page.getByRole("button", { name: END_MATCH_TEXT.action }).click();
       await expect(page.getByText(END_MATCH_TEXT.confirm("れん"))).toBeVisible();
