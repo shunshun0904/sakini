@@ -3,6 +3,7 @@ import {
   PATHS,
   RESEARCH_POLICY_ANCHOR,
   TERMS_VERSION,
+  UPCOMING_TERMS_REVISION,
   appViewPath,
   type AppWebPage,
 } from "@sakini/shared";
@@ -126,7 +127,11 @@ export default async function PrivacyPage() {
   // アプリ（Android）で Google アナリティクス for Firebase を使っているか（設計判断 134）
   const appAnalytics = publicEnv.appAnalyticsEnabled;
   return (
-    <LegalPage title="プライバシーポリシー" updatedAt={TERMS_VERSION}>
+    <LegalPage
+      title="プライバシーポリシー"
+      updatedAt={TERMS_VERSION}
+      upcoming={UPCOMING_TERMS_REVISION}
+    >
       <section>
         <h2>1. 取得する情報</h2>
         <ul>
