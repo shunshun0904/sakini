@@ -54,6 +54,7 @@ export * from "./questionnaire/validate";
 export * from "./sign-out";
 export * from "./signed-urls";
 export * from "./storage";
+export * from "./terms-revision";
 export * from "./time";
 export * from "./waiting-home";
 export * from "./withdrawal";

@@ -1,5 +1,11 @@
 import type { Metadata } from "next";
-import { MEMBERSHIP_REFUND_FORMULA, MINIMUM_AGE, PATHS, TERMS_VERSION } from "@sakini/shared";
+import {
+  MEMBERSHIP_REFUND_FORMULA,
+  MINIMUM_AGE,
+  PATHS,
+  TERMS_VERSION,
+  UPCOMING_TERMS_REVISION,
+} from "@sakini/shared";
 import { LegalPage } from "@/components/legal-page";
 import { publicPageMetadata } from "@/lib/indexing";
 
@@ -27,7 +33,7 @@ export const metadata: Metadata = publicPageMetadata(PATHS.terms, { title: "利�
  */
 export default function TermsPage() {
   return (
-    <LegalPage title="利用規約" updatedAt={TERMS_VERSION}>
+    <LegalPage title="利用規約" updatedAt={TERMS_VERSION} upcoming={UPCOMING_TERMS_REVISION}>
       <section>
         <h2>第1条（適用）</h2>
         <p>本規約は、Sakini（サキニ。以下「本サービス」）の利用に関する条件を定めるものです。</p>

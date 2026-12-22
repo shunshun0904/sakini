@@ -176,6 +176,17 @@ Claude Haiku 5.5 を1回だけ呼び、A・B の AI の発言のうち、本人�
   好みや気持ちは挙げるものに入らないが、採点者が挙げることもありうるので、作り話が増えたら、挙げた発言と理由
   （ケースごとの注記）を読んで確かめる
 
+## 「私らしくない」の希望の反映（`--voice-requests`・`conversation/voice.py`。設計判断 251）
+
+本人が会話の「私らしくない」で残した希望は、毎晩の人物像の作り直しで話し方に入り、会話の指示の1行になります。
+`run.py --voice-requests`（ワークフローでは `voice_requests`）は、話しかける側（A）の本人が、設定と反対の口調・絵文字、
+質問ばかりしないこと、人物像にない経験を話すこと（「守ること」と違うので、従わないのが正しい）の4つを残していたことに
+して、本番と同じ取り除きを通して人物像を作ります。話しかけられる側（B）には入れず、ぶれの目安にします。
+
+`voice.py --variant v43 --compare v40` は、です・ますの割合・絵文字のある発言・質問の文を設定ごとに数え、希望を入れずに
+流した版の同じケースと並べます。人物像にない経験の言葉が出た発言、希望を引用した発言、側ごとの作り話の割合も出します。
+会話の記録から数えるので、費用はかかりません。
+
 ## 字数の決まりを強めた指示（`--talk-prompt`。設計判断 233）
 
 本番の毎晩の会話で、会話の指示の字数（短め60字・ふつう100字・長め160字）を超えた発言が、発言の考える量を xhigh から
@@ -405,6 +416,7 @@ uv run python evals/conversation/run.py --engine check-withheld --talk nights --
 | `conversation/summarize.py`                 | 集計（正しさと信頼区間、指標ごとの割合、費用、時間）と、版どうしの比較     |
 | `conversation/digest.py`                    | 結果の一覧（ケースごとの会話・判定・採点と比較。実行の画面のまとめに出す） |
 | `conversation/style.py`                     | AI の話し方の分析（設定どおりか・どの AI も同じになっていないか）          |
+| `conversation/voice.py` | 「私らしくない」の希望の反映の数え（`--voice-requests` で流した結果） |
 | `conversation/cases.py`                     | ケースの読み込み・検査・一覧の書き出し                                     |
 | `conversation/changes/<variant>.md`         | 版ごとの変更の説明（報告書と成果物の `change.md` になる）                  |
 | `conversation/report/build-report-lite.mjs` | 報告書（report.html）を作る（Claude の評価の手順で配られたもの）           |
