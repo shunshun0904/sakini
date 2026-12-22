@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+from sakini_worker.safety import safe_name
+
 
 @dataclass(frozen=True)
 class ProfileFacts:
@@ -14,6 +16,10 @@ class ProfileFacts:
     seeking_gender: str | None
     birth_date: str | None
     prefecture: str | None
+
+    def __post_init__(self) -> None:
+        # 人物像を書く指示と人物像の文に入るので、作るときに整える（設計判断 237）
+        object.__setattr__(self, "display_name", safe_name(self.display_name))
 
 
 @dataclass(frozen=True)

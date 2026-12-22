@@ -8,6 +8,7 @@ from typing import Any
 from sakini_worker.persona.base import GeneratedPersona, ProfileFacts
 from sakini_worker.persona.questions import option_label, option_labels, questions_by_id
 from sakini_worker.prefectures import describe_prefectures
+from sakini_worker.safety import safe_name
 
 
 def _text(answers: dict[str, Any], key: str) -> str:
@@ -28,7 +29,7 @@ class TemplatePersonaGenerator:
     version = "0.2.0"
 
     def generate(self, profile: ProfileFacts, answers: dict[str, Any]) -> GeneratedPersona:
-        name = profile.display_name or _text(answers, "display_name") or "わたし"
+        name = profile.display_name or safe_name(_text(answers, "display_name")) or "わたし"
 
         basics = [
             option_label("occupation", answers.get("occupation")),

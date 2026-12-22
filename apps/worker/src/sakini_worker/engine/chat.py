@@ -33,6 +33,7 @@ from sakini_worker.engine.claude import (
     concerns_of,
 )
 from sakini_worker.engine.prompts import AI_CHAT_PROMPT_VERSIONS, ai_chat_system_prompt
+from sakini_worker.safety import safe_name
 from sakini_worker.thinking import thinking_off
 
 # 話す人のメッセージの確かめで、書き写し（excerpt）が今回のメッセージから取ったものとみなす割合。
@@ -163,7 +164,7 @@ class ClaudeAiChatResponder:
         usage = _Usage()
         system = ai_chat_system_prompt(
             context.owner,
-            context.talker_name,
+            safe_name(context.talker_name),
             context.owner_side,
             context.ai_messages,
             version=self.prompt,
