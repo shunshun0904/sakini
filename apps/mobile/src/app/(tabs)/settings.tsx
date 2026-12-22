@@ -139,6 +139,7 @@ export default function SettingsScreen() {
           onRegisterEmail={() => router.push("/onboarding/email")}
           onManageSubscription={manageSubscription ? () => void manageSubscription() : null}
           onOpenBlocks={() => router.push("/blocks")}
+          onOpenPromise={() => router.push("/ai-promise")}
           onOpenAcquaintances={() => router.push("/acquaintances")}
           location={{
             // 説明に同意したあとに、はじめて端末の許可を求める（設計判断 118）

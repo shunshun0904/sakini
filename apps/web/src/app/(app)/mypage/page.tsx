@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ComponentType, SVGProps } from "react";
 import {
+  AI_PROMISE_TEXT,
   MEMBERSHIP_LONG_PLANS_NOTE,
   MEMBERSHIP_PRICE_INLINE,
   MEMBERSHIP_PRICE_LABEL,
@@ -210,6 +211,7 @@ export default async function MyPage(props: PageProps<"/mypage">) {
             note: "自己紹介と話し方、サンプル会話",
             icon: SparkleIcon,
           },
+          { href: PATHS.promise, label: AI_PROMISE_TEXT.link, note: AI_PROMISE_TEXT.linkNote },
           { href: PATHS.proposals, label: "これまでのお相手", icon: HeartIcon },
           { href: PATHS.messages, label: "メッセージ", icon: ChatIcon },
         ]}

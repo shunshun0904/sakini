@@ -18,6 +18,7 @@ export const INDEXABLE_PATHS = [
   PATHS.top,
   PATHS.pricing,
   PATHS.trial,
+  PATHS.promise,
   PATHS.about,
   PATHS.safety,
   PATHS.terms,

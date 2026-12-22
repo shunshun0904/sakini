@@ -34,6 +34,7 @@ describe("検索への掲載（設計判断 120）", () => {
         "/",
         "/pricing",
         "/try",
+        "/promise",
         "/about",
         "/safety",
         "/terms",

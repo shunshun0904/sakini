@@ -1,4 +1,4 @@
-import { MINOR_PROHIBITED_NOTICE } from "@sakini/shared";
+import { AI_PROMISE_SECTIONS, AI_PROMISE_TEXT, MINOR_PROHIBITED_NOTICE } from "@sakini/shared";
 import { expect, test } from "@playwright/test";
 
 test("登録しないで7問に答えると、話し方と会話の見本が出て、シェアの画像を作れる（設計判断 248）", async ({
@@ -43,4 +43,15 @@ test("登録しないで7問に答えると、話し方と会話の見本が出�
   await page.getByRole("button", { name: "もう一度試す" }).click();
   await expect(page.getByText("1 / 7")).toBeVisible();
   expect(posted).toEqual([]);
+});
+
+test("トップから「あなたのAIの約束」を、ログインしないで読める（設計判断 250）", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: AI_PROMISE_TEXT.link }).click();
+  await expect(page.getByRole("heading", { level: 1, name: AI_PROMISE_TEXT.title })).toBeVisible();
+  for (const section of AI_PROMISE_SECTIONS) {
+    await expect(page.getByRole("heading", { name: section.title, exact: true })).toBeVisible();
+  }
 });

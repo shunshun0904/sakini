@@ -55,6 +55,7 @@ export default function AgentScreen() {
               const target = next ?? data.next;
               router.replace(target === PATHS.agent ? "/" : routeAfterStep(target));
             }}
+            onOpenPromise={() => router.push("/ai-promise")}
             onEditQuestionnaire={() => router.push("/onboarding/profile")}
             onReportAi={async (request) => {
               await api.reportAiContent(request);

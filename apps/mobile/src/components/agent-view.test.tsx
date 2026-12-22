@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import {
+  AI_PROMISE_TEXT,
   AGENT_ACTION_TEXT,
   AGENT_BIRTH_TEXT,
   AGENT_LIMIT_TEXT,
@@ -42,6 +43,7 @@ function renderAgent(overrides: Partial<Parameters<typeof AgentView>[0]> = {}) {
     onGenerate: jest.fn().mockResolvedValue({ ok: true, persona, next: "/onboarding/age" }),
     onPreview: jest.fn().mockResolvedValue({ ok: true, preview }),
     onStart: jest.fn(),
+    onOpenPromise: jest.fn(),
     onEditQuestionnaire: jest.fn(),
     onReportAi: jest.fn().mockResolvedValue(undefined),
     ...overrides,
@@ -244,5 +246,12 @@ describe("AgentView", () => {
       expect(screen.getByText(persona.personaText).props.numberOfLines).toBeUndefined();
       expect(screen.queryByRole("button", { name: PERSONA_TEXT_FOLD.more })).toBeNull();
     });
+  });
+
+  it("あなたのAIの約束を開ける（設計判断 250）", async () => {
+    const { props, view } = renderAgent();
+    await view;
+    await fireEvent.press(screen.getByRole("link", { name: AI_PROMISE_TEXT.link }));
+    expect(props.onOpenPromise).toHaveBeenCalledTimes(1);
   });
 });

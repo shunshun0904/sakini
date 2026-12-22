@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ApiError } from "@sakini/api-client";
@@ -9,6 +10,7 @@ import {
   AGENT_LIMIT_TEXT,
   AGENT_PREVIEW_TEXT,
   AGENT_START_TEXT,
+  AI_PROMISE_TEXT,
   PATHS,
   PERSONA_TEXT_FOLD,
   agentBirthStep,
@@ -248,6 +250,13 @@ export function AgentPanel({
         <ButtonLink href={nextPath ?? PATHS.onboarding}>
           {ageVerified ? AGENT_START_TEXT.start : AGENT_START_TEXT.toAge}
         </ButtonLink>
+        {/* 話し始める前に、AI が話すこと・話さないこと・止め方を読めるようにする（設計判断 250） */}
+        <p className="text-center text-sm">
+          <Link href={PATHS.promise} className="font-bold underline">
+            {AI_PROMISE_TEXT.link}
+          </Link>
+          <span className="block text-xs text-muted">{AI_PROMISE_TEXT.linkNote}</span>
+        </p>
       </div>
 
       {/* 直すのは回答か、同じ回答のまま AI だけを作り直すのかを、名前と説明で分ける（設計判断 170） */}
