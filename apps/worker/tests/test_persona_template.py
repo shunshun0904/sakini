@@ -1,6 +1,8 @@
 from sakini_worker.engine.prompts import DEFAULT_STRICTNESS, STRICTNESS_LEVELS, strictness_of
 from sakini_worker.persona import ProfileFacts, TemplatePersonaGenerator
+from sakini_worker.persona.base import without_daily
 from sakini_worker.persona.questions import (
+    load_questionnaire,
     missing_required,
     questions_by_id,
     required_question_ids,
@@ -86,3 +88,26 @@ def test_strictness_options_match_the_engine_levels() -> None:
     assert question["type"] == "single" and question["required"] is False
     assert tuple(option["value"] for option in question["options"]) == STRICTNESS_LEVELS
     assert "strictness" not in required_question_ids()
+
+
+def test_daily_answers_follow_the_persona_text() -> None:
+    plain = TemplatePersonaGenerator().generate(PROFILE, complete_answers())
+    assert "日々のこと" not in plain.persona_text
+    persona = TemplatePersonaGenerator().generate(
+        PROFILE, complete_answers(daily_season="winter", daily_rhythm="night")
+    )
+    assert persona.persona_text == f"{plain.persona_text}\n\n日々のこと：夜型／冬が好き"
+    assert without_daily(persona.persona_text) == plain.persona_text
+    assert persona.style == plain.style
+
+
+def test_all_daily_answers_stay_short() -> None:
+    # 30問すべてに答えても、会話の指示が長くなりすぎない（紹介文とあわせて1,000字ほど）
+    longest = {
+        q["id"]: max(q["options"], key=lambda o: len(o["phrase"]))["value"]
+        for q in load_questionnaire()["daily"]
+    }
+    persona = TemplatePersonaGenerator().generate(PROFILE, complete_answers(**longest))
+    tail = persona.persona_text.split("日々のこと：")[1]
+    assert tail.count("／") == 29
+    assert len(tail) <= 600

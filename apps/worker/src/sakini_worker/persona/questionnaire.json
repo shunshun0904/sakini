@@ -719,5 +719,682 @@
         }
       ]
     }
+  ],
+  "daily": [
+    {
+      "id": "daily_rhythm",
+      "type": "single",
+      "label": "朝型？ 夜型？",
+      "required": false,
+      "options": [
+        {
+          "value": "morning",
+          "label": "朝型",
+          "phrase": "朝型"
+        },
+        {
+          "value": "night",
+          "label": "夜型",
+          "phrase": "夜型"
+        },
+        {
+          "value": "neither",
+          "label": "どちらでもない",
+          "phrase": "朝型でも夜型でもない"
+        }
+      ]
+    },
+    {
+      "id": "daily_travel_plan",
+      "type": "single",
+      "label": "旅行の計画は？",
+      "required": false,
+      "options": [
+        {
+          "value": "plan",
+          "label": "しっかり立てたい",
+          "phrase": "旅行は計画を立てたい派"
+        },
+        {
+          "value": "rough",
+          "label": "大まかに決める",
+          "phrase": "旅行は大まかに決める派"
+        },
+        {
+          "value": "free",
+          "label": "その場の気分で",
+          "phrase": "旅行はその場の気分で動く派"
+        }
+      ]
+    },
+    {
+      "id": "daily_pet",
+      "type": "single",
+      "label": "犬派？ 猫派？",
+      "required": false,
+      "options": [
+        {
+          "value": "dog",
+          "label": "犬派",
+          "phrase": "犬派"
+        },
+        {
+          "value": "cat",
+          "label": "猫派",
+          "phrase": "猫派"
+        },
+        {
+          "value": "both",
+          "label": "どちらも好き",
+          "phrase": "犬も猫も好き"
+        },
+        {
+          "value": "neither",
+          "label": "どちらでもない",
+          "phrase": "犬派でも猫派でもない"
+        }
+      ]
+    },
+    {
+      "id": "daily_coffee_tea",
+      "type": "single",
+      "label": "ひと息つくなら？",
+      "required": false,
+      "options": [
+        {
+          "value": "coffee",
+          "label": "コーヒー",
+          "phrase": "ひと息つくならコーヒー"
+        },
+        {
+          "value": "tea",
+          "label": "お茶・紅茶",
+          "phrase": "ひと息つくならお茶か紅茶"
+        },
+        {
+          "value": "other",
+          "label": "ほかの飲みもの",
+          "phrase": "ひと息つくならコーヒーやお茶以外"
+        }
+      ]
+    },
+    {
+      "id": "daily_sea_mountain",
+      "type": "single",
+      "label": "出かけるなら、海？ 山？ 街？",
+      "required": false,
+      "options": [
+        {
+          "value": "sea",
+          "label": "海",
+          "phrase": "出かけるなら海"
+        },
+        {
+          "value": "mountain",
+          "label": "山",
+          "phrase": "出かけるなら山"
+        },
+        {
+          "value": "city",
+          "label": "街",
+          "phrase": "出かけるなら街"
+        }
+      ]
+    },
+    {
+      "id": "daily_breakfast",
+      "type": "single",
+      "label": "朝ごはんは？",
+      "required": false,
+      "options": [
+        {
+          "value": "rice",
+          "label": "ごはん派",
+          "phrase": "朝はごはん派"
+        },
+        {
+          "value": "bread",
+          "label": "パン派",
+          "phrase": "朝はパン派"
+        },
+        {
+          "value": "other",
+          "label": "ほかのもの",
+          "phrase": "朝はごはんやパン以外"
+        },
+        {
+          "value": "skip",
+          "label": "食べないことが多い",
+          "phrase": "朝ごはんは食べないことが多い"
+        }
+      ]
+    },
+    {
+      "id": "daily_rainy_day",
+      "type": "single",
+      "label": "雨の休日は？",
+      "required": false,
+      "options": [
+        {
+          "value": "home",
+          "label": "家で過ごす",
+          "phrase": "雨の休日は家で過ごす"
+        },
+        {
+          "value": "out",
+          "label": "それでも出かける",
+          "phrase": "雨の休日でも出かける"
+        }
+      ]
+    },
+    {
+      "id": "daily_sweet_spicy",
+      "type": "single",
+      "label": "甘いもの？ 辛いもの？",
+      "required": false,
+      "options": [
+        {
+          "value": "sweet",
+          "label": "甘いもの",
+          "phrase": "甘いものが好き"
+        },
+        {
+          "value": "spicy",
+          "label": "辛いもの",
+          "phrase": "辛いものが好き"
+        },
+        {
+          "value": "both",
+          "label": "どちらも好き",
+          "phrase": "甘いものも辛いものも好き"
+        },
+        {
+          "value": "neither",
+          "label": "どちらも苦手",
+          "phrase": "甘いものも辛いものも苦手"
+        }
+      ]
+    },
+    {
+      "id": "daily_season",
+      "type": "single",
+      "label": "好きな季節は？",
+      "required": false,
+      "options": [
+        {
+          "value": "spring",
+          "label": "春",
+          "phrase": "春が好き"
+        },
+        {
+          "value": "summer",
+          "label": "夏",
+          "phrase": "夏が好き"
+        },
+        {
+          "value": "autumn",
+          "label": "秋",
+          "phrase": "秋が好き"
+        },
+        {
+          "value": "winter",
+          "label": "冬",
+          "phrase": "冬が好き"
+        }
+      ]
+    },
+    {
+      "id": "daily_message_call",
+      "type": "single",
+      "label": "話すなら、文字？ 電話？",
+      "required": false,
+      "options": [
+        {
+          "value": "text",
+          "label": "文字がいい",
+          "phrase": "連絡は文字がいい"
+        },
+        {
+          "value": "call",
+          "label": "電話がいい",
+          "phrase": "連絡は電話がいい"
+        },
+        {
+          "value": "either",
+          "label": "どちらでも",
+          "phrase": "連絡は文字でも電話でもいい"
+        }
+      ]
+    },
+    {
+      "id": "daily_movie_place",
+      "type": "single",
+      "label": "映画を観るなら？",
+      "required": false,
+      "options": [
+        {
+          "value": "theater",
+          "label": "映画館で",
+          "phrase": "映画は映画館で観たい"
+        },
+        {
+          "value": "home",
+          "label": "家で",
+          "phrase": "映画は家で観たい"
+        },
+        {
+          "value": "rarely",
+          "label": "あまり観ない",
+          "phrase": "映画はあまり観ない"
+        }
+      ]
+    },
+    {
+      "id": "daily_shopping",
+      "type": "single",
+      "label": "買いものは？",
+      "required": false,
+      "options": [
+        {
+          "value": "compare",
+          "label": "じっくり比べる",
+          "phrase": "買いものはじっくり比べる"
+        },
+        {
+          "value": "quick",
+          "label": "ひと目で決める",
+          "phrase": "買いものはひと目で決める"
+        }
+      ]
+    },
+    {
+      "id": "daily_noodles",
+      "type": "single",
+      "label": "めん類で選ぶなら？",
+      "required": false,
+      "options": [
+        {
+          "value": "ramen",
+          "label": "ラーメン",
+          "phrase": "めん類ならラーメン"
+        },
+        {
+          "value": "udon",
+          "label": "うどん",
+          "phrase": "めん類ならうどん"
+        },
+        {
+          "value": "soba",
+          "label": "そば",
+          "phrase": "めん類ならそば"
+        },
+        {
+          "value": "pasta",
+          "label": "パスタ",
+          "phrase": "めん類ならパスタ"
+        }
+      ]
+    },
+    {
+      "id": "daily_trip_joy",
+      "type": "single",
+      "label": "旅先でいちばん楽しみなのは？",
+      "required": false,
+      "options": [
+        {
+          "value": "sights",
+          "label": "観光",
+          "phrase": "旅先では観光がいちばんの楽しみ"
+        },
+        {
+          "value": "food",
+          "label": "食べ歩き",
+          "phrase": "旅先では食べ歩きがいちばんの楽しみ"
+        },
+        {
+          "value": "inn",
+          "label": "宿でゆっくり",
+          "phrase": "旅先では宿でゆっくりするのがいちばんの楽しみ"
+        }
+      ]
+    },
+    {
+      "id": "daily_holiday_morning",
+      "type": "single",
+      "label": "休みの日の朝は？",
+      "required": false,
+      "options": [
+        {
+          "value": "early",
+          "label": "早起きしたい",
+          "phrase": "休みの日も早起きしたい"
+        },
+        {
+          "value": "sleep",
+          "label": "ゆっくり寝ていたい",
+          "phrase": "休みの日の朝はゆっくり寝ていたい"
+        }
+      ]
+    },
+    {
+      "id": "daily_music",
+      "type": "single",
+      "label": "音楽で先に気になるのは？",
+      "required": false,
+      "options": [
+        {
+          "value": "lyrics",
+          "label": "歌詞",
+          "phrase": "音楽は歌詞が先に気になる"
+        },
+        {
+          "value": "melody",
+          "label": "メロディー",
+          "phrase": "音楽はメロディーが先に気になる"
+        },
+        {
+          "value": "rhythm",
+          "label": "リズム",
+          "phrase": "音楽はリズムが先に気になる"
+        }
+      ]
+    },
+    {
+      "id": "daily_place",
+      "type": "single",
+      "label": "落ち着くのは？",
+      "required": false,
+      "options": [
+        {
+          "value": "lively",
+          "label": "にぎやかな場所",
+          "phrase": "にぎやかな場所が好き"
+        },
+        {
+          "value": "quiet",
+          "label": "静かな場所",
+          "phrase": "静かな場所が好き"
+        }
+      ]
+    },
+    {
+      "id": "daily_new_things",
+      "type": "single",
+      "label": "新しいお店やサービスは？",
+      "required": false,
+      "options": [
+        {
+          "value": "try",
+          "label": "すぐ試したい",
+          "phrase": "新しいものはすぐ試したい"
+        },
+        {
+          "value": "wait",
+          "label": "評判を見てから",
+          "phrase": "新しいものは評判を見てから試す"
+        }
+      ]
+    },
+    {
+      "id": "daily_first_meet",
+      "type": "single",
+      "label": "はじめて会うなら、どこがいい？",
+      "required": false,
+      "options": [
+        {
+          "value": "cafe",
+          "label": "カフェ",
+          "phrase": "はじめて会うならカフェがいい"
+        },
+        {
+          "value": "meal",
+          "label": "ごはん",
+          "phrase": "はじめて会うならごはんがいい"
+        },
+        {
+          "value": "walk",
+          "label": "散歩",
+          "phrase": "はじめて会うなら散歩がいい"
+        }
+      ]
+    },
+    {
+      "id": "daily_refresh",
+      "type": "single",
+      "label": "気分転換するなら？",
+      "required": false,
+      "options": [
+        {
+          "value": "move",
+          "label": "体を動かす",
+          "phrase": "気分転換は体を動かすこと"
+        },
+        {
+          "value": "eat",
+          "label": "おいしいものを食べる",
+          "phrase": "気分転換はおいしいものを食べること"
+        },
+        {
+          "value": "alone",
+          "label": "ひとりで過ごす",
+          "phrase": "気分転換はひとりで過ごすこと"
+        },
+        {
+          "value": "talk",
+          "label": "だれかと話す",
+          "phrase": "気分転換はだれかと話すこと"
+        }
+      ]
+    },
+    {
+      "id": "daily_gift",
+      "type": "single",
+      "label": "プレゼントをもらうなら？",
+      "required": false,
+      "options": [
+        {
+          "value": "surprise",
+          "label": "サプライズがうれしい",
+          "phrase": "プレゼントはサプライズがうれしい"
+        },
+        {
+          "value": "ask",
+          "label": "欲しいものを聞いてほしい",
+          "phrase": "プレゼントは欲しいものを聞いてほしい"
+        }
+      ]
+    },
+    {
+      "id": "daily_decide",
+      "type": "single",
+      "label": "迷ったときは？",
+      "required": false,
+      "options": [
+        {
+          "value": "consult",
+          "label": "人に相談する",
+          "phrase": "迷ったときは人に相談する"
+        },
+        {
+          "value": "myself",
+          "label": "自分で考える",
+          "phrase": "迷ったときは自分で考える"
+        }
+      ]
+    },
+    {
+      "id": "daily_tidy",
+      "type": "single",
+      "label": "部屋の片づけは？",
+      "required": false,
+      "options": [
+        {
+          "value": "often",
+          "label": "こまめにする",
+          "phrase": "部屋はこまめに片づける"
+        },
+        {
+          "value": "weekend",
+          "label": "まとめてする",
+          "phrase": "部屋はまとめて片づける"
+        },
+        {
+          "value": "weak",
+          "label": "ちょっと苦手",
+          "phrase": "片づけはちょっと苦手"
+        }
+      ]
+    },
+    {
+      "id": "daily_transport",
+      "type": "single",
+      "label": "おでかけの移動は？",
+      "required": false,
+      "options": [
+        {
+          "value": "car",
+          "label": "車",
+          "phrase": "おでかけの移動は車"
+        },
+        {
+          "value": "train",
+          "label": "電車・バス",
+          "phrase": "おでかけの移動は電車かバス"
+        },
+        {
+          "value": "walk",
+          "label": "歩き・自転車",
+          "phrase": "おでかけの移動は歩きか自転車"
+        }
+      ]
+    },
+    {
+      "id": "daily_anniversary",
+      "type": "single",
+      "label": "記念日は？",
+      "required": false,
+      "options": [
+        {
+          "value": "celebrate",
+          "label": "しっかりお祝いしたい",
+          "phrase": "記念日はお祝いしたい"
+        },
+        {
+          "value": "casual",
+          "label": "さりげなくがいい",
+          "phrase": "記念日はさりげなくがいい"
+        },
+        {
+          "value": "none",
+          "label": "あまり気にしない",
+          "phrase": "記念日はあまり気にしない"
+        }
+      ]
+    },
+    {
+      "id": "daily_weather",
+      "type": "single",
+      "label": "どちらかといえば平気なのは？",
+      "required": false,
+      "options": [
+        {
+          "value": "hot",
+          "label": "暑さ",
+          "phrase": "寒さより暑さのほうが平気"
+        },
+        {
+          "value": "cold",
+          "label": "寒さ",
+          "phrase": "暑さより寒さのほうが平気"
+        }
+      ]
+    },
+    {
+      "id": "daily_schedule",
+      "type": "single",
+      "label": "休みの予定は？",
+      "required": false,
+      "options": [
+        {
+          "value": "early",
+          "label": "早めに決めたい",
+          "phrase": "休みの予定は早めに決めたい"
+        },
+        {
+          "value": "last",
+          "label": "直前に決めたい",
+          "phrase": "休みの予定は直前に決めたい"
+        }
+      ]
+    },
+    {
+      "id": "daily_praise",
+      "type": "single",
+      "label": "ほめられてうれしいのは？",
+      "required": false,
+      "options": [
+        {
+          "value": "effort",
+          "label": "がんばり",
+          "phrase": "がんばりをほめられるとうれしい"
+        },
+        {
+          "value": "sense",
+          "label": "センス",
+          "phrase": "センスをほめられるとうれしい"
+        },
+        {
+          "value": "care",
+          "label": "気づかい",
+          "phrase": "気づかいをほめられるとうれしい"
+        }
+      ]
+    },
+    {
+      "id": "daily_book",
+      "type": "single",
+      "label": "本を読むなら？",
+      "required": false,
+      "options": [
+        {
+          "value": "paper",
+          "label": "紙の本",
+          "phrase": "本は紙で読みたい"
+        },
+        {
+          "value": "screen",
+          "label": "電子書籍",
+          "phrase": "本は電子書籍で読みたい"
+        },
+        {
+          "value": "rarely",
+          "label": "あまり読まない",
+          "phrase": "本はあまり読まない"
+        }
+      ]
+    },
+    {
+      "id": "daily_photo",
+      "type": "single",
+      "label": "おでかけのとき、写真は？",
+      "required": false,
+      "options": [
+        {
+          "value": "many",
+          "label": "たくさん撮る",
+          "phrase": "おでかけでは写真をたくさん撮る"
+        },
+        {
+          "value": "some",
+          "label": "ときどき撮る",
+          "phrase": "おでかけではときどき写真を撮る"
+        },
+        {
+          "value": "few",
+          "label": "あまり撮らない",
+          "phrase": "おでかけでは写真をあまり撮らない"
+        }
+      ]
+    }
   ]
 }

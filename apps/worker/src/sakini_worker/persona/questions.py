@@ -21,7 +21,20 @@ def load_questionnaire() -> dict[str, Any]:
 
 @lru_cache
 def questions_by_id() -> dict[str, dict[str, Any]]:
-    return {q["id"]: q for step in load_questionnaire()["steps"] for q in step["questions"]}
+    questionnaire = load_questionnaire()
+    questions = [q for step in questionnaire["steps"] for q in step["questions"]]
+    return {q["id"]: q for q in [*questions, *questionnaire["daily"]]}
+
+
+def daily_phrases(answers: dict[str, Any]) -> list[str]:
+    """日替わりの1問の答えを、紹介文に足す言葉にする（定義の順。選択肢にない値は使わない。
+    設計判断 241）。"""
+    return [
+        option["phrase"]
+        for question in load_questionnaire()["daily"]
+        for option in question["options"]
+        if option["value"] == answers.get(question["id"])
+    ]
 
 
 def required_question_ids() -> list[str]:

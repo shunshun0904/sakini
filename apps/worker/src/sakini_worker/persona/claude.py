@@ -9,12 +9,14 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from typing import Any
 
 import anthropic
 
 from sakini_worker.engine.prompts import escape_tags, persona_writer_system_prompt
-from sakini_worker.persona.base import GeneratedPersona, ProfileFacts
+from sakini_worker.persona.base import GeneratedPersona, ProfileFacts, with_daily
+from sakini_worker.persona.questions import daily_phrases
 from sakini_worker.persona.template import TemplatePersonaGenerator
 from sakini_worker.safety import find_contact_info, find_injection_attempts
 from sakini_worker.thinking import thinking_off
@@ -29,7 +31,8 @@ class ClaudePersonaGenerator:
     # 0.2.0：人物像に学校の名前も書かない（設計判断 208）。版は人物像ごとに残る（generator_version）
     # 0.3.0：話し方（style）に、厳密さとノリの段階（strictness）を入れる
     # （テンプレートと同じ。設計判断 230）
-    version = "0.3.0"
+    # 0.4.0：日替わりの1問の答えを、Claude には渡さず、人物像の最後にそのまま足す（設計判断 241）
+    version = "0.4.0"
 
     def __init__(self, client: Any | None = None, model: str = DEFAULT_MODEL) -> None:
         self._client = client if client is not None else anthropic.Anthropic()
@@ -38,7 +41,8 @@ class ClaudePersonaGenerator:
         self.last_usage: dict[str, int] = {}
 
     def generate(self, profile: ProfileFacts, answers: dict[str, Any]) -> GeneratedPersona:
-        base = self._template.generate(profile, answers)
+        base = self._template.generate_base(profile, answers)
+        daily = daily_phrases(answers)
         name = profile.display_name or "本人"
         response = self._client.messages.create(
             model=self.model,
@@ -71,7 +75,9 @@ class ClaudePersonaGenerator:
             or find_injection_attempts(text)
         ):
             logger.warning("persona text fell back to the template (stop=%s)", response.stop_reason)
-            return base
+            return replace(base, persona_text=with_daily(base.persona_text, daily))
         return GeneratedPersona(
-            persona_text=text, hard_constraints=base.hard_constraints, style=base.style
+            persona_text=with_daily(text, daily),
+            hard_constraints=base.hard_constraints,
+            style=base.style,
         )
