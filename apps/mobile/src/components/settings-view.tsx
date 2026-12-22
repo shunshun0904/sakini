@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from "react-native";
 import { ApiError } from "@sakini/api-client";
 import {
   ACQUAINTANCE_TEXT,
+  AI_PROMISE_TEXT,
   AI_CHAT_TEXT,
   BLOCK_LIST_TEXT,
   AUTO_MATCHING_TEXT,
@@ -83,6 +84,8 @@ type Props = {
   onOpenBlocks?: (() => void) | null;
   /** 「知り合いを避ける」の画面を開く（設計判断 207）。渡さなければ欄を出さない */
   onOpenAcquaintances?: (() => void) | null;
+  /** 「あなたのAIの約束」の画面を開く（設計判断 250）。渡さなければ行を出さない */
+  onOpenPromise?: (() => void) | null;
 };
 
 /** 保存できなかったときの文言を出す節 */
@@ -127,6 +130,7 @@ export function SettingsView({
   location = null,
   onOpenBlocks = null,
   onOpenAcquaintances = null,
+  onOpenPromise = null,
 }: Props) {
   const styles = useStyles();
   const [notify, setNotify] = useState(data.emailNotifications);
@@ -366,6 +370,12 @@ export function SettingsView({
                   label="あなたのAIの確認・作り直し"
                   onPress={() => onOpenProfile("agent")}
                 />
+              </>
+            ) : null}
+            {onOpenPromise ? (
+              <>
+                <View style={styles.divider} />
+                <LinkRow label={AI_PROMISE_TEXT.link} onPress={onOpenPromise} />
               </>
             ) : null}
             <View style={styles.divider} />

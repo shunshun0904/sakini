@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
+  AI_PROMISE_TEXT,
   HOW_IT_WORKS_TEXT,
   MEMBERSHIP_MONTHLY_YEN,
   MINIMUM_AGE,
@@ -291,6 +292,9 @@ export default async function TopPage() {
             ))}
           </ul>
         </Card>
+        <ButtonLink href={PATHS.promise} variant="secondary">
+          {AI_PROMISE_TEXT.link}
+        </ButtonLink>
       </section>
 
       <section aria-labelledby="faq" className="space-y-3">

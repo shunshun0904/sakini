@@ -46,6 +46,8 @@ export const PATHS = {
   pricing: "/pricing",
   /** 登録の前に、あなたのAIの話し方を試せる見本（設計判断 248） */
   trial: "/try",
+  /** あなたのAIの約束（話すこと・話さないこと・止められること。設計判断 250） */
+  promise: "/promise",
   admin: "/admin",
   /** 運営者の二要素認証（管理画面に入る前に通る） */
   operatorMfa: "/operator/mfa",

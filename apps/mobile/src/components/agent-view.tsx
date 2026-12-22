@@ -4,6 +4,7 @@ import {
   AGENT_LIMIT_TEXT,
   AGENT_PREVIEW_TEXT,
   AGENT_START_TEXT,
+  AI_PROMISE_TEXT,
   PERSONA_TEXT_FOLD,
   agentBirthStep,
   agentGreeting,
@@ -23,7 +24,7 @@ import { AiReportAction } from "./ai-report";
 import { CheckIcon, SparkleIcon } from "./icons";
 import { AiOrb, Burst, Float, PopIn, RiseIn } from "./motion";
 import { OnboardingSteps } from "./onboarding-steps";
-import { Button, Card, Chip, Muted, Notice, Title, useScrollToTop } from "./ui";
+import { Button, Card, Chip, LinkRow, Muted, Notice, Title, useScrollToTop } from "./ui";
 import { PhraseText, Text } from "./text";
 
 export type GenerateResult =
@@ -105,6 +106,7 @@ export function AgentView({
   onGenerate,
   onPreview,
   onStart,
+  onOpenPromise,
   onEditQuestionnaire,
   onReportAi,
 }: {
@@ -119,6 +121,8 @@ export function AgentView({
   onPreview: () => Promise<PreviewResult>;
   /** 「このAIではじめる」。作り直したときは、そのとき返った次の画面を渡す */
   onStart: (next: string | null) => void;
+  /** 「あなたのAIの約束」の画面を開く（設計判断 250） */
+  onOpenPromise: () => void;
   onEditQuestionnaire: () => void;
   /** AI が作った内容（設定・サンプル会話）の報告 */
   onReportAi: (request: AiReportRequest) => Promise<void>;
@@ -233,6 +237,7 @@ export function AgentView({
           <Button onPress={() => onStart(nextPath)}>
             {ageVerified ? AGENT_START_TEXT.start : AGENT_START_TEXT.toAge}
           </Button>
+          <LinkRow label={AI_PROMISE_TEXT.link} onPress={onOpenPromise} />
           {/* 直すのは回答か、同じ回答のまま AI だけを作り直すのかを、名前と説明で分ける（設計判断 170） */}
           <View style={styles.action}>
             <Button variant="secondary" onPress={onEditQuestionnaire}>
