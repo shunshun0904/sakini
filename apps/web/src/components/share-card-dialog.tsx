@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { MINOR_PROHIBITED_NOTICE, referralShareText } from "@sakini/shared";
+import { MINOR_PROHIBITED_NOTICE, PATHS, referralShareText } from "@sakini/shared";
 import { CloseIcon } from "@/components/icons";
 import { Button, buttonClass } from "@/components/ui/button";
 import { api } from "@/lib/api-client";
@@ -38,6 +38,10 @@ const PAD = 72;
 const font = (size: number, weight = 400) => `${weight} ${size}px ${FONT_STACK}`;
 
 type CardContent = {
+  /** 画像の見出し・その下の一言・注記（あなたのAIのサンプル会話と、登録の前の見本で変える） */
+  title: readonly string[];
+  subtitle: string;
+  note: string;
   format: ShareFormat;
   myLabel: string;
   counterpartName: string;
@@ -99,14 +103,14 @@ function drawShareCard(canvas: HTMLCanvasElement, content: CardContent): void {
   // 見出し
   ctx.fillStyle = COLORS.ink;
   const titleFont = font(60, 800);
-  for (const line of [`${content.myLabel}が、`, "先に話してみました"]) {
+  for (const line of content.title) {
     ctx.font = titleFont;
     ctx.fillText(line, PAD, y);
     y += 84;
   }
   ctx.fillStyle = COLORS.muted;
   ctx.font = font(28, 500);
-  ctx.fillText(`テスト相手のAI（${content.counterpartName}）とのサンプル会話`, PAD, y + 4);
+  ctx.fillText(content.subtitle, PAD, y + 4);
   y += 56;
 
   // 話し方の特徴
@@ -131,8 +135,13 @@ function drawShareCard(canvas: HTMLCanvasElement, content: CardContent): void {
   // 下の欄（注記と招待コード）の高さを先に決め、残りに会話を並べる
   const noteFont = font(24, 500);
   // 宣伝に当たるので、18歳未満は利用できないことも書く（出会い系サイト規制法 第10条）
-  const note = `※お相手は架空のテスト相手です。AIが作ったサンプル会話で、実在の人との会話ではありません。${MINOR_PROHIBITED_NOTICE}。`;
-  const noteLines = wrapText(note, W - PAD * 2, noteFont, measure, segment);
+  const noteLines = wrapText(
+    `${content.note}${MINOR_PROHIBITED_NOTICE}。`,
+    W - PAD * 2,
+    noteFont,
+    measure,
+    segment,
+  );
   const inviteHeight = 156;
   const footerHeight = noteLines.length * 36 + 24 + inviteHeight;
   const footerTop = H - (content.format === "story" ? 150 : 72) - footerHeight;
@@ -154,7 +163,7 @@ function drawShareCard(canvas: HTMLCanvasElement, content: CardContent): void {
     // 話している人
     ctx.fillStyle = mine ? COLORS.brandStrong : COLORS.muted;
     ctx.font = font(24, 700);
-    const label = mine ? content.myLabel : `${content.counterpartName}（テスト相手）`;
+    const label = mine ? content.myLabel : content.counterpartName;
     const labelX = mine ? W - PAD - measure(label, font(24, 700)) : PAD;
     ctx.fillText(label, labelX, top - BUBBLE.label - BUBBLE.labelGap);
     // 吹き出し
@@ -219,14 +228,20 @@ function drawShareCard(canvas: HTMLCanvasElement, content: CardContent): void {
 /**
  * 「あなたのAI」のサンプル会話を画像にしてシェアする（ストーリーズ向け・投稿向け）。
  * お相手は架空のテスト相手なので、ほかの利用者の情報は入らない。
+ * kind="trial" は、登録の前に試せる見本（設計判断 248）の結果。ログインしていないので、招待コードは読まない
  */
 export function ShareCardDialog({
+  kind = "agent",
+  trialName = "",
   nickname,
   counterpartName,
   messages,
   styleLabels,
   onClose,
 }: {
+  kind?: "agent" | "trial";
+  /** 見本で出た、話し方の名前（kind="trial" のとき） */
+  trialName?: string;
   nickname: string | null;
   counterpartName: string;
   messages: readonly ShareMessage[];
@@ -252,6 +267,7 @@ export function ShareCardDialog({
 
   // 招待コード（読めなくても、コードなしで画像は作る）
   useEffect(() => {
+    if (kind === "trial") return;
     let alive = true;
     api.referrals
       .me()
@@ -262,7 +278,7 @@ export function ShareCardDialog({
     return () => {
       alive = false;
     };
-  }, []);
+  }, [kind]);
 
   useEffect(() => {
     dialogRef.current?.focus();
@@ -281,10 +297,23 @@ export function ShareCardDialog({
     const ready = document.fonts ? document.fonts.ready : Promise.resolve();
     void ready.then(() => {
       if (cancelled) return;
+      const myLabel = myAiLabel(nickname, showNickname);
       drawShareCard(canvas, {
         format,
-        myLabel: myAiLabel(nickname, showNickname),
-        counterpartName,
+        myLabel,
+        ...(kind === "trial"
+          ? {
+              title: ["わたしのAIの話し方は", trialName],
+              subtitle: "登録の前に試せる、会話の見本",
+              note: "※用意した文を組み合わせた見本で、実在の人との会話ではありません。",
+              counterpartName,
+            }
+          : {
+              title: [`${myLabel}が、`, "先に話してみました"],
+              subtitle: `テスト相手のAI（${counterpartName}）とのサンプル会話`,
+              note: "※お相手は架空のテスト相手です。AIが作ったサンプル会話で、実在の人との会話ではありません。",
+              counterpartName: `${counterpartName}（テスト相手）`,
+            }),
         messages: showNickname
           ? messages
           : messages.map((m) => ({ ...m, content: maskNickname(m.content, nickname) })),
@@ -304,11 +333,23 @@ export function ShareCardDialog({
     return () => {
       cancelled = true;
     };
-  }, [format, showNickname, nickname, counterpartName, messages, styleLabels, invite]);
+  }, [
+    format,
+    showNickname,
+    nickname,
+    counterpartName,
+    messages,
+    styleLabels,
+    invite,
+    kind,
+    trialName,
+  ]);
 
   const shareText = invite
     ? referralShareText(invite.url)
-    : `AIどうしが先に話す次世代マッチングアプリ「Sakini」で、わたしのAIが話してみました。${MINOR_PROHIBITED_NOTICE}。\n${publicEnv.siteUrl}`;
+    : kind === "trial"
+      ? `わたしのAIの話し方は「${trialName}」でした。AIどうしが先に話す次世代マッチングアプリ「Sakini」で、登録しないで試せます。${MINOR_PROHIBITED_NOTICE}。\n${publicEnv.siteUrl}${PATHS.trial}`
+      : `AIどうしが先に話す次世代マッチングアプリ「Sakini」で、わたしのAIが話してみました。${MINOR_PROHIBITED_NOTICE}。\n${publicEnv.siteUrl}`;
   const fileName = `sakini-my-ai-${format}.png`;
 
   async function share() {
@@ -432,7 +473,10 @@ export function ShareCardDialog({
         </div>
         {message ? <p className="text-sm text-brand-strong">{message}</p> : null}
         <p className="text-xs text-muted">
-          画像はこの端末の中で作り、会話の内容はサーバーに送りません。お相手は架空のテスト相手なので、ほかの利用者の情報は入りません。
+          画像はこの端末の中で作り、会話の内容はサーバーに送りません。
+          {kind === "trial"
+            ? null
+            : "お相手は架空のテスト相手なので、ほかの利用者の情報は入りません。"}
         </p>
       </div>
     </div>

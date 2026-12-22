@@ -6,6 +6,7 @@ import type { Metadata } from "next";
  */
 const IMAGES = {
   top: { url: "/share/top.jpg", alt: "Sakini：出会う前に、AIどうしが話しておく。" },
+  trial: { url: "/share/try.jpg", alt: "あなたのAIは、どんな話し方？" },
   invite: { url: "/share/invite.jpg", alt: "Sakiniに招待されました" },
 } as const;
 

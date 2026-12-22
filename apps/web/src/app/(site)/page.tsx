@@ -32,6 +32,7 @@ import { publicPageMetadata } from "@/lib/indexing";
 import { getServiceArea } from "@/lib/service-area";
 import { getServicePhase } from "@/lib/service-phase";
 import { topFaq } from "@/lib/top-faq";
+import { TRIAL_TEXT } from "@/lib/trial";
 
 export const metadata: Metadata = publicPageMetadata(PATHS.top);
 
@@ -159,6 +160,9 @@ export default async function TopPage() {
         <div className="mt-8 animate-rise space-y-3" style={{ animationDelay: "320ms" }}>
           <ButtonLink href={PATHS.login} className="animate-glow">
             {signUpLabel}
+          </ButtonLink>
+          <ButtonLink href={PATHS.trial} variant="secondary">
+            {TRIAL_TEXT.link}
           </ButtonLink>
           <p className="text-sm text-muted">
             {phase === "prelaunch"
