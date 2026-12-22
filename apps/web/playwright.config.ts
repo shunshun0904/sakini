@@ -1,8 +1,16 @@
+import { createECDH } from "node:crypto";
 import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
 
 // E2E はローカルの Supabase（pnpm db:start）と .env.local を前提にする
 if (existsSync(".env.local")) process.loadEnvFile(".env.local");
+
+/** iPhone への通知（設計判断 252）を画面に出すための、その場限りの鍵（E2E では送らない） */
+const vapid = createECDH("prime256v1");
+vapid.generateKeys();
+const vapidKey = Buffer.from(vapid.getPrivateKey("hex").padStart(64, "0"), "hex").toString(
+  "base64url",
+);
 
 const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 
@@ -32,6 +40,7 @@ export default defineConfig({
       command: "pnpm start",
       url: `${baseURL}/`,
       reuseExistingServer: true,
+      env: { VAPID_PRIVATE_KEY: vapidKey },
       timeout: 120_000,
     },
     {

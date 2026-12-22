@@ -26,6 +26,7 @@ locals {
     web = concat(
       [local.supabase_secret_key_of.web, "worker_shared_secret", "mail_smtp_url", "stripe_secret_key", "stripe_webhook_secret", "account_signal_secret"],
       var.expo_access_token_enabled ? ["expo_access_token"] : [],
+      var.web_push_enabled ? ["vapid_private_key"] : [],
       var.google_play_enabled ? ["google_play_service_account"] : [],
     )
     # ワーカーの内部API と日次バッチは同じロール（Stripe のキーは読めない）。
@@ -33,6 +34,7 @@ locals {
     worker = concat(
       [local.supabase_secret_key_of.worker, "worker_shared_secret", "anthropic_api_key", "mail_smtp_url"],
       var.expo_access_token_enabled ? ["expo_access_token"] : [],
+      var.web_push_enabled ? ["vapid_private_key"] : [],
       var.google_play_enabled ? ["google_play_service_account"] : [],
     )
     # 毎晩のバックアップ（DB の接続先を読めるのは、こことマイグレーションだけ）

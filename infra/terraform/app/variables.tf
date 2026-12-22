@@ -307,6 +307,12 @@ variable "expo_access_token_enabled" {
   default     = false
 }
 
+variable "web_push_enabled" {
+  description = "iPhone への通知（ホーム画面に追加した Web へのプッシュ通知。設計判断 252）を使うとき true にする。署名の鍵を入れる秘密 vapid-private-key を作り、日次バッチ・メッセージの通知・画面に渡す（値は手で入れる。値を入れるまで画面とバッチが起動できないので、docs/deployment.md の順に進める）"
+  type        = bool
+  default     = false
+}
+
 variable "google_play_enabled" {
   description = "アプリ（Android）の有料会員を Google Play の定期購入で売るか（設計判断 106）。true にすると秘密 google-play-service-account を作って画面に渡す（値は手で入れる）。先に Play Console で定期購入の商品とサービスアカウントを用意する（docs/deployment.md）"
   type        = bool

@@ -6,6 +6,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, TextInput } from "@/components/ui/field";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { SignOutForm } from "@/components/sign-out-form";
 
 /**
  * メールアドレスの変更（設計判断 82）。新しいメールアドレスに確認のメールを送る（Supabase の Auth）。
@@ -64,10 +65,10 @@ export function EmailChange({
       {sentTo ? <Alert tone="ok">{EMAIL_CHANGE_TEXT.sent(sentTo)}</Alert> : null}
       {!sentTo && waiting ? <Alert tone="info">{EMAIL_CHANGE_TEXT.pending(waiting)}</Alert> : null}
       {relogin ? (
-        <form action="/auth/signout?next=settings" method="post" className="space-y-3">
+        <SignOutForm action="/auth/signout?next=settings" className="space-y-3">
           <Alert tone="info">{EMAIL_CHANGE_TEXT.relogin}</Alert>
           <Button type="submit">{EMAIL_CHANGE_TEXT.reloginSubmit}</Button>
-        </form>
+        </SignOutForm>
       ) : open ? (
         <form
           method="post"

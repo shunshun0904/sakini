@@ -1,4 +1,5 @@
 """アプリのプッシュ通知（Expo のプッシュ通知サービス。設計判断 102）。
+iPhone の Web への通知は web_push.py（設計判断 252）。
 
 アプリが登録した宛先（Expo の push token）へ、Expo のプッシュ通知サービスを通して送る。
   POST https://exp.host/--/api/v2/push/send に、1回100件までの配列で送る
@@ -109,8 +110,42 @@ class ExpoPushSender:
         self._client.close()
 
 
+class SplitPushSender:
+    """宛先の形で送り方を分ける：アプリは Expo、iPhone の Web は Apple（設計判断 252）。
+
+    使っていない送り方の宛先には、何もしない。
+    """
+
+    def __init__(self, app: PushSender | None, web: PushSender | None) -> None:
+        self._app = app
+        self._web = web
+
+    def send(self, messages: Sequence[PushMessage]) -> PushResult:
+        result = PushResult()
+        web = [m for m in messages if m.to.startswith("webpush:")]
+        app = [m for m in messages if not m.to.startswith("webpush:")]
+        for sender, items in ((self._app, app), (self._web, web)):
+            if sender is None or not items:
+                continue
+            part = sender.send(items)
+            result.sent += part.sent
+            result.failed += part.failed
+            result.unregistered.extend(part.unregistered)
+        return result
+
+
 def build_push_sender(settings: Settings) -> PushSender | None:
     """設定でプッシュ通知を使うときだけ、送る仕組みを返す（使わないときは None）。"""
-    if not settings.push_enabled:
+    from sakini_worker.web_push import WebPushSender
+
+    app = ExpoPushSender(settings.expo_access_token) if settings.push_enabled else None
+    web = None
+    if settings.vapid_private_key.strip():
+        try:
+            web = WebPushSender(settings.vapid_private_key.strip(), settings.site_url)
+        except ValueError:
+            # 鍵の形が違っても、メールとアプリの通知は止めない
+            logger.error("VAPID_PRIVATE_KEY is not valid")
+    if app is None and web is None:
         return None
-    return ExpoPushSender(settings.expo_access_token)
+    return SplitPushSender(app, web)

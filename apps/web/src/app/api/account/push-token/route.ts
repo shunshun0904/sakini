@@ -4,8 +4,9 @@ import {
   type OkResponse,
 } from "@sakini/shared";
 import { requireRequestAuth } from "@/lib/auth";
-import { jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
+import { HttpError, jsonResponse, parseJsonBody, withErrorHandling } from "@/lib/http";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { serverEnv } from "@/lib/server-env";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 /**
@@ -15,6 +16,8 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 export const POST = withErrorHandling(async (request: Request) => {
   const { user, supabase } = await requireRequestAuth(request);
   const body = await parseJsonBody(request, pushTokenRequestSchema);
+  // iPhone の Web の宛先は、署名の鍵を入れて使い始めてから受け付ける（設計判断 252）
+  if (body.platform === "web" && !serverEnv.vapidPrivateKey) throw new HttpError("not_found");
   await enforceRateLimit(supabase, "pushToken");
   const { error } = await createSupabaseAdminClient().rpc("register_push_token", {
     p_user_id: user.id,

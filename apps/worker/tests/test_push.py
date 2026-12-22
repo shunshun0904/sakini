@@ -16,6 +16,7 @@ from sakini_worker.push import (
     EXPO_SEND_URL,
     ExpoPushSender,
     PushMessage,
+    SplitPushSender,
     build_push_sender,
 )
 
@@ -117,4 +118,4 @@ def test_failures_are_counted_without_raising() -> None:
 def test_push_is_off_unless_the_setting_turns_it_on() -> None:
     assert build_push_sender(Settings(_env_file=None)) is None
     enabled = build_push_sender(Settings(_env_file=None, push_enabled=True))
-    assert isinstance(enabled, ExpoPushSender)
+    assert isinstance(enabled, SplitPushSender)

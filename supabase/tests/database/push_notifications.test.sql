@@ -123,6 +123,30 @@ select is(
   '届かなくなった宛先を消す（ない宛先は数えない）'
 );
 
+-- iPhone の Web の宛先（設計判断 252）：長い宛先も入り、端末の種類と宛先の形が合うときだけ登録できる
+select lives_ok(
+  $$select public.register_push_token('9a000003-0000-0000-0000-000000000003',
+      'webpush:' || repeat('a', 500), 'web')$$,
+  'iPhone の Web の宛先を登録できる'
+);
+select ok(
+  'webpush:' || repeat('a', 500) in (
+    select token from public.list_push_targets(array['9a000003-0000-0000-0000-000000000003']::uuid[])),
+  '通知を送る宛先に、iPhone の Web の宛先が入る'
+);
+select throws_ok(
+  $$select public.register_push_token('9a000003-0000-0000-0000-000000000003', 'webpush:' || repeat('b', 50), 'ios')$$,
+  '23514', null, 'Web の宛先を、アプリの宛先として登録できない'
+);
+select throws_ok(
+  $$select public.register_push_token('9a000003-0000-0000-0000-000000000003', 'ExponentPushToken[web]', 'web')$$,
+  '23514', null, 'アプリの宛先を、Web の宛先として登録できない'
+);
+select throws_ok(
+  $$select public.register_push_token('9a000003-0000-0000-0000-000000000003', 'webpush:' || repeat('c', 1000), 'web')$$,
+  '23514', null, '1000字を超える宛先は登録できない'
+);
+
 -- -----------------------------------------------------------------------------
 -- 利用者から：宛先は読めず、関数も呼べない。プッシュ通知のオン・オフは自分で変えられる
 -- -----------------------------------------------------------------------------

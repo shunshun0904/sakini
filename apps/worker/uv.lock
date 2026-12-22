@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -1230,6 +1230,7 @@ source = { editable = "." }
 dependencies = [
     { name = "anthropic" },
     { name = "boto3" },
+    { name = "cryptography" },
     { name = "fastapi" },
     { name = "google-auth", extra = ["requests"] },
     { name = "httpx" },
@@ -1251,6 +1252,7 @@ dev = [
 requires-dist = [
     { name = "anthropic", specifier = "==2.20.0" },
     { name = "boto3", specifier = ">=1.44,<2" },
+    { name = "cryptography", specifier = ">=50,<51" },
     { name = "fastapi", specifier = ">=0.165,<0.168" },
     { name = "google-auth", extras = ["requests"], specifier = "==2.63.5" },
     { name = "httpx", specifier = ">=0.28,<0.30" },

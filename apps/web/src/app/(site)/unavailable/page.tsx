@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PATHS } from "@sakini/shared";
 import { Card, PageTitle } from "@/components/ui/card";
+import { SignOutForm } from "@/components/sign-out-form";
 
 export const metadata: Metadata = { title: "ご利用いただけません" };
 
@@ -18,14 +19,14 @@ export default function UnavailablePage() {
           からご連絡ください。
         </p>
       </Card>
-      <form action="/auth/signout" method="post">
+      <SignOutForm action="/auth/signout">
         <button
           type="submit"
           className="w-full rounded-full border border-line bg-surface py-3 font-bold"
         >
           ログアウト
         </button>
-      </form>
+      </SignOutForm>
     </div>
   );
 }

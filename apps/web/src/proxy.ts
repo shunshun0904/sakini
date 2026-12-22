@@ -47,11 +47,11 @@ const PROTECTED_PREFIXES = [
 
 /**
  * サキニのホスト名では、セッションも CSP も付けずにそのまま出すもの（検索エンジン向けの robots.txt とサイトマップ、
- * ホーム画面に追加するときの設定、一番上の階層の画像）。前は matcher で除いていたが、企業サイトのホスト名では
+ * ホーム画面に追加するときの設定、通知を受け取るサービスワーカー、一番上の階層の画像）。前は matcher で除いていたが、企業サイトのホスト名では
  * 企業サイトのファイルか 404 にするため、proxy まで通す（設計判断 181）
  */
 const PASS_THROUGH =
-  /^\/(?:robots\.txt|sitemap\.xml|manifest\.webmanifest|[^/]+\.(?:svg|png|jpg|jpeg|gif|webp|ico))$/;
+  /^\/(?:robots\.txt|sitemap\.xml|manifest\.webmanifest|sw\.js|[^/]+\.(?:svg|png|jpg|jpeg|gif|webp|ico))$/;
 
 /**
  * 企業サイト（設計判断 181）：企業サイトのホスト名で開いたら、一覧にあるファイル（public/corporate）だけを、

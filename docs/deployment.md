@@ -1577,6 +1577,46 @@ AIマッチングと未読のメッセージを、メールに加えてアプリ
   と同じ項目）に含まれる。目的に「App functionality」を足す。プライバシーポリシーの追記は弁護士の確認へ（#19）
 - 通知のアイコンは `apps/mobile/assets/notification-icon.png`（アプリのアイコンの形を白一色にしたもの）
 
+### iPhone への通知（ホーム画面に追加した Web。設計判断 252）
+
+iPhone・iPad でホーム画面に追加した Web に、AIマッチング・メッセージ・お知らせをプッシュ通知で届けます（iOS 16.4 以降）。
+Apple のプッシュ通知のサービス（`https://*.push.apple.com`）へ直に送るので、Expo の準備（上の節）や Apple Developer Program の
+登録は要りません。署名の鍵を入れるまでは、画面に何も出さず、何も送りません（既定で止めてある）。
+
+**順番が大事です**：鍵の値を入れる前に全部を当てると、画面と日次バッチのタスクが新しく起動できません。先に入れ物だけを作ります。
+
+1. `infra/terraform/app/terraform.tfvars` に `web_push_enabled = true` を書く
+2. 鍵の入れ物だけを作る：
+
+   ```bash
+   cd infra/terraform/app
+   terraform apply -target='aws_secretsmanager_secret.app["vapid_private_key"]'
+   ```
+
+3. 鍵を作って、画面に出さずに入れる（P-256 の秘密鍵の32バイトを base64url にしたもの。公開鍵は秘密鍵から計算するので控えなくてよい）：
+
+   ```bash
+   node -e 'const e=require("crypto").createECDH("prime256v1");e.generateKeys();process.stdout.write(Buffer.from(e.getPrivateKey("hex").padStart(64,"0"),"hex").toString("base64url"))' \
+     | aws secretsmanager put-secret-value --region ap-northeast-1 \
+         --secret-id sakini/production/vapid-private-key --secret-string file:///dev/stdin >/dev/null
+   ```
+
+4. 値が入ったこと（43文字）を確かめる。値そのものは表示しない：
+
+   ```bash
+   aws secretsmanager get-secret-value --region ap-northeast-1 --secret-id sakini/production/vapid-private-key \
+     --query SecretString --output text | tr -d '\n' | wc -c
+   ```
+
+5. `terraform plan` で、変わるのが画面・日次バッチのタスクの定義と、実行のロールの読める秘密だけであることを確かめてから
+   `terraform apply`。その後、画面とワーカーをデプロイする（3.7）
+6. iPhone で確かめる：Safari で開いてホーム画面に追加し、そのアイコンから開いてログインする → 設定の「iPhoneに通知を届ける」で
+   「通知を受け取る」を押して許可する → 別のアカウントからメッセージを送ると、すぐ届き、押すとそのやり取りが開く
+
+- **鍵は一度入れたら変えない**。変えると、それまでに受け取っていた全員に届かなくなり、もう一度「通知を受け取る」を押してもらうことになる
+- 通知の中身は、受け取る iPhone だけが読める形に暗号化して送る（RFC 8291）。メッセージの本文は入れない
+- 止めるときは `web_push_enabled = false` にして `terraform apply` し、デプロイする（鍵の入れ物も消える。7日のあいだは戻せる）
+
 ### アプリの位置情報（設計判断 118。docs/location.md）
 
 - 使うのは「おおよその位置」（`ACCESS_COARSE_LOCATION`）だけ。`expo-location` は正確な位置（`ACCESS_FINE_LOCATION`）も
@@ -2351,7 +2391,7 @@ select * from private.talk_night_stats_of((now() at time zone 'Asia/Tokyo')::dat
 | 公開 IPv4（ロードバランサー2つ・NAT 1つ）                 | $11           | 1つ1時間 $0.005                                                                                       |
 | WAF                                                       | $10〜11       | ACL $5、ルール5つ×$1、100万リクエスト $0.60（2027年2月1日から料金の形が変わる）                       |
 | GuardDuty                                                 | $1〜6         | 使った量で変わる。操作の記録100万件 $4.72、通信と DNS の記録 1GB $1.18                                |
-| Secrets Manager                                           | $3.2〜4.0     | 1つ月 $0.40 × 8つ（アプリのプッシュ通知と Google Play の課金を使うと10）                              |
+| Secrets Manager                                           | $3.2〜4.0     | 1つ月 $0.40 × 8つ（アプリのプッシュ通知・Google Play の課金・iPhone への通知を使うと11）              |
 | CloudWatch Logs                                           | $1〜3         | 使った量で変わる。取り込み 1GB $0.76、保存 1GB 月 $0.033                                              |
 | 日次バッチ                                                | $0.3〜1.4     | 毎晩20〜90分                                                                                          |
 | メッセージの通知（10分ごとのタスク）                      | $2.2          | 1回1分（Fargate の最小の請求）×1日144回                                                               |

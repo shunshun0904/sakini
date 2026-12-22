@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { PushMessage, PushOptions, PushResult } from "./expo-push";
+import type { PushMessage, PushResult } from "./expo-push";
+import type { PushSettings } from "./push-settings";
 import type { SupabaseAdminClient } from "./supabase/admin";
 
 vi.mock("server-only", () => ({}));
@@ -15,6 +16,8 @@ const MESSAGE = "9be00001-0000-0000-0000-000000000001";
 const PUSHED_AT = "2026-12-03T05:00:00.123456+00:00";
 const TOKEN_A = "ExponentPushToken[aaaa]";
 const TOKEN_B = "ExponentPushToken[bbbb]";
+
+const SETTINGS: PushSettings = { expo: { accessToken: "expo-token" }, web: null };
 
 type Claim = {
   match_id: string;
@@ -51,9 +54,9 @@ function fakeAdmin(claim: Claim | null, failing: string[] = []) {
 }
 
 function fakeSend(result: PushResult) {
-  const sent: { messages: readonly PushMessage[]; options?: PushOptions }[] = [];
-  const send = async (messages: readonly PushMessage[], options?: PushOptions) => {
-    sent.push({ messages, options });
+  const sent: { messages: readonly PushMessage[]; settings: PushSettings }[] = [];
+  const send = async (messages: readonly PushMessage[], settings: PushSettings) => {
+    sent.push({ messages, settings });
     return result;
   };
   return { send, sent };
@@ -82,7 +85,7 @@ describe("pushNewMessage（設計判断 178）", () => {
     const { send, sent } = fakeSend({ sent: 2, failed: 0, unregistered: [] });
 
     await expect(
-      pushNewMessage(admin, SENDER, MESSAGE, { accessToken: "expo-token", send }),
+      pushNewMessage(admin, SENDER, MESSAGE, { settings: SETTINGS, send }),
     ).resolves.toBe("pushed");
 
     expect(calls).toEqual([
@@ -96,7 +99,7 @@ describe("pushNewMessage（設計判断 178）", () => {
       body: "新しいメッセージが届いています（未読 2件）。",
       url: `/messages/${MATCH}`,
     });
-    expect(sent[0]?.options).toEqual({ accessToken: "expo-token" });
+    expect(sent[0]?.settings).toEqual(SETTINGS);
     expect(captureMessage).not.toHaveBeenCalled();
   });
 
@@ -104,18 +107,20 @@ describe("pushNewMessage（設計判断 178）", () => {
     const { admin, calls } = fakeAdmin(null);
     const { send, sent } = fakeSend({ sent: 0, failed: 0, unregistered: [] });
 
-    await expect(pushNewMessage(admin, SENDER, MESSAGE, { send })).resolves.toBe("skipped");
+    await expect(
+      pushNewMessage(admin, SENDER, MESSAGE, { settings: SETTINGS, send }),
+    ).resolves.toBe("skipped");
     expect(calls.map((c) => c.name)).toEqual(["claim_message_push"]);
     expect(sent).toHaveLength(0);
   });
 
   it("届かなくなった宛先は消す。ほかの端末に届けば、記録はそのまま", async () => {
     const { admin, calls } = fakeAdmin(CLAIM);
-    const { send, sent } = fakeSend({ sent: 1, failed: 1, unregistered: [TOKEN_B] });
+    const { send } = fakeSend({ sent: 1, failed: 1, unregistered: [TOKEN_B] });
 
-    await expect(pushNewMessage(admin, SENDER, MESSAGE, { send })).resolves.toBe("pushed");
-    // アクセストークンがなければ付けない
-    expect(sent[0]?.options).toEqual({});
+    await expect(
+      pushNewMessage(admin, SENDER, MESSAGE, { settings: SETTINGS, send }),
+    ).resolves.toBe("pushed");
     expect(calls.slice(1)).toEqual([{ name: "delete_push_tokens", args: { p_tokens: [TOKEN_B] } }]);
     expect(captureMessage).not.toHaveBeenCalled();
   });
@@ -124,7 +129,9 @@ describe("pushNewMessage（設計判断 178）", () => {
     const { admin, calls } = fakeAdmin(CLAIM);
     const { send } = fakeSend({ sent: 0, failed: 2, unregistered: [] });
 
-    await expect(pushNewMessage(admin, SENDER, MESSAGE, { send })).resolves.toBe("failed");
+    await expect(
+      pushNewMessage(admin, SENDER, MESSAGE, { settings: SETTINGS, send }),
+    ).resolves.toBe("failed");
     expect(calls.slice(1)).toEqual([
       {
         name: "release_message_push",
@@ -142,7 +149,9 @@ describe("pushNewMessage（設計判断 178）", () => {
     const { admin, calls } = fakeAdmin({ ...CLAIM, push_tokens: [TOKEN_A] });
     const { send } = fakeSend({ sent: 0, failed: 1, unregistered: [TOKEN_A] });
 
-    await expect(pushNewMessage(admin, SENDER, MESSAGE, { send })).resolves.toBe("failed");
+    await expect(
+      pushNewMessage(admin, SENDER, MESSAGE, { settings: SETTINGS, send }),
+    ).resolves.toBe("failed");
     expect(calls.slice(1).map((c) => c.name)).toEqual([
       "delete_push_tokens",
       "release_message_push",
@@ -154,7 +163,9 @@ describe("pushNewMessage（設計判断 178）", () => {
     const { admin } = fakeAdmin(CLAIM, ["delete_push_tokens", "release_message_push"]);
     const { send } = fakeSend({ sent: 0, failed: 2, unregistered: [TOKEN_B] });
 
-    await expect(pushNewMessage(admin, SENDER, MESSAGE, { send })).resolves.toBe("failed");
+    await expect(
+      pushNewMessage(admin, SENDER, MESSAGE, { settings: SETTINGS, send }),
+    ).resolves.toBe("failed");
     expect(console.error).toHaveBeenCalledTimes(2);
   });
 
@@ -162,7 +173,9 @@ describe("pushNewMessage（設計判断 178）", () => {
     const { admin } = fakeAdmin(CLAIM, ["claim_message_push"]);
     const { send, sent } = fakeSend({ sent: 0, failed: 0, unregistered: [] });
 
-    await expect(pushNewMessage(admin, SENDER, MESSAGE, { send })).rejects.toMatchObject({
+    await expect(
+      pushNewMessage(admin, SENDER, MESSAGE, { settings: SETTINGS, send }),
+    ).rejects.toMatchObject({
       message: "claim_message_push failed",
     });
     expect(sent).toHaveLength(0);

@@ -56,6 +56,10 @@ separate_supabase_secret_keys = true
 # push_enabled              = true
 # expo_access_token_enabled = true
 
+# iPhone への通知（ホーム画面に追加した Web。設計判断 252）。docs/deployment.md の順に、秘密 vapid-private-key だけを
+# 先に作って鍵を入れてから、残りを当てる
+# web_push_enabled = true
+
 # 初期は費用を抑える設定（画面は常に1つ、Container Insights なし）。利用者が増えたら次の行を有効にする
 # web_min_count      = 2         # 片方のゾーンが止まっても動き続ける（月 約 $22 増える）
 # container_insights = "enabled" # タスクごとの細かい指標（月 約 $8〜20 増える）

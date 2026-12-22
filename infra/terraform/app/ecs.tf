@@ -45,6 +45,8 @@ locals {
     ACCOUNT_SIGNAL_SECRET = aws_secretsmanager_secret.app["account_signal_secret"].arn
     # 作ったときだけ使う（var.expo_access_token_enabled。設計判断 102）
     EXPO_ACCESS_TOKEN = try(aws_secretsmanager_secret.app["expo_access_token"].arn, null)
+    # iPhone への通知の署名の鍵。使うときだけ（var.web_push_enabled。設計判断 252）
+    VAPID_PRIVATE_KEY = try(aws_secretsmanager_secret.app["vapid_private_key"].arn, null)
     # 作ったときだけ使う（var.google_play_enabled。設計判断 106）
     GOOGLE_PLAY_SERVICE_ACCOUNT_JSON = try(aws_secretsmanager_secret.app["google_play_service_account"].arn, null)
   }
@@ -90,6 +92,7 @@ locals {
   web_secrets = concat(
     ["SUPABASE_SECRET_KEY", "WORKER_SHARED_SECRET", "MAIL_SMTP_URL", "STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "ACCOUNT_SIGNAL_SECRET"],
     var.expo_access_token_enabled ? ["EXPO_ACCESS_TOKEN"] : [],
+    var.web_push_enabled ? ["VAPID_PRIVATE_KEY"] : [],
     var.google_play_enabled ? ["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"] : [],
   )
 
@@ -128,6 +131,7 @@ locals {
   batch_secrets = concat(
     ["SUPABASE_SECRET_KEY", "ANTHROPIC_API_KEY", "MAIL_SMTP_URL"],
     var.expo_access_token_enabled ? ["EXPO_ACCESS_TOKEN"] : [],
+    var.web_push_enabled ? ["VAPID_PRIVATE_KEY"] : [],
     var.google_play_enabled ? ["GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"] : [],
   )
 
