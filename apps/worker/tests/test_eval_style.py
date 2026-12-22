@@ -316,8 +316,8 @@ def test_sentence_limit_is_the_upper_end_of_the_length_guide() -> None:
 
 def test_notice_words_are_the_words_of_the_length_note() -> None:
     # 長さの知らせ（talk-v6 から。talk-v7 の短めの人は「話すことは1つにしぼる。」、talk-v8 の希望を
-    # 残した人は「口調・絵文字・質問の多さは…」も入る）の言葉
-    note = talk_length_note("1〜2文", 60, one_topic=True, request_priority=True)
+    # 残した人は「口調・絵文字・質問の多さは…」、talk-v9 は「相手への質問は1日…」も入る）の言葉
+    note = talk_length_note("1〜2文", 60, one_topic=True, request_priority=True, question_limit=1)
     assert all(word in note for word in eval_style.NOTICE_WORDS)
 
 

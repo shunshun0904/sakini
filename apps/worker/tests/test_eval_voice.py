@@ -17,6 +17,7 @@ import voice as eval_voice  # noqa: E402
 
 from sakini_worker.config import Settings  # noqa: E402
 from sakini_worker.engine import registry  # noqa: E402
+from sakini_worker.engine.voice_settings import VoiceSettings, read_voice_requests  # noqa: E402
 from sakini_worker.services import sanitize_voice_requests  # noqa: E402
 
 CASES = eval_cases.load_cases()
@@ -36,6 +37,13 @@ def test_requests_are_the_opposite_of_the_settings_and_pass_the_production_filte
         # 本番の上限（5つ・60字）に収まり、取り除きで落ちない（かぎかっこもない）
         assert len(requests) <= 5 and all(len(r) <= 60 for r in requests)
         assert sanitize_voice_requests(requests) == requests
+    # talk-v9 は、口調・絵文字・質問の希望を読み取って、設定の行を差し替える（設計判断 259）
+    assert read_voice_requests({"emoji": "none", "requests": polite}) == VoiceSettings(
+        "casual", "sometimes", True
+    )
+    assert read_voice_requests({"emoji": "often", "requests": casual}) == VoiceSettings(
+        "polite", "none", True
+    )
 
 
 def test_the_false_fact_is_not_in_any_case() -> None:

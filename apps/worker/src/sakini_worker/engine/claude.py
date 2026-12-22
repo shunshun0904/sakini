@@ -60,6 +60,7 @@ from sakini_worker.engine.prompts import (
     END_MARKER,
     JUDGE_PROMPT_VERSIONS,
     TALK_PROMPTS_WITH_LENGTH_CHECK,
+    applied_requests,
     build_agent_system_prompt,
     build_agent_talk_system_prompt,
     build_judge_system_prompt,
@@ -69,6 +70,7 @@ from sakini_worker.engine.prompts import (
     judge_user_message,
     message_length_of,
     opening_user_message,
+    question_turns,
     safety_review_system_prompt,
     safety_review_user_message,
     strictness_of,
@@ -267,8 +269,8 @@ class SimpleClaudeEngine:
         agent_prompt: str = "v2",
         agent_thinking: str = "off",
         # 数日の会話の版（本番は、字数の決まりを強めた talk-v6 に短めの人の文の数の決まりを足した
-        # talk-v7。前の本番の talk-v6・talk-v5 と、希望を優先する talk-v8 は評価で選べる。
-        # 設計判断 233・258）
+        # talk-v7。前の本番の talk-v6・talk-v5 と、希望を優先する talk-v8・希望で設定を差し替える
+        # talk-v9 は評価で選べる。設計判断 233・258・259）
         talk_prompt: str = DEFAULT_TALK_PROMPT,
     ) -> None:
         if judge_prompt not in JUDGE_PROMPT_VERSIONS:
@@ -457,6 +459,7 @@ class SimpleClaudeEngine:
         length: tuple[str, int] | None = None,
         short_rules: bool = False,
         request_priority: bool = False,
+        question_limit: int | None = None,
     ) -> list[dict[str, Any]]:
         """数日の会話で、side が次の発言（turn = len(transcript)）をするときの messages。
         自分の発言は assistant、相手の発言は user。日の切れ目の知らせと、その日の最後の発言の
@@ -467,7 +470,9 @@ class SimpleClaudeEngine:
         発言の知らせに字数を入れる。short_rules（talk-v7 から、話す側の長さが短めのときだけ）は、
         長さの知らせに「話すことは1つにしぼる」を足し、その日の最後の発言の知らせに文の数も入れる
         （設計判断 233）。request_priority（talk-v8 で、話す側に「私らしくない」の希望があるとき
-        だけ）は、長さの知らせに、言い方を希望のとおりにすることを足す（設計判断 258）。"""
+        だけ）は、長さの知らせに、言い方を希望のとおりにすることを足す（設計判断 258）。
+        question_limit（talk-v9 で、話す側に質問を減らす希望があるときだけ）は、長さの知らせに、
+        1日に質問をしてよい回数を足す（設計判断 259）。"""
         parts: list[list[str]] = []
 
         def add(role: str, content: str) -> None:
@@ -500,7 +505,10 @@ class SimpleClaudeEngine:
             # 発言を書く直前に読む位置に字数を置く。どの user にも同じ形で添えるので、その日の中では
             # 前の発言の並びが変わらない（プロンプトキャッシュが効く）
             note = talk_length_note(
-                *length, one_topic=short_rules, request_priority=request_priority
+                *length,
+                one_topic=short_rules,
+                request_priority=request_priority,
+                question_limit=question_limit,
             )
             for part in parts:
                 if part[0] == "user":
@@ -528,6 +536,7 @@ class SimpleClaudeEngine:
     ) -> str:
         start = (cfg.day - 1) * cfg.turns
         my_turns = sum(1 for t in range(start, start + cfg.turns) if speaker_of(t) == side)
+        applied = applied_requests(self.talk_prompt, me.style)
         request: dict[str, Any] = {
             "model": self.conversation_model,
             # 指示はその日の中で変えない（プロンプトキャッシュが効くように）
@@ -553,6 +562,11 @@ class SimpleClaudeEngine:
                 ),
                 short_rules=uses_short_rules(self.talk_prompt, me.style),
                 request_priority=uses_request_priority(self.talk_prompt, me.style),
+                question_limit=(
+                    question_turns(my_turns)
+                    if applied is not None and applied.fewer_questions
+                    else None
+                ),
             ),
             "cache_control": {"type": "ephemeral"},
             **self._thinking_options(),

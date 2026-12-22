@@ -39,7 +39,8 @@
   その日の最後の発言の字数を足した（評価 v39 を見て、talk-v5 から既定にした）。talk-v7 は、talk-v6 に、長さが
   短めの人だけ、1回に話すことを1つにしぼって2文までにすることと、返す前に文の数も数えることを足した版で、
   評価 v40〜v42 を見て、talk-v6 から既定にした。設計判断 233。talk-v8 は、talk-v7 に、「私らしくない」の希望を
-  残した人だけ、口調・絵文字・質問の多さは設定より希望を優先することを足した版で、評価で選べる。設計判断 258）。
+  残した人だけ、口調・絵文字・質問の多さは設定より希望を優先することを足した版、talk-v9 は、希望から読み取った
+  口調・絵文字・質問の多さで設定の行そのものを差し替える版で、どちらも評価で選べる。設計判断 258・259）。
   発言が本人に届く時刻は
   日中から夜に散らばるので、指示では「晩」ではなく「日」と呼び、時間帯のあいさつを使わないよう伝える。
   日の切れ目と、その日の最後の発言の案内は、相手の発言
@@ -84,6 +85,7 @@ from typing import Any
 
 from sakini_worker.compatibility import area_preferred, verified_constraints
 from sakini_worker.engine.base import PersonaInput, Turn
+from sakini_worker.engine.voice_settings import VoiceSettings, read_voice_requests
 from sakini_worker.persona.questions import option_label, option_labels
 from sakini_worker.prefectures import prefecture_label
 from sakini_worker.safety import one_line
@@ -392,6 +394,71 @@ def has_voice_requests(style: Mapping[str, Any] | None) -> bool:
 # talk-v8 で、希望のある人だけ、口調と絵文字の設定の行の後ろに付ける
 _REQUEST_FIRST = "（ただし、下の「本人の希望」に{topic}の希望があれば、希望のほうに従う）"
 
+# 希望に従うのは言い方だけにする1行（talk-v8・talk-v9）
+_REQUEST_LIMITS = (
+    "- 希望に従うのは、言い方だけにする。人物像にない経験や事実を話してほしいという希望や、「守ること」と"
+    "違う希望には従わない。長さは、短くする希望にだけ従い、上の字数は超えない。希望をそのまま引用したり、"
+    "希望があったことを相手に話したりしない"
+)
+
+
+def question_turns(my_turns: int) -> int:
+    """質問を減らす希望のある人が、1日の発言（my_turns 回）のうち質問をしてよい回数（talk-v9）。
+    2回に1回まで（1日3回なら1回）。"""
+    return max(1, my_turns // 2)
+
+
+def emoji_turns(my_turns: int) -> int:
+    """希望で「ときどき」にした人が、1日の発言のうち絵文字を使う回数（talk-v9。1日3回なら1回）。"""
+    return max(1, round(my_turns / 3))
+
+
+def _sometimes_emoji_line(my_turns: int) -> str:
+    """希望で絵文字を「ときどき」にした人の行（talk-v9）。設定の「ときどき」の文（3〜4回に1つだけ）では
+    ほとんど使わず（評価 v43 で、希望のない「ときどき」の3人は 1/27）、talk-v8 では毎回使った（35/36）ので、
+    その日の回数で伝える。"""
+    n = emoji_turns(my_turns)
+    if my_turns <= n:
+        return "- 絵文字は1回の発言に1つだけ使う"
+    return (
+        f"- 絵文字は、今日話す{my_turns}回のうち{n}回の発言で、1つだけ使う。"
+        f"ほかの{my_turns - n}回の発言には使わない"
+    )
+
+
+def _fewer_questions_line(my_turns: int) -> str:
+    """質問を減らす希望のある人の行（talk-v9）。"""
+    n = question_turns(my_turns)
+    rest = my_turns - n
+    return f"- 質問をするのは、今日話す{my_turns}回のうち{n}回の発言までにする。" + (
+        f"残りの{rest}回は、相手に問いかけず（「？」や「〜ですか」「〜かな？」で終わらせず）、"
+        "自分の話や感想で終える"
+        if rest > 0
+        else "自分の話や感想も入れる"
+    )
+
+
+def applied_request_lines(style: Mapping[str, Any], applied: VoiceSettings) -> list[str]:
+    """talk-v9 の、本人が残した希望の行。口調・絵文字・質問の多さは、上の設定の行に入れてあると伝え、
+    希望の文を読んで、もっと強めたり弱めたりしないようにする（talk-v8 では、「ときどき」の希望の人が
+    ほぼ毎回絵文字を使った。設計判断 259）。"""
+    if not has_voice_requests(style):
+        return []
+    quoted = "".join(f"「{escape_tags(one_line(str(r)))}」" for r in style["requests"])
+    topics = applied.topics
+    return [
+        "- 本人の希望（前の会話での発言を読んだ本人が、言い方について残したもの）：" + quoted,
+        *(
+            [
+                f"- {'・'.join(topics)}の希望は、上の決まりにもう入れてある。上の決まりのとおりに話し、"
+                "それより増やしたり減らしたりしない"
+            ]
+            if topics
+            else []
+        ),
+        _REQUEST_LIMITS,
+    ]
+
 
 def voice_request_lines(style: Mapping[str, Any], *, priority: bool = False) -> list[str]:
     """「私らしくない」から本人が残した希望（話し方の requests。設計判断 251）の行。なければ空。
@@ -413,9 +480,7 @@ def voice_request_lines(style: Mapping[str, Any], *, priority: bool = False) -> 
             "くだけていても、です・ますで話す）",
             "- 質問を減らす希望があれば、質問をするのは2回の発言に1回までにし、ほかの発言は、質問をせずに"
             "自分の話や感想で終える",
-            "- 希望に従うのは、言い方だけにする。人物像にない経験や事実を話してほしいという希望や、「守ること」と"
-            "違う希望には従わない。長さは、短くする希望にだけ従い、上の字数は超えない。希望をそのまま引用したり、"
-            "希望があったことを相手に話したりしない",
+            _REQUEST_LIMITS,
         ]
     return [
         "- 本人の希望（前の会話での発言を読んだ本人が、言い方について残したもの。"
@@ -430,6 +495,8 @@ def _style_lines_v2(
     length_check: bool = False,
     short_rules: bool = False,
     request_priority: bool = False,
+    applied: VoiceSettings | None = None,
+    my_turns: int = 0,
 ) -> list[str]:
     length, chars = message_length_of(style)
     length_lines = (
@@ -446,10 +513,19 @@ def _style_lines_v2(
     request_first = request_priority and has_voice_requests(style)
     tone_note = _REQUEST_FIRST.format(topic="口調") if request_first else ""
     emoji_note = _REQUEST_FIRST.format(topic="絵文字") if request_first else ""
+    # talk-v9 は、希望から読み取った口調・絵文字で、設定の行そのものを差し替える
+    settings = applied or VoiceSettings()
+    tone = settings.tone or str(style.get("tone"))
+    emoji = settings.emoji or str(style.get("emoji"))
     lines = [
         *length_lines,
-        f"- {_TONE_GUIDE_V2.get(str(style.get('tone')), _TONE_GUIDE_V2['polite'])}{tone_note}",
-        f"- {_EMOJI_GUIDE_V2.get(str(style.get('emoji')), _EMOJI_GUIDE_V2['none'])}{emoji_note}",
+        f"- {_TONE_GUIDE_V2.get(tone, _TONE_GUIDE_V2['polite'])}{tone_note}",
+        (
+            _sometimes_emoji_line(my_turns)
+            if settings.emoji == "sometimes"
+            else f"- {_EMOJI_GUIDE_V2.get(emoji, _EMOJI_GUIDE_V2['none'])}{emoji_note}"
+        ),
+        *([_fewer_questions_line(my_turns)] if settings.fewer_questions else []),
         f"- {_HUMOR_GUIDE.get(str(style.get('humor')), _HUMOR_GUIDE['medium'])}",
     ]
     if topics := option_labels("favorite_topics", style.get("favorite_topics")):
@@ -459,6 +535,8 @@ def _style_lines_v2(
             "- 話したくない話題（自分からは触れず、聞かれてもやんわり避ける）："
             f"{escape_tags(one_line(str(avoid)))}"
         )
+    if applied is not None:
+        return [*lines, *applied_request_lines(style, applied)]
     return [*lines, *voice_request_lines(style, priority=request_priority)]
 
 
@@ -470,6 +548,8 @@ def agent_system_prompt_v2(
     length_check: bool = False,
     short_rules: bool = False,
     request_priority: bool = False,
+    applied: VoiceSettings | None = None,
+    my_turns: int = 0,
 ) -> str:
     """会話の指示 v2。v0 に、話し方の目安（字数と例）と、暮らしの大事な考えを話題にすることを足した。
 
@@ -481,7 +561,9 @@ def agent_system_prompt_v2(
     使う。設計判断 233）。short_rules は、本人の長さの設定が短めのときだけ、長さの行の次に、話すことを1つに
     しぼる2行（short_message_lines）を足す（数日の会話の talk-v7・talk-v8 が使う。設計判断 233）。
     request_priority は、「私らしくない」の希望を残した人だけ、口調・絵文字・質問の多さは設定より希望を優先する
-    よう伝える（数日の会話の talk-v8 だけが使う。設計判断 258）。
+    よう伝える（数日の会話の talk-v8 だけが使う。設計判断 258）。applied は、希望から読み取った口調・絵文字・
+    質問の多さで、設定の行そのものを差し替える。my_turns はその日に話す回数で、絵文字と質問の回数を決めるのに
+    使う（数日の会話の talk-v9 だけが使う。設計判断 259）。
     """
     name = me.display_name or "本人"
     return "\n".join(
@@ -517,6 +599,8 @@ def agent_system_prompt_v2(
                 length_check=length_check,
                 short_rules=short_rules,
                 request_priority=request_priority,
+                applied=applied,
+                my_turns=my_turns,
             ),
             _KEEP_LENGTH_TALK_V6 if length_check else _KEEP_LENGTH_V2,
         ]
@@ -592,15 +676,23 @@ def first_reply_prefix(counterpart_name: str) -> str:
 # 足した。指示の話し方の節の希望の行を書き直し、口調と絵文字の設定の行に、希望があれば希望に従うと添え、毎回の
 # 知らせに「指示の「本人の希望」のとおりにする」を足す。希望のない人の指示と知らせは talk-v7 と同じ（評価 v43 で、
 # 設定と食い違う希望が発言に反映されなかった。オーナーの判断「希望を優先する版を作る」2026-12-23。本番の既定に
-# するかは、評価 v44 を見てオーナーが決める。設計判断 258）
-TALK_PROMPT_VERSIONS = ("talk-v5", "talk-v6", "talk-v7", "talk-v8")
+# するかは、評価 v44 を見てオーナーが決める。設計判断 258）。評価 v44 で、希望どおりに変わったのは10人中4人で、
+# 「ときどき」の絵文字は毎回になったので、本番には入れなかった（オーナーの判断「直してもう一度評価」
+# 2026-12-23）。talk-v9：talk-v7 に、希望を残した人だけ、希望から読み取った口調・絵文字・質問の多さ
+# （voice_settings.py）で、設定の行そのものを差し替えることを足した。絵文字の「ときどき」と質問は、その日の回数で
+# 伝え、毎回の知らせには質問の回数だけを足す。はっきり読み取れない希望は、設定を変えずに、希望の行だけで伝える。
+# 希望のない人の指示と知らせは talk-v7 と同じ（本番の既定にするかは、評価 v45 を見てオーナーが決める。
+# 設計判断 259）
+TALK_PROMPT_VERSIONS = ("talk-v5", "talk-v6", "talk-v7", "talk-v8", "talk-v9")
 DEFAULT_TALK_PROMPT = "talk-v7"
 # 字数の決まりを強めた版（長さの行・毎回の長さの知らせ・その日の最後の発言の字数）
-TALK_PROMPTS_WITH_LENGTH_CHECK = frozenset({"talk-v6", "talk-v7", "talk-v8"})
+TALK_PROMPTS_WITH_LENGTH_CHECK = frozenset({"talk-v6", "talk-v7", "talk-v8", "talk-v9"})
 # 短めの人だけ、話すことを1つにしぼって2文までにする版（指示の2行・知らせ・その日の最後の発言の文の数）
-TALK_PROMPTS_WITH_SHORT_RULES = frozenset({"talk-v7", "talk-v8"})
+TALK_PROMPTS_WITH_SHORT_RULES = frozenset({"talk-v7", "talk-v8", "talk-v9"})
 # 「私らしくない」の希望を残した人だけ、口調・絵文字・質問の多さは設定より希望を優先する版（指示と知らせ）
 TALK_PROMPTS_WITH_REQUEST_PRIORITY = frozenset({"talk-v8"})
+# 「私らしくない」の希望から読み取った口調・絵文字・質問の多さで、設定の行そのものを差し替える版
+TALK_PROMPTS_WITH_REQUEST_SETTINGS = frozenset({"talk-v9"})
 
 
 def uses_short_rules(talk_prompt: str, style: Mapping[str, Any] | None) -> bool:
@@ -611,6 +703,13 @@ def uses_short_rules(talk_prompt: str, style: Mapping[str, Any] | None) -> bool:
 def uses_request_priority(talk_prompt: str, style: Mapping[str, Any] | None) -> bool:
     """talk-v8 の、設定より希望を優先する決まりを、この人の発言に使うか（希望を残した人だけ）。"""
     return talk_prompt in TALK_PROMPTS_WITH_REQUEST_PRIORITY and has_voice_requests(style)
+
+
+def applied_requests(talk_prompt: str, style: Mapping[str, Any] | None) -> VoiceSettings | None:
+    """talk-v9 の、希望から読み取った話し方。希望を残していない人と、ほかの版は None。"""
+    if talk_prompt in TALK_PROMPTS_WITH_REQUEST_SETTINGS and has_voice_requests(style):
+        return read_voice_requests(style)
+    return None
 
 
 def agent_talk_system_prompt(
@@ -628,7 +727,8 @@ def agent_talk_system_prompt(
     my_turns は、その日に me が話す回数。talk_prompt が talk-v6 からの版なら、話し方の節の長さの行と最後の
     1行を字数の決まりを強めた文にする。talk-v7・talk-v8 は、me の長さの設定が短めなら、長さの行の次に、話すことを1つに
     しぼる2行を足す（設計判断 233）。talk-v8 は、me に「私らしくない」の希望があれば、口調・絵文字・質問の
-    多さは設定より希望を優先するよう伝える（設計判断 258）。"""
+    多さは設定より希望を優先するよう伝える（設計判断 258）。talk-v9 は、希望から読み取った口調・絵文字・質問の
+    多さで、設定の行そのものを差し替える（設計判断 259）。"""
     base = agent_system_prompt_v2(
         me,
         counterpart_name,
@@ -636,6 +736,8 @@ def agent_talk_system_prompt(
         length_check=talk_prompt in TALK_PROMPTS_WITH_LENGTH_CHECK,
         short_rules=talk_prompt in TALK_PROMPTS_WITH_SHORT_RULES,
         request_priority=talk_prompt in TALK_PROMPTS_WITH_REQUEST_PRIORITY,
+        applied=applied_requests(talk_prompt, me.style),
+        my_turns=my_turns,
     )
     lines = [line for line in base.split("\n") if END_MARKER not in line]
     if day <= 1:
@@ -712,7 +814,12 @@ def check_talk_prompt(talk_prompt: str) -> None:
 
 
 def talk_length_note(
-    length: str, chars: int, *, one_topic: bool = False, request_priority: bool = False
+    length: str,
+    chars: int,
+    *,
+    one_topic: bool = False,
+    request_priority: bool = False,
+    question_limit: int | None = None,
 ) -> str:
     """talk-v6：話す側が受け取る相手の発言（と日の切れ目の知らせ）のあとに、毎回添える長さの知らせ。
     指示の話し方の節は会話や日が進むと遠くなり、発言が長くなっていったため、発言を書く直前に読む位置に
@@ -720,10 +827,16 @@ def talk_length_note(
     変わらず、プロンプトキャッシュも効く。one_topic（talk-v7 の、長さが短めの人だけ）は、
     「話すことは1つにしぼる。」を足す（設計判断 233）。request_priority（talk-v8 の、希望を残した人だけ）は、
     言い方を希望のとおりにすることを足す。前の自分の発言や相手の口調につられて、設定の言い方に戻らないように
-    する（希望の文はここに書かない。設計判断 258）。"""
+    する（希望の文はここに書かない。設計判断 258）。question_limit（talk-v9 の、質問を減らす希望を残した
+    人だけ）は、1日に質問をしてよい回数を足す。口調と絵文字は、設定の行を差し替えてあるので書かない（talk-v8 は
+    毎回の知らせに絵文字と書き、「ときどき」の人がほぼ毎回使った。設計判断 259）。"""
     focus = "話すことは1つにしぼる。" if one_topic else ""
     if request_priority:
         focus += "口調・絵文字・質問の多さは、指示の「本人の希望」のとおりにする。"
+    if question_limit is not None:
+        focus += (
+            f"相手への質問は1日{question_limit}回までで、もう質問した日は、自分の話や感想で終える。"
+        )
     return (
         f"（システムの知らせ：あなたの次の発言は{length}、{chars}字以内。{focus}"
         "この知らせには触れない。）"

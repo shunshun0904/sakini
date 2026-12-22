@@ -47,10 +47,12 @@ from sakini_worker.engine.prompts import (
     build_agent_system_prompt,
     build_agent_talk_system_prompt,
     concern_definitions,
+    emoji_turns,
     first_person_rule,
     length_check_lines,
     length_target,
     message_length_of,
+    question_turns,
     safety_review_system_prompt,
     short_message_lines,
     talk_last_turn_note,
@@ -577,8 +579,8 @@ def with_length(persona: PersonaInput, length: str) -> PersonaInput:
 
 def test_settings_and_registry_choose_the_talk_prompt() -> None:
     # 本番の既定は、短めの人だけ話すことを1つにしぼる talk-v7（評価 v40〜v42 を見て、オーナーの判断
-    # 2026-12-20）。前の本番の talk-v6・talk-v5 と、「私らしくない」の希望を優先する talk-v8
-    # （設計判断 258）は、評価で選べる
+    # 2026-12-20）。前の本番の talk-v6・talk-v5 と、「私らしくない」の希望を優先する talk-v8・希望で
+    # 設定を差し替える talk-v9（設計判断 258・259）は、評価で選べる
     assert DEFAULT_TALK_PROMPT == "talk-v7"
     assert Settings().talk_prompt == DEFAULT_TALK_PROMPT
     annotation = Settings.model_fields["talk_prompt"].annotation
@@ -590,6 +592,7 @@ def test_settings_and_registry_choose_the_talk_prompt() -> None:
             "talk-v6",
             "talk-v7",
             "talk-v8",
+            "talk-v9",
         )
     )
     for version in TALK_PROMPT_VERSIONS:
@@ -955,6 +958,97 @@ def test_talk_v8_reminds_the_requests_in_every_note_of_that_speaker() -> None:
 
 def test_talk_v8_requests_stay_cacheable_within_the_day() -> None:
     calls = night_calls("talk-v8", with_requests(with_length(A, "short")), with_requests(B))
+    for side in (calls[0::2], calls[1::2]):
+        assert len({c["system"] for c in side}) == 1
+        for previous, current in itertools.pairwise(side):
+            assert current["messages"][: len(previous["messages"])] == previous["messages"]
+
+
+# ---------------------------------------------------------------- talk-v9（希望で設定を差し替える）
+
+
+def talk_lines(version: str, me: PersonaInput, my_turns: int = 3) -> list[str]:
+    return build_agent_talk_system_prompt(
+        "v2", me, B, day=1, talk_days=3, my_turns=my_turns, talk_prompt=version
+    ).split("\n")
+
+
+@pytest.mark.parametrize("requests", [None, [], "文字列"])
+@pytest.mark.parametrize("length", ["short", "medium"])
+def test_talk_v9_is_the_same_as_talk_v7_without_requests(length: str, requests: object) -> None:
+    a, b = with_requests(with_length(A, length), requests), B
+    assert night_calls("talk-v9", a, b) == night_calls("talk-v7", a, b)
+
+
+def test_talk_v9_replaces_the_setting_lines() -> None:
+    me = with_requests(A, [*REQUESTS, "質問ばかりせず、自分の話もしてほしい"])
+    v7, v9 = talk_lines("talk-v7", me), talk_lines("talk-v9", me)
+    removed = [line for line in v7 if line not in v9]
+    added = [line for line in v9 if line not in v7]
+    # 設定（ていねい・絵文字なし）の行はなくなり、希望の行に差し替わる
+    assert [line[:12] for line in removed[:2]] == ["- 丁寧語（です・ます）", "- 絵文字は使わない"]
+    assert len(removed) == 3 and "参考にだけ使い" in removed[2]
+    assert added[0].startswith("- くだけた口調（だよ・だね・〜かな）で話す。です・ますは使わない。")
+    assert added[1] == (
+        "- 絵文字は、今日話す3回のうち1回の発言で、1つだけ使う。ほかの2回の発言には使わない"
+    )
+    assert added[2].startswith(
+        "- 質問をするのは、今日話す3回のうち1回の発言までにする。残りの2回は、"
+    )
+    assert added[3].endswith("「質問ばかりせず、自分の話もしてほしい」")
+    assert "口調・絵文字・質問の多さの希望は、上の決まりにもう入れてある" in added[4]
+    # 従うのは言い方だけ（talk-v8 と同じ文）
+    assert added[5] in talk_lines("talk-v8", me) and "人物像にない経験や事実" in added[5]
+    assert len(added) == 6
+    # 話し方の節の最後の1行（つられない）は、希望の行の後のまま
+    assert v9[-1] == v7[-1] and "つられない" in v9[-1]
+
+
+def test_talk_v9_keeps_the_settings_when_a_request_is_not_about_them() -> None:
+    # はっきり読み取れない希望は、設定の行を変えずに、希望の行だけで伝える
+    me = with_requests(A, ["関西弁で話してほしい"])
+    v7, v9 = talk_lines("talk-v7", me), talk_lines("talk-v9", me)
+    assert len([line for line in v7 if line not in v9]) == 1  # 希望の行だけ
+    added = [line for line in v9 if line not in v7]
+    assert added[0].endswith("「関西弁で話してほしい」") and len(added) == 2
+    assert not any("もう入れてある" in line for line in v9)
+
+
+@pytest.mark.parametrize(
+    ("my_turns", "emoji", "questions"), [(1, 1, 1), (2, 1, 1), (3, 1, 1), (4, 1, 2), (6, 2, 3)]
+)
+def test_talk_v9_counts_follow_the_turns_of_the_day(
+    my_turns: int, emoji: int, questions: int
+) -> None:
+    assert (emoji_turns(my_turns), question_turns(my_turns)) == (emoji, questions)
+    me = with_requests(A, ["絵文字もときどき使ってほしい", "質問を減らしてほしい"])
+    text = "\n".join(talk_lines("talk-v9", me, my_turns))
+    assert "0回" not in text and "-1回" not in text
+    assert f"質問をするのは、今日話す{my_turns}回のうち{questions}回の発言まで" in text
+
+
+def test_talk_v9_reminds_only_the_question_limit() -> None:
+    limit = "相手への質問は1日1回までで、もう質問した日は、自分の話や感想で終える。"
+    for requests, reminded in (
+        (REQUESTS, False),
+        ([*REQUESTS, "質問ばかりせず、自分の話もしてほしい"], True),
+    ):
+        for n, call in enumerate(night_calls("talk-v9", with_requests(A, requests), B)):
+            users = [m["content"] for m in call["messages"] if m["role"] == "user"]
+            mine = n % 2 == 0  # A の発言
+            assert all((limit in content) is (mine and reminded) for content in users)
+            # 口調と絵文字は、設定の行を差し替えてあるので、知らせには書かない
+            assert not any(REQUEST_NOTE in content or "絵文字" in content for content in users)
+            assert all((r in call["system"]) is mine for r in requests)
+
+
+def test_talk_v9_requests_stay_cacheable_within_the_day() -> None:
+    requests = [*REQUESTS, "質問を減らしてほしい"]
+    calls = night_calls(
+        "talk-v9",
+        with_requests(with_length(A, "short"), requests),
+        with_requests(B, requests),
+    )
     for side in (calls[0::2], calls[1::2]):
         assert len({c["system"] for c in side}) == 1
         for previous, current in itertools.pairwise(side):

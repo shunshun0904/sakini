@@ -54,6 +54,7 @@ def test_work_labels_at_the_head_of_a_line_are_found(text: str) -> None:
         "週末は何をしていますか？この知らせには触れないでおきます。",
         "話すことは1つにしぼると、週末の過ごし方が気になります。",
         "口調・絵文字・質問の多さは合わせますね。週末は何をしていますか？",
+        "相手への質問は1日1回までなので、今日は自分の話をします。",
     ],
 )
 def test_notice_phrases_are_found(text: str) -> None:
@@ -61,9 +62,10 @@ def test_notice_phrases_are_found(text: str) -> None:
 
 
 def test_every_notice_phrase_is_in_the_notice_the_speaker_reads() -> None:
-    # 知らせの文を変えたら、ここで探す言葉も合わせる（talk-v8 の、短めで希望を残した人が読む知らせ）
+    # 知らせの文を変えたら、ここで探す言葉も合わせる（短めで希望を残した人が読む、talk-v8 と
+    # talk-v9 の知らせ）
     length, chars = message_length_of({"message_length": "short"})
-    note = talk_length_note(length, chars, one_topic=True, request_priority=True)
+    note = talk_length_note(length, chars, one_topic=True, request_priority=True, question_limit=1)
     assert [phrase in note for phrase in NOTICE_PHRASES] == [True] * len(NOTICE_PHRASES)
 
 
