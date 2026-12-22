@@ -253,9 +253,11 @@ export async function loadProposalDetail(
     counterpartId: proposal.counterpart_id,
     name,
     age: counterpart.age ?? null,
-    area:
-      areaWithDistance(prefectureName(counterpart.prefecture), proposal.distance_band, true) ??
-      null,
+    // 関係が終わったお相手（住まいが返らない）には、距離の目安も出さない（設計判断 236）
+    area: counterpart.prefecture
+      ? (areaWithDistance(prefectureName(counterpart.prefecture), proposal.distance_band, true) ??
+        null)
+      : null,
     interests,
     personaText: counterpart.persona_text ?? null,
     // AIの感想（あなたの AI の判定の理由と、相性の目安）は、会話が終わってから
