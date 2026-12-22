@@ -37,6 +37,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { loadAiChat } from "@/lib/ai-chat";
 import { interestLabels, toReasons } from "@/lib/interests";
+import { VoiceRequestAction } from "@/components/voice-request";
 import { requirePageAccess } from "@/lib/onboarding";
 import { approvedPhotoUrls, avatarPhotoUrls } from "@/lib/photos";
 import { proposalPhotoName } from "@/lib/proposal-photo-name";
@@ -81,6 +82,7 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
     photoUrls,
     myPhotos,
     aiChat,
+    voiceResult,
   ] = await Promise.all([
     // 本人に見えるのは、見える時刻を過ぎた発言だけ（RLS。設計判断 197）
     supabase
@@ -112,6 +114,8 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
       console.error("[proposal] ai-chat load failed", (error as { code?: string })?.code);
       return null;
     }),
+    // 「私らしくない」で、もう希望を残した発言（設計判断 251。読めなくても、この画面は出す）
+    supabase.from("voice_requests").select("turn").eq("session_id", proposal.session_id),
   ]);
   if (messagesResult.error) throw messagesResult.error;
 
@@ -132,6 +136,7 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
     now,
   );
   const messages = messagesResult.data ?? [];
+  const voiced = new Set((voiceResult.data ?? []).map((row) => row.turn));
   // 見えている所まで何日目か・全部で何日話すか（前の流れは出さない）
   const talkDay = messages.reduce((max, m) => Math.max(max, m.day), 0) || null;
   const talkDays = counterpart.talk_days ?? null;
@@ -366,6 +371,14 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
           byDay={talk !== "legacy"}
           more={talk === "talking" ? talkNextNote(counterpart.talk_next_at, now) : undefined}
           myAvatar={myStyle ? <AgentAvatar seed={user.id} style={myStyle} size={22} /> : undefined}
+          myAction={(m) => (
+            <VoiceRequestAction
+              sessionId={proposal.session_id}
+              turn={m.turn}
+              content={m.content}
+              saved={voiced.has(m.turn)}
+            />
+          )}
           animated
         />
         {/* 開いたまま待っていれば、次の発言が届いたときに読み直す（設計判断 242） */}

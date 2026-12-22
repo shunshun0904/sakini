@@ -16,6 +16,7 @@ type LogMessage = {
  * byDay を付けると、数晩の会話を「1日目」「2日目」…の見出しで区切る（畳まない。設計判断 197）。
  * more を渡すと、最後の発言の下に出す（会話の途中の「次は20時ごろに届きます。」など）。
  * animated を付けると、発言が順に浮かび上がる（お相手のプロフィール。設計判断 116）。
+ * myAction を渡すと、mySide の発言の下に出す（「私らしくない」。本人の画面だけ。設計判断 251）。
  * myAvatar を渡すと、mySide の発言の名前の横に出す（あなたのAIのアバター。本人の画面だけ。設計判断 201）
  */
 export function ConversationLog({
@@ -27,6 +28,7 @@ export function ConversationLog({
   byDay = false,
   more,
   myAvatar,
+  myAction,
 }: {
   messages: LogMessage[];
   mySide: "a" | "b" | null;
@@ -36,6 +38,7 @@ export function ConversationLog({
   byDay?: boolean;
   more?: string;
   myAvatar?: ReactNode;
+  myAction?: (message: { turn: number; content: string }) => ReactNode;
 }) {
   if (messages.length === 0) {
     return <p className="text-sm text-muted">会話の記録はありません。</p>;
@@ -70,6 +73,7 @@ export function ConversationLog({
             {m.content}
           </p>
           {m.note ? <p className="text-[11px] font-bold text-warn">{m.note}</p> : null}
+          {myAction && m.speaker === mySide ? myAction(m) : null}
         </div>
       </li>
     );

@@ -23,8 +23,8 @@ select is(
         'aiReport', 'area', 'billingCheckout', 'billingEmail', 'billingPortal', 'block', 'consent', 'deviceReport', 'discover',
         'discoverBonus', 'discoverHide', 'endMatch', 'feedback', 'googlePlayPurchase', 'location', 'matchingCount',
         'messagePush', 'pick', 'proposalRespond', 'pushToken', 'questionnaire', 'report', 'settings',
-        'unblock', 'withdrawalChoice'],
-  '回数制限の決まりは32個（お問い合わせは IP で数えるので、ここにはない）'
+        'unblock', 'voiceRequest', 'withdrawalChoice'],
+  '回数制限の決まりは33個（お問い合わせは IP で数えるので、ここにはない）'
 );
 select is(
   (select max_count || '/' || window_seconds from private.rate_limit_rules where name = 'messagePush'),

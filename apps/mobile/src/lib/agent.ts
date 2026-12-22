@@ -4,6 +4,7 @@ import {
   type AppPath,
   type DailyAnswer,
   type Persona,
+  type VoiceRequestItem,
 } from "@sakini/shared";
 import type { LoadedState } from "./onboarding";
 import type { AppSupabase } from "./supabase";
@@ -22,6 +23,8 @@ export type AgentData = {
   avatarSeed: string;
   /** 今日の1問のこれまでの答え（設計判断 241。読めなければ空） */
   daily: DailyAnswer[];
+  /** 「私らしくない」で残した希望（新しい順。設計判断 251。読めなければ空） */
+  voiceRequests: VoiceRequestItem[];
 };
 
 /**
@@ -42,7 +45,7 @@ export async function loadAgentData(
   userId: string,
   state: LoadedState,
 ): Promise<AgentData> {
-  const [{ data: row, error }, answers] = await Promise.all([
+  const [{ data: row, error }, answers, voice] = await Promise.all([
     supabase
       .from("agent_personas")
       .select("*")
@@ -54,6 +57,11 @@ export async function loadAgentData(
       .select("question_id, answer")
       .eq("user_id", userId)
       .like("question_id", "daily\\_%"),
+    supabase
+      .from("voice_requests")
+      .select("id, request")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false }),
   ]);
   if (error) throw error;
   return {
@@ -73,5 +81,6 @@ export async function loadAgentData(
     ageVerified: state.profile.age_verified_at !== null,
     avatarSeed: userId,
     daily: dailyAnswers(answers.data ?? []),
+    voiceRequests: voice.data ?? [],
   };
 }

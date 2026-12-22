@@ -19,6 +19,7 @@ import { AiChatTalk, type AiChatActions } from "./ai-chat-talk";
 import { AiChatTurnList } from "./ai-chat-turns";
 import { AiReportAction } from "./ai-report";
 import { ConversationLog } from "./conversation-log";
+import { VoiceRequestAction } from "./voice-request";
 import { LiveDot } from "./motion";
 import { ProfilePhoto } from "./photo";
 import { PhotoViewer } from "./photo-viewer";
@@ -38,6 +39,7 @@ export function ProposalDetailView({
   aiChatActions = null,
   onReport,
   onReportAi,
+  onVoiceRequest,
   onBlock,
   onOpenChat,
   now = new Date(),
@@ -50,6 +52,8 @@ export function ProposalDetailView({
   onReport: (input: ReportInput) => Promise<void>;
   /** AI が作った内容（自己紹介・AIどうしの会話・AIとの会話の返事）の報告 */
   onReportAi: (request: AiReportRequest) => Promise<void>;
+  /** 「私らしくない」の希望を残す（設計判断 251）。残せなければ例外を投げる */
+  onVoiceRequest: (turn: number, request: string) => Promise<void>;
   onBlock: () => Promise<void>;
   /** 本マッチングのやり取りを開く */
   onOpenChat: (matchId: string) => void;
@@ -199,6 +203,13 @@ export function ProposalDetailView({
               <AgentAvatar seed={data.myAvatar.seed} style={data.myAvatar.style} size={22} />
             ) : undefined
           }
+          myAction={(m) => (
+            <VoiceRequestAction
+              content={m.content}
+              saved={data.voicedTurns.includes(m.turn)}
+              onSubmit={(request) => onVoiceRequest(m.turn, request)}
+            />
+          )}
         />
         <AiReportAction
           target={{ source: "conversation", sessionId: data.sessionId }}

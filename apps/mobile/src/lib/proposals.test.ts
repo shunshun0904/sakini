@@ -279,7 +279,16 @@ describe("loadProposalDetail", () => {
   };
 
   it("お相手のプロフィール・会話・自分の側の理由・共通の趣味をまとめる", async () => {
-    const supabase = fakeSupabase(tables, { get_proposal_counterpart: [counterpart] });
+    const supabase = fakeSupabase(
+      {
+        ...tables,
+        voice_requests: [
+          { session_id: "s1", turn: 2 },
+          { session_id: "s2", turn: 4 },
+        ],
+      },
+      { get_proposal_counterpart: [counterpart] },
+    );
     const detail = await loadProposalDetail(supabase, "u1", PROPOSAL_ID, NOW);
     expect(detail).toEqual({
       id: PROPOSAL_ID,
@@ -302,6 +311,8 @@ describe("loadProposalDetail", () => {
         { session_id: "s1", turn: 1, speaker: "a", content: "こんにちは" },
         { session_id: "s1", turn: 2, speaker: "b", content: "はじめまして" },
       ],
+      // 「私らしくない」で、もう希望を残した発言（設計判断 251）
+      voicedTurns: [2],
       mySide: "b",
       labels: { a: "あやねさんのAI", b: "あなたのAI" },
       view: "awaiting_you",

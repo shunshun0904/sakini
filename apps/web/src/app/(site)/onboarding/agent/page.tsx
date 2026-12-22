@@ -3,6 +3,7 @@ import { AGENT_ACTION_TEXT, PATHS, dailyAnswers, type Persona } from "@sakini/sh
 import { DailyAnswerList } from "@/components/daily-question";
 import { OnboardingSteps } from "@/components/onboarding-steps";
 import { PageTitle } from "@/components/ui/card";
+import { VoiceRequestList } from "@/components/voice-request";
 import { requirePageAccess } from "@/lib/onboarding";
 import { AgentPanel } from "./agent-panel";
 
@@ -11,7 +12,7 @@ export const metadata: Metadata = { title: "あなたのAI" };
 export default async function AgentPage() {
   const { supabase, user, state } = await requirePageAccess(PATHS.agent);
 
-  const [{ data: row, error }, dailyResult] = await Promise.all([
+  const [{ data: row, error }, dailyResult, voiceResult] = await Promise.all([
     supabase
       .from("agent_personas")
       .select("*")
@@ -24,6 +25,12 @@ export default async function AgentPage() {
       .select("question_id, answer")
       .eq("user_id", user.id)
       .like("question_id", "daily\\_%"),
+    // 「私らしくない」で残した希望（設計判断 251。読めなくても、この画面は出す）
+    supabase
+      .from("voice_requests")
+      .select("id, request")
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false }),
   ]);
   if (error) throw error;
 
@@ -51,6 +58,7 @@ export default async function AgentPage() {
         nickname={state.profileRow.display_name}
         ageVerified={state.profile.age_verified_at !== null}
       />
+      <VoiceRequestList items={voiceResult.data ?? []} />
       <DailyAnswerList answers={dailyAnswers(dailyResult.data ?? [])} />
     </div>
   );

@@ -159,6 +159,9 @@ export default function ProposalScreen() {
           onReportAi={async (request) => {
             await api.reportAiContent(request);
           }}
+          onVoiceRequest={async (turn, request) => {
+            await api.voiceRequests.add({ sessionId: data.sessionId, turn, request });
+          }}
           onBlock={async () => {
             await api.block({ blockedId: data.counterpartId });
           }}

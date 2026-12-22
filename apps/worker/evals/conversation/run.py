@@ -681,6 +681,9 @@ class _OneUserRepo:
     def get_answers(self, user_id: str) -> dict[str, Any]:
         return dict(self._answers)
 
+    def get_voice_requests(self, user_id: str) -> list[str]:
+        return []
+
     def create_persona_version(
         self, user_id: str, persona: GeneratedPersona, generator_name: str, generator_version: str
     ) -> dict[str, Any]:

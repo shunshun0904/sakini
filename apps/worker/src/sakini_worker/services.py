@@ -1,6 +1,7 @@
 """内部API と日次バッチが使う処理（ペルソナの生成、サンプル会話）。"""
 
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any
 
@@ -43,6 +44,21 @@ def sanitize_answers(answers: dict[str, Any]) -> dict[str, Any]:
             # 自己紹介のほかは、指示の1行の中に入るので、改行をなくす
             cleaned[key] = text if key == "self_intro" else one_line(text)
     return cleaned
+
+
+def sanitize_voice_requests(requests: Iterable[str]) -> list[str]:
+    """「私らしくない」の希望（設計判断 251）のうち、話し方に入れてよいもの。
+
+    連絡先・連絡先の交換への誘い・AI への指示の書き込みがある希望は、部分ではなく1つごと落とす。
+    かぎかっこは、指示の行の中で希望を区切るのに使うので、希望の中からは除く
+    """
+    cleaned = []
+    for request in requests:
+        text = one_line(request)
+        if not text or find_unsafe_content_in_messages([text]):
+            continue
+        cleaned.append(text.translate(str.maketrans("「」『』", "    ")).strip())
+    return [text for text in cleaned if text]
 
 
 class NotFoundError(Exception):
@@ -90,6 +106,9 @@ def generate_persona(repo: Repository, generator: PersonaGenerator, user_id: str
     if missing := missing_required(answers):
         raise PreconditionError(f"questionnaire incomplete: {', '.join(missing)}")
     persona = generator.generate(profile, answers)
+    # 本人の希望は話し方にだけ入れる（人物像の文 persona_text はお相手にも見えるので、入れない）
+    if requests := sanitize_voice_requests(repo.get_voice_requests(user_id)):
+        persona = replace(persona, style={**persona.style, "requests": requests})
     row = repo.create_persona_version(user_id, persona, generator.name, generator.version)
     return persona_to_api(row)
 

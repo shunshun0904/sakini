@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { AgentView, type GenerateResult, type PreviewResult } from "@/components/agent-view";
 import { RegistrationFrame } from "@/components/registration-frame";
 import { DailyAnswerList } from "@/components/daily-question";
+import { VoiceRequestList } from "@/components/voice-request";
 import { saveAnswer } from "@/lib/save-answer";
 import { loadAgentData } from "@/lib/agent";
 import { routeAfterStep } from "@/lib/onboarding";
@@ -59,6 +60,12 @@ export default function AgentScreen() {
             onEditQuestionnaire={() => router.push("/onboarding/profile")}
             onReportAi={async (request) => {
               await api.reportAiContent(request);
+            }}
+          />
+          <VoiceRequestList
+            items={data.voiceRequests}
+            onRemove={async (id) => {
+              await api.voiceRequests.remove(id);
             }}
           />
           <DailyAnswerList
