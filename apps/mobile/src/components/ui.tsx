@@ -524,10 +524,12 @@ export function RadioRow({
 export function Chip({
   label,
   selected = false,
+  disabled = false,
   onPress,
 }: {
   label: string;
   selected?: boolean;
+  disabled?: boolean;
   onPress?: () => void;
 }) {
   const styles = useStyles();
@@ -542,12 +544,13 @@ export function Chip({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ selected }}
+      accessibilityState={{ selected, disabled }}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => [
         styles.chip,
         selected && styles.chipOn,
-        pressed && styles.buttonDimmed,
+        (pressed || disabled) && styles.buttonDimmed,
       ]}
     >
       <PhraseText labelled style={[styles.chipLabel, selected && styles.chipLabelOn]}>

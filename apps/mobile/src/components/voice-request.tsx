@@ -1,5 +1,7 @@
 import { ApiError } from "@sakini/api-client";
 import {
+  toggleVoiceRequestChoice,
+  VOICE_REQUEST_CHOICES,
   VOICE_REQUEST_MAX_LENGTH,
   VOICE_REQUEST_TEXT,
   type VoiceRequestItem,
@@ -8,11 +10,12 @@ import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { font, makeStyles, radius, space } from "@/theme";
 import { Text } from "./text";
-import { Button, Card, Muted, Notice, TextField } from "./ui";
+import { Button, Card, Chip, Muted, Notice, TextField } from "./ui";
 
 /**
  * 「私らしくない」（Web の components/voice-request.tsx と同じ。設計判断 251）。自分のAIの発言の下に置き、
- * 押すと「こう言ってほしい」の1行の欄を開く。onSubmit は、保存できなければ例外を投げる
+ * 押すと「こう言ってほしい」の1行の欄を開く。欄の上には、よくある希望を選ぶだけのボタンを置く
+ * （設計判断 260）。onSubmit は、保存できなければ例外を投げる
  */
 export function VoiceRequestAction({
   content,
@@ -73,6 +76,24 @@ export function VoiceRequestAction({
   }
   return (
     <View style={styles.box}>
+      <View style={styles.choices} accessibilityLabel={VOICE_REQUEST_TEXT.choicesLabel}>
+        {VOICE_REQUEST_CHOICES.map((choice) => {
+          const next = toggleVoiceRequestChoice(text, choice);
+          return (
+            <Chip
+              key={choice.label}
+              label={choice.label}
+              selected={text.includes(choice.request)}
+              disabled={next === null}
+              onPress={() => {
+                if (next === null) return;
+                setText(next);
+                setError(null);
+              }}
+            />
+          );
+        })}
+      </View>
       <TextField
         label={VOICE_REQUEST_TEXT.label}
         help={VOICE_REQUEST_TEXT.help}
@@ -159,6 +180,7 @@ const useStyles = makeStyles((colors) => ({
     borderRadius: radius.lg,
     padding: space.lg,
   },
+  choices: { flexDirection: "row", flexWrap: "wrap", gap: space.sm },
   title: { color: colors.ink, fontSize: font.body, fontWeight: "800" },
   row: {
     flexDirection: "row",

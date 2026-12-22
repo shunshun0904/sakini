@@ -53,10 +53,12 @@ export function ConversationLog({
     return (
       <li
         key={m.turn}
-        className={`flex ${right ? "justify-end" : "justify-start"} ${animated ? "animate-rise" : ""}`}
+        className={`space-y-1 ${animated ? "animate-rise" : ""}`}
         style={animated ? { animationDelay: `${200 + Math.min(index, 6) * 110}ms` } : undefined}
       >
-        <div className={`max-w-[85%] space-y-1 ${right ? "text-right" : "text-left"}`}>
+        <div
+          className={`w-fit max-w-[85%] space-y-1 ${right ? "ml-auto text-right" : "text-left"}`}
+        >
           {myAvatar && m.speaker === mySide ? (
             <p className="flex items-center justify-end gap-1 text-xs text-muted">
               {myAvatar}
@@ -73,8 +75,9 @@ export function ConversationLog({
             {m.content}
           </p>
           {m.note ? <p className="text-[11px] font-bold text-warn">{m.note}</p> : null}
-          {myAction && m.speaker === mySide ? myAction(m) : null}
         </div>
+        {/* 開いた欄が細くならないよう、吹き出しの幅の外に置く */}
+        {myAction && m.speaker === mySide ? <div className="text-right">{myAction(m)}</div> : null}
       </li>
     );
   };
