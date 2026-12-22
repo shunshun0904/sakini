@@ -59,6 +59,27 @@ export default function ProposalScreen() {
     };
   }, [fetchDetail, apply]);
 
+  // 開いたまま待っていれば、次の発言が届いたときに読み直す（Web の RefreshAt と同じ。設計判断 242）
+  const nextAt = result?.status === "ready" ? result.data.talkNextAt : null;
+  useEffect(() => {
+    if (!nextAt) return;
+    const wait = new Date(nextAt).getTime() + 2000 - Date.now();
+    if (!Number.isFinite(wait) || wait > 24 * 60 * 60 * 1000) return;
+    let active = true;
+    const timer = setTimeout(
+      () => {
+        void fetchDetail().then((next) => {
+          if (active && next) apply(next);
+        });
+      },
+      Math.max(wait, 0),
+    );
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [nextAt, fetchDetail, apply]);
+
   async function refresh() {
     setRefreshing(true);
     const next = await fetchDetail();

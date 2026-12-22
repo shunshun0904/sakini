@@ -22,6 +22,7 @@ import {
   proposalView,
   referralRewardKind,
   shouldSuggestQuestionnaireReview,
+  talkNextNote,
   toTalkStatus,
 } from "@sakini/shared";
 import { AgentAvatar } from "@/components/agent-avatar";
@@ -332,7 +333,11 @@ export default async function HomePage() {
                   compatibility={compatibilityPercent(p.compatibility)}
                   talking={
                     p.talk === "talking"
-                      ? { day: p.talk_day ?? null, days: p.talk_days ?? null }
+                      ? {
+                          day: p.talk_day ?? null,
+                          days: p.talk_days ?? null,
+                          next: talkNextNote(p.talk_next_at, now),
+                        }
                       : null
                   }
                 />

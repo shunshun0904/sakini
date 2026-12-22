@@ -285,6 +285,20 @@ select is(
   'お相手の画面に、何晩話すかを返す（本人は会話の行の talk_days を読めないため）'
 );
 select is(
+  pg_temp.as_user('a', format($$
+    select row(l.talk_next_at = c.talk_next_at, l.talk_next_at > now())::text
+    from public.list_my_proposals() l, public.get_proposal_counterpart(%L) c $$,
+    pg_temp.pid('a', 'b', 'a'))),
+  '(t,t)',
+  '次の発言が見える時刻を、一覧とお相手の画面で返す（設計判断 242）'
+);
+select is(
+  pg_temp.as_user('a', $$ select talk_next_at::text from public.list_my_proposals() $$),
+  (select min(visible_at)::text from public.agent_messages
+   where session_id = pg_temp.sid('a', 'b') and turn = 2),
+  '返すのは、まだ見えていない発言のうち、いちばん早いものの時刻だけ'
+);
+select is(
   pg_temp.as_user('a', $$ select count(*)::text from public.agent_sessions where persona_a_id is not null $$),
   '1',
   '本人は、自分の会話の人物像などの列は読める（自分側の判定のポリシーと本人らしさの評価に使う）'
@@ -477,6 +491,8 @@ select is(
   '(ended,0.700,t,3)',
   '会話が終わったら、相性の目安と会話が終わった時刻を出す'
 );
+select is(pg_temp.as_user('a', $$ select (talk_next_at is null)::text from public.list_my_proposals() $$), 'true',
+  '会話が終わったら、次の発言の時刻はない');
 select is(
   pg_temp.as_user('a', $$ select my_reasons::text from public.list_my_proposals() $$),
   '["話が広がった"]',

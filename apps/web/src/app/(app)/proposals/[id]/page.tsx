@@ -14,6 +14,7 @@ import {
   likesOpen,
   prefectureName,
   proposalView,
+  talkNextNote,
   talkStatus,
   truncateAiReportExcerpt,
 } from "@sakini/shared";
@@ -25,6 +26,7 @@ import { CompatibilityBadge } from "@/components/compatibility-badge";
 import { ConversationLog } from "@/components/conversation-log";
 import { CheckIcon, ChevronLeftIcon, HeartIcon, SparkleIcon } from "@/components/icons";
 import { LiveDot } from "@/components/live-dot";
+import { RefreshAt } from "@/components/refresh-at";
 import { SafetyActions } from "@/components/safety-actions";
 import { Alert } from "@/components/ui/alert";
 import { ButtonLink } from "@/components/ui/button";
@@ -368,10 +370,14 @@ export default async function ProposalPage(props: PageProps<"/proposals/[id]">) 
           labels={labels}
           collapseAfter={talk === "legacy" ? 4 : undefined}
           byDay={talk !== "legacy"}
-          more={talk === "talking" ? TALK_TEXT.more : undefined}
+          more={talk === "talking" ? talkNextNote(counterpart.talk_next_at, now) : undefined}
           myAvatar={myStyle ? <AgentAvatar seed={user.id} style={myStyle} size={22} /> : undefined}
           animated
         />
+        {/* 開いたまま待っていれば、次の発言が届いたときに読み直す（設計判断 242） */}
+        {talk === "talking" && counterpart.talk_next_at ? (
+          <RefreshAt at={counterpart.talk_next_at} />
+        ) : null}
         <AiReport target={{ source: "conversation", sessionId: proposal.session_id }} />
       </Card>
 

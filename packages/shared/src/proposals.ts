@@ -1,6 +1,6 @@
 import type { ProposalStatus } from "./constants/labels";
 import { AUTO_MATCHING_TEXT } from "./matching-limits";
-import { formatJstMoment } from "./time";
+import { formatJstAround, formatJstMoment, jstHour } from "./time";
 
 /**
  * AIマッチング（お相手の紹介）の表示（Web と Expo で共通）。
@@ -132,9 +132,23 @@ export const TALK_TEXT = {
   impressionLead: "AIどうしの会話を終えて、あなたのAIが感じたことです。",
   /** 会話の日ごとの見出し */
   dayLabel: (day: number) => `${day}日目`,
-  /** 会話の途中の、最後の発言の下 */
-  more: "続きは、このあと届きます。",
+  /** 会話の途中の、次の発言が届くころ（時刻が30分以内なら null。設計判断 242） */
+  next: (around: string | null) =>
+    around ? `次は${around}に届きます。` : "次は、まもなく届きます。",
+  /** その日の発言は、すべて届いた（会話はまだ続く） */
+  nextDay: (day: "今日" | "明日") => `続きは、${day}また届きます。`,
 } as const;
+
+/**
+ * 会話の途中に出す、続きの届くころ（一覧のカードと、会話の最後の発言の下。設計判断 242。Web と Expo で共通）。
+ * nextAt は、次の発言が見える時刻（DB の talk_next_at）。その日の分が終わっていれば null。
+ * 続きは毎晩1時ごろに作り、朝から届くので、日付が変わってから朝までは「今日」、それ以外は「明日」と書く
+ */
+export function talkNextNote(nextAt: string | null | undefined, now: Date = new Date()): string {
+  const at = nextAt ? new Date(nextAt) : null;
+  if (at && Number.isFinite(at.getTime())) return TALK_TEXT.next(formatJstAround(at, now));
+  return TALK_TEXT.nextDay(jstHour(now) < 4 ? "今日" : "明日");
+}
 
 /**
  * 返事の案内（一覧のカードの下や、返事のボタンの下に出す一言。設計判断 197）。

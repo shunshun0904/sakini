@@ -66,6 +66,7 @@ function listRow(overrides: Row): Row {
     talk_ends_at: null,
     talk_day: null,
     talk_days: null,
+    talk_next_at: null,
     talk_status: "legacy",
     ...overrides,
   };
@@ -149,6 +150,8 @@ describe("loadProposalList", () => {
             proposal_id: "p-liked",
             status: "accepted",
             talk_day: 2,
+            // 日本時間の22:10
+            talk_next_at: "2026-11-24T13:10:00Z",
             likes_from: "2026-11-23T21:00:00Z",
           }),
           listRow({
@@ -166,11 +169,18 @@ describe("loadProposalList", () => {
       [
         "p-talking",
         "awaiting_you",
-        { day: 1, days: 3 },
+        // 次の発言の時刻がないのは、その日の分が終わったとき
+        { day: 1, days: 3, next: "続きは、明日また届きます。" },
         TALK_TEXT.likesFromShort("2026-11-25T21:00:00Z"),
         null,
       ],
-      ["p-liked", "awaiting_partner", { day: 2, days: 3 }, PROPOSAL_LIST_TEXT.liked, null],
+      [
+        "p-liked",
+        "awaiting_partner",
+        { day: 2, days: 3, next: "次は22時ごろに届きます。" },
+        PROPOSAL_LIST_TEXT.liked,
+        null,
+      ],
     ]);
     expect(list.talking.map((p) => p.compatibility)).toEqual([null, null]);
     expect(list.waiting.map((p) => [p.id, p.talk, p.talking, p.note])).toEqual([
@@ -275,6 +285,7 @@ describe("loadProposalDetail", () => {
       likesFrom: null,
       talkDay: null,
       talkDays: null,
+      talkNextAt: null,
       expiresAt: "2026-11-27T00:00:00Z",
       matchId: null,
       photoUrls: ["https://signed/u2/1.jpg", "https://signed/u2/2.jpg"],
@@ -304,7 +315,9 @@ describe("loadProposalDetail", () => {
       ],
     };
     const supabase = fakeSupabase(talkingTables, {
-      get_proposal_counterpart: [{ ...counterpart, talk_days: 3 }],
+      get_proposal_counterpart: [
+        { ...counterpart, talk_days: 3, talk_next_at: "2026-11-24T11:10:00Z" },
+      ],
     });
     expect(await loadProposalDetail(supabase, "u1", PROPOSAL_ID, NOW)).toMatchObject({
       view: "awaiting_you",
@@ -312,6 +325,7 @@ describe("loadProposalDetail", () => {
       likesFrom: "2026-11-24T21:00:00Z",
       talkDay: 2,
       talkDays: 3,
+      talkNextAt: "2026-11-24T11:10:00Z",
       reasons: [],
       compatibility: null,
     });

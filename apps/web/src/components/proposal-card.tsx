@@ -44,8 +44,8 @@ export function ProposalCard({
   note: string;
   /** 相性の目安（％。設計判断 90）。null なら出さない */
   compatibility: number | null;
-  /** AI どうしが話している途中なら、見えている所まで何日目か・全部で何日か。途中でなければ null */
-  talking: { day: number | null; days: number | null } | null;
+  /** AI どうしが話している途中なら、見えている所まで何日目か・全部で何日か・続きの届くころ。途中でなければ null */
+  talking: { day: number | null; days: number | null; next: string } | null;
   /** いいねを送って、お相手の返事を待っている */
   liked?: boolean;
 }) {
@@ -89,10 +89,14 @@ export function ProposalCard({
         </div>
         <div className="space-y-3 p-4">
           {talking ? (
-            <p className="flex items-center gap-2 text-sm font-bold text-brand-strong">
-              <LiveDot />
-              {TALK_TEXT.progress(talking.day, talking.days)}
-            </p>
+            <div className="space-y-0.5">
+              <p className="flex items-center gap-2 text-sm font-bold text-brand-strong">
+                <LiveDot />
+                {TALK_TEXT.progress(talking.day, talking.days)}
+              </p>
+              {/* 続きの届くころ（設計判断 242） */}
+              <p className="text-xs text-muted">{talking.next}</p>
+            </div>
           ) : null}
           {interests.length > 0 ? (
             <ul className="flex flex-wrap gap-1.5" aria-label="趣味">

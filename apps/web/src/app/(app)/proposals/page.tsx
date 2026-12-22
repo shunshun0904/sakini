@@ -10,6 +10,7 @@ import {
   proposalNote,
   proposalSection,
   proposalView,
+  talkNextNote,
   toTalkStatus,
   type ProposalView,
 } from "@sakini/shared";
@@ -123,7 +124,11 @@ export default async function ProposalsPage() {
                     compatibility={compatibilityPercent(p.compatibility)}
                     talking={
                       p.talk === "talking"
-                        ? { day: p.talk_day ?? null, days: p.talk_days ?? null }
+                        ? {
+                            day: p.talk_day ?? null,
+                            days: p.talk_days ?? null,
+                            next: talkNextNote(p.talk_next_at, now),
+                          }
                         : null
                     }
                     liked={p.view === "awaiting_partner"}

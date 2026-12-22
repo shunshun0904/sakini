@@ -29,7 +29,7 @@ const talking: ProposalItem = {
   highlight: null,
   compatibility: null,
   talk: "talking",
-  talking: { day: 1, days: 3 },
+  talking: { day: 1, days: 3, next: "次は20時ごろに届きます。" },
   section: "talking",
   note: TALK_TEXT.likesFromShort("2026-11-25T21:00:00Z"),
 };
@@ -74,6 +74,8 @@ describe("ProposalListView", () => {
     expect(screen.getByText(PROPOSAL_LIST_TEXT.sections.talking)).toBeTruthy();
     expect(screen.queryByText(PROPOSAL_LIST_TEXT.sections.waiting)).toBeNull();
     expect(screen.getByText(TALK_TEXT.progress(1, 3))).toBeTruthy();
+    // 続きの届くころ（設計判断 242）
+    expect(screen.getByText("次は20時ごろに届きます。")).toBeTruthy();
     expect(screen.getByText(TALK_TEXT.likesFromShort("2026-11-25T21:00:00Z"))).toBeTruthy();
     // 相性の目安と判定の理由は、会話が終わってから
     expect(screen.queryByText(/相性/)).toBeNull();

@@ -364,7 +364,8 @@ test.describe("M3：日次バッチから AIマッチング・数晩の会話・
     await expect(
       page.getByRole("list", { name: "AIどうしの会話（1日目）" }).getByRole("listitem"),
     ).toHaveCount(6);
-    await expect(page.getByText(TALK_TEXT.more)).toBeVisible();
+    // その日の発言はすべて見えているので、続きは次の日（設計判断 242）
+    await expect(page.getByText(/^続きは、(今日|明日)また届きます。$/)).toBeVisible();
     await expect(
       page.getByRole("heading", { name: TALK_TEXT.impressionTitle, exact: true }),
     ).toHaveCount(0);
@@ -432,7 +433,7 @@ test.describe("M3：日次バッチから AIマッチング・数晩の会話・
         page.getByRole("list", { name: `AIどうしの会話（${day}日目）` }).getByRole("listitem"),
       ).toHaveCount(6);
     }
-    await expect(page.getByText(TALK_TEXT.more)).toHaveCount(0);
+    await expect(page.getByText(/^続きは、(今日|明日)また届きます。$/)).toHaveCount(0);
     await expect(
       page.getByText(/かなたさんの返事を待っています。お互いに「いいね」したら本マッチング/),
     ).toBeVisible();
