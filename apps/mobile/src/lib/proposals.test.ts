@@ -186,6 +186,7 @@ describe("loadProposalList", () => {
     expect(list.waiting.map((p) => [p.id, p.talk, p.talking, p.note])).toEqual([
       ["p-ended", "ended", null, "回答期限：11月27日（金）9:00"],
     ]);
+    expect(list.liked).toEqual([]);
     expect(list.past).toEqual([]);
   });
 
@@ -209,10 +210,28 @@ describe("loadProposalList", () => {
     ]);
   });
 
+  it("会話が終わっていいねしたお相手は「お相手の返事を待っています」に分ける（設計判断 244）", async () => {
+    const supabase = fakeSupabase(
+      { photos: [] },
+      { list_my_proposals: [listRow({ status: "accepted", talk_status: "ended" })] },
+    );
+    const list = await loadProposalList(supabase, "u1", NOW);
+    expect(list.liked).toHaveLength(1);
+    expect(list.liked[0]?.note).toContain("お相手の返事を待っています");
+    expect(list.past).toEqual([]);
+  });
+
   it("段階と自動のAIマッチングが読めなければ正式公開・オンとして扱い、お相手がいなければ空", async () => {
     const supabase = fakeSupabase({}, { list_my_proposals: [] });
     const list = await loadProposalList(supabase, "u1", NOW);
-    expect(list).toEqual({ phase: "live", autoMatching: true, waiting: [], talking: [], past: [] });
+    expect(list).toEqual({
+      phase: "live",
+      autoMatching: true,
+      waiting: [],
+      talking: [],
+      liked: [],
+      past: [],
+    });
   });
 });
 

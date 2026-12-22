@@ -247,7 +247,7 @@ export function SettingsView({
           <Card>
             <SwitchRow
               label="メール通知"
-              description="AIマッチングの始まりと、AIどうしの会話の終わり、本マッチング、メッセージをメールでお知らせします。"
+              description="AIマッチングの始まりと、AIどうしの会話の終わり、返事の期限、本マッチング、メッセージなどをメールでお知らせします。"
               value={notify}
               disabled={busy}
               onValueChange={(value) => void update({ emailNotifications: value })}
@@ -255,7 +255,7 @@ export function SettingsView({
             <View style={styles.divider} />
             <SwitchRow
               label="プッシュ通知"
-              description="AIマッチングの始まりと、AIどうしの会話の進み具合（1日1通まで）・終わり、メッセージを、このアプリの通知でお知らせします（端末の設定で通知を許可したときだけ届きます）。"
+              description="AIマッチングの始まりと、AIどうしの会話の進み具合（1日1通まで）・終わり、返事の期限、メッセージなどを、このアプリの通知でお知らせします（端末の設定で通知を許可したときだけ届きます）。"
               value={push}
               disabled={busy}
               onValueChange={(value) => void update({ pushNotifications: value })}

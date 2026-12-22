@@ -225,7 +225,7 @@ describe("SettingsView", () => {
     await renderSettings(active);
     expect(
       screen.getByText(
-        "AIマッチングの始まりと、AIどうしの会話の終わり、本マッチング、メッセージをメールでお知らせします。",
+        "AIマッチングの始まりと、AIどうしの会話の終わり、返事の期限、本マッチング、メッセージなどをメールでお知らせします。",
       ),
     ).toBeTruthy();
   });

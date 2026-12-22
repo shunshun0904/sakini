@@ -65,6 +65,7 @@ describe("summarizeHome", () => {
     expect(summary).toEqual({
       awaitingYou: 1,
       talking: false,
+      liked: 1,
       newMatches: 1,
       talks: 1,
       unread: 2,
@@ -91,6 +92,7 @@ describe("summarizeHome", () => {
     expect(summarizeHome([{ ...talking, status: "accepted" }], [], NOW)).toMatchObject({
       awaitingYou: 0,
       talking: false,
+      liked: 1,
     });
   });
 });
@@ -159,7 +161,7 @@ describe("loadHome", () => {
       phase: "beta",
       paused: false,
       autoMatching: true,
-      summary: { awaitingYou: 1, talking: false, newMatches: 1, talks: 0, unread: 0 },
+      summary: { awaitingYou: 1, talking: false, liked: 0, newMatches: 1, talks: 0, unread: 0 },
       suggestReview: false,
       pendingLimit: 5,
       conversations: 7,
@@ -247,6 +249,7 @@ describe("loadHome", () => {
     expect(home?.summary).toEqual({
       awaitingYou: 0,
       talking: false,
+      liked: 0,
       newMatches: 0,
       talks: 0,
       unread: 0,

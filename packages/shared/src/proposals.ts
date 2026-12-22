@@ -171,14 +171,16 @@ export function respondNote(
  * お相手の一覧の分け方（設計判断 197。Web と Expo で共通）。
  *   waiting：会話が終わって（前の流れは、AIマッチングしてすぐ）、あなたの返事を待っている
  *   talking：AI どうしが話している途中（返事の前も、いいねしたあとも。会話の続きを読みに来るため）
+ *   liked：会話が終わって、いいねしたお相手の返事を待っている（設計判断 244）
  *   past：それ以外（本マッチング・見送り・期限切れなど）
  */
-export type ProposalSection = "waiting" | "talking" | "past";
+export type ProposalSection = "waiting" | "talking" | "liked" | "past";
 
 export function proposalSection(view: ProposalView, talk: TalkStatus): ProposalSection {
   if (talk === "talking" && (view === "awaiting_you" || view === "awaiting_partner")) {
     return "talking";
   }
+  if (view === "awaiting_partner") return "liked";
   return view === "awaiting_you" ? "waiting" : "past";
 }
 
@@ -188,6 +190,7 @@ export const PROPOSAL_LIST_TEXT = {
   sections: {
     waiting: "あなたの返事を待っています",
     talking: "AIどうしが話しています",
+    liked: "お相手の返事を待っています",
     past: "これまでのお相手",
   } satisfies Record<ProposalSection, string>,
   empty: "まだAIマッチングしたお相手はいません。",
@@ -200,6 +203,9 @@ export const PROPOSAL_LIST_TEXT = {
         : AUTO_MATCHING_TEXT.homeBody,
   /** いいねを送って、お相手の返事を待っている（カードの下） */
   liked: "いいねしました。お相手の返事を待っています。",
+  /** 会話が終わったあと（お相手の返事の期限も添える。設計判断 244） */
+  likedUntil: (expiresAt: string) =>
+    `いいねしました。お相手の返事を待っています（${formatJstMoment(expiresAt)}まで）。`,
   /** あなたの AI の判定の理由の見出し（前の流れは会話から、数晩の会話は AIの感想） */
   highlight: (talk: TalkStatus) =>
     talk === "legacy" ? "AIどうしの会話から" : TALK_TEXT.impressionTitle,
@@ -239,6 +245,20 @@ export const HOME_MATCHING_TEXT = {
   waitingBody: "AIマッチングしたら、お知らせします。AIどうしの会話は、数日かけて少しずつ届きます。",
 } as const;
 
+/** ホームの「いいねして、お相手の返事を待っている」欄（設計判断 244。Web と Expo で共通） */
+export const HOME_LIKED_TEXT = {
+  title: "お相手の返事を待っています",
+  lead: "お相手も「いいね」すると本マッチングです。成立したら、お知らせします。",
+  /** アプリのホームの数の欄 */
+  label: "返事待ち",
+  note: "いいねして、お相手の返事を待っている人",
+  /** Web のホームの1行（会話の途中か、終わって期限を待っているか） */
+  row: (talk: TalkStatus, expiresAt: string) =>
+    talk === "talking"
+      ? "AIどうしの会話は、まだ続いています"
+      : `お相手の返事の期限：${formatJstMoment(expiresAt)}`,
+} as const;
+
 /** お相手のカードの下の一言（いいねしたあとは返事待ち、それ以外は返事の案内） */
 export function proposalNote(
   proposal: {
@@ -249,7 +269,11 @@ export function proposalNote(
   },
   now: Date = new Date(),
 ): string {
-  if (proposal.view === "awaiting_partner") return PROPOSAL_LIST_TEXT.liked;
+  if (proposal.view === "awaiting_partner") {
+    return proposal.talk === "talking"
+      ? PROPOSAL_LIST_TEXT.liked
+      : PROPOSAL_LIST_TEXT.likedUntil(proposal.expiresAt);
+  }
   return respondNote(proposal, now);
 }
 

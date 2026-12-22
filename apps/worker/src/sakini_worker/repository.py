@@ -87,6 +87,25 @@ class TalkProgressPush:
 
 
 @dataclass(frozen=True)
+class Reminder:
+    """取りこぼしを防ぐお知らせ1件（人と種類ごと。設計判断 244）。
+
+    DB 関数 claim_reminders の1行。refs は送った記録の鍵（expiring は提案の ID）。
+    """
+
+    kind: str  # expiring・signup・inactive
+    recipient_id: str
+    email: str
+    recipient_name: str
+    refs: tuple[str, ...]
+    step: str | None  # signup の残っている手続き（questionnaire・agent・age）
+    due_at: str | None  # 返事のいちばん早い期限・毎晩のAIマッチングが休みになる時刻
+    notified_at: str
+    email_enabled: bool = True
+    push_tokens: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class OpsAlert:
     """運営への通知1件（DB 関数 claim_ops_alerts の1行）。
 
@@ -971,6 +990,42 @@ class SupabaseRepository:
         self._rpc(
             "release_talk_progress_push",
             {"p_user_id": item.recipient_id, "p_day": item.day, "p_pushed_at": item.pushed_at},
+        )
+
+    # ------------------------------------------- 取りこぼしを防ぐお知らせ（設計判断 244）
+
+    def claim_reminders(self, limit: int, include_push: bool = False) -> list[Reminder]:
+        """返事の期限の前・登録の途中・しばらく開いていない人を取り出す
+        （送った記録は DB 関数が残す）。"""
+        rows = (
+            self._rpc("claim_reminders", {"p_limit": limit, "p_include_push": include_push}) or []
+        )
+        return [
+            Reminder(
+                kind=row["kind"],
+                recipient_id=row["recipient_id"],
+                email=row.get("email") or "",
+                recipient_name=row.get("recipient_name") or "",
+                refs=tuple(row.get("refs") or ()),
+                step=row.get("step"),
+                due_at=row.get("due_at"),
+                notified_at=row["notified_at"],
+                email_enabled=row.get("email_enabled") is True,
+                push_tokens=tuple(row.get("push_tokens") or ()),
+            )
+            for row in rows
+        ]
+
+    def release_reminder(self, item: Reminder) -> None:
+        """届けられなかった知らせの記録を消す（次の回にもう一度知らせる）。"""
+        self._rpc(
+            "release_reminder",
+            {
+                "p_user_id": item.recipient_id,
+                "p_kind": item.kind,
+                "p_refs": list(item.refs),
+                "p_notified_at": item.notified_at,
+            },
         )
 
     # ------------------------------------------------- 更新の前のお知らせ（設計判断 133）

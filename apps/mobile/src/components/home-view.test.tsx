@@ -5,6 +5,7 @@ import {
   AUTO_MATCHING_TEXT,
   CONVERSATION_COUNT_TEXT,
   DAILY_QUESTION_TEXT,
+  HOME_LIKED_TEXT,
   HOME_MATCHING_TEXT,
   PATHS,
   PENDING_LIMIT_TEXT,
@@ -21,7 +22,7 @@ const base: HomeData = {
   phase: "beta",
   paused: false,
   autoMatching: true,
-  summary: { awaitingYou: 2, talking: false, newMatches: 1, talks: 3, unread: 4 },
+  summary: { awaitingYou: 2, talking: false, liked: 0, newMatches: 1, talks: 3, unread: 4 },
   suggestReview: false,
   pendingLimit: 5,
   conversations: 12,
@@ -105,6 +106,14 @@ describe("HomeView", () => {
     const { onOpenFeedback } = await renderHome(base);
     await fireEvent.press(screen.getByText("ご意見を送る"));
     expect(onOpenFeedback).toHaveBeenCalledTimes(1);
+  });
+
+  it("いいねして返事を待っている人がいれば、その数を出す（設計判断 244）", async () => {
+    await renderHome(base);
+    expect(screen.queryByText(HOME_LIKED_TEXT.label)).toBeNull();
+    await renderHome({ ...base, summary: { ...base.summary!, liked: 7 } });
+    expect(screen.getByText(HOME_LIKED_TEXT.label)).toBeTruthy();
+    expect(screen.getByText("7人")).toBeTruthy();
   });
 
   it("勧めないときは出さない", async () => {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   COMPATIBILITY_TEXT,
   HOME_MATCHING_TEXT,
+  HOME_LIKED_TEXT,
   PROPOSAL_LIST_TEXT,
   TALK_TEXT,
   compatibilityPercent,
@@ -180,7 +181,9 @@ describe("proposalSection・proposalNote（お相手の一覧の分け方。設�
   it("会話が終わって返事を待っている・前の流れの返事待ちは waiting、ほかは past", () => {
     expect(proposalSection("awaiting_you", "ended")).toBe("waiting");
     expect(proposalSection("awaiting_you", "legacy")).toBe("waiting");
-    expect(proposalSection("awaiting_partner", "ended")).toBe("past");
+    // いいねして、お相手の返事を待っている（「これまで」に混ぜない。設計判断 244）
+    expect(proposalSection("awaiting_partner", "ended")).toBe("liked");
+    expect(proposalSection("awaiting_partner", "legacy")).toBe("liked");
     expect(proposalSection("matched", "talking")).toBe("past");
     expect(proposalSection("declined", "talking")).toBe("past");
     expect(proposalSection("expired", "ended")).toBe("past");
@@ -193,6 +196,14 @@ describe("proposalSection・proposalNote（お相手の一覧の分け方。設�
         NOW,
       ),
     ).toBe(PROPOSAL_LIST_TEXT.liked);
+    expect(
+      proposalNote(
+        { view: "awaiting_partner", talk: "ended", likesFrom: PAST, expiresAt: FUTURE },
+        NOW,
+      ),
+    ).toBe("いいねしました。お相手の返事を待っています（11月27日（金）21:00まで）。");
+    expect(HOME_LIKED_TEXT.row("talking", FUTURE)).toContain("まだ続いています");
+    expect(HOME_LIKED_TEXT.row("ended", FUTURE)).toBe("お相手の返事の期限：11月27日（金）21:00");
     expect(
       proposalNote(
         { view: "awaiting_you", talk: "talking", likesFrom: FUTURE, expiresAt: FUTURE },

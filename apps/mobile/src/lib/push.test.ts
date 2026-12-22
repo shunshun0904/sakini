@@ -124,6 +124,9 @@ describe("notificationPath", () => {
     const id = "3a7c0001-0000-0000-0000-000000000001";
     expect(notificationPath({ url: "/proposals" })).toBe("/proposals");
     expect(notificationPath({ url: `/messages/${id}` })).toBe(`/messages/${id}`);
+    // ホームと登録の続きは、アプリではホームに出す（設計判断 244）
+    expect(notificationPath({ url: "/home" })).toBe("/");
+    expect(notificationPath({ url: "/onboarding" })).toBe("/");
     expect(notificationPath({ url: "/settings" })).toBeNull();
     expect(notificationPath({ url: "https://evil.example/" })).toBeNull();
     expect(notificationPath({ url: "/messages/../settings" })).toBeNull();

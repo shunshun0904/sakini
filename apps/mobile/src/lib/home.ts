@@ -30,6 +30,8 @@ export type HomeSummary = {
   awaitingYou: number;
   /** 返事を待っているお相手のうち、AI どうしが話している途中の人がいるか（見出しに使う。設計判断 197） */
   talking: boolean;
+  /** いいねして、お相手の返事を待っている人（会話の途中も含む。設計判断 244） */
+  liked: number;
   /** まだメッセージのない本マッチング */
   newMatches: number;
   /** メッセージのやり取りがある本マッチング */
@@ -45,7 +47,7 @@ export function summarizeHome(
   now: Date = new Date(),
 ): HomeSummary {
   // 会話の途中は、期限の見込みを過ぎていても期限切れにしない（設計判断 197）
-  const awaiting = proposals.flatMap((p) => {
+  const viewed = proposals.map((p) => {
     const talk = toTalkStatus(p.talk_status);
     const view = proposalView(
       {
@@ -57,11 +59,13 @@ export function summarizeHome(
       },
       now,
     );
-    return view === "awaiting_you" ? [talk] : [];
+    return { talk, view };
   });
+  const awaiting = viewed.filter((p) => p.view === "awaiting_you").map((p) => p.talk);
   return {
     awaitingYou: awaiting.length,
     talking: awaiting.includes("talking"),
+    liked: viewed.filter((p) => p.view === "awaiting_partner").length,
     newMatches: matches.filter((m) => m.status === "active" && !m.last_message_at).length,
     talks: matches.filter((m) => m.last_message_at).length,
     unread: matches.reduce((sum, m) => sum + (m.unread_count ?? 0), 0),

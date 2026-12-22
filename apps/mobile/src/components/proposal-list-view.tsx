@@ -18,7 +18,7 @@ const STRONG_PILL: ProposalView[] = ["awaiting_you", "matched"];
 
 /**
  * AIマッチングしたお相手の一覧（Web の /proposals と同じ）。会話が終わって返事を待っているお相手・
- * AI どうしが話している途中のお相手・これまでのお相手に分ける（設計判断 197）。データを受け取って描くだけ。
+ * AI どうしが話している途中のお相手・お相手の返事待ち・これまでのお相手に分ける（設計判断 197・244）。データを受け取って描くだけ。
  */
 export function ProposalListView({
   data,
@@ -28,7 +28,7 @@ export function ProposalListView({
   onOpen: (item: ProposalItem) => void;
 }) {
   const styles = useStyles();
-  const empty = data.waiting.length === 0 && data.talking.length === 0 && data.past.length === 0;
+  const empty = [data.waiting, data.talking, data.liked, data.past].every((x) => x.length === 0);
   return (
     <View style={styles.stack}>
       {empty ? (
@@ -43,7 +43,7 @@ export function ProposalListView({
         </Card>
       ) : null}
 
-      {(["waiting", "talking"] as const).map((key) =>
+      {(["waiting", "talking", "liked"] as const).map((key) =>
         data[key].length > 0 ? (
           <View key={key} style={styles.section}>
             <SectionTitle>{PROPOSAL_LIST_TEXT.sections[key]}</SectionTitle>

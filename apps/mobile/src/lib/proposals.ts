@@ -46,7 +46,7 @@ export type ProposalItem = {
   talk: TalkStatus;
   /** 会話の途中なら、見えている所まで何日目か・全部で何日話すか・続きの届くころ。途中でなければ null */
   talking: { day: number | null; days: number | null; next: string } | null;
-  /** 一覧の区分（返事を待っている・AI どうしが話している・これまで） */
+  /** 一覧の区分（返事を待っている・AI どうしが話している・お相手の返事待ち・これまで） */
   section: ProposalSection;
   /** カードの下の一言（回答期限・いいねを受け付け始める時刻・返事待ちなど。Web と同じ） */
   note: string;
@@ -63,6 +63,8 @@ export type ProposalList = {
   waiting: ProposalItem[];
   /** AI どうしが話している途中（返事の前も、いいねしたあとも。会話の続きを読みに来るため） */
   talking: ProposalItem[];
+  /** 会話が終わって、いいねしたお相手の返事を待っている（設計判断 244） */
+  liked: ProposalItem[];
   /** これまでのお相手（本マッチング・見送り・期限切れなど） */
   past: ProposalItem[];
 };
@@ -109,7 +111,8 @@ function toItem(row: ProposalRow, photos: Map<string, string>, now: Date): Propo
 }
 
 /**
- * AIマッチングしたお相手の一覧（返事を待っている・AI どうしが話している途中・これまでのお相手。設計判断 197）
+ * AIマッチングしたお相手の一覧（返事を待っている・AI どうしが話している途中・お相手の返事待ち・
+ * これまでのお相手。設計判断 197・244）
  */
 export async function loadProposalList(
   supabase: AppSupabase,
@@ -135,6 +138,7 @@ export async function loadProposalList(
     autoMatching: profileResult.data?.auto_matching !== false,
     waiting: items.filter((p) => p.section === "waiting"),
     talking: items.filter((p) => p.section === "talking"),
+    liked: items.filter((p) => p.section === "liked"),
     past: items.filter((p) => p.section === "past"),
   };
 }

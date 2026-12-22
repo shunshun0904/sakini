@@ -16,7 +16,8 @@ EventBridge Scheduler が10分ごとに ECS のタスクとして起動する。
 どれも送れなかった分は記録を戻し、次の回にもう一度送る。メールアドレスと宛先はログに出さない。
 
 同じ回に、AI どうしの数晩の会話の知らせ（AIマッチングの始まり・会話の終わり・途中のプッシュ通知。
-talk_notifications、設計判断 197）も送る。どちらかが失敗しても、もう一方は送る。
+talk_notifications、設計判断 197）と、取りこぼしを防ぐお知らせ（返事の期限の前・登録の途中・
+しばらく開いていない。reminders、設計判断 244）も送る。どれかが失敗しても、ほかは送る。
 """
 
 from __future__ import annotations
@@ -138,6 +139,7 @@ def main(settings: Settings | None = None) -> None:
     import sentry_sdk
 
     from sakini_worker.observability import configure_logging, init_sentry
+    from sakini_worker.reminders import ReminderReport, run_reminders
     from sakini_worker.repository import SupabaseRepository
     from sakini_worker.talk_notifications import TalkNotificationReport, run_talk_notifications
 
@@ -151,6 +153,7 @@ def main(settings: Settings | None = None) -> None:
     push = build_push_sender(settings)
     report: MessageNotificationReport | None = None
     talk_report: TalkNotificationReport | None = None
+    reminder_report: ReminderReport | None = None
     try:
         try:
             report = run_message_notifications(repo, notifier, settings.site_url, push=push)
@@ -161,6 +164,11 @@ def main(settings: Settings | None = None) -> None:
             talk_report = run_talk_notifications(repo, notifier, settings.site_url, push=push)
         except Exception:
             logger.exception("talk notifications failed")
+        # 取りこぼしを防ぐお知らせ（設計判断 244）。ほかの知らせが失敗しても送る
+        try:
+            reminder_report = run_reminders(repo, notifier, settings.site_url, push=push)
+        except Exception:
+            logger.exception("reminders failed")
     finally:
         repo.close()
     if report is not None:
@@ -181,8 +189,16 @@ def main(settings: Settings | None = None) -> None:
                 f"{talk_report.progress_failed} progress pushes failed",
                 level="warning",
             )
+    if reminder_report is not None:
+        line = json.dumps({"reminders": asdict(reminder_report)}, ensure_ascii=False)
+        logger.info("reminders finished: %s", line)
+        print(line)
+        if reminder_report.failed:
+            sentry_sdk.capture_message(
+                f"reminders: {reminder_report.failed} reminders failed", level="warning"
+            )
     sentry_sdk.flush()
-    if report is None or talk_report is None:
+    if report is None or talk_report is None or reminder_report is None:
         sys.exit(1)
 
 

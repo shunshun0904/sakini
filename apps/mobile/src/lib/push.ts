@@ -96,10 +96,15 @@ export async function forgetPushToken(
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const NOTIFICATION_PATH = new RegExp(`^/(?:proposals|messages)(?:/${UUID})?$`, "i");
 
-/** 通知を開いたときに移る、アプリの中の行き先。決まった形（お相手・メッセージ）でなければ null */
+/** Web の行き先のうち、アプリではホームに出すもの（ホーム・登録の続き。設計判断 244） */
+const HOME_NOTIFICATION_PATHS = new Set(["/home", "/onboarding"]);
+
+/** 通知を開いたときに移る、アプリの中の行き先。決まった形（お相手・メッセージ・ホーム）でなければ null */
 export function notificationPath(data: unknown): string | null {
   const url = typeof data === "object" && data !== null ? (data as { url?: unknown }).url : null;
-  return typeof url === "string" && NOTIFICATION_PATH.test(url) ? url : null;
+  if (typeof url !== "string") return null;
+  if (HOME_NOTIFICATION_PATHS.has(url)) return "/";
+  return NOTIFICATION_PATH.test(url) ? url : null;
 }
 
 type LastResponseHook = () => Notifications.NotificationResponse | null | undefined;
