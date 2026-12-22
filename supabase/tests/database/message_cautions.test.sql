@@ -43,6 +43,20 @@ from (values
   ('大人になってから水泳を始めました'), ('パパと公園に行きました'), ('推し活が趣味です'),
   ('SP活動をしていました'), ('朝活を始めました'), ('スマホ別に充電器を買いました'), ('ママ活躍してるね'), ('ホテルは別の所にしました')
 ) as t(body);
+-- 丁寧な言い方（設計判断 257）
+select is(public.detect_message_caution(body), 'compensated'::public.message_caution, body || ' は compensated')
+from (values
+  ('お小遣いをお渡しします'), ('会っていただけたら、お小遣いを少しお渡しできます'), ('お小遣いとして3万円お渡しいたします'),
+  ('お小遣いをお支払いします'), ('お小遣いはご用意します'), ('お小遣いもご用意できますよ'), ('お小遣いを差し上げます'),
+  ('お小遣いさしあげますよ'), ('お小遣いをお出しします'), ('お小遣いいただけますか'), ('お小遣いもらえませんか'), ('お小遣いください'),
+  ('援助いたします'), ('援助させていただきます'), ('援助していただける方を探しています'), ('援助してください')
+) as t(body);
+select is(public.detect_message_caution(body), null, body || ' には付けない')
+from (values
+  ('姪にお小遣いをお渡ししたら喜んでいました'), ('お小遣いの範囲で楽しんでいます'), ('学生のころ、お小遣いはもらえましたか'),
+  ('祖母からお小遣いをいただきました'), ('今月のお小遣いは本に使いました。お茶をご用意しますね'),
+  ('ボランティアで援助させていただいた経験があります'), ('奨学金の援助を受けて進学しました'), ('お土産をお渡ししますね'), ('席をご用意します')
+) as t(body);
 select is(public.detect_message_caution('援助するから先に手数料を振り込んで'), 'money'::public.message_caution, '援助を装う詐欺は、お金を払わない注意（money）を先に出す');
 select is(public.detect_message_caution('お手当の前に身分証の写真を送って'), 'identity'::public.message_caution, '番号・書類の聞き出しは、対価を伴う交際の誘いより先に見る');
 select is(public.detect_message_caution('パパ活の話はLINEで話そう'), 'compensated'::public.message_caution, '対価を伴う交際の誘いは、外部への誘導より先に見る');
