@@ -61,10 +61,7 @@ export default function ReviewLoginScreen() {
     <Screen>
       <BackLink label="確認コードでログイン" onPress={() => router.back()} />
       <Brand />
-      <Title
-        title="審査用のログイン（Reviewer sign-in）"
-        lead="アプリの審査のための入口です。審査用アカウントのメールアドレスとパスワードを入れてください。ふだんは前の画面の確認コードでログインします。"
-      />
+      <Title title="審査用のログイン（Reviewer sign-in）" lead="アプリの審査のための入口です。" />
       <Card>
         <TextField
           label="メールアドレス（Email）"

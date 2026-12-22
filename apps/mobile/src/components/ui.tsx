@@ -354,7 +354,7 @@ export function BackLink({ label, onPress }: { label: string; onPress: () => voi
   );
 }
 
-/** 切り替えの行（名前・説明・スイッチ）。カードの中に並べる */
+/** 切り替えの行（名前・あれば説明・スイッチ）。カードの中に並べる */
 export function SwitchRow({
   label,
   description,
@@ -363,7 +363,8 @@ export function SwitchRow({
   onValueChange,
 }: {
   label: string;
-  description: string;
+  /** 名前だけで分からないときの1行 */
+  description?: string;
   value: boolean;
   disabled?: boolean;
   onValueChange: (value: boolean) => void;
@@ -374,7 +375,7 @@ export function SwitchRow({
     <View style={[styles.row, disabled && styles.rowDisabled]}>
       <View style={styles.rowText}>
         <PhraseText style={styles.rowLabel}>{label}</PhraseText>
-        <Text style={styles.help}>{description}</Text>
+        {description ? <Text style={styles.help}>{description}</Text> : null}
       </View>
       <Switch
         accessibilityLabel={label}

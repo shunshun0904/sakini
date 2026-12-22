@@ -90,12 +90,6 @@ export function AcquaintanceSettings({
 
   return (
     <div className="space-y-8">
-      <div className="space-y-3 text-sm leading-relaxed text-muted">
-        {ACQUAINTANCE_TEXT.lead.map((paragraph) => (
-          <p key={paragraph}>{paragraph}</p>
-        ))}
-      </div>
-
       <div aria-live="polite" className="space-y-2">
         {notice ? <Alert tone="ok">{notice}</Alert> : null}
         {error ? <Alert tone="danger">{error}</Alert> : null}

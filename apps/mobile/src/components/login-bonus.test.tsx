@@ -13,7 +13,7 @@ describe("LoginBonusNotice（設計判断 123）", () => {
       />,
     );
     expect(screen.getByText("ログインボーナス")).toBeTruthy();
-    expect(screen.getByText(DISCOVER_TEXT.bonusGranted(2, 7))).toBeTruthy();
+    expect(screen.getByText(DISCOVER_TEXT.bonusGranted(2))).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: DISCOVER_TEXT.openDiscover }));
     expect(onOpenDiscover).toHaveBeenCalled();
   });

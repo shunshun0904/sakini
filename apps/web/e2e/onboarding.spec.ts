@@ -218,9 +218,7 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await expect(
       page.getByRole("heading", { name: "じっくり派のための、AIマッチングです" }),
     ).toBeVisible();
-    await expect(
-      page.getByText(/文章を書くのは、ニックネームと自己紹介の2つだけです/),
-    ).toBeVisible();
+    await expect(page.getByText(/ほとんどタップで答えられます。/)).toBeVisible();
     // 1問ごとに自動で保存し、閉じても続きから始まることを伝える（設計判断 171）
     await expect(page.getByText(QUESTIONNAIRE_INTRO.resume)).toBeVisible();
     const userId = await findUserId(email);
@@ -255,13 +253,9 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     ).toBeVisible();
     await expect(page.getByText("テスト相手：ミナト")).toBeVisible();
     await expect(page.getByText(/あなたのAIの判定：/)).toBeVisible();
-    // 直すのは回答か、同じ回答のまま AI だけを作り直すのかを、名前と説明で分ける（設計判断 170）
-    await expect(
-      page.getByRole("link", { name: AGENT_ACTION_TEXT.editAnswers }),
-    ).toHaveAccessibleDescription(AGENT_ACTION_TEXT.editAnswersNote);
-    await expect(
-      page.getByRole("button", { name: AGENT_ACTION_TEXT.regenerate }),
-    ).toHaveAccessibleDescription(AGENT_ACTION_TEXT.regenerateNote);
+    // 直すのは回答か、同じ回答のまま AI だけを作り直すのかを、名前で分ける（設計判断 170）
+    await expect(page.getByRole("link", { name: AGENT_ACTION_TEXT.editAnswers })).toBeVisible();
+    await expect(page.getByRole("button", { name: AGENT_ACTION_TEXT.regenerate })).toBeVisible();
 
     // サンプル会話を画像にしてシェア（ストーリーズ向け 1080×1920、投稿向け 1080×1350）
     await page.getByRole("button", { name: "画像にしてシェア" }).click();
@@ -292,14 +286,12 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await expect(shareDialog).toHaveCount(0);
 
     // 次は年齢確認（登録の最後の手続き）だと伝える
-    await expect(page.getByText(/次は、登録の最後の手続きの年齢確認です/)).toBeVisible();
+    await expect(page.getByText(/次は、最後の手続きの年齢確認です。/)).toBeVisible();
     await page.getByRole("link", { name: "このAIで決めて、年齢確認へ" }).click();
 
     // 年齢確認（書類の画像と、指定のポーズの自撮りを本人フォルダへアップロードして申請）
     await expect(page).toHaveURL(/\/onboarding\/age$/);
-    await expect(
-      page.getByText(/あなたのAIができあがりました。登録は、これが最後の手続きです。/),
-    ).toBeVisible();
+    await expect(page.getByText(/これが最後の手続きです。/)).toBeVisible();
     const { data: challenge } = await adminClient()
       .from("selfie_challenges")
       .select("pose")
@@ -319,7 +311,7 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
         .getByLabel("在留カード・特別永住者証明書", { exact: true }),
     ).toBeVisible();
     await choose(page, /^書類の種類/, "運転免許証");
-    await expect(page.getByText(/表面の全体を撮影してください。裏面は要りません。/)).toBeVisible();
+    await expect(page.getByText(/表面の全体を撮ってください。裏面は要りません。/)).toBeVisible();
     // 書類のとおりのお名前（運営が書類と照らし合わせる。設計判断 188）
     await expect(page.getByText(PERSON_NAME_TEXT.help)).toBeVisible();
     const familyName = await fillAgeName(page, undefined, "Hiyori");
@@ -333,12 +325,12 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     // 承認前はホームに入れず、審査中の画面になる（あなたのAIの準備はできている）
     await expect(page).toHaveURL(/\/onboarding\/age$/);
     await expect(page.getByRole("heading", { name: "年齢確認の審査中です" })).toBeVisible();
-    await expect(page.getByText(/あなたのAIの準備はできています/)).toBeVisible();
+    await expect(page.getByText(/終わったらメールでお知らせします。/)).toBeVisible();
     // 審査を待つ間に、友だちの招待とサンプル会話のシェアを勧める（設計判断 143）
     const waiting = page.getByRole("region", { name: "審査を待つ間に" });
     await expect(waiting.getByRole("region", { name: "友だちを招待" })).toBeVisible();
     await expect(
-      waiting.getByRole("link", { name: "あなたのAIのサンプル会話をシェアする" }),
+      waiting.getByRole("link", { name: "サンプル会話をシェアする", exact: true }),
     ).toHaveAttribute("href", "/onboarding/agent#sample");
     await page.goto("/home");
     await expect(page).toHaveURL(/\/onboarding\/age$/);
@@ -472,7 +464,7 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await page.getByLabel("その他").check();
     const reason = `退会の理由のテスト（${Date.now()}）`;
     await page.getByLabel("ひとこと（任意）").fill(reason);
-    await page.getByLabel("退会すると元に戻せないことを理解しました").check();
+    await page.getByLabel("元に戻せないことを理解しました").check();
     await page.getByRole("button", { name: "退会する" }).click();
     await expect(page).toHaveURL(/\/$/);
 

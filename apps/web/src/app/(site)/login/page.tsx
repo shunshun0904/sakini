@@ -50,7 +50,7 @@ export default async function LoginPage(props: PageProps<"/login">) {
       <PhaseBadge phase={phase} />
       <PageTitle
         title="登録・ログイン"
-        lead="メールアドレスに届くリンクから、登録とログインができます。パスワードは不要です。"
+        lead="メールに届くリンクで入れます。パスワードは不要です。"
       />
       {error ? (
         <div className="mb-4">

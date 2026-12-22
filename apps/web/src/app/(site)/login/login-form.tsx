@@ -224,9 +224,7 @@ export function LoginForm({
         </div>
       ) : null}
 
-      <p className="text-sm text-muted">
-        登録すると、次の画面で利用規約とプライバシーポリシーへの同意をお願いします。18歳未満の方はご利用いただけません。
-      </p>
+      <p className="text-sm text-muted">18歳未満の方はご利用いただけません。</p>
     </div>
   );
 }

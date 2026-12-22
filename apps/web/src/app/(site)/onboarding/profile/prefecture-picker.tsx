@@ -100,9 +100,6 @@ export function PrefecturePicker({
           "まだ選んでいません"
         )}
       </p>
-      <p className="text-xs text-muted">
-        となりには、橋やトンネルでつながる県（関門・瀬戸内の橋・アクアライン・青函トンネル）も含みます。
-      </p>
 
       <div className="space-y-2">
         {PREFECTURE_REGIONS.map((region) => {

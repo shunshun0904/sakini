@@ -130,10 +130,9 @@ export type MaxDistanceKm = (typeof MAX_DISTANCE_OPTIONS)[number];
 
 /** 位置情報の設定の文言（Web とアプリで同じ。設計判断 118・146） */
 export const LOCATION_DISTANCE_TEXT = {
-  intro:
-    "使うと、近いお相手を優先する「○km以内」の希望を選べるようになり、AIマッチングの提案にお相手との距離の目安が出ます。",
+  intro: "近いお相手を優先できます。",
   legend: "お相手との距離の希望",
-  help: "位置情報を使っているお相手のうち、この距離の中の人を優先して紹介します。遠いお相手を外すことはしません。",
+  help: "遠いお相手も外しません。",
 } as const;
 
 export function maxDistanceLabel(km: number | null): string {
@@ -141,35 +140,19 @@ export function maxDistanceLabel(km: number | null): string {
 }
 
 /**
- * 位置情報を使い始める前の説明（Web とアプリで同じ。設計判断 118）。何に使い、何を取り、誰に何が見え、
- * いつ更新して消え、どうやめるか。platform で、開く場所と許可の取り消し方の言い方だけを変える
+ * 位置情報を使い始める前の説明（Web とアプリで同じ。設計判断 118・256）。何に使い、何を送り、誰に何が見え、
+ * いつ更新して消え、どうやめるかを、1行ずつ。詳しくはヘルプ（help.ts の location）と、プライバシーポリシー
  */
-export function locationConsentPoints(platform: "web" | "app"): { title: string; body: string }[] {
-  const bands = DISTANCE_BANDS.map((band) => DISTANCE_BAND_LABELS[band]).join("・");
-  const opened = platform === "web" ? "このサイトを開いたとき" : "このアプリを開いたとき";
-  const closed = platform === "app" ? "（アプリを閉じている間は取りません）" : "";
-  const settings = platform === "web" ? "ブラウザ" : "端末";
+export function locationConsentPoints(): { title: string; body: string }[] {
   return [
+    { title: "使い道", body: "近いお相手の優先と、距離の目安の表示。" },
+    { title: "送るもの", body: "約2km四方に丸めた、おおよその場所だけ。" },
+    { title: "お相手に見えるもの", body: "距離の目安だけ（10km以内など）。" },
     {
-      title: "使い道",
-      body: `近いお相手を優先する「○km以内」の希望と、AIマッチングの提案に出る、お相手との距離の目安（${bands}）に使います。`,
+      title: "保存",
+      body: `最新の1か所だけ。開いたときに更新し、${LOCATION_RETENTION_DAYS}日更新がなければ消します。`,
     },
-    {
-      title: "取るもの",
-      body: "この端末のおおよその場所です。送る前に約2km四方のマスに丸めるので、正確な場所は送りません。",
-    },
-    {
-      title: "お相手に見えるもの",
-      body: "距離の目安だけです（お互いが位置情報を使っているときだけ）。あなたの場所そのものは、お相手に見せません。",
-    },
-    {
-      title: "保存と更新",
-      body: `最新の1か所だけを保存します。${opened}、12時間に1回まで新しくします${closed}。最後の更新から${LOCATION_RETENTION_DAYS}日たつと消します。`,
-    },
-    {
-      title: "やめ方",
-      body: `この設定からいつでもやめられます。やめると、保存した場所と、これまでの提案に出していた距離の目安をすぐに消します。${settings}の設定で位置情報の許可を取り消すこともできます。`,
-    },
+    { title: "やめ方", body: "設定からいつでも。保存した場所もすぐ消します。" },
   ];
 }
 

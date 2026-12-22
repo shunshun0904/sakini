@@ -46,9 +46,7 @@ export default async function InvitePage(props: PageProps<"/invite/[code]">) {
       <div className="space-y-6">
         <header>
           <h1 className="text-2xl font-bold">この招待リンクは使えません</h1>
-          <p className="mt-2 text-muted">
-            リンクが途中で切れているか、招待した方が退会している可能性があります。招待なしでも、無料で登録できます。
-          </p>
+          <p className="mt-2 text-muted">招待なしでも、無料で登録できます。</p>
         </header>
         <ButtonLink href={PATHS.top}>Sakiniについて見る</ButtonLink>
       </div>
@@ -66,9 +64,7 @@ export default async function InvitePage(props: PageProps<"/invite/[code]">) {
           <br />
           招待されました
         </h1>
-        <p className="mt-3 text-muted">
-          次世代マッチングアプリ。出会う前に、AIどうしが話しておく。
-        </p>
+        <p className="mt-3 text-muted">出会う前に、AIどうしが話しておく。</p>
       </section>
 
       <section aria-labelledby="benefits" className="space-y-3">
@@ -104,7 +100,7 @@ export default async function InvitePage(props: PageProps<"/invite/[code]">) {
           </div>
         </Card>
         <p className="text-xs text-muted">
-          特典は、登録の手続き（年齢確認）が済むと受け取れます。招待した方にも特典があります。招待コード：
+          特典は、年齢確認が済むと2人が受け取れます。招待コード：
           <span className="font-bold tracking-wider">{code}</span>
         </p>
       </section>

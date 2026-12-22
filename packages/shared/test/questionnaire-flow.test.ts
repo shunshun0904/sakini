@@ -146,8 +146,8 @@ describe("1問ずつ進める質問票（設計判断 136）", () => {
     const answered = filledAnswers();
     expect(answered.strictness).toBeUndefined();
     expect(resumeFlowIndex(answered)).toBe(QUESTION_FLOW.length - 1);
-    // 説明には、選ばないときの段階を書く
-    expect(strictness.help).toContain("選ばないときは「ふつう」です。");
+    // 迷ったときの段階を書く（選ばないときも「ふつう」。3つの違いはヘルプ。設計判断 256）
+    expect(strictness.help).toContain("迷ったら「ふつう」で。");
   });
 
   it("段を答え終えたら、あなたのAIが3回だけ励ます（基本情報・希望条件・価値観の終わり。設計判断 161）", () => {

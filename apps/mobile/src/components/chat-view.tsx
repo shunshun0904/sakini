@@ -297,7 +297,7 @@ export function ChatView({
           <View style={styles.intro}>
             <MatchedMark name={name} url={data.photoUrl} />
             <Text style={styles.introTitle}>{name}さんと本マッチングしました！</Text>
-            <Text style={styles.muted}>ここからは、本人どうしのメッセージです。</Text>
+            <Text style={styles.muted}>ここからは、本人どうしで。</Text>
             {data.topics.length > 0 ? (
               <View style={styles.topics}>
                 <Text style={styles.topicsTitle}>✦ AIどうしの会話から</Text>
@@ -310,9 +310,7 @@ export function ChatView({
             ) : null}
             {!data.closed ? (
               <View style={styles.ideas}>
-                <Text style={styles.ideasTitle}>
-                  最初のメッセージの例（タップで入力欄に入ります）
-                </Text>
+                <Text style={styles.ideasTitle}>最初のメッセージの例</Text>
                 {firstMessageIdeas(data.myName, name).map((idea, _, ideas) => (
                   <Pressable
                     key={idea}

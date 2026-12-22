@@ -33,13 +33,13 @@ test("プロフィールの充実度：ホームで次にやることを勧め�
   const userId = created.user.id;
   await completeMember(userId, "そうた", "male");
 
-  // 1. ホーム：写真も任意の回答もないので0%。次は写真を勧め、なぜ効くのかを書く
+  // 1. ホーム：写真も任意の回答もないので0%。次は写真を勧める
   await loginWithEmail(page, email);
   await page.goto("/home");
   const nudge = page.getByRole("region", { name: "プロフィールの充実度" });
   await expect(nudge.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "0");
   await expect(nudge.getByText("写真を1枚以上", { exact: true })).toBeVisible();
-  await expect(nudge.getByText(/写真とプロフィールを見て「いいね」を決めます/)).toBeVisible();
+  await expect(nudge.getByText("顔がわかる写真がおすすめです。")).toBeVisible();
   await snap(page, "profile-01-home");
 
   // 2. マイページ：6つの項目と、入力し直す場所（質問票の編集のその設問）
@@ -50,9 +50,7 @@ test("プロフィールの充実度：ホームで次にやることを勧め�
   await card.getByRole("link", { name: "趣味を3つ以上を入力する" }).click();
   await expect(page).toHaveURL(/\/onboarding\/profile\?step=interests$/);
   await expect(page.getByRole("heading", { name: "基本情報" })).toBeVisible();
-  await expect(
-    page.getByText(/3つ以上あると、お相手と共通の話題が見つかりやすくなります/),
-  ).toBeVisible();
+  await expect(page.getByText("5つまで選べます。")).toBeVisible();
 
   // 3. 写真が承認され、任意の回答もそろうと100%になり、ホームの案内は出なくなる
   const admin = adminClient();
@@ -84,7 +82,7 @@ test("プロフィールの充実度：ホームで次にやることを勧め�
 
   await page.goto("/mypage");
   await expect(card.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
-  await expect(card.getByText(/プロフィールが充実しています/)).toBeVisible();
+  await expect(card.getByText(/ばっちりです/)).toBeVisible();
   await page.goto("/home");
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   await expect(page.getByRole("region", { name: "プロフィールの充実度" })).toHaveCount(0);
@@ -125,7 +123,7 @@ test("質問票の回答を直すと、編集を終えたときに、あなた�
   // 編集を終える（写真の画面の「保存して戻る」）と、あなたのAIを作り直す
   await loginWithEmail(page, email);
   await page.goto("/onboarding/profile?step=photos");
-  await expect(page.getByText("直した内容は、あなたのAIにも反映します")).toBeVisible();
+  await expect(page.getByText("あなたのAIにも反映します")).toBeVisible();
   // 編集は段ごとに保存し、開き直すと最初の段から始まるので、保存のことは書かない（設計判断 171）
   await expect(page.getByText(QUESTIONNAIRE_INTRO.editLead)).toBeVisible();
   await expect(page.getByText(QUESTIONNAIRE_INTRO.resume)).toHaveCount(0);
@@ -185,7 +183,6 @@ test("あなたのAIのすぐの作り直しは1日3回まで：超えたら保�
   // 編集を終えても、すぐには作り直さず、夜の処理で反映すると伝える
   await loginWithEmail(page, email);
   await page.goto("/onboarding/profile?step=photos");
-  await expect(page.getByText(AGENT_LIMIT_TEXT.editNote)).toBeVisible();
   await page.getByRole("button", { name: "保存して戻る" }).click();
   await expect(page.getByText(AGENT_LIMIT_TEXT.deferred)).toBeVisible();
   expect(await versions()).toBe(1);

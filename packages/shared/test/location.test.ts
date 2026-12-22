@@ -73,22 +73,18 @@ describe("距離の目安と条件", () => {
     expect(areaWithDistance(undefined, null)).toBeUndefined();
   });
 
-  it("使い始める前の説明は、Web とアプリで同じ5項目（許可の取り消し方の言い方だけ違う）", () => {
-    const web = locationConsentPoints("web");
-    const app = locationConsentPoints("app");
-    expect(web.map((p) => p.title)).toEqual([
+  it("使い始める前の説明は、5項目を1行ずつ（くわしい説明はヘルプ。設計判断 256）", () => {
+    const points = locationConsentPoints();
+    expect(points.map((p) => p.title)).toEqual([
       "使い道",
-      "取るもの",
+      "送るもの",
       "お相手に見えるもの",
-      "保存と更新",
+      "保存",
       "やめ方",
     ]);
-    expect(app.map((p) => p.title)).toEqual(web.map((p) => p.title));
-    expect(web[1]?.body).toContain("正確な場所は送りません");
-    expect(web[4]?.body).toContain("ブラウザの設定");
-    expect(app[4]?.body).toContain("端末の設定");
-    expect(app[3]?.body).toContain("アプリを閉じている間は取りません");
-    expect(web[3]?.body).toContain("90日");
+    for (const point of points) expect(point.body.length, point.title).toBeLessThanOrEqual(45);
+    expect(points[1]?.body).toContain("約2km");
+    expect(points[3]?.body).toContain("90日");
   });
 
   it("場所の更新は12時間ごと", () => {

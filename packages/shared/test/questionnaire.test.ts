@@ -148,7 +148,7 @@ describe("質問票の最初の文言（設計判断 135）", () => {
     expect(size.required).toBe(ALL_QUESTIONS.filter((q) => q.required).length);
     expect(size.requiredTextLabels).toEqual(["ニックネーム", "自己紹介"]);
     expect(questionnaireSizeText()).toBe(
-      `質問は4つの段で${ALL_QUESTIONS.length}問（必須は${size.required}問）。ほとんどタップで答えられ、文章を書くのは、ニックネームと自己紹介の2つだけです。`,
+      `全${ALL_QUESTIONS.length}問（必須${size.required}問）。ほとんどタップで答えられます。`,
     );
   });
 });

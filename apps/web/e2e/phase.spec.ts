@@ -57,7 +57,7 @@ test.describe("サービスの段階", () => {
     const ribbon = page.locator("[data-phase-ribbon]");
     await expect(ribbon).toHaveText("事前登録");
     const notice = page.getByRole("dialog", { name: "いまは事前登録の期間です" });
-    await expect(notice).toContainText("β版の公開から、あなたのAIがお相手と話し始めます。");
+    await expect(notice).toContainText("β版の公開から、AIがお相手と話し始めます。");
     await snap(page, "phase-00-notice-prelaunch");
     await notice.getByRole("button", { name: "わかりました" }).click();
     await expect(notice).toBeHidden();

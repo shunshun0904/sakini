@@ -44,11 +44,7 @@ export function AfterMatchFeedback({
 
   if (done === "skipped") return null;
   if (done === "sent") {
-    return (
-      <Notice tone="ok" title="ありがとうございました">
-        いただいた声は、AIマッチングをよくするのに使います。
-      </Notice>
-    );
+    return <Notice tone="ok" title="ありがとうございました" />;
   }
 
   return (

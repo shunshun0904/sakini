@@ -85,5 +85,5 @@ test("開くと最後に開いた日時を記録し、返事待ちが上限に�
 
   await page.reload();
   await expect(page.getByText(PENDING_LIMIT_TEXT.title)).toBeVisible();
-  await expect(page.getByText(PENDING_LIMIT_TEXT.body(5))).toBeVisible();
+  await expect(page.getByText(PENDING_LIMIT_TEXT.body)).toBeVisible();
 });

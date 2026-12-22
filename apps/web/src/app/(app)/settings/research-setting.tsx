@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { ApiError } from "@sakini/api-client";
-import { PATHS, RESEARCH_POLICY_ANCHOR, RESEARCH_TEXT } from "@sakini/shared";
-import { Phrases } from "@/components/phrases";
+import { RESEARCH_TEXT } from "@sakini/shared";
+import { HelpLink } from "@/components/help-link";
 import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { api } from "@/lib/api-client";
@@ -44,15 +43,8 @@ export function ResearchSetting({ initial }: { initial: boolean }) {
           onChange={(value) => void update(value)}
         />
       </Card>
-      <p className="text-sm text-muted">
-        {RESEARCH_TEXT.settingNote}くわしくは、
-        <Link
-          href={`${PATHS.privacy}#${RESEARCH_POLICY_ANCHOR}`}
-          className="text-brand-strong underline"
-        >
-          <Phrases text={RESEARCH_TEXT.policyLink} />
-        </Link>
-        をご覧ください。
+      <p className="px-5 text-right">
+        <HelpLink to="research" label={RESEARCH_TEXT.settingLabel} />
       </p>
       {error ? <Alert tone="danger">{error}</Alert> : null}
     </div>

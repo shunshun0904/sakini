@@ -78,15 +78,14 @@ export const AGE_RETRY_RESETTABLE_STATUSES: readonly ProfileStatus[] = [
  * 登録では、あなたのAIができてから年齢確認に進む（設計判断 135）ので、そのときは最後の手続きだと伝える
  */
 export const AGE_STEP_TEXT = {
-  lead: "法律により、18歳以上であることの確認が必要です。年齢と生年月日がわかる書類の画像と、ご本人の確認のための自撮り（顔認証）を提出してください。運営が目視で確認します。",
+  lead: "法律で必要な、18歳以上の確認です。画像は審査のあと削除します。",
   /** あなたのAIができてから年齢確認に来た人に、先頭に足す */
-  readyPrefix: "あなたのAIができあがりました。登録は、これが最後の手続きです。",
+  readyPrefix: "これが最後の手続きです。",
   pendingTitle: "年齢確認の審査中です",
   /** 審査を待つ間に、まだ質問票とあなたのAIが残っている人（先に年齢確認を出した人） */
   pendingWithStepsLeft:
-    "審査が終わるとメールでお知らせします。審査を待つ間に、質問票とあなたのAIの準備を進められます。",
-  pendingReady:
-    "審査が終わるとメールでお知らせします。あなたのAIの準備はできています。承認されたら、ホームから始められます。",
+    "終わったらメールでお知らせします。その間に、質問票とあなたのAIを準備できます。",
+  pendingReady: "終わったらメールでお知らせします。",
 } as const;
 
 /**
@@ -99,11 +98,11 @@ export function documentImageHelp(type: DocumentType | null): string {
   const doc = DOCUMENT_TYPES.find((d) => d.value === type);
   const side = doc?.side ?? "表面（パスポートは顔写真のページ）";
   const skip = doc?.skip ?? "裏面";
-  return `生年月日、書類の名前、発行したところ（公安委員会など）が読み取れるように、${side}の全体を撮影してください。${skip}は要りません。画像は審査が終わりしだい削除します。`;
+  return `${side}の全体を撮ってください。${skip}は要りません。`;
 }
 
-const FOREIGN_PASSPORT = "パスポートは、日本以外の国のものも使えます。";
-const MY_NA_LICENSE = `マイナ免許証（運転免許の情報を入れたマイナンバーカード）だけをお持ちの方は、「${documentTypeLabel("my_number_card")}」を選んでください。`;
+export const FOREIGN_PASSPORT = "パスポートは、日本以外の国のものも使えます。";
+export const MY_NA_LICENSE = `マイナ免許証（運転免許の情報を入れたマイナンバーカード）だけをお持ちの方は、「${documentTypeLabel("my_number_card")}」を選んでください。`;
 
 /**
  * 書類の種類の案内（Web とアプリで共通。設計判断 167・184）。
@@ -115,7 +114,7 @@ export const ID_DOCUMENT_TEXT = {
   foreignPassport: FOREIGN_PASSPORT,
   myNaLicense: MY_NA_LICENSE,
   /** 書類の種類の欄に出す案内（上の2つ） */
-  help: `${FOREIGN_PASSPORT}${MY_NA_LICENSE}`,
+  help: `外国のパスポートも使えます。マイナ免許証だけの方は「${documentTypeLabel("my_number_card")}」を。`,
 } as const;
 
 /**
@@ -179,8 +178,8 @@ export const PERSON_NAME_MAX_LENGTH = 50;
 export const PERSON_NAME_TEXT = {
   familyLabel: "姓",
   givenLabel: "名",
-  help: "書類に書かれているとおりに入れてください（パスポートはローマ字のとおり）。運営が書類と照らし合わせます。お名前は審査が終わりしだい削除し、同じ方の二重登録を見つけるための、元に戻せない符号だけを残します。",
-  givenHelp: "書類に名がない方は、空欄のままにしてください。",
+  help: "書類のとおりに。パスポートはローマ字で。",
+  givenHelp: "書類に名がない方は、空欄のままに。",
 } as const;
 
 /**
@@ -190,8 +189,7 @@ export const PERSON_NAME_TEXT = {
  */
 export const REVERIFICATION_TEXT = {
   title: "本人確認のやり直しをお願いしています",
-  body: "ご本人であることと年齢をあらためて確かめるため、年齢と生年月日がわかる書類と、自撮り（顔認証）をもう一度提出してください。運営が確かめ終わるまで、AIマッチングとメッセージはお休みになります。",
+  body: "書類と自撮りを、もう一度出してください。確かめ終わるまで、AIマッチングとメッセージはお休みです。",
   pendingTitle: "本人確認のやり直しを審査中です",
-  pendingBody:
-    "運営が確かめ終わると、メールでお知らせします。それまで、AIマッチングとメッセージはお休みになります。",
+  pendingBody: "終わったらメールでお知らせします。それまで、AIマッチングとメッセージはお休みです。",
 } as const;

@@ -236,8 +236,7 @@ export function selfIntroDraft(answers: Answers): string | null {
 }
 
 /** 自己紹介の下書きの横に出す、足してほしいことの案内 */
-export const SELF_INTRO_DRAFT_HINT =
-  "下書きに、好きなことの具体的な話（最近行った場所、はまっていることなど）を足すと、あなたらしさが伝わります。100文字以上がおすすめです。";
+export const SELF_INTRO_DRAFT_HINT = "好きなことの具体的な話を足すと、あなたらしくなります。";
 
 /**
  * 背景のシャボン玉に入れる写真（架空の人物。オーナーの判断。設計判断 136・173・223）。

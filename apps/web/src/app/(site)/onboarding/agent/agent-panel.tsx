@@ -21,6 +21,7 @@ import {
   type AgentPreviewResponse,
   type Persona,
 } from "@sakini/shared";
+import { HelpLink } from "@/components/help-link";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { AiOrb } from "@/components/ai-orb";
 import { AiReport } from "@/components/ai-report";
@@ -71,8 +72,6 @@ export function AgentPanel({
   const [previewing, setPreviewing] = useState(false);
   const [sharing, setSharing] = useState(false);
   const styles = useMemo(() => (persona ? personaStyleLabels(persona.style) : []), [persona]);
-  const editNoteId = useId();
-  const regenerateNoteId = useId();
 
   async function generate() {
     setGenerating(true);
@@ -116,9 +115,6 @@ export function AgentPanel({
     if (birth) return <AgentBirthStage recreating={false} reduced={reduced} />;
     return (
       <div className="space-y-4">
-        <Card>
-          <p>質問票の回答から、あなたのAIの自己紹介と話し方、見た目を作ります。</p>
-        </Card>
         {error ? <Alert tone="danger">{error}</Alert> : null}
         <Button type="button" onClick={generate} loading={generating}>
           あなたのAIを作る
@@ -204,10 +200,9 @@ export function AgentPanel({
                 ))}
               </ul>
             </div>
-            <p className="text-xs text-muted">
-              会話エンジン：{preview.engine.name} {preview.engine.version}
-              {preview.engine.name === "mock" ? "（仮の会話エンジンで、LLMは使っていません）" : ""}
-            </p>
+            {preview.engine.name === "mock" ? (
+              <p className="text-xs text-muted">仮の会話エンジンです（LLMは使っていません）</p>
+            ) : null}
             <Button type="button" variant="secondary" onClick={() => setSharing(true)}>
               画像にしてシェア
             </Button>
@@ -255,36 +250,22 @@ export function AgentPanel({
           <Link href={PATHS.promise} className="font-bold underline">
             {AI_PROMISE_TEXT.link}
           </Link>
-          <span className="block text-xs text-muted">{AI_PROMISE_TEXT.linkNote}</span>
         </p>
       </div>
 
-      {/* 直すのは回答か、同じ回答のまま AI だけを作り直すのかを、名前と説明で分ける（設計判断 170） */}
-      <div className="space-y-4">
-        <div className="space-y-1.5">
-          <ButtonLink href={PATHS.profile} variant="secondary" describedBy={editNoteId}>
-            {AGENT_ACTION_TEXT.editAnswers}
-          </ButtonLink>
-          <p id={editNoteId} className="text-center text-xs text-muted">
-            {AGENT_ACTION_TEXT.editAnswersNote}
-          </p>
-        </div>
-        <div className="space-y-1.5">
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={generate}
-            loading={generating}
-            aria-describedby={regenerateNoteId}
-          >
-            {AGENT_ACTION_TEXT.regenerate}
-          </Button>
-          <p id={regenerateNoteId} className="text-center text-xs text-muted">
-            {AGENT_ACTION_TEXT.regenerateNote}
-          </p>
-        </div>
+      {/* 直すのは回答か、同じ回答のまま AI だけを作り直すのかを、名前で分ける（設計判断 170。違いの説明はヘルプ） */}
+      <div className="space-y-3">
+        <ButtonLink href={PATHS.profile} variant="secondary">
+          {AGENT_ACTION_TEXT.editAnswers}
+        </ButtonLink>
+        <Button type="button" variant="ghost" onClick={generate} loading={generating}>
+          {AGENT_ACTION_TEXT.regenerate}
+        </Button>
         {/* 作り直し（回答を直したときを含む）とサンプル会話は1日3回まで（設計判断 153） */}
-        <p className="text-center text-xs text-muted">{AGENT_LIMIT_TEXT.note}</p>
+        <p className="text-center text-xs text-muted">
+          {AGENT_LIMIT_TEXT.note}
+          <HelpLink to="agent-limit" label="AIの作り直し" className="ml-1 text-xs" />
+        </p>
       </div>
     </div>
   );

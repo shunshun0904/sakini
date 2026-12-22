@@ -14,6 +14,7 @@ export const APP_WEB_PAGES = [
   PATHS.contact,
   PATHS.safety,
   PATHS.accountDeletion,
+  PATHS.help,
 ] as const;
 export type AppWebPage = (typeof APP_WEB_PAGES)[number];
 

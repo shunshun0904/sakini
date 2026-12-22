@@ -19,6 +19,7 @@ import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useReducedMotion } from "@/lib/reduced-motion";
 import { font, makeStyles, radius, space, useColors } from "@/theme";
+import { HelpLink } from "./help-link";
 import { AgentAvatar } from "./agent-avatar";
 import { AiReportAction } from "./ai-report";
 import { CheckIcon, SparkleIcon } from "./icons";
@@ -78,10 +79,9 @@ function SamplePreview({
           <Muted key={reason}>・{reason}</Muted>
         ))}
       </View>
-      <Text style={styles.engine}>
-        会話エンジン：{preview.engine.name} {preview.engine.version}
-        {preview.engine.name === "mock" ? "（仮の会話エンジンで、LLMは使っていません）" : ""}
-      </Text>
+      {preview.engine.name === "mock" ? (
+        <Text style={styles.engine}>仮の会話エンジンです（LLMは使っていません）</Text>
+      ) : null}
       <AiReportAction
         target={{
           source: "preview",
@@ -238,21 +238,16 @@ export function AgentView({
             {ageVerified ? AGENT_START_TEXT.start : AGENT_START_TEXT.toAge}
           </Button>
           <LinkRow label={AI_PROMISE_TEXT.link} onPress={onOpenPromise} />
-          {/* 直すのは回答か、同じ回答のまま AI だけを作り直すのかを、名前と説明で分ける（設計判断 170） */}
-          <View style={styles.action}>
-            <Button variant="secondary" onPress={onEditQuestionnaire}>
-              {AGENT_ACTION_TEXT.editAnswers}
-            </Button>
-            <Muted>{AGENT_ACTION_TEXT.editAnswersNote}</Muted>
-          </View>
-          <View style={styles.action}>
-            <Button variant="text" onPress={() => void generate()} loading={generating}>
-              {AGENT_ACTION_TEXT.regenerate}
-            </Button>
-            <Muted>{AGENT_ACTION_TEXT.regenerateNote}</Muted>
-          </View>
+          {/* 直すのは回答か、同じ回答のまま AI だけを作り直すのかを、名前で分ける（設計判断 170。違いの説明はヘルプ） */}
+          <Button variant="secondary" onPress={onEditQuestionnaire}>
+            {AGENT_ACTION_TEXT.editAnswers}
+          </Button>
+          <Button variant="text" onPress={() => void generate()} loading={generating}>
+            {AGENT_ACTION_TEXT.regenerate}
+          </Button>
           {/* 作り直し（回答を直したときを含む）とサンプル会話は1日3回まで（設計判断 153） */}
           <Muted>{AGENT_LIMIT_TEXT.note}</Muted>
+          <HelpLink to="agent-limit" label="AIの作り直し" />
         </>
       ) : (
         <>
@@ -260,11 +255,6 @@ export function AgentView({
             <AgentBirthStage recreating={false} />
           ) : (
             <>
-              <Card>
-                <Text style={styles.body}>
-                  質問票の回答から、あなたのAIの自己紹介と話し方、見た目を作ります。
-                </Text>
-              </Card>
               {error ? <Notice tone="danger">{error}</Notice> : null}
               <Button onPress={() => void generate()} loading={generating}>
                 あなたのAIを作る

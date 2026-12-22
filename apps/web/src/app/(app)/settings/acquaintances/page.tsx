@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ACQUAINTANCE_MAX, ACQUAINTANCE_TEXT, PATHS } from "@sakini/shared";
+import { HelpLink } from "@/components/help-link";
 import { ChevronLeftIcon } from "@/components/icons";
 import { PageTitle } from "@/components/ui/card";
 import { loadAcquaintances } from "@/lib/acquaintances";
@@ -26,7 +27,15 @@ export default async function AcquaintancesPage() {
         <ChevronLeftIcon width={18} height={18} />
         設定
       </Link>
-      <PageTitle title={ACQUAINTANCE_TEXT.title} />
+      <PageTitle
+        title={ACQUAINTANCE_TEXT.title}
+        lead={
+          <>
+            {ACQUAINTANCE_TEXT.lead}
+            <HelpLink to="acquaintance" label={ACQUAINTANCE_TEXT.title} className="ml-1" />
+          </>
+        }
+      />
       <AcquaintanceSettings initialItems={items} max={ACQUAINTANCE_MAX} />
     </div>
   );

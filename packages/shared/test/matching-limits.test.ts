@@ -25,6 +25,6 @@ describe("毎晩のAIの会話の上限（設計判断 124）", () => {
     expect(pendingLimitReached(4, 5)).toBe(false);
     expect(pendingLimitReached(5, null)).toBe(false);
     expect(pendingLimitReached(0, 0)).toBe(false);
-    expect(PENDING_LIMIT_TEXT.body(5)).toContain("5人");
+    expect(PENDING_LIMIT_TEXT.body).toContain("返事をすると");
   });
 });

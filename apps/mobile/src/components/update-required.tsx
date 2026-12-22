@@ -13,13 +13,13 @@ export function UpdateRequired({ current, minimum }: { current: string; minimum:
       <Brand />
       <Title
         title="アップデートをお願いします"
-        lead="新しいバージョンの Sakini が出ています。このバージョンのままではご利用いただけないため、Google Play（iPhone では App Store）でアップデートしてください。"
+        lead="このバージョンは使えなくなりました。ストアで新しくしてください。"
       />
       <Card>
         <Text style={styles.body}>いまのバージョン：{current}</Text>
         <Text style={styles.body}>必要なバージョン：{minimum} 以上</Text>
       </Card>
-      <Muted>アップデートしたあとも、ログインの状態や登録の内容はそのまま使えます。</Muted>
+      <Muted>ログインの状態と登録の内容は、そのままです。</Muted>
     </Screen>
   );
 }

@@ -9,6 +9,7 @@ import {
   type ReferralSummary,
   type ServicePhase,
 } from "@sakini/shared";
+import { HelpLink } from "@/components/help-link";
 import { Phrases } from "@/components/phrases";
 import { Button } from "@/components/ui/button";
 
@@ -70,7 +71,8 @@ export function InviteCard({
         </h2>
         {lead ? <p className="mt-1 text-sm font-bold">{lead}</p> : null}
         <p className="mt-1 text-sm text-muted">
-          招待リンクから友だちが登録し、年齢確認が済むと、あなたと友だちの両方に特典があります。
+          友だちの年齢確認が済むと、2人に特典があります。
+          <HelpLink to="invite" label="友だちの招待" className="ml-1" />
         </p>
         {phaseNote ? <p className="mt-2 text-sm font-bold text-brand-strong">{phaseNote}</p> : null}
       </div>
@@ -160,10 +162,7 @@ export function InviteCard({
           </div>
         ) : null}
       </dl>
-      <p className="text-xs text-muted">
-        特典を受け取れるのは、1か月に{summary.monthlyLimit}人分までです。SNS
-        などに招待リンクを載せるときは、特典があることが分かるように書いてください。
-      </p>
+      <p className="text-xs text-muted">SNSに載せるときは、特典があることを書いてください。</p>
     </section>
   );
 }

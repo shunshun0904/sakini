@@ -13,6 +13,7 @@ import {
   referralRewardKind,
   resolveNextPath,
 } from "@sakini/shared";
+import { HelpLink } from "@/components/help-link";
 import { InviteCard } from "@/components/invite-card";
 import { OnboardingSteps } from "@/components/onboarding-steps";
 import { Alert } from "@/components/ui/alert";
@@ -82,7 +83,13 @@ export default async function AgeVerificationPage() {
         <OnboardingSteps current="age" />
         <PageTitle
           title="年齢確認"
-          lead={ready ? `${AGE_STEP_TEXT.readyPrefix}${AGE_STEP_TEXT.lead}` : AGE_STEP_TEXT.lead}
+          lead={
+            <>
+              {ready ? AGE_STEP_TEXT.readyPrefix : null}
+              {AGE_STEP_TEXT.lead}
+              <HelpLink to="age-check" label="年齢確認" newTab className="ml-1" />
+            </>
+          }
         />
         {isReverificationRequested(state.profile) ? (
           <div className="mb-4">
@@ -96,7 +103,7 @@ export default async function AgeVerificationPage() {
             <Alert tone="danger" title="提出いただいた書類・自撮りでは確認できませんでした">
               理由：{latest.reject_reason}
               <br />
-              お手数ですが、もう一度提出してください。
+              もう一度提出してください。
             </Alert>
           </div>
         ) : null}
@@ -159,9 +166,7 @@ export default async function AgeVerificationPage() {
         </Card>
       ) : null}
       {!approved ? (
-        <Alert tone="info">
-          承認されるまでは、AIマッチング・本マッチング・メッセージは使えません。
-        </Alert>
+        <Alert tone="info">承認までは、AIマッチングとメッセージは使えません。</Alert>
       ) : null}
       {next !== PATHS.age ? (
         <ButtonLink href={next}>{next === PATHS.home ? "ホームへ" : "次へ進む"}</ButtonLink>
@@ -180,7 +185,7 @@ export default async function AgeVerificationPage() {
             />
           ) : null}
           <ButtonLink href={`${PATHS.agent}#sample`} variant="secondary">
-            あなたのAIのサンプル会話をシェアする
+            サンプル会話をシェアする
           </ButtonLink>
         </section>
       ) : (

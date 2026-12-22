@@ -74,7 +74,7 @@ describe("AgeFormView", () => {
     expect(screen.getByText(documentImageHelp(null))).toBeTruthy();
     await fireEvent.press(screen.getByRole("radio", { name: "マイナンバーカード（表面のみ）" }));
     expect(screen.getByText("裏面（個人番号）は撮影しないでください")).toBeTruthy();
-    expect(screen.getByText(/表面の全体を撮影してください。裏面は要りません。/)).toBeTruthy();
+    expect(screen.getByText(/表面の全体を撮ってください。裏面は要りません。/)).toBeTruthy();
     expect(screen.getByText(PERSON_NAME_TEXT.help)).toBeTruthy();
     await enterName(" 山田 ", "太郎");
     await chooseBirthDate("1995年", "4月", "3日");
@@ -124,7 +124,7 @@ describe("AgeFormView", () => {
     await fireEvent.press(screen.getByRole("button", { name: "写真から選ぶ" }));
     expect(props.onPickDocument).toHaveBeenCalledWith("library");
     expect(screen.getByRole("button", { name: "写真から選び直す" })).toBeTruthy();
-    expect(screen.getByText(/保存してある写真は使えません/)).toBeTruthy();
+    expect(screen.getByText(/保存した写真は使えません/)).toBeTruthy();
   });
 
   it("18歳未満の生年月日では申請しない", async () => {
@@ -162,7 +162,7 @@ describe("AgeFormView", () => {
     // 前に入れた生年月日が入っている
     expect(screen.getByRole("button", { name: "生まれた年：1990年" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("radio", { name: "パスポート" }));
-    expect(screen.getByText(/顔写真のページの全体を撮影してください。/)).toBeTruthy();
+    expect(screen.getByText(/顔写真のページの全体を撮ってください。/)).toBeTruthy();
     await enterName("YAMADA", "TARO");
     await fireEvent.press(screen.getByRole("button", { name: "書類を撮影する" }));
     await fireEvent.press(screen.getByRole("button", { name: "自撮りを撮影する" }));

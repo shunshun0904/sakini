@@ -473,10 +473,8 @@ export function ShareCardDialog({
         </div>
         {message ? <p className="text-sm text-brand-strong">{message}</p> : null}
         <p className="text-xs text-muted">
-          画像はこの端末の中で作り、会話の内容はサーバーに送りません。
-          {kind === "trial"
-            ? null
-            : "お相手は架空のテスト相手なので、ほかの利用者の情報は入りません。"}
+          画像はこの端末の中で作ります。
+          {kind === "trial" ? null : "お相手は架空のテスト相手です。"}
         </p>
       </div>
     </div>

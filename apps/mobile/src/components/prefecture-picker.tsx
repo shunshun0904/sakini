@@ -106,9 +106,6 @@ export function PrefecturePicker({
           ? `${selected.length}都道府県を選んでいます（${describePrefectures(selected)}）`
           : "まだ選んでいません"}
       </Text>
-      <Text style={styles.note}>
-        となりには、橋やトンネルでつながる県（関門・瀬戸内の橋・アクアライン・青函トンネル）も含みます。
-      </Text>
       <View style={styles.regions}>
         {PREFECTURE_REGIONS.map((region) => {
           const codes = region.codes.filter((c) => inArea.has(c));

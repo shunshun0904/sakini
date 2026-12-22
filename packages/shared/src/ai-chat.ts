@@ -58,8 +58,7 @@ export function aiChatLimitText(usage: AiChatUsage): string | null {
 export const AI_CHAT_TEXT = {
   /** 話す欄（自分宛ての提案の画面） */
   title: (name: string) => `${name}さんのAIと話す`,
-  lead: (name: string) =>
-    `いいね・見送るを決める前に、${name}さんのAIに質問できます。AIは、${name}さんの質問票の回答とプロフィールをもとに答えます。返事は${name}さん本人の言葉ではありません。`,
+  lead: (name: string) => `いいねの前に、${name}さんのAIに質問できます。`,
   /** 話す前に伝えること（会話は持ち主が読める） */
   notice: (name: string) => `この会話は、${name}さんも読めます。連絡先やURLは送れません。`,
   questionLabel: "AIへの質問",
@@ -72,25 +71,19 @@ export const AI_CHAT_TEXT = {
   turnsLeft: (count: number) => `今日は、あと${count}回話せます。`,
   /** 話して楽しかったか（AIのモテに使う。お相手には知らせない） */
   enjoyed: "楽しかった",
-  enjoyedHelp: "お相手には通知されません（いいねとは別です）。",
+  enjoyedHelp: "お相手には伝わりません。",
   /** 話したあと、本人へつなぐ */
-  continueWithPerson: (name: string) =>
-    `続きは${name}さん本人と。気になったら「いいね」を送りましょう。`,
+  continueWithPerson: (name: string) => `続きは、${name}さん本人と。気になったら「いいね」を。`,
   sendFailed: "送れませんでした。もう一度お試しください。",
   /** お相手が自分の AI と話した会話（持ち主が読む） */
   receivedTitle: (name: string) => `${name}さんが、あなたのAIと話しました`,
-  receivedLead: (name: string) =>
-    `${name}さんの質問に、あなたのAIが答えた会話です。あなたが読んだかどうかは、${name}さんに伝わりません。`,
-  receivedReport: "気になる質問があったときは、下の「通報する」から運営に知らせてください。",
+  receivedLead: "読んだことは、お相手に伝わりません。",
+  receivedReport: "気になる質問は「通報する」から知らせてください。",
   myAi: "あなたのAI",
   counterpart: (name: string) => `${name}さん`,
   /** AI の返事の報告（AI が作った内容の報告。設計判断 74） */
   reportAnswer: "この返事を報告する",
-  /** 設定 */
-  settingTitle: "AIとの会話",
   settingLabel: "お相手があなたのAIと話せる",
-  settingDescription:
-    "AIマッチングしたお相手が、いいね・見送るを決める前に、あなたのAIに質問できます。あなたのAIは、質問票の回答とプロフィールをもとに答えます。会話は、そのお相手のプロフィールの画面で読めます。オフにすると、新しく話せなくなります。",
 } as const;
 
 /**

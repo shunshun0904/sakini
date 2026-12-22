@@ -219,10 +219,8 @@ export function RespondActions({
               {shown === "accepted" ? "いいねを送る前に" : "見送る前に"}
             </Text>
             <View style={styles.question}>
-              <Text style={styles.legend}>
-                この会話のあなたのAIは、どのくらいあなたらしかったですか？
-              </Text>
-              <Text style={styles.help}>AIを改善するために使います。お相手には伝わりません。</Text>
+              <Text style={styles.legend}>あなたのAIは、あなたらしかったですか？</Text>
+              <Text style={styles.help}>お相手には伝わりません。</Text>
             </View>
             <View accessibilityRole="radiogroup" style={styles.options}>
               {RATINGS.map((value) => {

@@ -13,6 +13,7 @@ import {
   type SettingsResponse,
 } from "@sakini/shared";
 import type { SettingsData } from "@/lib/settings";
+import { HelpContext } from "./help-link";
 import { SettingsView } from "./settings-view";
 
 const active: SettingsData = {
@@ -205,7 +206,6 @@ describe("SettingsView", () => {
   it("毎晩の自動のAIマッチングは、お休みとは別に切り替えて保存する（設計判断 197）", async () => {
     const toggle = () => screen.getByRole("switch", { name: AUTO_MATCHING_TEXT.settingLabel });
     const { onUpdate } = await renderSettings(active);
-    expect(screen.getByText(AUTO_MATCHING_TEXT.settingDescription)).toBeTruthy();
     expect(toggle().props.value).toBe(true);
     await fireEvent(toggle(), "valueChange", false);
     expect(onUpdate).toHaveBeenCalledWith({ autoMatching: false });
@@ -221,13 +221,32 @@ describe("SettingsView", () => {
     expect(toggle().props.disabled).toBe(true);
   });
 
-  it("メール通知の説明に、AIマッチングの始まりと会話の終わりを書く（設計判断 197）", async () => {
-    await renderSettings(active);
-    expect(
-      screen.getByText(
-        "AIマッチングの始まりと、AIどうしの会話の終わり、返事の期限、本マッチング、メッセージなどをメールでお知らせします。",
-      ),
-    ).toBeTruthy();
+  it("切り替えには名前だけを出し、説明は「くわしく」からヘルプへ（設計判断 256）", async () => {
+    const openHelp = jest.fn();
+    await render(
+      <HelpContext.Provider value={openHelp}>
+        <SettingsView
+          data={active}
+          onUpdate={jest.fn()}
+          onOpenPage={jest.fn()}
+          onOpenProfile={jest.fn()}
+          onSignOut={jest.fn()}
+          onSignOutEverywhere={jest.fn()}
+          onDelete={jest.fn()}
+          onRecordChoice={jest.fn(async () => undefined)}
+          onChangeEmail={jest.fn()}
+        />
+      </HelpContext.Provider>,
+    );
+    expect(screen.queryByText(/お知らせします/)).toBeNull();
+    await fireEvent.press(
+      screen.getByRole("link", { name: "通知とお相手探しの設定について、くわしく" }),
+    );
+    expect(openHelp).toHaveBeenCalledWith("settings");
+    await fireEvent.press(
+      screen.getByRole("link", { name: `${RESEARCH_TEXT.settingLabel}について、くわしく` }),
+    );
+    expect(openHelp).toHaveBeenLastCalledWith("research");
   });
 
   it("保存できなければ元に戻し、理由を出す", async () => {
@@ -244,11 +263,9 @@ describe("SettingsView", () => {
     const toggle = () => screen.getByRole("switch", { name: AI_CHAT_TEXT.settingLabel });
     // 運営が止めている間は出さない
     await renderSettings(active);
-    expect(screen.queryByText(AI_CHAT_TEXT.settingTitle)).toBeNull();
+    expect(screen.queryByText(AI_CHAT_TEXT.settingLabel)).toBeNull();
 
     const { onUpdate } = await renderSettings({ ...active, aiChatEnabled: true });
-    expect(screen.getByText(AI_CHAT_TEXT.settingTitle)).toBeTruthy();
-    expect(screen.getByText(AI_CHAT_TEXT.settingDescription)).toBeTruthy();
     expect(toggle().props.value).toBe(true);
     await fireEvent(toggle(), "valueChange", false);
     expect(onUpdate).toHaveBeenCalledWith({ aiChatOpen: false });
@@ -274,18 +291,16 @@ describe("SettingsView", () => {
     ["利用停止", { canPause: false, blocked: true, status: "banned" as const }],
   ])("%sの人には、AIとの会話の切り替えを出さない", async (_label, overrides) => {
     await renderSettings({ ...active, aiChatEnabled: true, ...overrides });
-    expect(screen.queryByText(AI_CHAT_TEXT.settingTitle)).toBeNull();
+    expect(screen.queryByText(AI_CHAT_TEXT.settingLabel)).toBeNull();
   });
 
-  it("研究・分析への協力を切り替えると保存し、プライバシーポリシーをアプリ用の表示で開ける（設計判断 147）", async () => {
-    const { onUpdate, onOpenPage } = await renderSettings(active);
+  it("研究・分析への協力を切り替えると保存する（設計判断 147）", async () => {
+    const { onUpdate } = await renderSettings(active);
     const toggle = () => screen.getByRole("switch", { name: RESEARCH_TEXT.settingLabel });
     expect(toggle().props.value).toBe(true);
     await fireEvent(toggle(), "valueChange", false);
     expect(onUpdate).toHaveBeenCalledWith({ researchParticipation: false });
     expect(toggle().props.value).toBe(false);
-    await fireEvent.press(screen.getByRole("link", { name: RESEARCH_TEXT.policyLink }));
-    expect(onOpenPage).toHaveBeenLastCalledWith(PATHS.privacy);
   });
 
   it("研究・分析への協力を保存できなければ元に戻し、その節に理由を出す", async () => {
@@ -306,7 +321,6 @@ describe("SettingsView", () => {
 
   it("ブロック・非表示にした人の画面を開ける（設計判断 182）。登録の途中と利用できない人には出さない", async () => {
     const { onOpenBlocks } = await renderSettings(active);
-    expect(screen.getByText(BLOCK_LIST_TEXT.settingsDescription)).toBeTruthy();
     await fireEvent.press(screen.getByRole("link", { name: BLOCK_LIST_TEXT.title }));
     expect(onOpenBlocks).toHaveBeenCalled();
 
@@ -318,18 +332,17 @@ describe("SettingsView", () => {
 
   it("知り合いを避けるの画面を開ける（設計判断 207）。登録の途中や待機中でも出し、利用できない人には出さない", async () => {
     const { onOpenAcquaintances } = await renderSettings(active);
-    expect(screen.getByText(ACQUAINTANCE_TEXT.settingsDescription)).toBeTruthy();
-    await fireEvent.press(screen.getByRole("link", { name: ACQUAINTANCE_TEXT.settingsLink }));
+    await fireEvent.press(screen.getByRole("link", { name: ACQUAINTANCE_TEXT.title }));
     expect(onOpenAcquaintances).toHaveBeenCalled();
 
     await renderSettings({ ...active, status: "onboarding", canPause: false, inService: false });
-    expect(screen.getByRole("link", { name: ACQUAINTANCE_TEXT.settingsLink })).toBeTruthy();
+    expect(screen.getByRole("link", { name: ACQUAINTANCE_TEXT.title })).toBeTruthy();
     await renderSettings({ ...active, status: "waitlisted", canPause: false, inService: false });
-    expect(screen.getByRole("link", { name: ACQUAINTANCE_TEXT.settingsLink })).toBeTruthy();
+    expect(screen.getByRole("link", { name: ACQUAINTANCE_TEXT.title })).toBeTruthy();
     await renderSettings({ ...active, status: "banned", canPause: false, blocked: true });
-    expect(screen.queryByRole("link", { name: ACQUAINTANCE_TEXT.settingsLink })).toBeNull();
+    expect(screen.queryByRole("link", { name: ACQUAINTANCE_TEXT.title })).toBeNull();
     await renderSettings(active, { onOpenAcquaintances: null });
-    expect(screen.queryByText(ACQUAINTANCE_TEXT.settingsDescription)).toBeNull();
+    expect(screen.queryByRole("link", { name: ACQUAINTANCE_TEXT.title })).toBeNull();
   });
 
   it("登録の途中は、お休みを切り替えられず、プロフィールの案内も出さない", async () => {
@@ -408,15 +421,15 @@ describe("SettingsView", () => {
     // 退会の手前の画面で選ばれたものを数える（設計判断 125）
     expect(onRecordChoice).toHaveBeenCalledWith("withdraw");
     expect(
-      screen.getByText("退会すると、次の情報を削除し、ログインできなくなります。"),
+      screen.getByText(
+        "プロフィール・質問票・あなたのAI・写真を削除し、ログインできなくなります。",
+      ),
     ).toBeTruthy();
 
     await fireEvent.press(screen.getByText("退会する"));
     expect(onDelete).not.toHaveBeenCalled();
 
-    await fireEvent.press(
-      screen.getByRole("checkbox", { name: "退会すると元に戻せないことを理解しました" }),
-    );
+    await fireEvent.press(screen.getByRole("checkbox", { name: "元に戻せないことを理解しました" }));
     await fireEvent.press(screen.getByText("退会する"));
     expect(onDelete).toHaveBeenCalledTimes(1);
     // 理由は任意（選ばなくても退会できる）
@@ -431,9 +444,7 @@ describe("SettingsView", () => {
     await fireEvent.press(screen.getByRole("checkbox", { name: "その他" }));
     await fireEvent.press(screen.getByRole("checkbox", { name: "ほかでお相手が見つかった" }));
     await fireEvent.changeText(screen.getByLabelText("ひとこと（任意。500文字まで）"), "高かった");
-    await fireEvent.press(
-      screen.getByRole("checkbox", { name: "退会すると元に戻せないことを理解しました" }),
-    );
+    await fireEvent.press(screen.getByRole("checkbox", { name: "元に戻せないことを理解しました" }));
     await fireEvent.press(screen.getByText("退会する"));
     expect(onDelete).toHaveBeenCalledWith(["price", "found_elsewhere"], "高かった");
   });
@@ -448,9 +459,7 @@ describe("SettingsView", () => {
     });
     await renderSettings(active, { onDelete });
     await chooseWithdraw();
-    await fireEvent.press(
-      screen.getByRole("checkbox", { name: "退会すると元に戻せないことを理解しました" }),
-    );
+    await fireEvent.press(screen.getByRole("checkbox", { name: "元に戻せないことを理解しました" }));
     await fireEvent.press(screen.getByText("退会する"));
     expect(screen.getByText(/退会できませんでした/)).toBeTruthy();
   });
@@ -481,7 +490,9 @@ describe("SettingsView", () => {
     await fireEvent.press(screen.getByText("退会の手続きへ"));
     expect(screen.queryByText(WITHDRAWAL_CHOICE_TEXT.title)).toBeNull();
     expect(
-      screen.getByText("退会すると、次の情報を削除し、ログインできなくなります。"),
+      screen.getByText(
+        "プロフィール・質問票・あなたのAI・写真を削除し、ログインできなくなります。",
+      ),
     ).toBeTruthy();
   });
 
@@ -551,7 +562,9 @@ describe("SettingsView", () => {
     await fireEvent.press(screen.getByText("退会の手続きへ"));
     expect(screen.queryByText(WITHDRAWAL_CHOICE_TEXT.title)).toBeNull();
     expect(
-      screen.getByText("退会すると、次の情報を削除し、ログインできなくなります。"),
+      screen.getByText(
+        "プロフィール・質問票・あなたのAI・写真を削除し、ログインできなくなります。",
+      ),
     ).toBeTruthy();
     expect(onRecordChoice).not.toHaveBeenCalled();
   });

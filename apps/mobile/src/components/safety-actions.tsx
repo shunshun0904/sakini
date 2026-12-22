@@ -120,11 +120,7 @@ export function SafetyActions({
           </Field>
           <TextField
             label="くわしい内容"
-            help={
-              reasonRequired
-                ? "「その他」のときは、どんなことがあったかを書いてください。"
-                : "任意です。どんなことがあったかを書くと、運営が確かめやすくなります。"
-            }
+            help={reasonRequired ? "どんなことがあったかを書いてください。" : "任意です。"}
             value={reason}
             onChangeText={setReason}
             maxLength={2000}

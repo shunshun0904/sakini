@@ -14,6 +14,7 @@ import {
 } from "@sakini/shared";
 import type { ProposalDetail } from "@/lib/proposals";
 import { font, makeStyles, radius, SCREEN_MAX_WIDTH, space } from "@/theme";
+import { HelpLink } from "./help-link";
 import { AgentAvatar } from "./agent-avatar";
 import { AiChatTalk, type AiChatActions } from "./ai-chat-talk";
 import { AiChatTurnList } from "./ai-chat-turns";
@@ -115,22 +116,16 @@ export function ProposalDetailView({
             </Text>
           </View>
           <Text style={styles.body}>
-            {TALK_TEXT.schedule}
-            {data.view === "awaiting_you"
-              ? likesOpen(data.likesFrom, now) || !data.likesFrom
+            {data.view !== "awaiting_you"
+              ? TALK_TEXT.schedule
+              : likesOpen(data.likesFrom, now) || !data.likesFrom
                 ? TALK_TEXT.likesOpenDuringTalk
-                : `${TALK_TEXT.likesFrom(data.likesFrom)}${TALK_TEXT.declineAnytime}`
-              : null}
-            {TALK_TEXT.impressionLater}
+                : TALK_TEXT.likesFrom(data.likesFrom)}
           </Text>
         </View>
       ) : null}
       {data.talk === "ended" && data.view === "awaiting_you" ? (
-        <Notice title={TALK_TEXT.ended}>
-          {impression
-            ? "会話の全体と「AIの感想」を読んで、本マッチングするか決めましょう。"
-            : "会話の全体を読んで、本マッチングするか決めましょう。"}
-        </Notice>
+        <Notice title={TALK_TEXT.ended}>会話を読んで、気になったら「いいね」。</Notice>
       ) : null}
 
       <StatusNotice data={data} onOpenChat={onOpenChat} />
@@ -159,10 +154,12 @@ export function ProposalDetailView({
               </Text>
             ) : null}
           </View>
-          <Muted>
-            {TALK_TEXT.impressionLead}
-            {data.compatibility !== null ? `相性の％は、${COMPATIBILITY_TEXT.note}` : null}
-          </Muted>
+          {data.compatibility !== null ? (
+            <>
+              <Muted>{`相性の％は、${COMPATIBILITY_TEXT.note}`}</Muted>
+              <HelpLink to="compatibility" label="相性の％" />
+            </>
+          ) : null}
           {data.reasons.map((reason) => (
             <View key={reason} style={styles.reason}>
               <View style={styles.reasonDot} />
@@ -176,7 +173,7 @@ export function ProposalDetailView({
         <Card>
           <Text style={styles.cardTitle}>自己紹介</Text>
           <Text style={styles.body}>{data.personaText}</Text>
-          <Muted>質問票の回答をもとに、AIがまとめました。</Muted>
+          <Muted>AIがまとめた紹介文です。</Muted>
           <AiReportAction
             target={{
               source: "profile",
@@ -233,7 +230,7 @@ export function ProposalDetailView({
           <Text style={styles.cardTitle} accessibilityRole="header">
             {AI_CHAT_TEXT.receivedTitle(name)}
           </Text>
-          <Muted>{AI_CHAT_TEXT.receivedLead(name)}</Muted>
+          <Muted>{AI_CHAT_TEXT.receivedLead}</Muted>
           <AiChatTurnList
             turns={received}
             questionLabel={AI_CHAT_TEXT.counterpart(name)}
@@ -333,7 +330,7 @@ function StatusNotice({
           {/* 会話の途中は、期限がまだ見込みなので出さない（設計判断 197） */}
           {data.talk === "talking"
             ? TALK_TEXT.likedDuringTalk(name)
-            : `${name}さんの返事を待っています。お互いに「いいね」したら本マッチング。メールとアプリでお知らせします（期限：${formatJstMoment(data.expiresAt)}）。`}
+            : `${name}さんの返事を待っています（${formatJstMoment(data.expiresAt)}まで）。`}
         </Notice>
       );
     case "matched": {
@@ -348,11 +345,7 @@ function StatusNotice({
       );
     }
     case "not_matched":
-      return (
-        <Notice title="今回は本マッチングしませんでした">
-          あなたのAIが、また新しいお相手と話してみます。
-        </Notice>
-      );
+      return <Notice title="今回は本マッチングしませんでした" />;
     case "ended":
       return <Notice title="この本マッチングは終了しました" />;
     case "declined":

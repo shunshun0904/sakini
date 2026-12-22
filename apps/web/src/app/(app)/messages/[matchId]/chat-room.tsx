@@ -453,7 +453,6 @@ export function ChatRoom({
               returnTo={`${PATHS.messages}/${matchId}`}
             />
           ) : null}
-          <p className="text-xs text-muted">AIマッチングと本マッチングは、どなたも無料です。</p>
           <p className="flex justify-center gap-4 text-xs text-muted">
             <Link href={PATHS.pricing} className="underline">
               料金プラン
@@ -473,7 +472,7 @@ export function ChatRoom({
           </div>
           <div>
             <p className="text-lg font-extrabold">{counterpartName}さんと本マッチングしました！</p>
-            <p className="mt-1 text-sm text-muted">ここからは、本人どうしのメッセージです。</p>
+            <p className="mt-1 text-sm text-muted">ここからは、本人どうしで。</p>
           </div>
           {topics.length > 0 ? (
             <div className="rounded-2xl bg-surface px-4 py-3 text-left text-sm">
@@ -490,9 +489,7 @@ export function ChatRoom({
           ) : null}
           {!closed ? (
             <div className="space-y-2 text-left">
-              <p className="text-xs font-bold text-muted">
-                最初のメッセージの例（タップで入力欄に入ります）
-              </p>
+              <p className="text-xs font-bold text-muted">最初のメッセージの例</p>
               <ul className="space-y-2">
                 {firstMessageIdeas(myName, counterpartName).map((idea, _, ideas) => (
                   <li key={idea}>

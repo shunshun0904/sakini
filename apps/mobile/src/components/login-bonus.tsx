@@ -18,7 +18,7 @@ export function LoginBonusNotice({
   return (
     <View style={styles.box}>
       <Notice tone="ok" title="ログインボーナス">
-        {DISCOVER_TEXT.bonusGranted(result.bonusPicks, result.maxBonusPicks)}
+        {DISCOVER_TEXT.bonusGranted(result.bonusPicks)}
       </Notice>
       {onOpenDiscover ? (
         <Button variant="text" onPress={onOpenDiscover}>

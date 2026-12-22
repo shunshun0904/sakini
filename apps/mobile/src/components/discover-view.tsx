@@ -14,6 +14,7 @@ import {
   type PickItem,
 } from "@sakini/shared";
 import { font, makeStyles, radius, space } from "@/theme";
+import { HelpLink } from "./help-link";
 import { LoginBonusNotice } from "./login-bonus";
 import { RiseIn } from "./motion";
 import { SafetyActions, type ReportInput } from "./safety-actions";
@@ -132,19 +133,14 @@ export function DiscoverView({
       <View style={styles.summary} accessibilityLiveRegion="polite">
         <Text style={styles.summaryTitle}>
           {data.picksLeft > 0
-            ? DISCOVER_TEXT.picksLeft(data.picksLeft, data.dailyPicks)
+            ? DISCOVER_TEXT.picksLeft(data.picksLeft)
             : data.bonusPicks > 0
               ? DISCOVER_TEXT.bonusOnly(data.bonusPicks)
               : DISCOVER_TEXT.noPicksLeft}
         </Text>
-        {data.maxBonusPicks > 0 ? (
-          <Muted>
-            {data.bonusPicks > 0
-              ? DISCOVER_TEXT.bonusLeft(data.bonusPicks, data.maxBonusPicks)
-              : DISCOVER_TEXT.bonusNote(data.maxBonusPicks)}
-          </Muted>
-        ) : null}
+        {data.bonusPicks > 0 ? <Muted>{DISCOVER_TEXT.bonusLeft(data.bonusPicks)}</Muted> : null}
         <Muted>{DISCOVER_TEXT.photoNote}</Muted>
+        <HelpLink to="discover" label="さがす" />
       </View>
 
       <Filters initial={query} loading={loading} onApply={onApply} />

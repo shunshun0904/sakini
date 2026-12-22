@@ -244,8 +244,6 @@ describe("AiChatTalk", () => {
       turnId: 4,
       category: "offensive",
     });
-    expect(
-      screen.getByText("報告を受け付けました。運営が確認し、AI の改善に使います。"),
-    ).toBeTruthy();
+    expect(screen.getByText("報告を受け付けました。運営が確認します。")).toBeTruthy();
   });
 });

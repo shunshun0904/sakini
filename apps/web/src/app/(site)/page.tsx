@@ -45,8 +45,7 @@ const QUESTION_COUNT = questionnaireSize().questions;
  */
 const CAREFUL = {
   title: "じっくり派のための、AIマッチング",
-  lead: "手軽さより、自分をきちんと伝えたい人に向いています。",
-  body: `はじめに、あなたのことをじっくり教えてください（質問は${QUESTION_COUNT}問）。答えたことをもとに、あなたのAIがあなたらしく話します。ていねいに答えるほど、あなたらしさが伝わります。そのかわり、毎晩の会話はAIに任せられます。`,
+  body: `はじめに${QUESTION_COUNT}問。答えるほど、AIがあなたらしく話します。毎晩の会話はおまかせ。`,
 };
 
 /**
@@ -58,22 +57,22 @@ const FEATURES = [
   {
     icon: HeartIcon,
     title: ["ミスマッチを減らすための、", "二段階マッチング"],
-    body: "まずAIが選んだお相手とAIどうしが数日かけて話し（AIマッチング）、その会話を読んでお互いに「いいね」したら、本人どうしがつながります（本マッチング）。",
+    body: "先にAIどうし、お互いに「いいね」したら本人どうし。",
   },
   {
     icon: SparkleIcon,
     title: ["数日かけた会話で、", "話の合い方を確かめる"],
-    body: "AIどうしの会話は、一度きりではなく数日かけて少しずつ進みます。話の合い方を、時間をかけて確かめられるようにしています。",
+    body: "一度きりではなく、少しずつ話します。",
   },
   {
     icon: ChatIcon,
     title: ["会話を読んでから、", "「いいね」を決められる"],
-    body: "AIどうしの会話と、会話を終えたあなたのAIの感想（AIの感想）を読んでから決められます。",
+    body: "あなたのAIの感想も読めます。",
   },
   {
     icon: SendIcon,
     title: ["最初のメッセージに", "悩まない"],
-    body: "AIどうしの会話が、本人どうしの話のきっかけになります。",
+    body: "AIどうしの会話が、話のきっかけに。",
   },
 ];
 
@@ -151,7 +150,7 @@ export default async function TopPage() {
           className="mt-4 animate-rise text-balance text-muted [word-break:auto-phrase]"
           style={{ animationDelay: "160ms" }}
         >
-          AIが選んだお相手と、AIどうしが数日かけて話します。会話を読んで、気になったら「いいね」。
+          あなたのAIが、お相手のAIと数日話します。読んで、気になったら「いいね」。
         </p>
 
         <div className="animate-rise" style={{ animationDelay: "240ms" }}>
@@ -165,11 +164,9 @@ export default async function TopPage() {
           <ButtonLink href={PATHS.trial} variant="secondary">
             {TRIAL_TEXT.link}
           </ButtonLink>
-          <p className="text-sm text-muted">
-            {phase === "prelaunch"
-              ? "いま登録すると、β版の公開の日から、あなたのAIがお相手と話し始めます。"
-              : "登録したら、あとはAIマッチングを待つだけです。"}
-          </p>
+          {phase === "prelaunch" ? (
+            <p className="text-sm text-muted">β版の公開の日から、話し始めます。</p>
+          ) : null}
           {googlePlayPackage ? (
             <AppDownloadLink pkg={googlePlayPackage} placement="top_hero" />
           ) : null}
@@ -195,9 +192,7 @@ export default async function TopPage() {
       </section>
 
       <section aria-labelledby="careful" className="space-y-3">
-        <SectionTitle id="careful" lead={CAREFUL.lead}>
-          {CAREFUL.title}
-        </SectionTitle>
+        <SectionTitle id="careful">{CAREFUL.title}</SectionTitle>
         <Card className="reveal sheen flex gap-4">
           <span className={`${BADGE} size-11 rounded-2xl`}>
             <UserIcon width={20} height={20} />
@@ -263,8 +258,7 @@ export default async function TopPage() {
               <p>
                 <span className="block font-bold">本マッチング後のメッセージ</span>
                 {phase === "live" ? null : "正式公開の後は、"}
-                女性は無料。男性・その他の方は、有料会員（月額 {formatYen(MEMBERSHIP_MONTHLY_YEN)}
-                ・税込）でご利用いただけます。
+                女性は無料。男性・その他の方は月額 {formatYen(MEMBERSHIP_MONTHLY_YEN)}（税込）。
               </p>
             </div>
           </Card>
@@ -279,9 +273,9 @@ export default async function TopPage() {
         <Card className="reveal text-sm">
           <ul className="space-y-2.5">
             {[
-              `全員、本人確認書類で年齢を確認しています（${MINIMUM_AGE}歳未満の方はご利用いただけません）`,
-              "AIの会話に、電話番号やSNSなどの連絡先が入ることはありません",
-              "困ったときは、通報・ブロックがすぐにできます",
+              `全員、書類で年齢を確認（${MINIMUM_AGE}歳未満は利用できません）`,
+              "AIの会話に、連絡先は出ません",
+              "通報・ブロックが、すぐにできます",
             ].map((text) => (
               <li key={text} className="flex gap-2.5">
                 <span className={`${BADGE} mt-0.5 size-5 rounded-full`}>
@@ -304,12 +298,12 @@ export default async function TopPage() {
           <p className="text-sm text-muted">
             ほかの質問は、
             <Link
-              href={PATHS.contact}
+              href={PATHS.help}
               className="font-bold text-brand underline dark:text-brand-strong"
             >
-              お問い合わせ
+              ヘルプ
             </Link>
-            からお送りください。
+            へ
           </p>
         </div>
       </section>
@@ -319,11 +313,9 @@ export default async function TopPage() {
         <div className="reveal space-y-3">
           <Card>
             <p className="font-bold">{formatServiceArea(area)}</p>
-            <p className="mt-1 text-sm text-muted">
-              {isNationwide(area)
-                ? "全国どこにお住まいでもご利用いただけます。"
-                : "エリア外にお住まいの方は、待機リストで受け付けています。提供を始めたらメールでお知らせします。"}
-            </p>
+            {isNationwide(area) ? null : (
+              <p className="mt-1 text-sm text-muted">エリア外の方は、待機リストで受け付けます。</p>
+            )}
           </Card>
           <ButtonLink href={PATHS.login} variant="secondary">
             登録・ログイン

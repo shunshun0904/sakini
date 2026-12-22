@@ -40,7 +40,7 @@ const addButton = () => screen.getByRole("button", { name: ACQUAINTANCE_TEXT.add
 describe("AcquaintanceView（知り合いを避ける。設計判断 207）", () => {
   it("説明と、登録した名前の種類と日付（日本時間）だけを出す。あと何件登録できるかも出す", async () => {
     await renderView();
-    expect(screen.getByText(ACQUAINTANCE_TEXT.lead[0])).toBeTruthy();
+    expect(screen.getByText(ACQUAINTANCE_TEXT.lead)).toBeTruthy();
     expect(row("a-work").getByText("会社・団体")).toBeTruthy();
     expect(row("a-work").getByText(ACQUAINTANCE_TEXT.registeredAt("2026/12/06"))).toBeTruthy();
     expect(row("a-school").getByText("学校")).toBeTruthy();

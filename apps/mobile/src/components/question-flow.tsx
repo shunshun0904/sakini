@@ -2,6 +2,7 @@ import {
   BACKDROP_NOTE,
   QUESTIONNAIRE,
   QUESTION_FLOW,
+  QUESTION_HELP,
   SELF_INTRO_DRAFT_HINT,
   advancesOnSelect,
   aiUnderstanding,
@@ -23,6 +24,7 @@ import { View } from "react-native";
 import { useAnalytics } from "@/lib/analytics";
 import { backdropPhotos } from "@/lib/backdrops";
 import { font, makeStyles, radius, space } from "@/theme";
+import { HelpLink } from "./help-link";
 import { AiOrb } from "./motion";
 import { QuestionInput } from "./question-input";
 import { Button, Card, Muted, Notice, useScreenBackdrop, useScrollToTop } from "./ui";
@@ -212,7 +214,7 @@ export function QuestionFlow({
             style={[styles.aiReaction, reaction?.cheer ? styles.aiCheer : null]}
             accessibilityLiveRegion="polite"
           >
-            {reaction?.text ?? "答えるほど、あなたのAIはあなたらしく話します。"}
+            {reaction?.text ?? "答えるほど、あなたらしく話します。"}
           </Text>
         </View>
       </View>
@@ -234,6 +236,9 @@ export function QuestionFlow({
             homePrefecture={homePrefecture}
             onChange={change}
           />
+          {QUESTION_HELP[question.id] ? (
+            <HelpLink to={QUESTION_HELP[question.id]!} label={question.label} />
+          ) : null}
           {draft && isEmptyAnswer(answers.self_intro) ? (
             <Button
               variant="secondary"

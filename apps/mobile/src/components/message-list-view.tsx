@@ -31,9 +31,7 @@ export function MessageListView({
   if (data.fresh.length === 0 && data.talks.length === 0) {
     return (
       <Card>
-        <Text style={styles.emptyText}>
-          まだ本マッチングしたお相手はいません。AIマッチングしたお相手とお互いに「いいね」すると本マッチング。ここでメッセージできるようになります。
-        </Text>
+        <Text style={styles.emptyText}>お互いに「いいね」すると、ここで話せます。</Text>
       </Card>
     );
   }

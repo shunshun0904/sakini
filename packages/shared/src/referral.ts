@@ -51,11 +51,11 @@ export function referralRewardKind(gender: Gender | null | undefined): ReferralR
 export const REFERRAL_BENEFITS: Record<ReferralRewardKind, { title: string; body: string }> = {
   free_month: {
     title: "有料会員が1か月無料",
-    body: `男性・その他の方は、有料会員（${MEMBERSHIP_PRICE_LABEL}）が1か月無料になります。有料会員中なら次の請求から1か月分を値引きし、まだなら申し込むときの1か月目が無料になります。`,
+    body: `男性・その他の方への特典です（通常 ${MEMBERSHIP_PRICE_LABEL}）。`,
   },
   ai_bonus: {
     title: `${REFERRAL_AI_BONUS_DAYS}日間、毎晩のAIマッチングが${REFERRAL_AI_BONUS_MULTIPLIER}倍`,
-    body: `女性は、${REFERRAL_AI_BONUS_DAYS}日間、毎晩の自動のAIマッチングが${REFERRAL_AI_BONUS_MULTIPLIER}倍（一晩に${NIGHTLY_AI_SESSIONS}人→${NIGHTLY_AI_SESSIONS * REFERRAL_AI_BONUS_MULTIPLIER}人）になります。AIどうしが話すお相手が増えます。`,
+    body: `女性への特典です（一晩に${NIGHTLY_AI_SESSIONS}人→${NIGHTLY_AI_SESSIONS * REFERRAL_AI_BONUS_MULTIPLIER}人）。`,
   },
 };
 
@@ -67,11 +67,9 @@ export const REFERRAL_BENEFITS: Record<ReferralRewardKind, { title: string; body
 export function referralPhaseNote(kind: ReferralRewardKind, phase: ServicePhase): string | null {
   if (phase === "live") return null;
   if (kind === "free_month") {
-    return "β版の期間中は、メッセージを含めてすべて無料です。1か月無料は、正式公開の後に有料会員を申し込むときに使えます。";
+    return "1か月無料は、正式公開のあとに使えます（β版の間は全員無料）。";
   }
-  return phase === "prelaunch"
-    ? "事前登録の間に受け取った特典は、β版の公開の日から数えます。"
-    : null;
+  return phase === "prelaunch" ? "β版の公開の日から数えます。" : null;
 }
 
 /**

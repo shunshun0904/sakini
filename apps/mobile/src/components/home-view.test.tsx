@@ -296,7 +296,7 @@ describe("HomeView", () => {
   it("返事待ちが上限に達したら、毎晩のAIの会話を止めていることを案内する（設計判断 124）", async () => {
     await renderHome({ ...base, summary: { ...base.summary!, awaitingYou: 5 } });
     expect(screen.getByText(PENDING_LIMIT_TEXT.title)).toBeTruthy();
-    expect(screen.getByText(PENDING_LIMIT_TEXT.body(5))).toBeTruthy();
+    expect(screen.getByText(PENDING_LIMIT_TEXT.body)).toBeTruthy();
   });
 
   it("返事待ちが上限より少なければ、案内しない", async () => {
@@ -326,7 +326,7 @@ describe("HomeView", () => {
       });
       expect(screen.getByText("さがすで、お相手を選べます")).toBeTruthy();
       expect(screen.getByText(AUTO_MATCHING_TEXT.homeTitle)).toBeTruthy();
-      expect(screen.getByText(/設定から、また始められます。/)).toBeTruthy();
+      expect(screen.getByText(/設定から始められます。/)).toBeTruthy();
       expect(screen.queryByText(HOME_MATCHING_TEXT.waitingTitle)).toBeNull();
     });
 

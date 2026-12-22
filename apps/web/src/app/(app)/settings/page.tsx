@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   ACQUAINTANCE_TEXT,
-  AI_CHAT_TEXT,
   BLOCK_LIST_TEXT,
   EMAIL_CHANGE_TEXT,
   EMAIL_REGISTRATION_TEXT,
+  HELP_TEXT,
   PATHS,
   PROFILE_STATUS_LABELS,
   RESEARCH_TEXT,
@@ -16,12 +16,12 @@ import {
   withdrawalRefundNotice,
   type LocationStatus,
 } from "@sakini/shared";
+import { HelpLink } from "@/components/help-link";
 import { Phrases } from "@/components/phrases";
 import { Alert } from "@/components/ui/alert";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card, PageTitle } from "@/components/ui/card";
 import { requirePageAccess } from "@/lib/onboarding";
-import { AiChatSetting } from "./ai-chat-setting";
 import { DeleteAccount } from "./delete-account";
 import { EmailChange } from "./email-change";
 import { LocationSettings } from "./location-settings";
@@ -142,49 +142,43 @@ export default async function SettingsPage(props: PageProps<"/settings">) {
           canPause={canPause}
           discoverable={profile.discoverable}
           autoMatching={profile.auto_matching}
+          aiChatOpen={showAiChat ? profile.ai_chat_open : null}
         />
         {/* iPhone への通知（設計判断 252）。鍵を入れて使い始めてから、iPhone・iPad だけに出る */}
         {webPushKey ? <WebPushCard publicKey={webPushKey} place="settings" /> : null}
       </section>
 
-      {showAiChat ? (
-        <section className="space-y-2">
-          <h2 className="text-lg font-bold">{AI_CHAT_TEXT.settingTitle}</h2>
-          <AiChatSetting initial={profile.ai_chat_open} />
-        </section>
-      ) : null}
-
-      {/* 知り合いを避ける（設計判断 207）。審査待ちなど、使い始める前から登録できるよう、状態によらず出す */}
       <section className="space-y-2">
-        <h2 className="text-lg font-bold">{ACQUAINTANCE_TEXT.title}</h2>
-        <Card className="p-0">
+        <h2 className="text-lg font-bold">会いたくない人</h2>
+        <Card className="divide-y divide-line p-0">
+          {/* 知り合いを避ける（設計判断 207）。審査待ちなど、使い始める前から登録できるよう、状態によらず出す */}
           <Link href={PATHS.acquaintances} className="block px-5 py-4">
-            <span className="block">{ACQUAINTANCE_TEXT.settingsLink}</span>
-            <span className="mt-1 block text-sm text-muted">
-              {ACQUAINTANCE_TEXT.settingsDescription}
-            </span>
+            {ACQUAINTANCE_TEXT.title}
           </Link>
+          {canPause ? (
+            // ブロックの解除と、さがすで非表示にした人を戻す（設計判断 182）
+            <Link href={PATHS.blocks} className="block px-5 py-4">
+              {BLOCK_LIST_TEXT.title}
+            </Link>
+          ) : null}
         </Card>
       </section>
-
-      {canPause ? (
-        // ブロックの解除と、さがすで非表示にした人を戻す（設計判断 182）
-        <section className="space-y-2">
-          <h2 className="text-lg font-bold">ブロックと非表示</h2>
-          <Card className="p-0">
-            <Link href={PATHS.blocks} className="block px-5 py-4">
-              <span className="block">{BLOCK_LIST_TEXT.title}</span>
-              <span className="mt-1 block text-sm text-muted">
-                {BLOCK_LIST_TEXT.settingsDescription}
-              </span>
-            </Link>
-          </Card>
-        </section>
-      ) : null}
 
       <section className="space-y-2">
         <h2 className="text-lg font-bold">{RESEARCH_TEXT.sectionTitle}</h2>
         <ResearchSetting initial={profile.research_participation} />
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-lg font-bold">{HELP_TEXT.title}</h2>
+        <Card className="divide-y divide-line p-0">
+          <Link href={PATHS.help} className="block px-5 py-4">
+            使い方・よくある質問
+          </Link>
+          <Link href={PATHS.contact} className="block px-5 py-4">
+            {HELP_TEXT.contact}
+          </Link>
+        </Card>
       </section>
 
       <section className="space-y-2">
@@ -196,17 +190,16 @@ export default async function SettingsPage(props: PageProps<"/settings">) {
             ログアウト
           </button>
         </SignOutForm>
-      </section>
-
-      <section className="space-y-2">
-        <h2 className="text-lg font-bold">{SIGN_OUT_ALL_TEXT.title}</h2>
-        <p className="text-sm text-muted">{SIGN_OUT_ALL_TEXT.description}</p>
         {signOutFailed ? <Alert tone="danger">{SIGN_OUT_ALL_TEXT.failed}</Alert> : null}
         <SignOutForm action="/auth/signout?scope=all">
           <Button type="submit" variant="secondary">
             {SIGN_OUT_ALL_TEXT.submit}
           </Button>
         </SignOutForm>
+        <p className="px-5 text-right text-sm text-muted">
+          {SIGN_OUT_ALL_TEXT.description}
+          <HelpLink to="sign-out-all" label={SIGN_OUT_ALL_TEXT.title} className="ml-1" />
+        </p>
       </section>
 
       <section className="space-y-2">

@@ -14,6 +14,7 @@ import {
   type WithdrawalReason,
   type WithdrawalRefundNotice,
 } from "@sakini/shared";
+import { HelpLink } from "@/components/help-link";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -201,15 +202,12 @@ export function DeleteAccount({
 
   return (
     <Card className="space-y-4 border-danger/40">
-      <p className="font-bold">退会すると、次の情報を削除し、ログインできなくなります。</p>
-      <ul className="list-disc pl-5 text-sm">
-        <li>プロフィールと質問票の回答</li>
-        <li>あなたのAI（自己紹介と話し方の設定）</li>
-        <li>プロフィール写真</li>
-      </ul>
-      <p className="text-sm text-muted">
-        年齢確認の審査記録（書類の種類・審査日時）は、法令への対応のため残ります。書類の画像は残りません。
-      </p>
+      <div>
+        <p className="font-bold">
+          プロフィール・質問票・あなたのAI・写真を削除し、ログインできなくなります。
+        </p>
+        <HelpLink to="withdraw" label="退会" newTab className="mt-1" />
+      </div>
       {refund ? (
         <Alert title={refund.title}>
           <p>{refund.text}</p>
@@ -227,13 +225,10 @@ export function DeleteAccount({
           onChange={(e) => setAcknowledged(e.target.checked)}
           className="mt-1 size-5 accent-[var(--color-danger)]"
         />
-        <span className="text-sm">退会すると元に戻せないことを理解しました</span>
+        <span className="text-sm">元に戻せないことを理解しました</span>
       </label>
       <fieldset className="space-y-2">
-        <legend className="text-sm font-bold">よければ、退会の理由を教えてください（任意）</legend>
-        <p className="text-xs text-muted">
-          あなたと結び付けずに残し、Sakini をよくするのに使います。
-        </p>
+        <legend className="text-sm font-bold">退会の理由（任意）</legend>
         <div className="grid gap-1.5">
           {WITHDRAWAL_REASONS.map((r) => (
             <label key={r.value} className="flex items-center gap-3 text-sm">
@@ -259,13 +254,6 @@ export function DeleteAccount({
           rows={3}
           onChange={(e) => setComment(e.target.value)}
         />
-        <p className="text-xs text-muted">
-          ご意見への返信が必要なときは、退会の前に
-          <Link href={PATHS.contact} className="underline">
-            お問い合わせ
-          </Link>
-          からどうぞ。
-        </p>
       </fieldset>
       {error ? <Alert tone="danger">{error}</Alert> : null}
       <Button

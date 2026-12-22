@@ -10,9 +10,9 @@ export const NO_CANDIDATES_TEXT = {
     conversations !== null && conversations > 0
       ? "いまの条件に合う方とは、ひととおりお話ししました"
       : "いまの条件に合う方が、まだいません",
-  body: "条件に合う方が新しく登録したら、その夜から、あなたのAIが話し始めます。",
+  body: "新しい方が登録したら、その夜から話し始めます。",
   /** ゆるめられる条件があるとき、行き先の上に出す */
-  widen: "条件を少し広げると、早く出会えるかもしれません。",
+  widen: "条件を広げると、早く出会えるかもしれません。",
 } as const;
 
 export type WidenAction = { label: string; step: string };

@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ComponentType, SVGProps } from "react";
 import {
   AI_PROMISE_TEXT,
+  HELP_TEXT,
   MEMBERSHIP_LONG_PLANS_NOTE,
   MEMBERSHIP_PRICE_INLINE,
   MEMBERSHIP_PRICE_LABEL,
@@ -128,14 +129,14 @@ export default async function MyPage(props: PageProps<"/mypage">) {
 
       {params.billing === "success" ? (
         <Alert tone="ok" title="お申し込みありがとうございます">
-          有料会員の反映まで、少し時間がかかることがあります。反映されると、メッセージを読む・送ることができます。
+          反映まで、少し時間がかかることがあります。
         </Alert>
       ) : null}
 
       <section className="glass space-y-3 rounded-[var(--radius-card)] p-5">
         <h2 className="font-bold">メッセージのご利用</h2>
         {access?.reason === "female" ? (
-          <p className="text-sm">女性は、本マッチング後のメッセージも無料でご利用いただけます。</p>
+          <p className="text-sm">女性は、メッセージも無料です。</p>
         ) : access?.reason === "subscribed" ? (
           <>
             <p className="text-sm">
@@ -169,14 +170,13 @@ export default async function MyPage(props: PageProps<"/mypage">) {
           <>
             <FreePeriodNotice phase={phase} />
             <p className="text-sm text-muted">
-              正式公開の後は、本マッチング後のメッセージを読む・送るのに有料会員（
-              {MEMBERSHIP_PRICE_INLINE}）が必要です。申し込みは正式公開の後に始まります。
+              正式公開の後は、有料会員（{MEMBERSHIP_PRICE_INLINE}）が必要です。
             </p>
           </>
         ) : (
           <>
             <p className="text-sm">
-              本マッチング後のメッセージを読む・送るには、有料会員への登録が必要です。AIマッチングと本マッチングは無料です。
+              メッセージを読む・送るには、有料会員への登録が必要です。
               <span className="mt-1 block font-bold">{MEMBERSHIP_PRICE_LABEL}</span>
               <span className="block text-muted">{MEMBERSHIP_LONG_PLANS_NOTE}</span>
             </p>
@@ -208,10 +208,9 @@ export default async function MyPage(props: PageProps<"/mypage">) {
           {
             href: PATHS.agent,
             label: "あなたのAI",
-            note: "自己紹介と話し方、サンプル会話",
             icon: SparkleIcon,
           },
-          { href: PATHS.promise, label: AI_PROMISE_TEXT.link, note: AI_PROMISE_TEXT.linkNote },
+          { href: PATHS.promise, label: AI_PROMISE_TEXT.link },
           { href: PATHS.proposals, label: "これまでのお相手", icon: HeartIcon },
           { href: PATHS.messages, label: "メッセージ", icon: ChatIcon },
         ]}
@@ -223,9 +222,10 @@ export default async function MyPage(props: PageProps<"/mypage">) {
           {
             href: PATHS.settings,
             label: "設定",
-            note: "メール通知・お休み・ログアウト・退会",
+            note: "通知・お休み・退会",
             icon: UserIcon,
           },
+          { href: PATHS.help, label: HELP_TEXT.title },
           { href: PATHS.pricing, label: "料金プラン" },
           { href: PATHS.contact, label: "お問い合わせ" },
           { href: PATHS.commerce, label: "特定商取引法に基づく表記" },

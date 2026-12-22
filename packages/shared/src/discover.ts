@@ -92,28 +92,22 @@ export function marriageIntentLabel(value: string | null | undefined): string | 
 /** さがすの文言（Web とアプリで共通） */
 export const DISCOVER_TEXT = {
   title: "さがす",
-  lead: "気になる人を選ぶと、次の夜から、あなたのAIがお相手のAIと話し始めます（AIマッチング）。AIどうしは数日かけて話し、その会話はお互いに届きます。選んだことは、お相手には伝わりません。",
-  photoNote: "写真はぼかしています。AIマッチングすると、はっきり見えます。",
+  lead: "選ぶと、次の夜からAIどうしが話し始めます。",
+  photoNote: "写真は、AIマッチングするとはっきり見えます。",
   pick: "この人と話してもらう",
   picked: "AIが話す予定です",
   confirm: (name: string) =>
-    `${name}さんと、次の夜から、あなたのAIが話し始めます。選んだことは、${name}さんには伝わりません。`,
+    `次の夜から、AIどうしが話し始めます。選んだことは、${name}さんに伝わりません。`,
   confirmSubmit: "選ぶ",
   cancel: "やめる",
-  picksLeft: (left: number, daily: number) =>
-    `今日あと${left}人選べます（1日${daily}人まで。日本時間の0時に戻ります）`,
-  noPicksLeft: "今日選べる人数に達しました。日本時間の0時を過ぎると、また選べます。",
+  picksLeft: (left: number) => `今日あと${left}人選べます`,
+  noPicksLeft: "今日はここまで。0時を過ぎると、また選べます。",
   /** 今日の人数を使い切って、ログインボーナスが残っているとき */
-  bonusOnly: (bonus: number) =>
-    `今日の人数は選びました。ログインボーナスで、あと${bonus}人選べます`,
+  bonusOnly: (bonus: number) => `ログインボーナスで、あと${bonus}人選べます`,
   /** ログインボーナスの残り（さがすの画面） */
-  bonusLeft: (bonus: number, max: number) =>
-    `ログインボーナス：あと${bonus}人分（${max}人分までたまります）`,
-  bonusNote: (max: number) =>
-    `その日に初めて開くと、ログインボーナスが1人分たまります（${max}人分まで）。今日の人数を使い切ったあとに使えます。`,
+  bonusLeft: (bonus: number) => `ログインボーナス：あと${bonus}人分`,
   /** ログインボーナスがたまったとき（ホームとさがすで出す） */
-  bonusGranted: (bonus: number, max: number) =>
-    `ログインボーナス：さがすで選べる人数が1人分たまりました（いま${bonus}人分。${max}人分まで）`,
+  bonusGranted: (bonus: number) => `さがすで選べる人数が1人分たまりました（いま${bonus}人分）`,
   openDiscover: "さがすを開く",
   more: "もっと見る",
   empty: "条件に合う人がいません。絞り込みを変えてみてください。",
@@ -121,10 +115,9 @@ export const DISCOVER_TEXT = {
   anyAge: "指定なし",
   anyPrefecture: "どこでも",
   states: {
-    preparing: "一覧はまだありません。毎晩、あなたに合いそうな人を選んで、ここに並べます。",
-    not_listed:
-      "「さがすに出る」がオフになっています。オンにすると、あなたも一覧を見て、お相手を選べます。",
-    paused: "お相手探しをお休みしています。再開すると、さがすも使えます。",
+    preparing: "お相手の一覧は、毎晩ここに並びます。",
+    not_listed: "「さがすに出る」をオンにすると使えます。",
+    paused: "お相手探しをお休みしています。",
     not_started: "さがすは、β版の公開から使えます。",
     unavailable: "いまは、さがすを使えません。",
   } satisfies Record<Exclude<DiscoverState, "ready">, string>,
@@ -140,11 +133,9 @@ export const DISCOVER_TEXT = {
   /** カードの下の小さな操作（設計判断 182） */
   hide: "非表示にする",
   safety: "通報・ブロック",
-  hidden: (name: string) =>
-    `${name}さんを非表示にしました。あなたのさがすに出なくなります（相手には伝わりません）。設定の「ブロック・非表示にした人」から戻せます。`,
+  hidden: (name: string) => `${name}さんを非表示にしました（相手には伝わりません）。`,
   undoHide: "元に戻す",
-  blocked: (name: string) => `${name}さんをブロックしました。今後この方とはペアになりません。`,
+  blocked: (name: string) => `${name}さんをブロックしました。`,
   settingLabel: "さがすに出る",
-  settingDescription:
-    "オンにすると、互いの条件に合う人の「さがす」に、ぼかした写真・ニックネーム・年齢・居住地・AIがまとめた紹介文の冒頭などが出ます。オフにすると、あなたもさがすを使えません。毎晩の自動のAIマッチングは続きます。",
+  settingDescription: "オフの間は、さがすを使えません",
 } as const;

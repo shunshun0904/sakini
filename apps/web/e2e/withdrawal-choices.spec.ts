@@ -64,7 +64,7 @@ test("お休みを選ぶとお休みになり、選んだことが数えられ�
 
   // お休み中で有料会員でもなければ、ほかに選べるものがないので、選ぶ画面を出さずに確認へ進む
   await page.getByRole("button", { name: "退会の手続きへ" }).click();
-  await expect(page.getByLabel("退会すると元に戻せないことを理解しました")).toBeVisible();
+  await expect(page.getByLabel("元に戻せないことを理解しました")).toBeVisible();
   await expect(page.getByRole("heading", { name: WITHDRAWAL_CHOICE_TEXT.title })).toHaveCount(0);
 });
 
@@ -110,7 +110,7 @@ test("有料会員には「有料会員だけやめる」を出し、「退会�
   // 返金の案内は、退会を選んでから（選ぶ画面には出さない）
   await expect(page.getByText(refund.title)).toHaveCount(0);
   await page.getByRole("button", { name: /^退会する/ }).click();
-  await expect(page.getByLabel("退会すると元に戻せないことを理解しました")).toBeVisible();
+  await expect(page.getByLabel("元に戻せないことを理解しました")).toBeVisible();
   await expect.poll(() => countedChoices(since)).toContain("withdraw");
   await expect(page.getByText(refund.title)).toBeVisible();
   await expect(page.getByText(refund.text)).toBeVisible();

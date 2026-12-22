@@ -53,7 +53,7 @@ describe("最初に1回だけのお知らせ（設計判断 140）", () => {
     const store = createPhaseNoticeStore(memoryStore());
     await render(<PhaseNotice phase="prelaunch" store={store} />);
     expect(await screen.findByText("いまは事前登録の期間です")).toBeTruthy();
-    expect(screen.getByText("β版の公開から、あなたのAIがお相手と話し始めます。")).toBeTruthy();
+    expect(screen.getByText("β版の公開から、AIがお相手と話し始めます。")).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("button", { name: "わかりました" }));
     expect(screen.queryByText("いまは事前登録の期間です")).toBeNull();
