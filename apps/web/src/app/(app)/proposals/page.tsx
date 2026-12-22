@@ -36,7 +36,7 @@ const PILL: Record<ProposalView, string> = {
 
 /**
  * AIマッチングしたお相手の一覧。会話が終わって返事を待っているお相手・AI どうしが話している途中のお相手・
- * これまでのお相手に分ける（設計判断 197）
+ * いいねして返事を待っているお相手・これまでのお相手に分ける（設計判断 197・244）
  */
 export default async function ProposalsPage() {
   const { supabase, state } = await requirePageAccess(PATHS.proposals);
@@ -62,7 +62,7 @@ export default async function ProposalsPage() {
     );
     return { ...p, talk, view, section: proposalSection(view, talk) };
   });
-  const sections = (["waiting", "talking"] as const).map((key) => ({
+  const sections = (["waiting", "talking", "liked"] as const).map((key) => ({
     key,
     items: proposals.filter((p) => p.section === key),
   }));

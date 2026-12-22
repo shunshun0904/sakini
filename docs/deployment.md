@@ -787,7 +787,7 @@ admin_allowed_cidrs = ["203.0.113.10/32"] # 今の IP は、家のネットワ�
 - ECS（画面1つ〜4つ・ワーカーの内部API 1つ・日次バッチのタスク定義）、Service Connect、CPU による画面の数の増減
 - デプロイの前にマイグレーションを当てるタスク（`migrate.tf`。DB の接続先だけを読み、タスクのロールは持たない。3.7。設計判断 199）
 - EventBridge Scheduler（毎晩1時、日本時間。`batch_schedule` で変え、`batch_cron` も同じ時刻にする。設計判断 197）と、
-  未読のメッセージのメール通知・AIマッチングの始まりと AI どうしの会話の終わりの知らせ（10分ごと。`message_notifications_schedule`）、
+  未読のメッセージのメール通知・AIマッチングの始まりと AI どうしの会話の終わりの知らせ・返事の期限の前などのお知らせ（10分ごと。`message_notifications_schedule`）、
   運営への通知（通報の急増・審査の滞留。1時間ごと。`ops_alerts_schedule`）、3・6・12か月のプランの更新の前のお知らせ
   （毎日10時。`renewal_reminders_schedule`。止めるときは `enable_renewal_reminders = false`。設計判断 133）
 - Secrets Manager の入れ物（値は空。次の手順で入れる）

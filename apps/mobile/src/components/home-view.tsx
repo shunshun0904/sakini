@@ -3,6 +3,7 @@ import {
   ALREADY_REGISTERED_TEXT,
   AUTO_MATCHING_TEXT,
   CONVERSATION_COUNT_TEXT,
+  HOME_LIKED_TEXT,
   HOME_MATCHING_TEXT,
   PATHS,
   PENDING_LIMIT_TEXT,
@@ -252,6 +253,17 @@ export function HomeView({
             note="あなたの返事を待っているお相手"
             value={`${summary.awaitingYou}人`}
           />
+          {/* いいねしたお相手が、どこへ行ったか分からなくならないように出す（設計判断 244） */}
+          {summary.liked > 0 ? (
+            <>
+              <View style={styles.divider} />
+              <Stat
+                label={HOME_LIKED_TEXT.label}
+                note={HOME_LIKED_TEXT.note}
+                value={`${summary.liked}人`}
+              />
+            </>
+          ) : null}
           <View style={styles.divider} />
           <Stat label="本マッチング" note="新しい本マッチング" value={`${summary.newMatches}件`} />
           <View style={styles.divider} />

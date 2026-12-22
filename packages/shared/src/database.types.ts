@@ -2441,6 +2441,21 @@ export type Database = {
         }[];
       };
       claim_referral: { Args: { p_code: string }; Returns: string };
+      claim_reminders: {
+        Args: { p_include_push?: boolean; p_limit?: number; p_now?: string };
+        Returns: {
+          due_at: string;
+          email: string;
+          email_enabled: boolean;
+          kind: string;
+          notified_at: string;
+          push_tokens: string[];
+          recipient_id: string;
+          recipient_name: string;
+          refs: string[];
+          step: string;
+        }[];
+      };
       claim_renewal_reminders: {
         Args: { p_limit?: number; p_within_days?: number };
         Returns: {
@@ -2951,6 +2966,10 @@ export type Database = {
         Returns: undefined;
       };
       release_ops_alert: { Args: { p_kind: string; p_notified_at: string }; Returns: undefined };
+      release_reminder: {
+        Args: { p_kind: string; p_notified_at: string; p_refs: string[]; p_user_id: string };
+        Returns: undefined;
+      };
       release_renewal_reminder: {
         Args: { p_period_end: string; p_user_id: string };
         Returns: undefined;

@@ -4,6 +4,7 @@ import {
   AI_CHAT_TALKERS_TEXT,
   AUTO_MATCHING_TEXT,
   CONVERSATION_COUNT_TEXT,
+  HOME_LIKED_TEXT,
   HOME_MATCHING_TEXT,
   LIKENESS_REVIEW,
   PATHS,
@@ -99,22 +100,23 @@ export default async function HomePage() {
 
   const now = new Date();
   // あなたの返事を待っているお相手（AI どうしが話している途中も含む。途中は期限切れにしない。設計判断 197）
-  const fresh = (proposalsResult.data ?? [])
-    .map((p) => {
-      const talk = toTalkStatus(p.talk_status);
-      const view = proposalView(
-        {
-          status: p.status,
-          expiresAt: p.expires_at,
-          matchId: p.match_id,
-          matchStatus: p.match_status,
-          talking: talk === "talking",
-        },
-        now,
-      );
-      return { ...p, talk, view };
-    })
-    .filter((p) => p.view === "awaiting_you");
+  const proposals = (proposalsResult.data ?? []).map((p) => {
+    const talk = toTalkStatus(p.talk_status);
+    const view = proposalView(
+      {
+        status: p.status,
+        expiresAt: p.expires_at,
+        matchId: p.match_id,
+        matchStatus: p.match_status,
+        talking: talk === "talking",
+      },
+      now,
+    );
+    return { ...p, talk, view };
+  });
+  const fresh = proposals.filter((p) => p.view === "awaiting_you");
+  // いいねして、お相手の返事を待っている人（会話の途中も含む。設計判断 244）
+  const liked = proposals.filter((p) => p.view === "awaiting_partner");
   const matches = matchesResult.data ?? [];
   const newMatches = matches.filter((m) => m.status === "active" && !m.last_message_at);
   const talks = matches.filter((m) => m.last_message_at).slice(0, 3);
@@ -126,7 +128,7 @@ export default async function HomePage() {
     ),
     avatarPhotoUrls(
       supabase,
-      [...newMatches, ...talks].map((m) => m.counterpart_id),
+      [...liked, ...newMatches, ...talks].map((m) => m.counterpart_id),
     ),
   ]);
 
@@ -374,6 +376,40 @@ export default async function HomePage() {
 
       {fresh.length > 0 ? reviewNudge : null}
       {fresh.length > 0 ? <ProfileCompletenessNudge completeness={completeness} /> : null}
+
+      {/* いいねしたお相手が、どこへ行ったか分からなくならないように出す（設計判断 244） */}
+      {liked.length > 0 ? (
+        <section className="space-y-3" aria-labelledby="liked">
+          <div>
+            <h2 id="liked" className="text-lg font-bold">
+              {HOME_LIKED_TEXT.title}
+            </h2>
+            <p className="mt-1 text-sm text-muted">{HOME_LIKED_TEXT.lead}</p>
+          </div>
+          <ul className="glass divide-y divide-line/70 overflow-hidden rounded-[var(--radius-card)]">
+            {liked.map((p) => (
+              <li key={p.proposal_id}>
+                <Link
+                  href={`${PATHS.proposals}/${p.proposal_id}`}
+                  className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-brand-soft/40"
+                >
+                  <Avatar
+                    name={p.counterpart_name ?? "お相手"}
+                    url={avatars.get(p.counterpart_id)}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-bold">{p.counterpart_name ?? "お相手"}</p>
+                    <p className="text-sm text-muted">
+                      {HOME_LIKED_TEXT.row(p.talk, p.expires_at)}
+                    </p>
+                  </div>
+                  <ChevronRightIcon width={16} height={16} className="shrink-0 text-muted" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {newMatches.length > 0 ? (
         <section className="space-y-3">

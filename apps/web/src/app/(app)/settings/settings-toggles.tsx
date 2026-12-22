@@ -102,7 +102,7 @@ export function SettingsToggles({
       <Card className="divide-y divide-line p-0">
         <Toggle
           label="メール通知"
-          description="AIマッチングの始まりと、AIどうしの会話の終わり、本マッチング、メッセージをメールでお知らせします。"
+          description="AIマッチングの始まりと、AIどうしの会話の終わり、返事の期限、本マッチング、メッセージなどをメールでお知らせします。"
           checked={notify}
           disabled={busy}
           onChange={(value) => update({ emailNotifications: value })}

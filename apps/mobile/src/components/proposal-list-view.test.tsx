@@ -39,6 +39,7 @@ const empty: ProposalList = {
   autoMatching: true,
   waiting: [],
   talking: [],
+  liked: [],
   past: [],
 };
 
@@ -94,6 +95,17 @@ describe("ProposalListView", () => {
       talking: [{ ...talking, view: "awaiting_partner", note: PROPOSAL_LIST_TEXT.liked }],
     });
     expect(screen.getByText(PROPOSAL_LIST_TEXT.liked)).toBeTruthy();
+  });
+
+  it("会話が終わっていいねしたお相手は、返事を待っている区分に出す（設計判断 244）", async () => {
+    const note = PROPOSAL_LIST_TEXT.likedUntil("2026-11-27T00:00:00Z");
+    await renderList({
+      ...empty,
+      liked: [{ ...waiting, view: "awaiting_partner", section: "liked", note }],
+    });
+    expect(screen.getByText(PROPOSAL_LIST_TEXT.sections.liked)).toBeTruthy();
+    expect(screen.getByText(note)).toBeTruthy();
+    expect(screen.queryByText(PROPOSAL_LIST_TEXT.sections.past)).toBeNull();
   });
 
   it("これまでのお相手には、状態のラベルを出す", async () => {
