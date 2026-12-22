@@ -75,3 +75,12 @@ test.describe("リンクを貼ったときの紹介（設計判断 246）", () =
     });
   }
 });
+
+test("トップのよくある質問は、押すと答えが開く（設計判断 247）", async ({ page }) => {
+  await page.goto("/");
+  const question = page.getByText("AIどうしの会話は、だれが読めますか？");
+  const answer = page.getByText("あなたとお相手の2人だけです。");
+  await expect(answer).toBeHidden();
+  await question.click();
+  await expect(answer).toBeVisible();
+});

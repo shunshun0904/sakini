@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import {
   HOW_IT_WORKS_TEXT,
   MEMBERSHIP_MONTHLY_YEN,
@@ -11,6 +12,7 @@ import {
 } from "@sakini/shared";
 import type { ReactNode } from "react";
 import { AppDownloadLink } from "@/components/app-download-link";
+import { FaqList } from "@/components/faq-list";
 import { FreePeriodNotice } from "@/components/free-period-notice";
 import {
   ChatIcon,
@@ -29,6 +31,7 @@ import { publicEnv } from "@/lib/env";
 import { publicPageMetadata } from "@/lib/indexing";
 import { getServiceArea } from "@/lib/service-area";
 import { getServicePhase } from "@/lib/service-phase";
+import { topFaq } from "@/lib/top-faq";
 
 export const metadata: Metadata = publicPageMetadata(PATHS.top);
 
@@ -284,6 +287,23 @@ export default async function TopPage() {
             ))}
           </ul>
         </Card>
+      </section>
+
+      <section aria-labelledby="faq" className="space-y-3">
+        <SectionTitle id="faq">よくある質問</SectionTitle>
+        <div className="reveal space-y-3">
+          <FaqList items={topFaq(phase)} />
+          <p className="text-sm text-muted">
+            ほかの質問は、
+            <Link
+              href={PATHS.contact}
+              className="font-bold text-brand underline dark:text-brand-strong"
+            >
+              お問い合わせ
+            </Link>
+            からお送りください。
+          </p>
+        </div>
       </section>
 
       <section aria-labelledby="area" className="space-y-3">
