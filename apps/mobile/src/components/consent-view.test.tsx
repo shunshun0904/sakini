@@ -83,6 +83,7 @@ describe("ConsentView", () => {
     const onSubmit = jest.fn().mockResolvedValue(null);
     await render(<ConsentView isRenewal onOpenPage={jest.fn()} onSubmit={onSubmit} />);
     expect(screen.getByText("規約が改定されました")).toBeTruthy();
+    expect(screen.getByText(/今回の主な変更：/)).toBeTruthy();
     expect(screen.queryByLabelText("招待コード（お持ちの方）")).toBeNull();
     await checkAll();
     await fireEvent.press(screen.getByRole("button", { name: "同意して次へ" }));

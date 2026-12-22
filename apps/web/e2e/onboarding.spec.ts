@@ -527,6 +527,7 @@ test.describe("M1：登録から年齢確認の承認まで", () => {
     await page.goto("/onboarding/area");
     await expect(page).toHaveURL(/\/onboarding\/consent$/);
     await expect(page.getByRole("heading", { name: "規約が改定されました" })).toBeVisible();
+    await expect(page.getByText(/今回の主な変更：/)).toBeVisible();
     // 同意し直すときは、招待コードの欄を出さない
     await expect(page.getByLabel("招待コード（お持ちの方）")).toHaveCount(0);
     for (const checkbox of await page.getByRole("checkbox").all()) await checkbox.check();
