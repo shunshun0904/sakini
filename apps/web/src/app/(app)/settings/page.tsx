@@ -9,6 +9,7 @@ import {
   PATHS,
   PROFILE_STATUS_LABELS,
   RESEARCH_TEXT,
+  SIGN_OUT_ALL_TEXT,
   cancellableMembership,
   isInServiceFlow,
   withdrawalOptions,
@@ -16,7 +17,8 @@ import {
   type LocationStatus,
 } from "@sakini/shared";
 import { Phrases } from "@/components/phrases";
-import { ButtonLink } from "@/components/ui/button";
+import { Alert } from "@/components/ui/alert";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Card, PageTitle } from "@/components/ui/card";
 import { requirePageAccess } from "@/lib/onboarding";
 import { AiChatSetting } from "./ai-chat-setting";
@@ -28,7 +30,8 @@ import { SettingsToggles } from "./settings-toggles";
 
 export const metadata: Metadata = { title: "設定" };
 
-export default async function SettingsPage() {
+export default async function SettingsPage(props: PageProps<"/settings">) {
+  const signOutFailed = (await props.searchParams).signout === "failed";
   const { user, state, supabase } = await requirePageAccess(PATHS.settings);
   const profile = state.profileRow;
   const canPause = profile.status === "active" || profile.status === "paused";
@@ -185,6 +188,17 @@ export default async function SettingsPage() {
           >
             ログアウト
           </button>
+        </form>
+      </section>
+
+      <section className="space-y-2">
+        <h2 className="text-lg font-bold">{SIGN_OUT_ALL_TEXT.title}</h2>
+        <p className="text-sm text-muted">{SIGN_OUT_ALL_TEXT.description}</p>
+        {signOutFailed ? <Alert tone="danger">{SIGN_OUT_ALL_TEXT.failed}</Alert> : null}
+        <form action="/auth/signout?scope=all" method="post">
+          <Button type="submit" variant="secondary">
+            {SIGN_OUT_ALL_TEXT.submit}
+          </Button>
         </form>
       </section>
 

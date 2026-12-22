@@ -8,7 +8,7 @@ import { appVersionLabel } from "@/lib/app-update";
 import { lastLogins } from "@/lib/last-login";
 import { locationPermission, readApproximateCell } from "@/lib/location";
 import { useServices, useSession } from "@/lib/services";
-import { signOutHere } from "@/lib/sign-out";
+import { signOutEverywhere, signOutHere } from "@/lib/sign-out";
 import { loadSettings, type SettingsData } from "@/lib/settings";
 import { useSubscriptionManagement } from "@/lib/store-billing";
 import { currentTermsVersion } from "@/lib/terms-version";
@@ -125,13 +125,17 @@ export default function SettingsScreen() {
             }
           }}
           onSignOut={() => void signOut()}
+          onSignOutEverywhere={() => signOutEverywhere(supabase)}
           onDelete={deleteAccount}
           onRecordChoice={async (choice) => {
             await api.recordWithdrawalChoice({ choice });
           }}
           onChangeEmail={async (email) => {
+            const recent = await supabase.rpc("has_recent_login");
+            if (recent.data === false) return "relogin";
             const { error } = await supabase.auth.updateUser({ email });
             if (error) throw new Error(emailChangeErrorText(error));
+            return "sent";
           }}
           onRegisterEmail={() => router.push("/onboarding/email")}
           onManageSubscription={manageSubscription ? () => void manageSubscription() : null}

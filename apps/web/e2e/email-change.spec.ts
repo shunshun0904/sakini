@@ -1,10 +1,16 @@
 import { expect, test } from "@playwright/test";
-import { EMAIL_CHANGE_TEXT, LOGIN_LINK_TEXT } from "@sakini/shared";
+import {
+  EMAIL_CHANGE_TEXT,
+  LOGIN_LINK_TEXT,
+  SIGNED_OUT_TEXT,
+  SIGN_OUT_ALL_TEXT,
+} from "@sakini/shared";
 import {
   adminClient,
   completeMember,
   extractLoginLink,
   loginWithEmail,
+  runSql,
   uniqueEmail,
   waitForMail,
 } from "./helpers";
@@ -87,7 +93,7 @@ test("設定から新しいメールアドレスで確かめて変えると、�
   await page.reload();
   await expect(page.getByText(newEmail, { exact: true })).toBeVisible();
   await expect(page.getByText(EMAIL_CHANGE_TEXT.pending(newEmail))).toHaveCount(0);
-  await page.getByRole("button", { name: "ログアウト" }).click();
+  await page.getByRole("button", { name: "ログアウト", exact: true }).click();
   await loginWithEmail(page, newEmail);
   await page.goto("/settings");
   await expect(page.getByText(newEmail, { exact: true })).toBeVisible();
@@ -103,4 +109,53 @@ test("ログインの画面に、メールアドレスを使えなくなった�
     "href",
     "/contact",
   );
+});
+
+test("ログインから時間がたった端末では、ログインし直すまでメールアドレスを変えられず、すべての端末からログアウトできる", async ({
+  page,
+  browser,
+}) => {
+  const admin = adminClient();
+  const email = uniqueEmail("e2e-email-guard");
+  const { data: created, error } = await admin.auth.admin.createUser({
+    email,
+    email_confirm: true,
+  });
+  if (error) throw error;
+  await completeMember(created.user.id, "みなみ", "female");
+  await loginWithEmail(page, email);
+  runSql(
+    `update auth.sessions set created_at = now() - interval '1 hour' where user_id = '${created.user.id}'`,
+  );
+
+  // 同じ人への送信は1秒に1回まで（config.toml の max_frequency）。続けてログインできるよう、送った時刻を消す
+  const allowResend = () =>
+    runSql(`update auth.users set recovery_sent_at = null where id = '${created.user.id}'`);
+
+  // 変更の前に、ログインし直してもらう（設計判断 238）
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "メールアドレスを変更する" }).click();
+  await page.getByLabel(EMAIL_CHANGE_TEXT.label).fill(uniqueEmail("e2e-email-guard-new"));
+  await page.getByRole("button", { name: EMAIL_CHANGE_TEXT.submit }).click();
+  await expect(page.getByText(EMAIL_CHANGE_TEXT.relogin)).toBeVisible();
+  const { data: unchanged } = await admin.auth.admin.getUserById(created.user.id);
+  expect(unchanged.user?.new_email).toBeFalsy();
+  await page.getByRole("button", { name: EMAIL_CHANGE_TEXT.reloginSubmit }).click();
+  await expect(page).toHaveURL(/\/login\?signed_out=1&next=(\/|%2F)settings$/);
+
+  // 2つのブラウザでログインし、片方から、すべての端末をログアウトする
+  allowResend();
+  await loginWithEmail(page, email);
+  const otherContext = await browser.newContext();
+  const other = await otherContext.newPage();
+  allowResend();
+  await loginWithEmail(other, email);
+  await page.goto("/settings");
+  await page.getByRole("button", { name: SIGN_OUT_ALL_TEXT.submit }).click();
+  await expect(page.getByText(SIGNED_OUT_TEXT)).toBeVisible();
+  await other.goto("/settings");
+  await expect(other).toHaveURL(/\/login/);
+  await otherContext.close();
+
+  await admin.from("profiles").update({ status: "paused" }).eq("user_id", created.user.id);
 });

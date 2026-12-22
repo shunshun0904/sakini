@@ -28,6 +28,7 @@ import {
 import type { SettingsData } from "@/lib/settings";
 import { font, makeStyles, radius, space } from "@/theme";
 import { EmailChange } from "./email-change";
+import { SignOutEverywhere } from "./sign-out-everywhere";
 import {
   Button,
   Card,
@@ -52,6 +53,8 @@ type Props = {
   /** プロフィールの変更の画面を開く（質問票・写真・あなたのAI・お住まいの地域） */
   onOpenProfile: (target: ProfileTarget) => void;
   onSignOut: () => void;
+  /** すべての端末からログアウトする（設計判断 238）。できなかったら false */
+  onSignOutEverywhere: () => Promise<boolean>;
   /** 退会する（終わるとログアウトし、ログインの画面に移る）。理由と一言は任意（設計判断 94） */
   onDelete: (reasons: WithdrawalReason[], comment: string) => Promise<void>;
   /**
@@ -59,8 +62,11 @@ type Props = {
    * 数えられなくても、選んだ操作は止めない
    */
   onRecordChoice: (choice: WithdrawalChoice) => Promise<void>;
-  /** メールアドレスの変更の確認のメールを送る（設計判断 82）。送れなかったら理由の文言の例外を投げる */
-  onChangeEmail: (email: string) => Promise<void>;
+  /**
+   * メールアドレスの変更の確認のメールを送る（設計判断 82）。送れなかったら理由の文言の例外を投げる。
+   * ログインし直してもらうときは "relogin" を返す（設計判断 238）
+   */
+  onChangeEmail: (email: string) => Promise<"sent" | "relogin">;
   /**
    * メールアドレスの登録の画面を開く（設計判断 211）。LINE・X などのログインで、メールアドレスがまだない人に出す。
    * 渡さなければ欄を出さない
@@ -112,6 +118,7 @@ export function SettingsView({
   onOpenPage,
   onOpenProfile,
   onSignOut,
+  onSignOutEverywhere,
   onDelete,
   onRecordChoice,
   onChangeEmail,
@@ -213,6 +220,7 @@ export function SettingsView({
             currentEmail={data.email}
             pendingEmail={data.pendingEmail}
             onChange={onChangeEmail}
+            onRelogin={onSignOut}
           />
         </View>
       ) : onRegisterEmail ? (
@@ -393,6 +401,7 @@ export function SettingsView({
       <Button variant="secondary" onPress={onSignOut}>
         ログアウト
       </Button>
+      <SignOutEverywhere onSubmit={onSignOutEverywhere} />
 
       {data.blocked ? null : (
         <View style={styles.section}>

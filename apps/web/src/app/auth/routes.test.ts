@@ -12,10 +12,11 @@ const auth = {
   exchangeCodeForSession: vi.fn(),
   signOut: vi.fn(),
 };
+const rpc = vi.fn();
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/server", () => ({
-  createSupabaseServerClient: async () => ({ auth }),
+  createSupabaseServerClient: async () => ({ auth, rpc }),
 }));
 vi.mock("@/lib/auth", () => ({ assertSameOrigin: vi.fn() }));
 
@@ -130,5 +131,36 @@ describe("/auth/signout（ログアウト）", () => {
     expect(location(response)).toBe(SIGNED_OUT_LOGIN_PATH);
     expect(SIGNED_OUT_LOGIN_PATH).toBe("/login?signed_out=1");
     expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("scope=all は、すべての端末を切ってから、この端末もログアウトする（設計判断 238）", async () => {
+    auth.signOut.mockResolvedValue({ error: null });
+    rpc.mockResolvedValue({ error: null });
+    const response = await signout(
+      new NextRequest(`${INSIDE}/auth/signout?scope=all`, { method: "POST" }),
+    );
+    expect(rpc).toHaveBeenCalledWith("sign_out_all_devices");
+    expect(auth.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(location(response)).toBe(SIGNED_OUT_LOGIN_PATH);
+  });
+
+  it("ほかの端末を切れなければ、ログアウトしたことにせず、設定で知らせる", async () => {
+    rpc.mockResolvedValue({ error: { message: "network" } });
+    const response = await signout(
+      new NextRequest(`${INSIDE}/auth/signout?scope=all`, { method: "POST" }),
+    );
+    expect(location(response)).toBe("/settings?signout=failed");
+    expect(auth.signOut).not.toHaveBeenCalled();
+  });
+
+  it("next=settings は、ログインの後に設定へ戻る。ほかの行き先は受け付けない", async () => {
+    auth.signOut.mockResolvedValue({ error: null });
+    const go = async (next: string) =>
+      location(
+        await signout(new NextRequest(`${INSIDE}/auth/signout?next=${next}`, { method: "POST" })),
+      );
+    expect(await go("settings")).toBe("/login?signed_out=1&next=/settings");
+    expect(await go("https://example.com")).toBe(SIGNED_OUT_LOGIN_PATH);
   });
 });

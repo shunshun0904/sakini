@@ -34,13 +34,13 @@ select results_eq(
            ('claim_discover_bonus'), ('claim_referral'), ('consume_my_rate_limit'), ('create_pick'), ('current_site_notice'),
            ('delete_acquaintance_key'), ('discover_shows'), ('discover_status'),
            ('end_match'), ('get_match_detail'), ('get_proposal_counterpart'),
-           ('get_service_area_prefectures'), ('hide_discover_user'), ('issue_selfie_pose'),
+           ('get_service_area_prefectures'), ('has_recent_login'), ('hide_discover_user'), ('issue_selfie_pose'),
            ('list_my_acquaintance_keys'), ('list_my_blocks'),
            ('list_my_discover_hides'), ('list_my_matches'),
            ('list_my_picks'), ('list_my_proposals'), ('mark_match_read'), ('messaging_access'),
            ('my_ai_chat_talker_count'), ('my_conversation_count'), ('my_duplicate_account'), ('my_referral_code'),
            ('referral_code_is_valid'), ('search_discover'), ('service_phase'),
-           ('set_ai_chat_enjoyed'),
+           ('set_ai_chat_enjoyed'), ('sign_out_all_devices'),
            ('touch_activity'), ('unblock_user'), ('unhide_discover_user'), ('unread_message_count')$$,
   'ログインした人が呼べる security definer の関数は、この一覧だけ（公開してよい値か、本人・当事者の分だけを返す・変える）'
 );

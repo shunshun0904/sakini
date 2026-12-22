@@ -111,10 +111,8 @@ async function tables() {
 
 async function makeUser(tag, name, gender, { photo = false, verified = true } = {}) {
   const email = `probe-${tag}-${stamp}@example.com`;
-  const password = `Probe-${stamp}-${tag}!`;
   const { data, error } = await admin.auth.admin.createUser({
     email,
-    password,
     email_confirm: true,
   });
   if (error) throw error;
@@ -168,8 +166,13 @@ async function makeUser(tag, name, gender, { photo = false, verified = true } = 
     );
   }
   const client = createClient(SUPA, env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, opts);
+  // 利用者はパスワードを持てない（設計判断 238）ので、ログインのリンクで入る
+  const link = must(
+    await admin.auth.admin.generateLink({ type: "magiclink", email }),
+    "login link",
+  );
   const session = must(
-    await client.auth.signInWithPassword({ email, password }),
+    await client.auth.verifyOtp({ type: "email", token_hash: link.properties.hashed_token }),
     "sign in",
   ).session;
   return { id, client, token: session.access_token };
