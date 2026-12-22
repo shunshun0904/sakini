@@ -8,3 +8,12 @@ useDefault = true
 description = "test-key の後ろの引数"
 regexTarget = "match"
 regexes = ['''^test-key", ''']
+
+[[allowlists]]
+# 通知の暗号化のテストで使う、RFC 8291 の付録 A に公開されている試験用の値（本物の鍵ではない。設計判断 252）
+description = "RFC 8291 の例の値"
+regexes = [
+  '''^yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw$''',
+  '''^BTBZMqHH6r4Tts7J_aSIgg$''',
+  '''^DGv6ra1nlYgDCS1FRnbzlw$''',
+]
