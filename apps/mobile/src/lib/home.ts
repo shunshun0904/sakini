@@ -1,11 +1,14 @@
 import {
   AI_CHAT_TALKERS_TEXT,
   LIKENESS_REVIEW,
+  agentWord,
+  dailyQuestion,
   greetingFor,
   proposalView,
   shouldSuggestQuestionnaireReview,
   toServicePhase,
   toTalkStatus,
+  type DailyQuestionState,
   type Database,
   type ServicePhase,
 } from "@sakini/shared";
@@ -102,6 +105,11 @@ export type HomeData = {
    * 登録が済んでいないとき・まだ作っていないとき・読めないときは null
    */
   avatar: MyAvatar | null;
+  /**
+   * お相手を待つ日（返事を待っているお相手がいない日）に出す、あなたのAIのひとことと今日の1問
+   * （設計判断 241。Web のホームと同じ）。お休み中・読めないときは null
+   */
+  waiting: { word: string | null; question: DailyQuestionState } | null;
 };
 
 /**
@@ -131,8 +139,9 @@ export async function loadHome(
   let conversations: number | null = null;
   let aiChatTalkers: number | null = null;
   let avatar: MyAvatar | null = null;
+  let waiting: HomeData["waiting"] = null;
   if (step.kind === "home") {
-    const [proposals, matches, likeness, limits, conversationCount, talkerCount, persona] =
+    const [proposals, matches, likeness, limits, conversationCount, talkerCount, persona, answers] =
       await Promise.all([
         supabase.rpc("list_my_proposals"),
         supabase.rpc("list_my_matches"),
@@ -151,6 +160,11 @@ export async function loadHome(
           .eq("user_id", userId)
           .eq("is_active", true)
           .maybeSingle(),
+        // 待つ日の「今日の1問」と「ひとこと」に使う、本人の回答（設計判断 241）
+        supabase
+          .from("questionnaire_answers")
+          .select("question_id, answer, updated_at")
+          .eq("user_id", userId),
       ]);
     if (proposals.error) throw proposals.error;
     if (matches.error) throw matches.error;
@@ -168,6 +182,25 @@ export async function loadHome(
     aiChatTalkers = talkerCount.error ? null : (talkerCount.data ?? 0);
     // アバターも、読めなければ出さないだけ
     avatar = myAvatar(userId, persona.error ? null : persona.data?.style);
+    // 待つ日だけ。回答を読めなければ出さないだけ。お休み中は、毎晩の反映が止まっているので出さない
+    if (summary.awaitingYou === 0 && !paused && !answers.error) {
+      const rows = answers.data ?? [];
+      const prelaunch = phase === "prelaunch";
+      waiting = {
+        word: avatar
+          ? agentWord({
+              seed: userId,
+              style: avatar.style,
+              rows,
+              prelaunch,
+              matchingTonight: !prelaunch && state.profileRow.auto_matching !== false,
+              conversations,
+              now,
+            })
+          : null,
+        question: dailyQuestion(rows, userId, now),
+      };
+    }
   }
 
   return {
@@ -184,5 +217,6 @@ export async function loadHome(
     conversations,
     aiChatTalkers,
     avatar,
+    waiting,
   };
 }

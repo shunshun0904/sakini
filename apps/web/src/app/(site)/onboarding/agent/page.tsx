@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { AGENT_ACTION_TEXT, PATHS, type Persona } from "@sakini/shared";
+import { AGENT_ACTION_TEXT, PATHS, dailyAnswers, type Persona } from "@sakini/shared";
+import { DailyAnswerList } from "@/components/daily-question";
 import { OnboardingSteps } from "@/components/onboarding-steps";
 import { PageTitle } from "@/components/ui/card";
 import { requirePageAccess } from "@/lib/onboarding";
@@ -10,12 +11,20 @@ export const metadata: Metadata = { title: "あなたのAI" };
 export default async function AgentPage() {
   const { supabase, user, state } = await requirePageAccess(PATHS.agent);
 
-  const { data: row, error } = await supabase
-    .from("agent_personas")
-    .select("*")
-    .eq("user_id", user.id)
-    .eq("is_active", true)
-    .maybeSingle();
+  const [{ data: row, error }, dailyResult] = await Promise.all([
+    supabase
+      .from("agent_personas")
+      .select("*")
+      .eq("user_id", user.id)
+      .eq("is_active", true)
+      .maybeSingle(),
+    // 今日の1問の答え（設計判断 241。読めなくても、この画面は出す）
+    supabase
+      .from("questionnaire_answers")
+      .select("question_id, answer")
+      .eq("user_id", user.id)
+      .like("question_id", "daily\\_%"),
+  ]);
   if (error) throw error;
 
   const persona: Persona | null = row
@@ -42,6 +51,7 @@ export default async function AgentPage() {
         nickname={state.profileRow.display_name}
         ageVerified={state.profile.age_verified_at !== null}
       />
+      <DailyAnswerList answers={dailyAnswers(dailyResult.data ?? [])} />
     </div>
   );
 }

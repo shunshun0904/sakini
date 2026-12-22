@@ -3,10 +3,16 @@
 質問票の回答を、本人が読んで確かめられる人物像の文章と、会話エンジンが使う構造化データに変える。
 """
 
+from dataclasses import replace
 from typing import Any
 
-from sakini_worker.persona.base import GeneratedPersona, ProfileFacts
-from sakini_worker.persona.questions import option_label, option_labels, questions_by_id
+from sakini_worker.persona.base import GeneratedPersona, ProfileFacts, with_daily
+from sakini_worker.persona.questions import (
+    daily_phrases,
+    option_label,
+    option_labels,
+    questions_by_id,
+)
 from sakini_worker.prefectures import describe_prefectures
 from sakini_worker.safety import safe_name
 
@@ -26,9 +32,15 @@ def _choice(answers: dict[str, Any], key: str) -> str | None:
 class TemplatePersonaGenerator:
     name = "template"
     # 0.2.0：話し方（style）に、厳密さとノリの段階（strictness）を入れる（設計判断 230）
-    version = "0.2.0"
+    # 0.3.0：日替わりの1問の答えを、人物像の最後に足す（設計判断 241）
+    version = "0.3.0"
 
     def generate(self, profile: ProfileFacts, answers: dict[str, Any]) -> GeneratedPersona:
+        base = self.generate_base(profile, answers)
+        return replace(base, persona_text=with_daily(base.persona_text, daily_phrases(answers)))
+
+    def generate_base(self, profile: ProfileFacts, answers: dict[str, Any]) -> GeneratedPersona:
+        """日替わりの1問の答えを足す前の人物像（Claude に渡す材料にも使う）。"""
         name = profile.display_name or safe_name(_text(answers, "display_name")) or "わたし"
 
         basics = [

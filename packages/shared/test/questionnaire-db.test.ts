@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ALL_QUESTIONS } from "../src";
+import { ALL_QUESTIONS, DAILY_QUESTIONS } from "../src";
 
 /**
  * 文章の設問の字数は、DB の関数 private.valid_questionnaire_answer にも書いてある（設計判断 237）。
@@ -27,7 +27,8 @@ describe("質問票の回答の DB の制約", () => {
   });
 
   it("選択肢の値は、DB が通す形（半角の小文字・数字・_ の32文字まで）", () => {
-    for (const q of ALL_QUESTIONS) {
+    for (const q of [...ALL_QUESTIONS, ...DAILY_QUESTIONS]) {
+      expect(q.id).toMatch(/^[a-z][a-z0-9_]{0,63}$/);
       if (q.type !== "single" && q.type !== "multi") continue;
       for (const o of q.options) expect(o.value).toMatch(/^[a-z0-9_]{1,32}$/);
     }

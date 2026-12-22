@@ -9,6 +9,7 @@ import { Brand, Button, Notice, Screen } from "@/components/ui";
 import type { AppApi } from "@/lib/api";
 import { loadHome, type HomeData } from "@/lib/home";
 import type { OnboardingUser } from "@/lib/onboarding";
+import { saveAnswer } from "@/lib/save-answer";
 import { refreshLocationIfDue } from "@/lib/location";
 import { registerForPush } from "@/lib/push";
 import { setTabState } from "@/lib/tab-state";
@@ -152,6 +153,7 @@ export default function HomeScreen() {
             }
             onOpenFeedback={() => router.push("/feedback")}
             onOpenAgent={() => router.push("/onboarding/agent")}
+            onSaveAnswer={(id, value) => saveAnswer(api, id, value)}
             onSignOut={() => void signOut()}
           />
         ) : null}

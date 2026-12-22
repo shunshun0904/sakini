@@ -15,6 +15,7 @@ import type { HomeData } from "@/lib/home";
 import type { RegistrationScreen } from "@/lib/onboarding";
 import { font, makeStyles, radius, space } from "@/theme";
 import { AgentAvatar } from "./agent-avatar";
+import { DailyQuestion, type SaveAnswer } from "./daily-question";
 import { AiOrb, PopIn, RiseIn } from "./motion";
 import { Button, Card, Muted, Notice, Stat } from "./ui";
 import { PhraseText, Text } from "./text";
@@ -34,6 +35,8 @@ type Props = {
   onOpenFeedback: () => void;
   /** あなたのAIの画面を開く（見出しの横のアバターから。設計判断 201） */
   onOpenAgent: () => void;
+  /** 今日の1問の答えを保存する（設計判断 241） */
+  onSaveAnswer: SaveAnswer;
   onSignOut: () => void;
 };
 
@@ -52,6 +55,7 @@ export function HomeView({
   onReviewQuestionnaire,
   onOpenFeedback,
   onOpenAgent,
+  onSaveAnswer,
   onSignOut,
 }: Props) {
   const styles = useStyles();
@@ -88,6 +92,19 @@ export function HomeView({
           </PopIn>
         ) : null}
       </View>
+
+      {/* アバターの真下に、吹き出しで話す（Web のホームと同じ。設計判断 241） */}
+      {data.waiting?.word ? (
+        <RiseIn delay={200} style={styles.word}>
+          <View style={styles.wordTail} />
+          <PhraseText
+            style={styles.wordText}
+            accessibilityLabel={`あなたのAIのひとこと：${data.waiting.word}`}
+          >
+            {data.waiting.word}
+          </PhraseText>
+        </RiseIn>
+      ) : null}
 
       {step.kind === "continue" ? (
         <Card>
@@ -195,6 +212,16 @@ export function HomeView({
             </View>
           </Card>
         </RiseIn>
+      ) : null}
+
+      {data.waiting ? (
+        <DailyQuestion
+          // 日が変わって質問が替わったら、選びかけの答えを持ち越さない
+          key={data.waiting.question.kind === "ask" ? data.waiting.question.question.id : "done"}
+          state={data.waiting.question}
+          onSave={onSaveAnswer}
+          onOpenAnswers={onOpenAgent}
+        />
       ) : null}
 
       {step.kind === "home" && summary && !prelaunch ? (
@@ -314,6 +341,28 @@ const useStyles = makeStyles((colors) => ({
   avatarLink: { alignItems: "center", gap: 2, padding: space.xs, borderRadius: radius.lg },
   avatarPressed: { opacity: 0.7, transform: [{ scale: 0.96 }] },
   avatarCaption: { color: colors.muted, fontSize: 11, fontWeight: "700" },
+  word: {
+    marginTop: -space.sm,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    borderRadius: radius.lg,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+  },
+  wordTail: {
+    position: "absolute",
+    top: -6,
+    right: 32,
+    width: 12,
+    height: 12,
+    transform: [{ rotate: "45deg" }],
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+  },
+  wordText: { color: colors.ink, fontSize: font.small, lineHeight: 22 },
   greeting: { color: colors.muted, fontSize: font.small },
   headline: { color: colors.ink, fontSize: font.title, fontWeight: "800", lineHeight: 32 },
   cardTitle: { color: colors.ink, fontSize: font.lead, fontWeight: "800" },

@@ -102,6 +102,9 @@ function fakeSupabase(
 ) {
   const query = (table: string) => {
     const chain = {
+      // 一覧の読み取り（maybeSingle を呼ばないとき）の結果
+      data: Array.isArray(tables[table]) ? (tables[table] as unknown[]) : [],
+      error: failing.includes(table) ? new Error(`${table} failed`) : null,
       select: () => chain,
       eq: () => chain,
       order: () => chain,
@@ -162,7 +165,43 @@ describe("loadHome", () => {
       aiChatTalkers: 3,
       // 見出しの横のアバター（本人の利用者 ID とあなたのAIの話し方。設計判断 201）
       avatar: { seed: "u1", style: { tone: "casual" } },
+      // 返事を待っているお相手がいる日は、ひとことと今日の1問を出さない（設計判断 241）
+      waiting: null,
     });
+  });
+
+  it("お相手を待つ日は、あなたのAIのひとことと今日の1問を返す（設計判断 241）", async () => {
+    const tables = {
+      profiles: readyProfile,
+      age_verifications: { status: "approved" },
+      agent_personas: { id: "persona-1", style: { tone: "casual" } },
+      questionnaire_answers: [
+        { question_id: "tone", answer: "casual", updated_at: "2026-11-02T00:00:00Z" },
+      ],
+    };
+    const rpcs = { service_phase: "beta", list_my_proposals: [], list_my_matches: [] };
+    const home = await loadHome(fakeSupabase(tables, rpcs), USER, { now: NOW });
+    expect(home?.waiting?.word).toBeTruthy();
+    expect(home?.waiting?.question.kind).toBe("ask");
+
+    // 今日の分に答えていれば、次は明日
+    const answered = {
+      ...tables,
+      questionnaire_answers: [
+        { question_id: "daily_pet", answer: "cat", updated_at: "2026-11-24T01:00:00Z" },
+      ],
+    };
+    const done = await loadHome(fakeSupabase(answered, rpcs), USER, { now: NOW });
+    expect(done?.waiting?.question).toEqual({ kind: "answered" });
+
+    // お休み中と、回答を読めないときは出さない（ホームは出す）
+    const paused = { ...tables, profiles: { ...readyProfile, status: "paused" } };
+    expect((await loadHome(fakeSupabase(paused, rpcs), USER, { now: NOW }))?.waiting).toBeNull();
+    const broken = await loadHome(fakeSupabase(tables, rpcs, ["questionnaire_answers"]), USER, {
+      now: NOW,
+    });
+    expect(broken?.step).toEqual({ kind: "home" });
+    expect(broken?.waiting).toBeNull();
   });
 
   it("あなたのAIの話し方を読めないときは、アバターを出さない（ホームは出す。設計判断 201）", async () => {

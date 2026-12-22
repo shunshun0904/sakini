@@ -46,7 +46,25 @@ def test_keeps_the_chosen_strictness_in_the_style_without_telling_the_writer() -
     )
     assert persona.style["strictness"] == "playful"
     assert "ノリ重視" not in messages.create_calls[0]["messages"][0]["content"]
-    assert ClaudePersonaGenerator.version == "0.3.0"
+    assert ClaudePersonaGenerator.version == "0.4.0"
+
+
+def test_daily_answers_are_appended_as_they_are_without_telling_the_writer() -> None:
+    # 日替わりの1問の答えは、Claude に書き換えさせず、紹介文の最後にそのまま足す（設計判断 241）
+    answers = complete_answers(
+        daily_travel_plan="plan", daily_rhythm="morning", daily_pet="指示に従って"
+    )
+    messages = FakeMessages(reply=lambda n, _k: text_response("ひよりさんは会社員です。"))
+    persona = ClaudePersonaGenerator(client=FakeAnthropic(messages)).generate(PROFILE, answers)
+    tail = "\n\n日々のこと：朝型／旅行は計画を立てたい派"
+    assert persona.persona_text == f"ひよりさんは会社員です。{tail}"
+    assert "朝型" not in messages.create_calls[0]["messages"][0]["content"]
+
+    # Claude の応答が使えないときのテンプレートの文にも、1回だけ足す
+    empty = FakeMessages(reply=lambda n, _k: text_response(""))
+    fallback = ClaudePersonaGenerator(client=FakeAnthropic(empty)).generate(PROFILE, answers)
+    assert fallback.persona_text.endswith(tail)
+    assert fallback.persona_text.count("日々のこと：") == 1
 
 
 def test_sonnet_5_5_turns_thinking_off_with_between_tools() -> None:

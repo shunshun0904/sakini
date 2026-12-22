@@ -29,6 +29,22 @@ class GeneratedPersona:
     style: dict[str, Any]  # 話し方、話題、価値観（会話エンジンが会話を組み立てる材料）
 
 
+# 人物像の最後に足す、日替わりの1問の答えの書き出し（設計判断 241）
+DAILY_HEADING = "日々のこと："
+
+
+def with_daily(persona_text: str, phrases: list[str]) -> str:
+    """人物像の最後に、日替わりの1問の答えを足す（Claude には書き換えさせず、答えのまま並べる）。"""
+    if not phrases:
+        return persona_text
+    return f"{persona_text}\n\n{DAILY_HEADING}{'／'.join(phrases)}"
+
+
+def without_daily(persona_text: str) -> str:
+    """日替わりの1問の答えを除いた人物像（Claude が書いた部分だけを見るとき）。"""
+    return persona_text.split(f"\n\n{DAILY_HEADING}", 1)[0]
+
+
 class PersonaGenerator(Protocol):
     name: str
     version: str

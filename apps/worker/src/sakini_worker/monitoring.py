@@ -20,6 +20,7 @@ from zoneinfo import ZoneInfo
 
 from sakini_worker import style_metrics as sm
 from sakini_worker.engine.prompts import END_MARKER
+from sakini_worker.persona.base import without_daily
 from sakini_worker.persona.questions import option_label, questions_by_id
 
 JST = ZoneInfo("Asia/Tokyo")
@@ -147,7 +148,8 @@ def _speakers(
                     settings=persona[side].get("style") or {},
                     partner_settings=persona[other].get("style") or {},
                     messages=tuple(lines),
-                    persona_text=text if written else None,
+                    # 日替わりの1問の答えは本人の言葉なので、Claude が書いた文だけを見る
+                    persona_text=without_daily(text) if written else None,
                     free_text=free_text.get(users[side], ""),
                 )
             )

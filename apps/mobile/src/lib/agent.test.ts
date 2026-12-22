@@ -3,10 +3,12 @@ import { loadAgentData } from "./agent";
 import type { LoadedState } from "./onboarding";
 import type { AppSupabase } from "./supabase";
 
-function fakeSupabase(row: Record<string, unknown> | null) {
+function fakeSupabase(row: Record<string, unknown> | null, daily: unknown[] = []) {
   const chain = {
     select: () => chain,
     eq: () => chain,
+    // 今日の1問の答え（questionnaire_answers）
+    like: async () => ({ data: daily, error: null }),
     maybeSingle: async () => ({ data: row, error: null }),
   };
   return { from: () => chain } as unknown as AppSupabase;
@@ -32,16 +34,19 @@ function state(status: "onboarding" | "active", hasActivePersona: boolean): Load
 describe("loadAgentData", () => {
   it("いま使っているあなたのAIを、Web と同じ形に直して読む", async () => {
     const data = await loadAgentData(
-      fakeSupabase({
-        id: "persona-1",
-        version: 3,
-        persona_text: "ゆうたさんの代わりに話すAIです。",
-        hard_constraints: { gender: "male" },
-        style: { tone: "polite" },
-        generator_name: "claude",
-        generator_version: "1.0.0",
-        created_at: "2026-11-24T03:00:00Z",
-      }),
+      fakeSupabase(
+        {
+          id: "persona-1",
+          version: 3,
+          persona_text: "ゆうたさんの代わりに話すAIです。",
+          hard_constraints: { gender: "male" },
+          style: { tone: "polite" },
+          generator_name: "claude",
+          generator_version: "1.0.0",
+          created_at: "2026-11-24T03:00:00Z",
+        },
+        [{ question_id: "daily_pet", answer: "cat" }],
+      ),
       "u1",
       state("active", true),
     );
@@ -59,6 +64,8 @@ describe("loadAgentData", () => {
       next: PATHS.home,
       ageVerified: true,
       avatarSeed: "u1",
+      // 今日の1問のこれまでの答え（設計判断 241）
+      daily: [{ id: "daily_pet", label: "犬派？ 猫派？", answer: "猫派" }],
     });
   });
 
@@ -70,6 +77,7 @@ describe("loadAgentData", () => {
       next: PATHS.agent,
       ageVerified: true,
       avatarSeed: "u1",
+      daily: [],
     });
   });
 });

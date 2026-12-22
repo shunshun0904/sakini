@@ -4,10 +4,12 @@ import {
   ALREADY_REGISTERED_TEXT,
   AUTO_MATCHING_TEXT,
   CONVERSATION_COUNT_TEXT,
+  DAILY_QUESTION_TEXT,
   HOME_MATCHING_TEXT,
   PATHS,
   PENDING_LIMIT_TEXT,
   QUESTIONNAIRE_REVIEW_TEXT,
+  findQuestion,
 } from "@sakini/shared";
 import type { HomeData } from "@/lib/home";
 import { HomeView } from "./home-view";
@@ -25,6 +27,7 @@ const base: HomeData = {
   conversations: 12,
   aiChatTalkers: 3,
   avatar: null,
+  waiting: null,
 };
 
 // RNTL 14 では render と fireEvent が非同期（await する）
@@ -37,6 +40,7 @@ async function renderHome(data: HomeData) {
   const onReviewQuestionnaire = jest.fn();
   const onOpenFeedback = jest.fn();
   const onOpenAgent = jest.fn();
+  const onSaveAnswer = jest.fn(async () => ({ ok: true as const }));
   const onSignOut = jest.fn();
   await render(
     <HomeView
@@ -49,6 +53,7 @@ async function renderHome(data: HomeData) {
       onReviewQuestionnaire={onReviewQuestionnaire}
       onOpenFeedback={onOpenFeedback}
       onOpenAgent={onOpenAgent}
+      onSaveAnswer={onSaveAnswer}
       onSignOut={onSignOut}
     />,
   );
@@ -61,11 +66,27 @@ async function renderHome(data: HomeData) {
     onReviewQuestionnaire,
     onOpenFeedback,
     onOpenAgent,
+    onSaveAnswer,
     onSignOut,
   };
 }
 
 describe("HomeView", () => {
+  it("お相手を待つ日は、あなたのAIのひとことと今日の1問を出す（設計判断 241）", async () => {
+    const question = findQuestion("daily_pet");
+    if (!question) throw new Error("質問がない");
+    const { onSaveAnswer } = await renderHome({
+      ...base,
+      waiting: { word: "今夜も、お相手を探してきますね。", question: { kind: "ask", question } },
+    });
+    expect(
+      screen.getByLabelText("あなたのAIのひとこと：今夜も、お相手を探してきますね。"),
+    ).toBeTruthy();
+    await fireEvent.press(screen.getByText("猫派"));
+    await fireEvent.press(screen.getByText(DAILY_QUESTION_TEXT.submit));
+    expect(onSaveAnswer).toHaveBeenCalledWith("daily_pet", "cat");
+  });
+
   it("本人らしさの評価が低い人には、質問票の見直しを勧め、その設問の段から開く", async () => {
     const { onReviewQuestionnaire, onOpenPage } = await renderHome({
       ...base,

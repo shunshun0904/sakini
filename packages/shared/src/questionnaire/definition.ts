@@ -7,6 +7,8 @@
  * 設問の id は Python ワーカー（ペルソナ生成・候補選定）との契約なので、変えるときは両方を直す。
  */
 
+import { DAILY_QUESTIONS } from "./daily";
+
 export const QUESTIONNAIRE_VERSION = 1;
 
 export type ChoiceOption = { readonly value: string; readonly label: string };
@@ -499,8 +501,11 @@ export const QUESTIONNAIRE: readonly QuestionnaireStep[] = [
 
 export const ALL_QUESTIONS: readonly Question[] = QUESTIONNAIRE.flatMap((step) => step.questions);
 
-const QUESTION_BY_ID: ReadonlyMap<string, Question> = new Map(ALL_QUESTIONS.map((q) => [q.id, q]));
+const QUESTION_BY_ID: ReadonlyMap<string, Question> = new Map(
+  [...ALL_QUESTIONS, ...DAILY_QUESTIONS].map((q) => [q.id, q]),
+);
 
+/** 設問を id で探す（質問票の設問と、日替わりの1問） */
 export function findQuestion(id: string): Question | undefined {
   return QUESTION_BY_ID.get(id);
 }

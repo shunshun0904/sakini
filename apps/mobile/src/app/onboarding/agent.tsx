@@ -3,6 +3,8 @@ import { PATHS } from "@sakini/shared";
 import { useRouter } from "expo-router";
 import { AgentView, type GenerateResult, type PreviewResult } from "@/components/agent-view";
 import { RegistrationFrame } from "@/components/registration-frame";
+import { DailyAnswerList } from "@/components/daily-question";
+import { saveAnswer } from "@/lib/save-answer";
 import { loadAgentData } from "@/lib/agent";
 import { routeAfterStep } from "@/lib/onboarding";
 import { useServices } from "@/lib/services";
@@ -41,22 +43,28 @@ export default function AgentScreen() {
   return (
     <RegistrationFrame result={result} onReload={() => void reload()}>
       {(data) => (
-        <AgentView
-          initialPersona={data.persona}
-          avatarSeed={data.avatarSeed}
-          onboarding={data.onboarding}
-          ageVerified={data.ageVerified}
-          onGenerate={generate}
-          onPreview={preview}
-          onStart={(next) => {
-            const target = next ?? data.next;
-            router.replace(target === PATHS.agent ? "/" : routeAfterStep(target));
-          }}
-          onEditQuestionnaire={() => router.push("/onboarding/profile")}
-          onReportAi={async (request) => {
-            await api.reportAiContent(request);
-          }}
-        />
+        <>
+          <AgentView
+            initialPersona={data.persona}
+            avatarSeed={data.avatarSeed}
+            onboarding={data.onboarding}
+            ageVerified={data.ageVerified}
+            onGenerate={generate}
+            onPreview={preview}
+            onStart={(next) => {
+              const target = next ?? data.next;
+              router.replace(target === PATHS.agent ? "/" : routeAfterStep(target));
+            }}
+            onEditQuestionnaire={() => router.push("/onboarding/profile")}
+            onReportAi={async (request) => {
+              await api.reportAiContent(request);
+            }}
+          />
+          <DailyAnswerList
+            answers={data.daily}
+            onSave={(id, value) => saveAnswer(api, id, value)}
+          />
+        </>
       )}
     </RegistrationFrame>
   );

@@ -1,4 +1,10 @@
-import { resolveNextPath, type AppPath, type Persona } from "@sakini/shared";
+import {
+  dailyAnswers,
+  resolveNextPath,
+  type AppPath,
+  type DailyAnswer,
+  type Persona,
+} from "@sakini/shared";
 import type { LoadedState } from "./onboarding";
 import type { AppSupabase } from "./supabase";
 
@@ -14,6 +20,8 @@ export type AgentData = {
   ageVerified: boolean;
   /** アバターの色と形を決める値（本人の利用者 ID。本人にだけ見せる。設計判断 201） */
   avatarSeed: string;
+  /** 今日の1問のこれまでの答え（設計判断 241。読めなければ空） */
+  daily: DailyAnswer[];
 };
 
 /**
@@ -34,12 +42,19 @@ export async function loadAgentData(
   userId: string,
   state: LoadedState,
 ): Promise<AgentData> {
-  const { data: row, error } = await supabase
-    .from("agent_personas")
-    .select("*")
-    .eq("user_id", userId)
-    .eq("is_active", true)
-    .maybeSingle();
+  const [{ data: row, error }, answers] = await Promise.all([
+    supabase
+      .from("agent_personas")
+      .select("*")
+      .eq("user_id", userId)
+      .eq("is_active", true)
+      .maybeSingle(),
+    supabase
+      .from("questionnaire_answers")
+      .select("question_id, answer")
+      .eq("user_id", userId)
+      .like("question_id", "daily\\_%"),
+  ]);
   if (error) throw error;
   return {
     persona: row
@@ -57,5 +72,6 @@ export async function loadAgentData(
     next: resolveNextPath(state),
     ageVerified: state.profile.age_verified_at !== null,
     avatarSeed: userId,
+    daily: dailyAnswers(answers.data ?? []),
   };
 }

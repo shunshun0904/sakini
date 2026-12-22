@@ -13,7 +13,9 @@ import {
   QUESTIONNAIRE_REVIEW_TEXT,
   compatibilityPercent,
   greetingFor,
+  agentWord,
   areaWithDistance,
+  dailyQuestion,
   pendingLimitReached,
   prefectureName,
   proposalNote,
@@ -24,6 +26,7 @@ import {
 } from "@sakini/shared";
 import { AgentAvatar } from "@/components/agent-avatar";
 import { AiOrb } from "@/components/ai-orb";
+import { DailyQuestion } from "@/components/daily-question";
 import { LocationAutoRefresh } from "@/components/location-auto-refresh";
 import { LoginBonus } from "@/components/login-bonus";
 import { PhaseBadge } from "@/components/phase-badge";
@@ -58,6 +61,7 @@ export default async function HomePage() {
     conversationResult,
     talkersResult,
     personaResult,
+    answersResult,
   ] = await Promise.all([
     supabase.rpc("list_my_proposals"),
     supabase.rpc("list_my_matches"),
@@ -83,6 +87,11 @@ export default async function HomePage() {
       .eq("user_id", user.id)
       .eq("is_active", true)
       .maybeSingle(),
+    // 待つ日の「今日の1問」と「ひとこと」に使う、本人の回答（設計判断 241。読めなくてもホームは出す）
+    supabase
+      .from("questionnaire_answers")
+      .select("question_id, answer, updated_at")
+      .eq("user_id", user.id),
   ]);
   if (proposalsResult.error) throw proposalsResult.error;
   if (matchesResult.error) throw matchesResult.error;
@@ -138,6 +147,22 @@ export default async function HomePage() {
     : null;
   // 毎晩の自動のAIマッチングを止めているか（設計判断 197。さがすの会話と、途中の会話は続く）
   const autoOff = !prelaunch && !paused && !state.profileRow.auto_matching;
+  // 返事を待っているお相手がいない日は、あなたのAIのひとことと、今日の1問を出す（設計判断 241）。
+  // お休み中は、毎晩の反映が止まっているので出さない
+  const answers =
+    fresh.length === 0 && !paused && !answersResult.error ? (answersResult.data ?? []) : null;
+  const word =
+    answers && agentStyle
+      ? agentWord({
+          seed: user.id,
+          style: agentStyle,
+          rows: answers,
+          prelaunch,
+          matchingTonight: !prelaunch && !autoOff,
+          conversations,
+          now,
+        })
+      : null;
   // 返事待ちが上限に達したら、毎晩の自動のAIマッチングを止めているので案内する（設計判断 124）。
   // 自分で止めているときは、そちらを案内する
   const pendingLimit = limitsResult.data?.max_pending_proposals ?? null;
@@ -222,6 +247,20 @@ export default async function HomePage() {
           </Link>
         ) : null}
       </header>
+
+      {/* アバターの真下に、吹き出しで話す（読み上げでは、だれのことばかを先に伝える） */}
+      {word ? (
+        <div className="relative -mt-5 animate-rise rounded-2xl border border-line bg-surface px-4 py-3 text-sm leading-6 shadow-sm">
+          <span
+            aria-hidden="true"
+            className="absolute -top-[7px] right-7 size-3 rotate-45 border-l border-t border-line bg-surface"
+          />
+          <p className="[word-break:auto-phrase]">
+            <span className="sr-only">あなたのAIのひとこと：</span>
+            {word}
+          </p>
+        </div>
+      ) : null}
 
       {atPendingLimit && pendingLimit !== null ? (
         <Alert title={PENDING_LIMIT_TEXT.title}>{PENDING_LIMIT_TEXT.body(pendingLimit)}</Alert>
@@ -325,6 +364,8 @@ export default async function HomePage() {
           </p>
         </section>
       )}
+
+      {answers ? <DailyQuestion state={dailyQuestion(answers, user.id, now)} /> : null}
 
       {fresh.length > 0 ? reviewNudge : null}
       {fresh.length > 0 ? <ProfileCompletenessNudge completeness={completeness} /> : null}
