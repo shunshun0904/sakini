@@ -352,15 +352,28 @@ LINE と Supabase の設定とチャネルの公開（1.〜7.）が済む前に�
 - 偽の LINE の E2E（`apps/web/e2e/line-login.spec.ts`）では確かめられない2つ（Supabase がトークンの窓口へ送る形と、
   LINE の画面に付ける state の形）は、9. で初めて確かめます（`docs/architecture.md` の「まだ決まっていないこと」）
 - Supabase の Free プランで作れるカスタムの連携は3つまでです（LINE で1つ使う）
-- **LINEヤフーに「使ってよい」と確かめるまで、8.・10. に進みません**（設計判断 261）。LINE の
-  [Usage Guidelines for the LINE Login Button](https://terms2.line.me/LINE_Developers_Guidelines_for_Login_Button) の 4.15.2 は、
+- **LINEヤフーに「使ってよい」と確かめるまで、8.・10. に進みません**（設計判断 261。オーナーの判断 2026-12-23「問い合わせて決める」）。
+  LINE の [Usage Guidelines for the LINE Login Button](https://terms2.line.me/LINE_Developers_Guidelines_for_Login_Button) の 4.15.2 は、
   知り合いでない異性との出会い・交際を目的とする媒体にログインボタンを置くことを禁じています。置くだけで同意したとみなされ、
   違反すると利用を止められたり、損害の補償を求められたりすることがあります（6.1・6.2）
-  - 問い合わせ先は、ガイドラインの 10. にある [LINEヤフーのお問い合わせ](https://www.lycorp.co.jp/ja/contact/)。聞くことは、
-    「18歳以上だけが使い、年齢確認をするマッチングサービスで、LINE ログインとログインボタンを使えるか。4.15.2 に当たるか。
-    使えるなら、必要な手続きは何か」。返事は残しておきます
+  - **ロゴを外しても、この制限はなくなりません**（2026年12月23日に原文で確かめた）。ガイドラインの「LINE Login Button」は、
+    LINE にログインするための機能（ボタン・リンクなど）のことで（1.2）、置くなら公式の画像を使うことも決まりです（4.2）
+  - [LINEヤフー共通利用規約](https://www.lycorp.co.jp/ja/company/terms/) の 15.（11）も、面識のない第三者との出会いや交際を目的とする
+    行為を禁じています（LINEヤフーの認めたものを除く）。LINE ログインの API に当てはまるかは、規約からは分かりません。
+    [LINE開発者契約](https://terms2.line.me/LINE_Developers_Agreement?lang=ja) には、出会い・交際を名指しした禁止はありません
+  - 問い合わせ先は、ガイドラインの 10. にある [LINEヤフーのお問い合わせ](https://www.lycorp.co.jp/ja/contact/) か、LINE Developers の
+    よくある質問にある [問題報告フォーム](https://contact-cc.line.me/serviceId/11556)（返事が来ないこともあると書いてある）。聞くことは、
+    「18歳以上だけが使い、年齢確認をするマッチングサービスで、LINE ログインとログインボタンを使えるか。4.15.2 と共通利用規約の
+    15.（11）に当たるか。使えるなら、必要な手続きは何か」。返事は残しておきます
+  - 断られたら、LINE ログインを外します。返事がないときは、有効にしないまま、どうするかをオーナーに確かめます
   - 参考：ペアーズ・Omiai・with・タップルは、公式のヘルプで LINE でのログインを案内しています（2026年12月23日に確かめた）。
     LINEヤフーから個別に許可を得ているのかは分からないので、使ってよい根拠にはしません
+- **使ってよいと確かめられたら、8. の前に、退会のときの連携の解除を作ります**（まだない）。LINE の
+  [開発ガイドライン](https://developers.line.biz/ja/docs/line-login/development-guidelines/)は、退会や連携の解除のときに、利用者が
+  アプリに与えた権限を [取り消すエンドポイント](https://developers.line.biz/ja/reference/line-login/)で取り消すことと、そのとき何が
+  起きるかを規約などに書くことを、必須にしています。取り消しには利用者の LINE のアクセストークンが要ります。
+  [LINEユーザーデータポリシー](https://terms2.line.me/LINE_Developers_user_data_policy?lang=ja)の 3.2.10 は、LINE との連携を解除する
+  機能も求めています
 - ボタンの LINE のアイコンは、LINE が配る公式の画像をそのまま使い、形・色・縦横の比を変えません（LINE の
   [ログインボタンのデザインガイドライン](https://developers.line.biz/ja/docs/line-login/login-button/)）。置いてあります
 - iOS では出していません（Google ログインと同じく、App Store の審査ガイドライン 4.8 のため。iOS の端末の Sign in with Apple
