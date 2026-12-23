@@ -1,19 +1,29 @@
 import {
+  GOOGLE_LOGIN_TEXT,
   LINE_LOGIN_TEXT,
   OAUTH_DIVIDER_TEXT,
   OAUTH_LOGIN_TEXT,
   type OAuthLoginProvider,
 } from "@sakini/shared";
 import { useRef, useState } from "react";
-import { Image, Pressable, StyleSheet, useColorScheme, View } from "react-native";
+import {
+  ActivityIndicator,
+  Image,
+  Platform,
+  Pressable,
+  StyleSheet,
+  useColorScheme,
+  View,
+} from "react-native";
 import type { OAuthSignInResult } from "@/lib/oauth-sign-in";
-import { font, makeStyles, radius, space } from "@/theme";
+import { font, makeStyles, radius, space, useColors } from "@/theme";
 import { LastLoginMark } from "./last-login";
-import { Text } from "./text";
+import { PhraseText, Text } from "./text";
 import { Button, Notice } from "./ui";
 
-/** 公式のアイコン（設計判断 261。Web の src/assets/login と同じ画像。同じものかは Web の oauth-icon.test.ts で確かめている） */
+/** 公式のアイコン（設計判断 261・262。Web の src/assets/login と同じ画像。同じものかは Web の oauth-icon.test.ts で確かめている） */
 const LINE_ICON = require("../../assets/login/line.png");
+const GOOGLE_LOGO = require("../../assets/login/google.png");
 const FACEBOOK_LOGO = require("../../assets/login/facebook.png");
 const X_LOGO_BLACK = require("../../assets/login/x-black.png");
 const X_LOGO_WHITE = require("../../assets/login/x-white.png");
@@ -21,8 +31,8 @@ const X_LOGO_WHITE = require("../../assets/login/x-white.png");
 /**
  * ログインの画面の、ほかのサービスのアカウントでのログインのボタン（設計判断 210・212・213・214・215）。
  * Web と同じ文言と並び（メールの欄の下に「または」、LINE・Apple・Google・X・Facebook の順のボタン）。
- * LINE は LINE の決めた色のボタン、ほかは控えめなボタン（Web と同じ）。LINE・X・Facebook は、文字の前に公式のアイコンを
- * 置く（設計判断 261）。Apple・Google は文字だけ。
+ * LINE と Google は、それぞれの決めた色のボタン、ほかは控えめなボタン（Web と同じ）。LINE・Google・X・Facebook は、
+ * 文字の前に公式のアイコンを置く（設計判断 261・262）。Apple は文字だけ。
  * - どれかを押している間は、どのボタンも押せない（ほかの操作の最中は disabled で止める）
  * - キャンセルしたときは何も出さない。失敗したときだけ、ボタンの上に赤い帯で知らせる（どのサービスかを文言で分ける）
  * - ログインできたら、セッションの変化（onAuthStateChange）で画面が進むので、ここでは何もしない
@@ -83,6 +93,12 @@ export function OAuthSignInButtons({
         <LastLoginMark key={provider} marked={provider === lastProvider}>
           {provider === "line" ? (
             <LineSignInButton
+              onPress={() => void start(provider)}
+              disabled={locked}
+              busy={pending === provider}
+            />
+          ) : provider === "google" ? (
+            <GoogleSignInButton
               onPress={() => void start(provider)}
               disabled={locked}
               busy={pending === provider}
@@ -191,6 +207,55 @@ function LineSignInButton({
   );
 }
 
+/**
+ * 「Googleアカウントで続ける」のボタン（設計判断 210・262）。Google のブランドの決まりの色と形に合わせる（Web と同じ）。
+ * - 明るいとき：地 #FFFFFF・ふち #747775・文字 #1F1F1F。暗いとき：地 #131314・ふち #8E918F・文字 #E3E3E3
+ * - G のロゴは標準の色のまま、公式の素材の大きさ（20dp）で出す。色・形・縦横の比を変えない
+ * - 書体は、Android に入っている Roboto の Medium（決まりの Google Sans は、重くしないため足さない）
+ * - 押すと、文字の色の12%を地の上だけに重ねる。ログインの途中は、文字の代わりに回る印を出す
+ */
+function GoogleSignInButton({
+  onPress,
+  disabled,
+  busy,
+}: {
+  onPress: () => void;
+  disabled: boolean;
+  /** このボタンでログインしている途中 */
+  busy: boolean;
+}) {
+  const colors = useColors();
+  const styles = useStyles();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ disabled, busy }}
+      disabled={disabled}
+      onPress={onPress}
+      style={[styles.google, disabled && styles.googleDisabled]}
+    >
+      {({ pressed }) => (
+        <>
+          {pressed && !disabled ? <View pointerEvents="none" style={styles.googlePressed} /> : null}
+          {busy ? (
+            <ActivityIndicator color={colors.googleLoginText} />
+          ) : (
+            <>
+              <Image
+                testID="oauth-icon-google"
+                accessible={false}
+                source={GOOGLE_LOGO}
+                style={styles.googleLogo}
+              />
+              <PhraseText style={styles.googleLabel}>{GOOGLE_LOGIN_TEXT.button}</PhraseText>
+            </>
+          )}
+        </>
+      )}
+    </Pressable>
+  );
+}
+
 const useStyles = makeStyles((colors) => ({
   section: { gap: space.md },
   divider: { color: colors.muted, fontSize: font.small, textAlign: "center" },
@@ -220,6 +285,29 @@ const useStyles = makeStyles((colors) => ({
     textAlign: "center",
   },
   lineLabelDisabled: { color: colors.lineLoginDisabledText },
+  google: {
+    minHeight: 52,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 10,
+    paddingHorizontal: space.md,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.googleLoginLine,
+    backgroundColor: colors.googleLogin,
+    overflow: "hidden",
+  },
+  googleDisabled: { opacity: 0.6 },
+  googlePressed: { ...StyleSheet.absoluteFill, backgroundColor: colors.googleLoginPressed },
+  googleLogo: { width: 20, height: 20 },
+  googleLabel: {
+    flexShrink: 1,
+    color: colors.googleLoginText,
+    fontFamily: Platform.OS === "android" ? "sans-serif-medium" : "System",
+    fontSize: font.lead,
+    fontWeight: "500",
+  },
   facebookLogo: { width: 24, height: 24 },
   xLogo: { width: 20, height: 20 },
   linePressed: { ...StyleSheet.absoluteFill, backgroundColor: colors.lineLoginPressed },

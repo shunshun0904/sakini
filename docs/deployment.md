@@ -251,7 +251,8 @@ Free プランで 2026-06-03 以降に作ったプロジェクトは、Supabase 
 入口と Google の画面を開き、戻ってきたところで Supabase Auth がログインの鍵を出します（アプリは PKCE で受け取る。
 `apps/mobile/src/lib/oauth-sign-in.ts`）。メールのコードで登録した人が同じメールアドレスの Google アカウントで入ると、
 Supabase が自動で同じ利用者にまとめます。CAPTCHA の確認は要りません。**順番を守ります**。Google と Supabase の設定（1.〜4.）が
-済む前に、画面とアプリでボタンを出さない（5.・6. を最後にする）。
+済む前に、画面とアプリでボタンを出さない（5.・6. を最後にする）。ほかのサービスのログインより先に使い始めます（オーナーの判断
+2026-12-23）。Google の API の規約に、出会いのサービスを名指しで禁じる決まりは見つかりませんでした（設計判断 262）。
 
 1. Google Cloud のプロジェクトを作り（あれば使う）、Google Auth Platform で次を設定する
    - Branding：アプリ名（Sakini）、ユーザー サポートのメール、ホームページ・プライバシーポリシー・利用規約の URL
@@ -284,6 +285,11 @@ Supabase が自動で同じ利用者にまとめます。CAPTCHA の確認は要
   In production のとき。Testing の間は要らない）。確認がないと、出るのはドメインだけで、独自ドメイン（Supabase の有料プランの
   有料の追加機能）を使わない間は `<プロジェクトの ref>.supabase.co` と出ます。確認は、Google のヘルプではふつう数分で
   終わるとあり、Supabase の資料は数営業日かかることがあるとしています。β版で In production にするときに申し込みます。
+  Google の資料は、戻り先（2. の Authorized redirect URIs）のドメインも、持ち主であることを確かめるとしています。
+  `supabase.co` は自分のドメインではないので、独自ドメインを使うまで確認が通らないかもしれません（まだ試していない）。
+  通らなくても、ログインはできます（出るのがドメインだけになる）
+- ボタンの形・色・G のロゴは、Google の決まり（Sign in with Google Branding Guidelines）に合わせています（設計判断 262）。
+  G のロゴは標準の色のまま使い、色・形・大きさを変えません。並べるほかのサービスのボタンより目立たなくしません
   独自ドメインを使い始めたら、2. の Authorized redirect URIs に独自ドメインの callback を足します（今の値は残す）
 - iOS では出していません。App Store の審査ガイドライン 4.8 で、Google などのログインを主なアカウントに使うアプリは、
   条件（集める情報を名前とメールアドレスに限る・メールアドレスを隠せるなど）を満たすログインも並べる必要があるためです。
@@ -293,6 +299,11 @@ Supabase が自動で同じ利用者にまとめます。CAPTCHA の確認は要
   受け取る情報には触れていません（名前とプロフィール画像は、Google から Supabase へ直接渡る）。メールアドレスは、
   メールのコードでのログインのために、もともと申告するもの（目的は「Account management」）です。Play Console で
   申告するときに、この判断も確かめます
+- 規約の出典（2026年12月23日に原文を読んだ）：[Google APIs Terms of Service](https://developers.google.com/terms)、
+  [API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy)、
+  [OAuth 2.0 Policies](https://developers.google.com/identity/protocols/oauth2/policies)、
+  [ブランドの確認](https://developers.google.com/identity/protocols/oauth2/production-readiness/brand-verification)、
+  [ボタンの決まり](https://developers.google.com/identity/branding-guidelines)
 - 出典（2026年12月6日に確かめた）：[Supabase の Google ログインの手順](https://supabase.com/docs/guides/auth/social-sign-in/auth-google)、
   [Redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)、[同じメールアドレスのまとめ](https://supabase.com/docs/guides/auth/identities)、
   [独自ドメイン](https://supabase.com/docs/guides/platform/custom-domains)、
@@ -392,12 +403,21 @@ LINE と Supabase の設定とチャネルの公開（1.〜7.）が済む前に�
 
 **X ログイン（設計判断 213）**
 
-ログインの画面に「Xでログイン」を出します（Web と、アプリはいまは Android だけ。LINE・Google の後ろに、Google と同じ文字だけの
-ボタン）。Supabase に組み込みの「X / Twitter (OAuth 2.0)」（識別子は `x`）を使います。古い「Twitter (OAuth 1.0a)」は使いません
+ログインの画面に「Xでログイン」を出します（Web と、アプリはいまは Android だけ。LINE・Google の後ろに、X のロゴを
+付けた控えめなボタン）。Supabase に組み込みの「X / Twitter (OAuth 2.0)」（識別子は `x`）を使います。古い「Twitter (OAuth 1.0a)」は使いません
 （Supabase の資料も OAuth 2.0 の方を勧めている）。Google・LINE と同じく、ブラウザで Supabase の入口と X の画面を開き、戻ってきた
 ところで Supabase Auth がログインの鍵を出します（X との間の PKCE も Supabase が行う）。X で確かめたメールアドレスがある人は、
 そのメールアドレスで登録され、ない人は、同意の前にメールアドレスの登録（設計判断 211）へ進みます。CAPTCHA の確認は要りません。
 **順番を守ります**。X と Supabase の設定とクレジットの用意（1.〜7.）が済む前に、画面とアプリでボタンを出さない（8.・10. を最後にする）。
+
+**いまの作りのままでは有効にしません**。X の開発者ポリシー（Developer Policy の X Login）は、次の2つを求めています
+（2026年12月23日に原文を読んだ。設計判断 262）。有効にする前に作ります。
+
+- X でログインした人の X の情報（いまのユーザー名・アイコン・X のロゴ）を、サービスの画面にはっきり出す（いまはどこにも出していない）
+- X のボタンを、ほかの登録・ログインの方法と同じか、それより目立つ形で出す（いまは LINE のボタンのほうが目立つ）
+
+開発者アカウントの登録では、X の API を何に使うかを書いて申し込みます。書いた使いみちから外れると規約の違反になるので、出会いの
+サービスのログインに使うことを、そのまま書きます。
 
 1. 上の「Change Email Address」の件名と本文を入れ替える（済んでいれば要らない。メールアドレスの登録の確認のメールになる）
 2. X の Developer Console（`https://console.x.com`。Supabase の資料は、developer.x.com の X Developer Dashboard で説明している）で
@@ -461,8 +481,13 @@ LINE と Supabase の設定とチャネルの公開（1.〜7.）が済む前に�
 
 **Facebook ログイン（設計判断 214）**
 
-ログインの画面に「Facebookでログイン」を出します（Web と、アプリはいまは Android だけ。LINE・Google・X の後ろに、Google・X と
-同じ文字だけのボタン）。Instagram のログインの代わりです（Instagram の、一般の利用者のアカウントで使える API は、2024年12月4日で終わっている）。Supabase に組み込みの「Facebook」（識別子は `facebook`）を使います。Google・LINE・X と同じく、
+会社の登記のあと（2027年3月前半の予定）に使い始めます（オーナーの判断 2026-12-23。登記の書類の要るビジネス認証を求められることが
+あるため。8.）。Meta のプラットフォームの規約と開発者のポリシーに、出会いのサービスのログインを名指しで禁じる決まりは
+見つかりませんでした（設計判断 262）。Facebook に出会いのサービスの**広告**を出すときは別で、Meta の
+書面の許可が要るとされています（検索の結果で確かめた。広告を出す前に、Meta の広告の決まりの「Dating」の原文を読む）。
+
+ログインの画面に「Facebookでログイン」を出します（Web と、アプリはいまは Android だけ。LINE・Google・X の後ろに、Facebook の
+ロゴを付けた、X と同じ控えめなボタン）。Instagram のログインの代わりです（Instagram の、一般の利用者のアカウントで使える API は、2024年12月4日で終わっている）。Supabase に組み込みの「Facebook」（識別子は `facebook`）を使います。Google・LINE・X と同じく、
 ブラウザで Supabase の入口と Facebook の画面を開き、戻ってきたところで Supabase Auth がログインの鍵を出します。Facebook から
 メールアドレスを受け取れた人は、そのメールアドレスで登録され、受け取れない人（電話番号だけで Facebook に登録した人や、
 メールアドレスを渡すのを断った人など）は、同意の前にメールアドレスの登録（設計判断 211）へ進みます。CAPTCHA の確認は要りません。

@@ -24,6 +24,7 @@ import { rememberLoginInBrowser } from "@/lib/last-login";
 import { CaptchaError } from "@/lib/captcha-waiter";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { LastLoginBadge } from "./last-login-badge";
+import { GoogleLoginButton } from "./google-login-button";
 import { LineLoginButton } from "./line-login-button";
 import { OAuthIcon } from "./oauth-icon";
 
@@ -212,6 +213,8 @@ export function LoginForm({
               {lastMethod === provider ? <LastLoginBadge /> : null}
               {provider === "line" ? (
                 <LineLoginButton onClick={() => void signInWithOAuth(provider)} />
+              ) : provider === "google" ? (
+                <GoogleLoginButton onClick={() => void signInWithOAuth(provider)} />
               ) : (
                 <Button
                   type="button"

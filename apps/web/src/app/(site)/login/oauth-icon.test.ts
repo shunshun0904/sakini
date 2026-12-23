@@ -6,9 +6,10 @@ import { describe, expect, it } from "vitest";
 const WEB_ICONS = fileURLToPath(new URL("../../../assets/login/", import.meta.url));
 const APP_ICONS = fileURLToPath(new URL("../../../../../mobile/assets/login/", import.meta.url));
 
-/** 名前と、1辺の大きさ（どれも正方形。画面では LINE 44・Facebook 24・X 20 で出す） */
+/** 名前と、1辺の大きさ（どれも正方形。画面では LINE 44・Google 20・Facebook 24・X 20 で出す） */
 const ICONS = [
   ["line", 132],
+  ["google", 60],
   ["facebook", 96],
   ["x-black", 80],
   ["x-white", 80],
@@ -21,7 +22,7 @@ function pngSize(bytes: Buffer): { width: number; height: number } {
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
 }
 
-describe("ログインのボタンの公式のアイコン（設計判断 261）", () => {
+describe("ログインのボタンの公式のアイコン（設計判断 261・262）", () => {
   it.each(ICONS)("%s：Web とアプリに同じ画像があり、%d px の正方形で、軽い", (name, side) => {
     const web = readFileSync(`${WEB_ICONS}${name}.png`);
     const app = readFileSync(`${APP_ICONS}${name}.png`);
