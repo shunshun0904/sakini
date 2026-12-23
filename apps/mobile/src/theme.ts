@@ -53,6 +53,15 @@ const light = {
   lineLoginDisabledText: "rgba(30, 30, 30, 0.2)",
   /** 押せないときのふちと縦線（#E5E5E5 の60%） */
   lineLoginDisabledLine: "rgba(229, 229, 229, 0.6)",
+  // 「Googleアカウントで続ける」のボタン（Google のブランドの決まりの色。明暗で替える。設計判断 262）
+  /** 地 */
+  googleLogin: "#FFFFFF",
+  /** ふち */
+  googleLoginLine: "#747775",
+  /** 文字 */
+  googleLoginText: "#1F1F1F",
+  /** 押したときに、地の上に重ねる色（文字の色の12%） */
+  googleLoginPressed: "rgba(31, 31, 31, 0.12)",
   white: "#ffffff",
 };
 
@@ -95,6 +104,10 @@ const dark: Palette = {
   lineLoginPressed: "rgba(0, 0, 0, 0.3)",
   lineLoginDisabledText: "rgba(30, 30, 30, 0.2)",
   lineLoginDisabledLine: "rgba(229, 229, 229, 0.6)",
+  googleLogin: "#131314",
+  googleLoginLine: "#8E918F",
+  googleLoginText: "#E3E3E3",
+  googleLoginPressed: "rgba(227, 227, 227, 0.12)",
   white: "#ffffff",
 };
 

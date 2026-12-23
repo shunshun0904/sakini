@@ -9,7 +9,7 @@ import xLogoWhite from "@/assets/login/x-white.png";
  * - Facebook は、丸ごとのロゴ（青い丸に白い f）を明暗とも同じ色で出す
  * - X は、明るい地に黒、暗い地に白のロゴを出す（明暗で使うほうだけを読む）
  * 文字との間は、ロゴの幅の半分以上（12px）あける（ボタンの gap の 8px に、ここで 4px 足す）。
- * LINE は LineLoginButton が出す。Google・Apple は文字だけなので、何も出さない。
+ * LINE は LineLoginButton、Google は GoogleLoginButton が出す。Apple は文字だけなので、何も出さない。
  * 何のボタンかは文字で伝わるので、読み上げには渡さない（alt=""）
  */
 export function OAuthIcon({ provider }: { provider: OAuthLoginProvider }) {

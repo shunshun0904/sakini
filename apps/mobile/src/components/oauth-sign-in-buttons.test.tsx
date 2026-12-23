@@ -62,7 +62,7 @@ function iconsIn(button: ReturnType<typeof lineButton>) {
 }
 
 describe("OAuthSignInButtons（設計判断 210・212・213・214・215）", () => {
-  it("LINE・X・Facebook だけ、文字の前に公式のアイコンを置く。読み上げの名前は文字のまま（設計判断 261）", async () => {
+  it("Apple のほかは、文字の前に公式のアイコンを置く。読み上げの名前は文字のまま（設計判断 261・262）", async () => {
     await render(
       <OAuthSignInButtons
         providers={["line", "apple", "google", "x", "facebook"]}
@@ -78,10 +78,12 @@ describe("OAuthSignInButtons（設計判断 210・212・213・214・215）", () 
     expect(iconsIn(facebookButton())).toMatchObject([
       { id: "oauth-icon-facebook", style: { width: 24, height: 24 } },
     ]);
+    expect(iconsIn(googleButton())).toMatchObject([
+      { id: "oauth-icon-google", style: { width: 20, height: 20 } },
+    ]);
     expect(iconsIn(appleButton())).toEqual([]);
-    expect(iconsIn(googleButton())).toEqual([]);
     // 公式の色のまま出す（色を付け直さない）
-    for (const button of [lineButton(), xButton(), facebookButton()]) {
+    for (const button of [lineButton(), googleButton(), xButton(), facebookButton()]) {
       expect(iconsIn(button)[0]!.style.tintColor).toBeUndefined();
     }
   });
@@ -94,6 +96,26 @@ describe("OAuthSignInButtons（設計判断 210・212・213・214・215）", () 
     await view.rerender(<OAuthSignInButtons providers={["x"]} signIn={signedIn()} />);
     expect(iconsIn(xButton())[0]!.source).toBe(require("../../assets/login/x-white.png"));
   });
+
+  it.each([
+    ["light", { fill: "#FFFFFF", line: "#747775", text: "#1F1F1F" }],
+    ["dark", { fill: "#131314", line: "#8E918F", text: "#E3E3E3" }],
+  ] as const)(
+    "Google のボタンは、Google の決めた色にする（%s。設計判断 262）",
+    async (scheme, { fill, line, text }) => {
+      mockScheme = scheme;
+      await render(<OAuthSignInButtons providers={["google"]} signIn={signedIn()} />);
+      expect(StyleSheet.flatten(googleButton().props.style)).toMatchObject({
+        backgroundColor: fill,
+        borderColor: line,
+        borderWidth: 1,
+      });
+      const label = within(googleButton()).getByText(/Google/);
+      expect(StyleSheet.flatten(label.props.style)).toMatchObject({ color: text });
+      // G のロゴは、明暗とも同じ標準の色のものを使う
+      expect(iconsIn(googleButton())[0]!.source).toBe(require("../../assets/login/google.png"));
+    },
+  );
 
   it("「または」と、LINE・Google の順のボタンを出し、押したサービスで signIn を呼ぶ", async () => {
     const signIn = signedIn();
