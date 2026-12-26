@@ -564,6 +564,9 @@ function nightAt(i, hour = 1, minute = 0) {
   return d;
 }
 
+/** 報告の朝 */
+const morning = () => nightAt(story.extra ? 3 : 2, 7, 30);
+
 function facts(now) {
   const list = Object.entries(story.labels).map(([key, text]) => {
     const li = document.createElement("li");
@@ -768,7 +771,7 @@ const SCENES = {
     enter("report", "ご報告");
     put("");
     me.show(true);
-    await travel(nightAt(story.extra ? 3 : 2, 7, 30));
+    await travel(morning());
     await pause(300);
     await say(
       report(p, story.answers, story.marks, story.extra ? oneMoreNight(story.answers).found : ""),
@@ -799,6 +802,7 @@ const SCENES = {
 
   async end() {
     enter("end", "お二人の時間");
+    clock(morning()); // この場面から再開したときも、報告の朝のまま
     me.show(true);
     await say([closing.topic(person(), story.answers), ...closing.leave]);
     me.bow(1.2);
@@ -924,7 +928,7 @@ use("tts").then((found) => {
 });
 
 // ページが新しい版に替わっても、いまの場面から続ける
-window.claude?.hot?.snapshot?.(() => ({ story, voice, ask: el.ask.value }));
+window.claude?.hot?.snapshot?.(() => ({ story, ask: el.ask.value }));
 const resume = (data) => {
   if (data?.ask) el.ask.value = data.ask;
   if (!SCENES[data?.story?.scene]) return;
