@@ -20,6 +20,11 @@ update public.plan_limits set daily_picks = 1 where plan = 'free';
 -- 利用者：A（女性、東京、男性を希望）と、男性の B〜F・H・I、女性の G
 --   B：見える（神奈川）／C：さがすに出ていない／D：お休み中／E：A をブロックした／F：A と会話済み／
 --   G：女性（A の希望と合わない）／H：見える（東京、年上）／I：18歳未満の疑いの通報を受けている
+-- 年齢の数を確かめる B（33歳）と H（41歳）の生年月日は、今日から数えて決める（100日前が誕生日）。
+-- 固定の日付にすると、次の誕生日が来た日からテストが落ちる
+create function pg_temp.born(p_years integer) returns text language sql as $$
+  select ((now() at time zone 'Asia/Tokyo')::date - make_interval(years => p_years, days => 100))::date::text
+$$;
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
                         raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
 select '00000000-0000-0000-0000-000000000000', id::uuid, 'authenticated', 'authenticated', email, '', now(),
@@ -42,13 +47,13 @@ set display_name = v.name, gender = v.gender::public.gender, seeking_gender = v.
     terms_version = '2026-11-24', questionnaire_completed_at = now(), age_verified_at = now()
 from (values
   ('d1000000-0000-0000-0000-000000000001', 'あおい', 'female', 'male', '1995-04-01', '13'),
-  ('d2000000-0000-0000-0000-000000000002', 'いつき', 'male', 'female', '1993-08-15', '14'),
+  ('d2000000-0000-0000-0000-000000000002', 'いつき', 'male', 'female', pg_temp.born(33), '14'),
   ('d3000000-0000-0000-0000-000000000003', 'うみ', 'male', 'female', '1992-01-01', '13'),
   ('d4000000-0000-0000-0000-000000000004', 'えいた', 'male', 'female', '1991-01-01', '13'),
   ('d5000000-0000-0000-0000-000000000005', 'おと', 'male', 'female', '1990-01-01', '13'),
   ('d6000000-0000-0000-0000-000000000006', 'かい', 'male', 'female', '1990-06-01', '13'),
   ('d7000000-0000-0000-0000-000000000007', 'きらり', 'female', 'male', '1994-01-01', '13'),
-  ('d8000000-0000-0000-0000-000000000008', 'くう', 'male', 'female', '1985-01-01', '13'),
+  ('d8000000-0000-0000-0000-000000000008', 'くう', 'male', 'female', pg_temp.born(41), '13'),
   ('d9000000-0000-0000-0000-000000000009', 'けい', 'male', 'female', '1996-01-01', '13')
 ) as v(id, name, gender, seeking, birth, pref)
 where p.user_id = v.id::uuid;

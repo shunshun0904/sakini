@@ -10,6 +10,7 @@ import {
   PROPOSAL_LIST_TEXT,
   TALK_TEXT,
   TERMS_VERSION,
+  calculateAge,
 } from "@sakini/shared";
 import {
   adminClient,
@@ -303,11 +304,12 @@ async function stopAutoMatching(ids: string[]): Promise<void> {
 test.describe("M3：日次バッチから AIマッチング・数晩の会話・本マッチング・メッセージ・通報まで", () => {
   let a: Member;
   let b: Member;
+  const birthDates = { a: "1994-05-10", b: "1992-09-20" };
 
   test.beforeAll(async () => {
     await ensureOperator(OPERATOR_EMAIL);
-    a = await prepareMember("あおい", "1994-05-10", "female");
-    b = await prepareMember("かなた", "1992-09-20", "male");
+    a = await prepareMember("あおい", birthDates.a, "female");
+    b = await prepareMember("かなた", birthDates.b, "male");
     await pauseLeftoverMembers([a.id, b.id]);
   });
 
@@ -354,7 +356,9 @@ test.describe("M3：日次バッチから AIマッチング・数晩の会話・
     await loginWithEmail(page, a.email);
     await page.goto("/home");
     await expect(page.getByRole("heading", { name: "AIがお相手と話しています" })).toBeVisible();
-    const card = page.getByRole("link", { name: /かなた.*34歳/ });
+    const card = page.getByRole("link", {
+      name: new RegExp(`かなた.*${calculateAge(birthDates.b)}歳`),
+    });
     await expect(card.getByText(TALK_TEXT.progress(1, 3))).toBeVisible();
     await expect(
       card.getByText(TALK_TEXT.likesFromShort(likesFrom), { exact: true }),
@@ -452,7 +456,9 @@ test.describe("M3：日次バッチから AIマッチング・数晩の会話・
     await loginWithEmail(bPage, b.email);
     await bPage.goto("/home");
     await expect(bPage.getByRole("heading", { name: "AIが先に話しておきました" })).toBeVisible();
-    const bCard = bPage.getByRole("link", { name: /あおい.*32歳/ });
+    const bCard = bPage.getByRole("link", {
+      name: new RegExp(`あおい.*${calculateAge(birthDates.a)}歳`),
+    });
     await expect(bCard.getByText(`相性 ${percent}%`)).toBeVisible();
     await expect(bCard.getByText(/^回答期限：/)).toBeVisible();
     await bCard.click();
